@@ -1907,6 +1907,33 @@ test("arrows 0.23: chat, narrow screen, scale 150, row On, the window with its b
     end
 end)
 
+-- Final review F1: the bar's room in the fit counts only for the controller
+-- player with the row On. A touch player with the row Off keeps 0.22.0's
+-- window: on a 1280x800 screen at Large and 150 the short list's window is
+-- 1199.36 wide in this stand-in, as 0.22.0's Chat.lua makes it (measured with
+-- 1b93ef1's Chat.lua). The touch player's window that does not count its bar
+-- is older than 0.23.0, known and not changed here.
+test("arrows 0.23: chat, touch player, row Off, 1280x800, Large 150, the window as 0.22.0", function()
+    for _, arrows in ipairs({ false, true }) do
+        local c, PE = newChat(function(c)
+            c.world.group, c.world.guild = "party", "Pocket Guild"
+            c.world.channels = { { id = 1, name = "General" }, { id = 2, name = "Trade" } }
+        end)
+        PE:SetUISetting("touch", true)
+        PE:SetUISetting("size", "large")
+        if arrows then PE.db.options.ctrlLayout.b22Arrows = 1 end
+        rawget(c.env, "UIParent"):SetSize(1280, 800)
+        PE.UI:Refresh(true)
+        PE:GetModule("chat").opts.scale = 150
+        openPicker(c, PE)
+        check(not panelOf(c).peNavArea.upButton:IsShown(), "the short list scrolls")
+        local w = panelSize(c)
+        check(math.abs(w - 1199.36) < 0.01, "arrows row " .. tostring(arrows) .. ": the window is "
+            .. w .. " wide, 0.22.0 made it 1199.36")
+        c:assertClean("chat touch 1280 " .. tostring(arrows))
+    end
+end)
+
 test("arrows 0.23: chat, controller player, row Off, as 0.21.0", function()
     local c, PE = longChat(false)
     local area = panelOf(c).peNavArea
