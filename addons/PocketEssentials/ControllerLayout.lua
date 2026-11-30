@@ -4097,7 +4097,7 @@ Snap.InStep = function()
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
     if now.spots ~= 0 and (type(was.spots) == "number" and was.spots or 0) ~= now.spots then parts.spots = true end
     if Snap.RewritePieces(filter, nil, parts) and Snap.lastWrite and Snap.lastWrite.ok then
-        PE:Print("The controller layout was brought in line with the 0.22.0 rows. Open the settings and tap Reload now to finish.")
+        PE:Print("The controller layout was brought in line with the rows. Open the settings and tap Reload now to finish.")
     end
 end
 

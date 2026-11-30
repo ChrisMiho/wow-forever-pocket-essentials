@@ -2318,7 +2318,7 @@ test("wheels: the log at each placement says where the bars are, where they were
     local lines = AW.lines(c)
     check(#lines >= 1, "no wheels line")
     eq(lines[#lines], "wheels: real bars at -170, 100 and 170, 100 (were -140, 111 and 200, 111), "
-        .. "guards -234.8, 79.6, -107.6, 120.4 and 105.2, 79.6, 232.4, 120.4")
+        .. "guards -238.8, 75.6, -103.6, 124.4 and 101.2, 75.6, 236.4, 124.4")
     -- The game re-anchors the bars: placed again, one more line.
     local n = #lines
     c.env.GamepadMainActionBarFrame.PageUnit:RefreshCompactLayout()

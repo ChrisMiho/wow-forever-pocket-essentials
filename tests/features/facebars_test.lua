@@ -1822,6 +1822,38 @@ test("shapes: On, Off, On with a cooldown, glow and dimming showing leaves no ro
     c:assertClean()
 end)
 
+-- Final review: the glow, checked, face and dimming colours are set again after the masks go on
+-- or come off, as the game orders it (MainActionBarFrame.lua:415-419); the backing is set by the
+-- redraw (see the rim test below).
+test("shapes: the four colours are set again after the masks, On and Off", function()
+    local c, PE, Face = started()
+    local p = pic(Face, 2, 5)
+    local events = {}
+    for _, part in ipairs({ "glow", "checked", "face", "dim" }) do
+        local t = p[part]
+        local add, remove, colour = t.AddMaskTexture, t.RemoveMaskTexture, t.SetColorTexture
+        events[part] = {}
+        local log = events[part]
+        rawset(t, "AddMaskTexture", function(self, ...) log[#log + 1] = "mask"; return add(self, ...) end)
+        rawset(t, "RemoveMaskTexture", function(self, ...) log[#log + 1] = "mask"; return remove(self, ...) end)
+        rawset(t, "SetColorTexture", function(self, ...) log[#log + 1] = "colour"; return colour(self, ...) end)
+    end
+    local before = {}
+    for part in pairs(events) do before[part] = st(c, p[part]).color end
+    for _, on in ipairs({ true, false }) do
+        for part, log in pairs(events) do for i = #log, 1, -1 do log[i] = nil end end
+        shapesOn(PE, on)
+        PE.Batch.Changed("b22Marks")
+        c:advance(0.1)
+        for part, log in pairs(events) do
+            eq(log[1], "mask", part .. ": the mask first, " .. tostring(on))
+            eq(log[#log], "colour", part .. ": the colour set after the mask, " .. tostring(on))
+            eq(st(c, p[part]).color, before[part], part .. " colour, " .. tostring(on))
+        end
+    end
+    c:assertClean()
+end)
+
 test("shapes: a special icon on the main bar keeps its rim backing through On, Off and On", function()
     local c, PE, Face = started()
     local RIMC = { 0.55, 0.55, 0.60, 1 }
@@ -1859,6 +1891,28 @@ test("shapes: the row switched On after Start builds the masks once and keeps th
     shapesOn(PE, true)
     PE.Batch.Changed("b22Marks")
     eq(regionsMade(), r1, "built once, kept")
+    c:assertClean()
+end)
+
+-- Final review: the row changed while the pictures are halted; the restart reuses them and gives
+-- each its shape then. A row never On makes no shape call at the restart.
+test("shapes: the row changed while the pictures are stopped takes effect at the restart", function()
+    local c, PE, Face = started()
+    Face:Stop()
+    check(Face:Start() == true, "restart failed")
+    everyPic(Face, function(p) eq(p.masks, nil, "a mask built with the row never On") end)
+    for _, on in ipairs({ true, false, true }) do
+        Face:Stop()
+        shapesOn(PE, on)
+        PE.Batch.Changed("b22Marks")
+        check(Face:Start() == true, "restart failed")
+        c:advance(0.1)
+        everyPic(Face, function(p, g, n)
+            local what = tostring(on) .. ": group " .. g .. " picture " .. n
+            if n >= 5 then eq(on and isRound(c, p) or isSquare(c, p), true, what .. " shape") end
+            eq(smallShown(c, p), on and 0 or #p.small, what .. " marks")
+        end)
+    end
     c:assertClean()
 end)
 
@@ -1925,7 +1979,9 @@ function WF.new(on)
     return new({ saved = { options = { ctrlLayout = { b23Wheels = on and 1 or 0 } } } })
 end
 -- Every rectangle of the game's that takes a tap with the row On, from Blizzard's numbers as in
--- realTapRects: each bar (208 by 68) and its eight collapsed buttons, at bar scale k.
+-- realTapRects: each bar (208 by 68) and its eight collapsed buttons, at bar scale k. A pressed
+-- button sits 2 lower (ActionBarStyles.lua:11-12, 140-143: anchor y round(-4 * 0.5), size -4); it
+-- is counted at its full size there too, the larger of the two.
 function WF.tapRects(k)
     local out = {}
     local buttons = {
@@ -1938,6 +1994,8 @@ function WF.tapRects(k)
         for i, b in ipairs(buttons) do
             local x, y, h = cx + b[1] * k, cy + b[2] * k, b[3] / 2 * k
             out[#out + 1] = { name = bar[1] .. " button " .. i, r = { x - h, y - h, x + h, y + h } }
+            local py = y - 2 * k
+            out[#out + 1] = { name = bar[1] .. " button " .. i .. " pressed", r = { x - h, py - h, x + h, py + h } }
         end
     end
     return out
@@ -1980,11 +2038,13 @@ test("wheels: row On, four frames that take a tap: each inner panel alone under 
             for i = 1, 4 do near(rects[side][i], want[i], what .. " panel frame " .. side .. "/" .. i) end
         end
         -- [3] and [4]: the two bars of a side (one spot), and the d-pad's left button, which pokes
-        -- 4 at bar scale past the bar's left edge (92 + 32 / 2 = 108 from the centre, the bar 104).
+        -- 4 at bar scale past the bar's left edge (92 + 32 / 2 = 108 from the centre, the bar 104),
+        -- grown by the margin (4) on every side: a pressed face button reaches 1 at bar scale
+        -- past the bar's top or bottom (18 + 2 + 15 = 35, the bar's half-height 34).
         local k = 0.6 * size / 100
         for i, bar in ipairs({ "main", "rt" }) do
             local b = real[bar]
-            local want = { b[1] - 4 * k, b[2], b[3], b[4] }
+            local want = { b[1] - 4 * k - 4, b[2] - 4, b[3] + 4, b[4] + 4 }
             for j = 1, 4 do near(rects[i + 2][j], want[j], what .. " bar frame " .. i .. "/" .. j) end
         end
         eq(real.main, real.lt)

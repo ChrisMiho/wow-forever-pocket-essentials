@@ -500,9 +500,7 @@ local function ApplyShape(pic, on)
     end
     if not pic.masks then return end
     local m = pic.masks
-    -- Each texture with the mask it takes. The colours are not set here: the listener marks every
-    -- picture for a redraw, which sets them (the rim of a special icon, the empty outline) after the
-    -- mask is on, as the game orders it (MainActionBarFrame.lua:415-419).
+    -- Each texture with the mask it takes.
     local parts = {
         { pic.back, m.pic }, { pic.checked, m.pic }, { pic.icon, m.icon },
         { pic.face, m.icon }, { pic.dim, m.icon }, { pic.glow, m.glow },
@@ -510,6 +508,13 @@ local function ApplyShape(pic, on)
     for _, e in ipairs(parts) do
         if on then e[1]:AddMaskTexture(e[2]) else e[1]:RemoveMaskTexture(e[2]) end
     end
+    -- The colours are set again after the masks, as the game orders it (MainActionBarFrame.lua:415-419),
+    -- with MakePicture's values. The backing's colour is the redraw's (the rim of a special icon, the
+    -- empty outline): the listener marks every picture for one.
+    pic.glow:SetColorTexture(1, 0.82, 0.2, 0.6)
+    pic.checked:SetColorTexture(1, 0.82, 0, 1)
+    pic.face:SetColorTexture(FACE_COLOUR[1], FACE_COLOUR[2], FACE_COLOUR[3], 1)
+    pic.dim:SetColorTexture(0, 0, 0, 0.55)
     pic.round = on
     pcall(pic.cd.SetSwipeTexture, pic.cd, on and SWIPE_ROUND or "")
     pcall(pic.cd.SetSwipeColor, pic.cd, 0, 0, 0, SWIPE_ALPHA)
@@ -713,7 +718,8 @@ end
 -- face is at 100%, s the Spell panel size as a fraction; spots are at that size.
 -- 0.23.0 (row b23Wheels On at the login): four. The bars sit at a spot of their own, over the
 -- panels' top, so [1] and [2] are the inner panels alone (grown and cut as before), and [3] and
--- [4] the two bars left and right of the centre, exactly, with the d-pad's left button (DPAD_REACH).
+-- [4] the two bars left and right of the centre with the d-pad's left button (DPAD_REACH), grown
+-- by the margin on every side.
 local function BackingRects(face, spots, s, size)
     local boxes = { { huge, huge, -huge, -huge }, { huge, huge, -huge, -huge } }
     local hw, hh = (face.dx + face.button / 2) * s, (face.dy + face.button / 2) * s
@@ -725,6 +731,13 @@ local function BackingRects(face, spots, s, size)
     for _, r in pairs(RealBars(size)) do
         local left = wheels and (r[1] + r[3]) / 2 - (r[3] - r[1]) / 2 * DPAD_REACH or r[1]
         Grow(bars[(r[1] + r[3]) < 0 and 1 or 2], left, r[2], r[3], r[4])
+    end
+    -- 0.23.0: the bars' frames are grown by the margin too: a pressed face button sits 2 lower at
+    -- bar scale (ActionBarStyles.lua:11-12, 140-143) and reaches 1 past the bar's bottom.
+    if wheels then
+        for _, box in ipairs(bars) do
+            box[1], box[2], box[3], box[4] = box[1] - BACKING_MARGIN, box[2] - BACKING_MARGIN, box[3] + BACKING_MARGIN, box[4] + BACKING_MARGIN
+        end
     end
     -- 0.18.0 (Arrange it yourself): an inner panel the player moved takes its two cuts with
     -- it, so the frame under it keeps its shape and still lies under every picture and real
@@ -1594,7 +1607,17 @@ local function StartNow(size)
     local api = C_ActionBar
     if type(api) ~= "table" or type(api.GetActionCooldownDuration) ~= "function" then return Fail(TEXT_NO_COOLDOWN) end
     pageUnit = pu
-    if not holder then
+    if holder then
+        -- A restart reuses the pictures. The row b22Marks may have changed while they were halted
+        -- (its listener does nothing then): each takes its shape now. A picture never made round,
+        -- with the row Off, is not touched (0.22.0's calls).
+        local on = ShapesOn()
+        for _, g in ipairs(groups) do
+            for _, pic in ipairs(g.pics) do
+                if (pic.shaped or on) and (pic.dpad or (pic.round == true) ~= on) then ApplyShape(pic, on) end
+            end
+        end
+    else
         local ok, made, why = pcall(Build, size)
         if not ok or not made then
             buildFailed = (ok and why) or TEXT_BUILD

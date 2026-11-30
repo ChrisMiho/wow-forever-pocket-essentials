@@ -6290,6 +6290,12 @@ test("0.22.0 in step: Turn all on, a layout of its own, Turn all off: the shared
     eq(#c5:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
     eq(OL.find(c5, NAME, 1), before, "the shared layout differs from before the rows were On")
     eq(reloadReason(PE5), RELOAD)
+    -- 0.23.0 final review: the chat line names no version (0.23.0's rows rewrite too).
+    local said = 0
+    for _, line in ipairs(c5.chat) do
+        if line:find("The controller layout was brought in line with the rows. Open the settings and tap Reload now to finish.", 1, true) then said = said + 1 end
+    end
+    eq(said, 1, "the chat line once")
     local o = PE5.db.options.ctrlLayout
     eq(o.b22TimersBefore, nil, "timer copies kept")
     eq(o.b22MoreBefore, nil, "cast bar copies kept")
