@@ -2303,6 +2303,131 @@ function Client.new(opts)
     end
 
     -----------------------------------------------------------------------
+    -- 0.23.0: the game's options and the Esc menu, for the entry in the game's options
+    -- (GameOptions.lua). Everything for it is in this one block.
+    -----------------------------------------------------------------------
+    -- Settings (Blizzard_Settings_Shared/Blizzard_Settings.lua:134-138, 154-156, 170-172), the
+    -- two initializer makers (Blizzard_SettingControls.lua:131-134, 1040-1052), SettingsPanel
+    -- (Blizzard_SettingsPanel.xml:4) and GameMenuFrame (Blizzard_GameMenu/Shared/GameMenuFrame.xml:7),
+    -- both hidden at login. What was registered is kept in c.gameOptions.pages:
+    --   { name =, category =, layout =, addon = true when RegisterAddOnCategory took it, inits = { ... } }
+    -- An initializer is { template =, data =, addSearchTags = } (data as the game fills it).
+    -- world.settingsRefuse[name] = "text": that Settings function raises the text.
+    -- Every call to them lands in c.calls; so do Set*, Clear*, Hook*, Show and Hide on the two
+    -- frames when addon code calls them ("SettingsPanel:HookScript"); the helpers below do not.
+    local gameOptions = { pages = {} }
+    c.gameOptions = gameOptions
+    world.settingsRefuse = {}
+    do
+        local function PageOf(category)
+            for _, page in ipairs(gameOptions.pages) do
+                if page.category == category then return page end
+            end
+            error("Settings: the category is not registered", 3)
+        end
+        local function Refuse(name)
+            local err = world.settingsRefuse[name]
+            if err then error(err, 3) end
+        end
+        -- The gateway refuses a function at the top level of its arguments (Blizzard_SettingsInbound.lua:18-31).
+        local function NoFunctions(...)
+            for i = 1, select("#", ...) do
+                if type((select(i, ...))) == "function" then error("Function values are not allowed for settings APIs", 3) end
+            end
+        end
+        if snap.global.Settings then
+            Namespace("Settings", {
+                RegisterVerticalLayoutCategory = function(name)
+                    Refuse("RegisterVerticalLayoutCategory")
+                    NoFunctions(name)
+                    local page = { name = name, category = { name = name }, layout = {}, inits = {} }
+                    gameOptions.pages[#gameOptions.pages + 1] = page
+                    return page.category, page.layout
+                end,
+                RegisterAddOnCategory = function(category)
+                    Refuse("RegisterAddOnCategory")
+                    NoFunctions(category)
+                    PageOf(category).addon = true
+                end,
+                RegisterInitializer = function(category, initializer)
+                    Refuse("RegisterInitializer")
+                    NoFunctions(category, initializer)
+                    local inits = PageOf(category).inits
+                    inits[#inits + 1] = initializer
+                end,
+            }, { RegisterVerticalLayoutCategory = true, RegisterAddOnCategory = true, RegisterInitializer = true })
+        end
+        if snap.global.CreateSettingsListSectionHeaderInitializer then
+            Global("CreateSettingsListSectionHeaderInitializer", function(name, tooltip, newTagID)
+                return { template = "SettingsListSectionHeaderTemplate", data = { name = name, tooltip = tooltip, newTagID = newTagID } }
+            end, true)
+        end
+        if snap.global.CreateSettingsButtonInitializer then
+            Global("CreateSettingsButtonInitializer", function(name, buttonText, buttonClick, tooltip, addSearchTags, newTagID)
+                if addSearchTags == nil then error("assertion failed!", 2) end -- Blizzard_SettingControls.lua:1045
+                return { template = "SettingButtonControlTemplate", addSearchTags = addSearchTags, data = { name = name,
+                    buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip, newTagID = newTagID } }
+            end, true)
+        end
+        -- The mutating methods, logged only when addon code calls them.
+        local function LogAddonMutations(w, label)
+            local mt = getmetatable(w)
+            local base = mt.__index
+            setmetatable(w, {
+                __index = function(t, k)
+                    local f = base(t, k)
+                    if type(f) == "function" and type(k) == "string"
+                        and (k:match("^Set") or k:match("^Clear") or k:match("^Hook") or k == "Show" or k == "Hide") then
+                        return function(self, ...)
+                            if CallerFile() then Log(label .. ":" .. k, ...) end
+                            return f(self, ...)
+                        end
+                    end
+                    return f
+                end,
+                __tostring = mt.__tostring,
+            })
+        end
+        local function MenuFrame(name)
+            if not snap.frame[name] then return nil end
+            local w = Blizz("Frame", name, UIParent)
+            W[w].shown = false
+            LogAddonMutations(w, name)
+            return w
+        end
+        local options, escMenu = MenuFrame("SettingsPanel"), MenuFrame("GameMenuFrame")
+        -- The Esc menu's Options button: the Esc menu goes, the options show.
+        c.openGameOptions = function()
+            if escMenu then escMenu:Hide() end
+            if options then options:Show() end
+        end
+        -- The options closed with B or Esc (Blizzard_SettingsPanel.lua:290-297): HideUIPanel, then
+        -- ToggleGameMenu shows the Esc menu, in that order and in the same frame.
+        c.closeGameOptions = function()
+            if options then options:Hide() end
+            if escMenu then escMenu:Show() end
+        end
+        c.closeGameMenu = function()
+            if escMenu then escMenu:Hide() end
+        end
+        -- A press on the button of a page (by default the last button registered), as the game's
+        -- button runs its OnClick (Blizzard_SettingControls.lua:979). Returns false when there is none.
+        c.pressOptionsButton = function(_, buttonText)
+            local found
+            for _, page in ipairs(gameOptions.pages) do
+                for _, init in ipairs(page.inits) do
+                    if init.template == "SettingButtonControlTemplate" and (buttonText == nil or init.data.buttonText == buttonText) then
+                        found = init
+                    end
+                end
+            end
+            if not found or type(found.data.buttonClick) ~= "function" then return false end
+            Protect("SettingsButton:OnClick", found.data.buttonClick, nil, "LeftButton", false)
+            return true
+        end
+    end
+
+    -----------------------------------------------------------------------
     -- Timers and clock
     -----------------------------------------------------------------------
     local timers, timerSeq = {}, 0

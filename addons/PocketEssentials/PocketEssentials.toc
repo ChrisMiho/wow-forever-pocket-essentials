@@ -17,6 +17,7 @@ UI.lua
 Move.lua
 Hub.lua
 Settings.lua
+GameOptions.lua
 Setup.lua
 QuestData.lua
 QuestIcons.lua

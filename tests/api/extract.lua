@@ -84,6 +84,10 @@ local INDIRECT = {
     -- GetManager is a function on Blizzard's plain "Menu" table (only C_ namespaces are picked up).
     { "global", "QuestMapLogTitleButton_CreateContextMenu", "MenuBackground.lua", "QuestMapLogTitleButton_CreateContextMenu" },
     { "namespace", "Menu.GetManager", "MenuBackground.lua", "Menu.GetManager" },
+    -- Entry in the game's options (0.23.0): three functions on Blizzard's plain "Settings" table.
+    { "namespace", "Settings.RegisterVerticalLayoutCategory", "GameOptions.lua", "Settings.RegisterVerticalLayoutCategory" },
+    { "namespace", "Settings.RegisterAddOnCategory", "GameOptions.lua", "Settings.RegisterAddOnCategory" },
+    { "namespace", "Settings.RegisterInitializer", "GameOptions.lua", "Settings.RegisterInitializer" },
     { "cvar",   "combinedBags", "Bags.lua", '"combinedBags"' },
     -- Loot sparkles: the setting it writes and the two it watches are held in constants.
     { "cvar",   "outlineModeShowLootEffectWhenDisabled", "LootSparkles.lua", '"outlineModeShowLootEffectWhenDisabled"' },
@@ -269,10 +273,20 @@ local MINIMAP_FRAMES = {
     -- (Blizzard_QueueStatusFrame/Mainline/QueueStatusFrame.xml:136) and the clock on the map's
     -- strip (Blizzard_TimeManager/Mainline/Blizzard_TimeManager.xml:178).
     MinimapBackdrop = true, QueueStatusButton = true, TimeManagerClockButton = true,
+    -- 0.23.0, the entry in the game's options (GameOptions.lua): the game's options window
+    -- (Blizzard_Settings_Shared/Blizzard_SettingsPanel.xml:4).
+    SettingsPanel = true,
 }
 for _, f in ipairs(files) do
     local toks = parsed[f]
-    for name in listing(dir .. f):gmatch('GGET[^\n]-; "([^"]+)"') do
+    for name, cut in listing(dir .. f):gmatch('GGET[^\n]-; "([^"]+)"(~?)') do
+        -- The listing cuts a long string short and marks it with "~": the whole name is the
+        -- one name token in the file that starts with what was printed.
+        if cut == "~" then
+            for _, t in ipairs(toks) do
+                if t.t == "name" and #t.v > #name and t.v:sub(1, #name) == name then name = t.v break end
+            end
+        end
         if not STD[name] and not isOwnGlobal(name) then
             if not name:match("^C_") and name ~= "Enum" then
                 local isFrame = not name:match("%l") or name:match("Frame$") or name:match("Manager$")

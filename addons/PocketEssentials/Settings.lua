@@ -1512,6 +1512,9 @@ end
 -- which: nil (the tab shown last), a tab id from PE.SETTINGS_TABS, or "key"
 -- (the Quest Icon Key, in the Quest icons tab).
 function PE:OpenSettings(which)
+    -- 0.23.0 (row b23Options): a window opened another way ends the wish of the game options'
+    -- button (GameOptions.lua). Nothing is done while no wish is kept.
+    if PE.GameOptions then PE.GameOptions.Forget("another window was opened") end
     if not built and not buildFailed then
         if PE.UI and PE:Safe("core", Build) then
             built = true
@@ -1548,7 +1551,9 @@ function PE:OpenSettings(which)
     Draw() -- opening and changing page draw at once; everything else waits a frame
 end
 
+-- The other windows (setup guide, chat picker, Arrange, Move) call this just before they show.
 function PE:CloseSettings()
+    if PE.GameOptions then PE.GameOptions.Forget("another window was opened") end
     if built and panel:IsShown() then panel:Hide() end
 end
 

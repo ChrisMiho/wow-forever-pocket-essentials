@@ -22,6 +22,8 @@ Count	Blizzard_SharedXMLBase/MathUtil.lua:125
 CreateButton	Blizzard_Menu/MenuTemplates.lua:305
 CreateFontString	Blizzard_Menu/MenuVariants.lua:15
 CreateFrame	Blizzard_AuraContainer/Blizzard_AuraContainerFrameProviders.lua:75
+CreateSettingsButtonInitializer	Blizzard_Settings_Shared/Blizzard_SettingControls.lua:1040
+CreateSettingsListSectionHeaderInitializer	Blizzard_Settings_Shared/Blizzard_SettingControls.lua:131
 Deactivate	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSharedTemplates.lua:644
 Debug	Blizzard_BoostTutorial/Blizzard_TutorialLogic.lua:290
 Dim	Blizzard_BoostTutorial/Blizzard_TutorialKeyboardMouseFrame.lua:84
@@ -154,8 +156,11 @@ RefreshIcon	Blizzard_AzeriteRespecUI/Blizzard_AzeriteRespecUI.lua:128
 RefreshRange	Blizzard_GamepadActionBars/ActionBarButton.lua:534
 Register	Blizzard_AuraContainer/Blizzard_AuraContainer.lua:6
 RegisterActiveActionBarUpdatedCallback	Blizzard_GamepadActionBars/PageUnit.lua:705
+RegisterAddOnCategory	Blizzard_Settings_Shared/Blizzard_Settings.lua:134
 RegisterCallback	Blizzard_FrameXMLUtil/ItemUtil.lua:68
 RegisterEvent	Blizzard_Dispatcher/Blizzard_Dispatcher.lua:131
+RegisterInitializer	Blizzard_Settings_Shared/Blizzard_Settings.lua:170
+RegisterVerticalLayoutCategory	Blizzard_Settings_Shared/Blizzard_Settings.lua:154
 Release	Blizzard_FrameXMLBase/IconDataProvider.lua:221
 ReleaseAll	Blizzard_SharedMapDataProviders/FrameCloneManager.lua:14
 Reload	Blizzard_TransmogShared/Blizzard_TransmogShared.lua:830
@@ -669,6 +674,7 @@ Focused	-
 FontFile	-
 FontFor	-
 Forbidden	-
+Forget	-
 ForgetCVar	-
 ForgetDim	-
 ForgetPlaced	-
@@ -688,6 +694,7 @@ GameFontHighlightLarge	-
 GameFontHighlightSmall	-
 GameFontNormal	-
 GameFontNormalLarge	-
+GameMenuFrame	-
 GamePoints	-
 GameSizes	-
 GameVersion	-
@@ -975,6 +982,7 @@ MenuActive	-
 MenuOn	-
 MenuRow	-
 MenuSpot	-
+MenusShown	-
 Merge	-
 MergeErrors	-
 Metric	-
@@ -1093,6 +1101,7 @@ OnDisplay	-
 OnEnteringWorld	-
 OnLayoutAdded	-
 OnLogin	-
+OnMenuHidden	-
 OnMetricsChanged	-
 OnPlainEvent	-
 OnPress	-
@@ -1352,6 +1361,7 @@ RefreshTot	-
 RefreshWorldMap	-
 Refusal	-
 Refuse	-
+Refused	-
 RegisterBody	-
 RegisterCoreEvent	-
 RegisterForClicks	-
@@ -1515,6 +1525,7 @@ SettingNow	-
 SettingText	-
 Settings	-
 SettingsMissing	-
+SettingsPanel	-
 SettingsShown	-
 SetupFonts	-
 ShapesOn	-
@@ -1838,6 +1849,7 @@ actionButtons	-
 active	-
 activeLayout	-
 add	-
+added	-
 addon	-
 after	-
 alive	-

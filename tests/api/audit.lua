@@ -174,6 +174,8 @@ local function verify(kind, name)
         if docGlobal[name] then return docGlobal[name] .. " documented" end
         local p = grepFirst("^[[:space:]]*function " .. name .. "[(]", true)
             or grepFirst("^" .. name .. " = ", true)
+            -- a table whose "{" is on the next line (Blizzard_Settings.lua:6, "Settings =")
+            or grepFirst("^" .. name .. " =[[:space:]]*$", true)
             or grepFirst("[^A-Za-z0-9_.:]" .. name .. "[(]", true)
         return p and (p .. " used")
     elseif kind == "method" then
