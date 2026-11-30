@@ -4972,18 +4972,19 @@ test("0.22.0 timers: row On, the four pieces' spots and settings, bars on the le
         eq(bic.settings, { IconSize = 3, IconPadding = 5, Orientation = 0, IconDirection = 1 })
         eq(spot(bar), { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT" })
         -- Bar Width 100% is stored as 50 (50 to 200 in steps of 1, saved as steps from 50).
-        eq(bar.settings, { IconSize = 3, BarWidthScale = 50, IconPadding = 5 })
+        -- 0.23.0 (spec item 4): on the left, at the wall, 85%, stored as 35.
+        eq(bar.settings, { IconSize = 3, BarWidthScale = side == 0 and 35 or 50, IconPadding = 5 })
         for _, p in ipairs(TM.cdm(list)) do eq(p.moved, true, p.index) end
         eq({ ess.arrange, uti.arrange, bic.arrange, bar.arrange }, { "timer icons", "timer icons", "tracked buff icons", "buff timer bars" })
         local chat = piece(list, "ChatFrame")
+        -- 0.23.0 (spec item 4): the bars on the left at the wall, level with the player bar; the
+        -- tracked buff icons from the player bar's left end on both sides; the chat not raised.
+        near(bic.anchor.x, 166.665, "tracked buff icons x"); eq(bic.anchor.y, 201)
+        eq(chat.anchor.y, 245, "the chat as before")
         if side == 0 then
-            near(bar.anchor.x, 166.665, "bars x, left"); eq(bar.anchor.y, 201)
-            eq({ bic.anchor.x, bic.anchor.y }, { 351, 201 })
-            eq(chat.anchor.y, 288, "the chat over three bars")
+            eq({ bar.anchor.x, bar.anchor.y }, { 9, 125 }, "bars, left")
         else
             near(bar.anchor.x, 918.665, "bars x, right"); eq(bar.anchor.y, 181)
-            eq({ bic.anchor.x, bic.anchor.y }, { 1103, 181 })
-            eq(chat.anchor.y, 245, "the chat as before")
         end
     end
     -- A side that is not 1 is the left.
@@ -4998,15 +4999,18 @@ test("0.22.0 timers: the rectangles at 100%, and the bars follow the slim bars w
     same(r["large timer icons"], { 41 - TM.HALF, 35, 291 - TM.HALF, 75 }, "large")
     same(r["large timer icons room"], { 41 - TM.HALF, 75, 291 - TM.HALF, 115 }, "room")
     same(r["small timer icons"], { 111 - TM.HALF, 8, 291 - TM.HALF, 32 }, "small")
-    same(r["buff timer bars"], { -516, 201, -340, 283 }, "bars left")
-    same(r["tracked buff icons"], { 351 - TM.HALF, 201, 458 - TM.HALF, 233 }, "tracked left")
-    eq(r.chat[2], 288)
-    -- The bars stand 4 over the pet's boxes room and start at the pet bar's left edge.
-    near(r["buff timer bars"][2], r["pet boxes room"][4] + 4, "4 over the room")
-    near(r["buff timer bars"][1], r["pet boxes room"][1], "lined up")
+    -- 0.23.0 (spec item 4): the bars on the left at the wall, 9 in, level with the player bar and
+    -- 149.6 wide; the tracked buff icons 4 over the pet boxes room from the player bar's left end,
+    -- 180 wide, on both sides; the chat at its normal spot.
+    same(r["buff timer bars"], { 9 - TM.HALF, 125, 9 - TM.HALF + 149.6, 207 }, "bars left")
+    same(r["tracked buff icons"], { -516, 201, -336, 233 }, "tracked left")
+    eq(r.chat[2], 245)
+    near(r["buff timer bars"][2], r["player bar"][2], "level with the player bar")
+    near(r["tracked buff icons"][2], r["pet boxes room"][4] + 4, "4 over the room")
+    near(r["tracked buff icons"][1], r["player bar"][1], "lined up")
     r = Plan.Rects(TM.opts(100, 1))
     same(r["buff timer bars"], { 236, 181, 412, 263 }, "bars right")
-    same(r["tracked buff icons"], { 1103 - TM.HALF, 181, 1210 - TM.HALF, 213 }, "tracked right")
+    same(r["tracked buff icons"], { -516, 201, -336, 233 }, "tracked right")
     near(r["buff timer bars"][2], r["target boxes room"][4] + 4, "4 over the target's room")
     eq(r.chat[2], 245)
     -- 110% and 120%: the icon rows end 8 short of the outer left spell panel (rounded down to a
@@ -5022,8 +5026,9 @@ test("0.22.0 timers: the rectangles at 100%, and the bars follow the slim bars w
         eq(piece(list, "CooldownViewer", "Utility").settings.IconLimit, 7)
         near(rr["large timer icons"][3], ess.anchor.x - TM.HALF, "rectangle and spot agree")
     end
-    -- With b22Panels On the slim group rises at 120% (Plan.SlimLift, 9.6): the bars, the icons
-    -- beside them and the PE button rise with it; the chat stays over the bars.
+    -- With b22Panels On the slim group rises at 120% (Plan.SlimLift, 9.6): the bars and the tracked
+    -- buff icons rise with it (0.23.0: the PE button stays under the hints box; the chat is not
+    -- raised, spec item 4).
     local Lift = TM.plan({ b22Timers = 1, b22Panels = 1 })
     for _, side in ipairs({ 0, 1 }) do
         local was, now = Plan.Rects(TM.opts(120, side)), Lift.Rects(TM.opts(120, side))
@@ -5032,17 +5037,17 @@ test("0.22.0 timers: the rectangles at 100%, and the bars follow the slim bars w
         for _, n in ipairs({ "buff timer bars", "tracked buff icons" }) do
             near(now[n][2] - was[n][2], lift, n .. " rises with the slim bars, side " .. side)
         end
-        near(now["buff timer bars"][2], (side == 0 and 201 or 181) + 9.6, "side " .. side)
+        near(now["buff timer bars"][2], (side == 0 and 125 or 181) + 9.6, "side " .. side)
         local bars = piece(Lift.Pieces(TM.opts(120, side)), "CooldownViewer", "BuffBar")
-        near(bars.anchor.y, (side == 0 and 201 or 181) + 9.6, "written spot follows")
-        if side == 0 then check(now.chat[2] >= now["buff timer bars"][4] + 5 - 1e-9, "chat over the lifted bars") end
-        near(select(3, Lift.HubSpot(TM.opts(120, side), 64)), 149 + 9.6 - 32, "PE button follows")
+        near(bars.anchor.y, (side == 0 and 125 or 181) + 9.6, "written spot follows")
+        eq(now.chat, was.chat, "the chat moved with the slim bars")
+        eq({ Lift.HubSpot(TM.opts(120, side), 64) }, { Plan.HubSpot(TM.opts(120, side), 64) }, "PE button moved")
     end
-    -- At 100% the lift is 0: 201, 181 and 288 with b22Panels On too.
-    eq(Lift.Rects(TM.opts(100, 0))["buff timer bars"][2], 201)
+    -- At 100% the lift is 0: 125, 181 and 245 with b22Panels On too.
+    eq(Lift.Rects(TM.opts(100, 0))["buff timer bars"][2], 125)
     eq(Lift.Rects(TM.opts(100, 1))["buff timer bars"][2], 181)
-    eq(Lift.Rects(TM.opts(100, 0)).chat[2], 288)
-    -- The chat's bottom with the bars on the left, at every size: 5 over the third bar, or higher.
+    eq(Lift.Rects(TM.opts(100, 0)).chat[2], 245)
+    -- The chat's bottom with the bars on the left, at every size: over the third bar.
     for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
         local rr = Lift.Rects(TM.opts(size, 0))
         check(rr.chat[2] >= rr["buff timer bars"][4] + 5 - 1e-9, size .. "%: chat over the bars")
@@ -5070,23 +5075,24 @@ test("0.22.0 timers: no timer rectangle overlaps another piece or leaves the scr
     end
 end)
 
-test("0.22.0 timers: the PE button 61 in, beside the slim bars, centred between the pet bar and the player bar", function()
+test("0.22.0 timers: the PE button, with the timers placed, 17 in and its top 201 down (0.23.0)", function()
+    -- 0.23.0 (spec item 4): no longer 61 in beside the slim bars, but under the game's input hints
+    -- box at its tallest, with either side of the bars (the timers 0.23 tests check the box).
     local Plan = TM.plan({ b22Timers = 1 })
     for _, side in ipairs({ 0, 1 }) do
         local o = TM.opts(100, side)
         -- The three button sizes of UI.lua:22-24 (56, 60 and 72 px on a 720 px screen).
-        eq({ Plan.HubSpot(o, 56 * 768 / 720) }, { "BOTTOMLEFT", 61, 149 - 28 * 768 / 720 })
-        eq({ Plan.HubSpot(o, 64) }, { "BOTTOMLEFT", 61, 117 })
-        -- The largest would reach 4.4 into the room for a second row of large icons: it sits on it.
-        eq({ Plan.HubSpot(o) }, { "BOTTOMLEFT", 61, 115 })
-        eq({ Plan.HubSpot(o, 72 * 768 / 720) }, { "BOTTOMLEFT", 61, 115 })
+        eq({ Plan.HubSpot(o, 56 * 768 / 720) }, { "BOTTOMLEFT", 17, 768 - 201 - 56 * 768 / 720 })
+        eq({ Plan.HubSpot(o, 64) }, { "BOTTOMLEFT", 17, 503 })
+        eq({ Plan.HubSpot(o) }, { "BOTTOMLEFT", 17, 768 - 201 - 72 * 768 / 720 })
+        eq({ Plan.HubSpot(o, 72 * 768 / 720) }, { Plan.HubSpot(o) })
         for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
             local r = Plan.Rects(TM.opts(size, side))
             local hub = r["round button"]
-            near(hub[1], -TM.HALF + 61, "61 in")
-            check(hub[1] + TM.HALF >= 40, "clear of the screen's edge")
-            check(r["player bar"][1] - hub[3] >= 20, size .. "%: 20 clear of the player bar, got " .. (r["player bar"][1] - hub[3]))
-            check(r["pet bar"][1] - hub[3] >= 20, size .. "%: 20 clear of the pet bar")
+            near(hub[1], -TM.HALF + 17, "17 in")
+            for _, n in ipairs({ "chat", "buff timer bars", "large timer icons room", "pet bar", "player bar" }) do
+                check(not overlapArea(hub, r[n]), size .. "%: the PE button over the " .. n)
+            end
         end
     end
 end)
@@ -5111,7 +5117,8 @@ test("0.22.0 timers: without the game's timers in the enums the pieces are skipp
     eq({ ess.anchorInfo.point, ess.anchorInfo.offsetX, ess.anchorInfo.offsetY }, { "BOTTOMRIGHT", 291, 35 })
     eq(ess.isInDefaultPosition, false)
     eq(settingValue(ess, full.setting.CooldownViewer.IconLimit), 6)
-    eq(settingValue(TM.entry(l, full.system.CooldownViewer, 4), full.setting.CooldownViewer.BarWidthScale), 50)
+    -- 0.23.0 (spec item 4): the bars on the left at Bar Width 85%, stored as 35.
+    eq(settingValue(TM.entry(l, full.system.CooldownViewer, 4), full.setting.CooldownViewer.BarWidthScale), 35)
     -- The system, the indices or the settings stripped: the system number of the full set is
     -- kept on the layout's entries, which must come out as they went in.
     for _, strip in ipairs({ "system", "index", "setting" }) do
@@ -5159,7 +5166,8 @@ test("0.22.0 timers: three Arrange pieces, listed only while placed, move their 
     local ess = piece(list, "CooldownViewer", "Essential")
     eq({ ess.anchor.x, ess.anchor.y, ess.dx, ess.dy }, { 296, 38, 5, 3 })
     local bar = piece(list, "CooldownViewer", "BuffBar")
-    near(bar.anchor.x, 164.665, "bars moved"); eq(bar.anchor.y, 205)
+    -- 0.23.0 (spec item 4): from the bars' spot at the wall, 9 and 125.
+    eq({ bar.anchor.x, bar.anchor.y }, { 7, 129 }, "bars moved")
     -- What waits for a write: the three, while placed; none of them with the row Off or Slim bars Off.
     local pend = {}
     for _, k in ipairs(Plan.Pending(o)) do pend[k] = true end
@@ -5214,17 +5222,20 @@ test("0.22.0 timers: On writes the four pieces and the chat and asks for the rel
     eq({ ess.anchorInfo.point, ess.anchorInfo.relativePoint, ess.anchorInfo.offsetX, ess.anchorInfo.offsetY }, { "BOTTOMRIGHT", "BOTTOMLEFT", 291, 35 })
     eq(settingValue(ess, 1), 6, "six large icons a row")
     eq(settingValue(ess, 3), 3, "80%")
-    eq(TM.timer(c, 4).anchorInfo.offsetY, 201)
-    eq(settingValue(TM.timer(c, 4), 11), 50, "Bar Width 100%")
-    eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, 288)
+    -- 0.23.0 (spec item 4): the bars at the wall, level with the player bar, Bar Width 85%; the
+    -- chat at its normal spot.
+    eq({ TM.timer(c, 4).anchorInfo.offsetX, TM.timer(c, 4).anchorInfo.offsetY }, { 9, 125 })
+    eq(settingValue(TM.timer(c, 4), 11), 35, "Bar Width 85%")
+    eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, 245)
     check(type(m.opts.b22TimersBefore) == "table", "what was there is kept")
-    -- The side row: the bars and the tracked buff icons move right, the chat comes back down.
+    -- The side row: the bars move right (0.23.0: the tracked buff icons stay above the player bar).
     m:CancelReload()
     choose(c, PE, "b22BarsSide", 1)
     eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 2)
     eq(reloadReason(PE), RELOAD)
     near(TM.timer(c, 4).anchorInfo.offsetX, 918.665, "bars on the right")
-    eq(TM.timer(c, 3).anchorInfo.offsetX, 1103)
+    eq(settingValue(TM.timer(c, 4), 11), 50, "Bar Width 100% on the right")
+    near(TM.timer(c, 3).anchorInfo.offsetX, 166.665, "tracked buff icons")
     eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, 245)
     -- Off: the four entries as they were, the chat at 0.21.0's spot.
     m:CancelReload()
@@ -5247,18 +5258,19 @@ end)
 test("0.22.0 timers: the log says where each piece went, the side, the chat, the PE button and the game's switch", function()
     local c, PE = TM.client({ cvar = "1" })
     choose(c, PE, "b22Timers", 1)
+    -- 0.23.0 (spec item 4): the new numbers.
     for _, line in ipairs({
         "large timer icons written at 291, 35, size 80%, 6 per row",
         "small timer icons written at 291, 8, size 80%, 7 per row",
-        "tracked buff icons written at 351, 201, size 80%, all in one row",
-        "buff timer bars written at 166.7, 201, size 80%, width 100%",
+        "tracked buff icons written at 166.7, 201, size 80%, all in one row",
+        "buff timer bars written at 9, 125, size 80%, width 85%",
         "bars on the left",
-        "chat ends at 288 (was 245)",
+        "chat ends at 245, its normal spot",
         "the game's timers are switched on",
     }) do check(TM.logged(c, line), "not logged: " .. line .. "\n" .. table.concat(TM.lines(c), "\n")) end
     local hub
     for _, l in ipairs(TM.lines(c)) do if l:find("^PE button at ") then hub = l end end
-    check(hub and hub:find("^PE button at 61, [%d.]+ %(was 10, 162%)$"), "PE button line: " .. tostring(hub))
+    check(hub and hub:find("^PE button at 17, [%d.]+ %(was 10, 162%)$"), "PE button line: " .. tostring(hub))
     for _, l in ipairs(TM.lines(c)) do check(#l <= 190, "a line too long: " .. l) end
     local c2, PE2 = TM.client({ cvar = "0" })
     choose(c2, PE2, "b22Timers", 1)
@@ -5343,8 +5355,9 @@ test("0.22.0 timers: while placed the PE button takes its new spot at once, cent
     choose(c, PE, "b22Timers", 1)
     local size = PE.UI:Metrics().hub
     local p, x, y = spot()
-    eq({ p, x }, { "BOTTOMLEFT", 61 })
-    near(y, math.max(149 - size / 2, 115), "centred on 149")
+    -- 0.23.0 (spec item 4): under the hints box, its top 201 down.
+    eq({ p, x }, { "BOTTOMLEFT", 17 })
+    near(y, 768 - 201 - size, "its top 201 down")
     choose(c, PE, "b22Timers", 0)
     eq({ spot() }, { "BOTTOMLEFT", 10, 162 })
 end)
@@ -6309,7 +6322,8 @@ test("0.22.0 in step: rows turned On while Controller layout is Off are written 
     local c5, PE5 = OL.relogin(c4)
     c5:advance(1)
     local l = OL.find(c5, NAME, 1)
-    eq({ IS.target(l), IS.chat(l), IS.icons(l) }, { 230, 288, 291 }, "the rows are On, the layout holds none of it")
+    -- 0.23.0 (spec item 4): the chat at its normal spot with the timers placed.
+    eq({ IS.target(l), IS.chat(l), IS.icons(l) }, { 230, 245, 291 }, "the rows are On, the layout holds none of it")
     eq(layoutCalls(c5), 0, "written again at the login after")
     -- A login line worked out from the plan does not say "written".
     for _, line in ipairs(IS.lines(c5, "ctrlLayout: timers: ")) do
@@ -6461,7 +6475,8 @@ test("0.22.0 in step: Turn all on, then Turn all off with no reload, leaves the 
     local n = #rawget(c.env, "PocketEssentialsDB").debug.lines
     PE.Batch.SetAll(true)
     c:advance(0.1)
-    eq(IS.chat(ours(c)), 288)
+    eq(TM.timer(c, 4).anchorInfo.offsetY, 125) -- 0.23.0 (spec item 4): the chat is no longer raised
+    eq(IS.chat(ours(c)), 245)
     PE.Batch.SetAll(false)
     c:advance(0.1)
     eq(ours(c), before, "the layout after Turn all on and Turn all off")
@@ -6710,6 +6725,251 @@ test("wheels: row On, twin of the size numbers: the real bars at 100 and 170 eit
         end
         eq(bars.bottom, { x = 0, y = 238, s = 1 }, what .. " sub-menu buttons")
     end
+end)
+
+---------------------------------------------------------------------------
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 4; rows b22Timers and b22BarsSide, 0.22.0's):
+-- the timers' layout, redone. The tracked buff icons in a row right above the player's slim
+-- bars, from the player bar's left end; the buff timer bars at the left wall (Left) or above the
+-- target bar (Right); the chat at its normal spot; the PE button under the hints box at its
+-- tallest. A 0.22.0 record (no spots) is brought to the new spots once, at a login, out of a fight.
+---------------------------------------------------------------------------
+local T23 = { SIZES = { 80, 90, 100, 110, 120 } }
+
+-- The plan of a fresh load with these rows saved (the rows that count from a reload, such as
+-- b23Wheels, are read at the load).
+function T23.plan(rows)
+    local c, PE = T.new({ saved = { options = { ctrlLayout = with(rows) } } })
+    return PE.LayoutPlan, c, PE
+end
+
+-- Every 0.22.0 and 0.23.0 row On, with the timers row as given (1 or 0).
+function T23.allRows(timers)
+    local rows = {}
+    for _, list in ipairs({ "ROWS", "ROWS23" }) do
+        local _, _, PE0 = T23.plan({})
+        for _, r in ipairs(PE0.Batch[list]) do rows[r.key] = 1 end
+    end
+    rows.b22Timers = timers
+    return T23.plan(rows)
+end
+
+test("timers 0.23: tracked buff icons start at the player bar's left end, above the pet boxes room, on both sides", function()
+    eq(TM.plan().CDM.buffIconsW, 180, "five places: 5 x 32 + 4 x 5")
+    for _, panels in ipairs({ 0, 1 }) do
+        local Plan = TM.plan({ b22Timers = 1, b22Panels = panels })
+        for _, size in ipairs(T23.SIZES) do
+            for _, side in ipairs({ 0, 1 }) do
+                local what = size .. "% side " .. side .. " panels " .. panels
+                local o = TM.opts(size, side)
+                local slim = Plan.SlimRects(o)
+                local bic = piece(Plan.Pieces(o), "CooldownViewer", "BuffIcon")
+                -- A left point, so the row starts at the bar's left end whatever the number of
+                -- tracked buffs (the game keeps a hidden place for each one).
+                eq({ bic.anchor.point, bic.anchor.relativeTo, bic.anchor.relativePoint }, { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT" }, what)
+                near(bic.anchor.x, TM.HALF + slim["player bar"][1], what .. ": at the player bar's left end")
+                near(bic.anchor.y, slim["pet boxes room"][4] + 4, what .. ": 4 over the pet boxes room")
+                eq(bic.settings, { IconSize = 3, IconPadding = 5, Orientation = 0, IconDirection = 1 }, what)
+                eq(bic.moved, true, what .. ": in default position, the game would place it")
+                local r = Plan.Rects(o)["tracked buff icons"]
+                for i, v in ipairs({ slim["player bar"][1], bic.anchor.y, slim["player bar"][1] + 180, bic.anchor.y + 32 }) do
+                    near(r[i], v, what .. ": rectangle " .. i)
+                end
+            end
+        end
+    end
+    -- At 100%: 166.7 from the left, 201 up.
+    local p = piece(TM.plan({ b22Timers = 1 }).Pieces(TM.opts(100, 1)), "CooldownViewer", "BuffIcon")
+    near(p.anchor.x, 166.665, "x"); eq(p.anchor.y, 201)
+end)
+
+test("timers 0.23: Left bars at the wall, 9 in, lowest bar level with the player bar, 149.6 wide, clear of the pet and player bars", function()
+    local C = TM.plan().CDM
+    eq({ C.version, C.wallX, C.wallWidth }, { 23, 9, 35 })
+    for _, panels in ipairs({ 0, 1 }) do
+        local Plan = TM.plan({ b22Timers = 1, b22Panels = panels })
+        for _, size in ipairs(T23.SIZES) do
+            local what = size .. "% panels " .. panels
+            local o = TM.opts(size, 0)
+            local r = Plan.Rects(o)
+            local bar = piece(Plan.Pieces(o), "CooldownViewer", "BuffBar")
+            eq({ bar.anchor.point, bar.anchor.x }, { "BOTTOMLEFT", 9 }, what)
+            near(bar.anchor.y, r["player bar"][2], what .. ": level with the player bar")
+            -- Bar Width 85%, stored as 35: 220 x 0.8 x 85 / 100 = 149.6 wide with its icon.
+            eq(bar.settings, { IconSize = 3, BarWidthScale = 35, IconPadding = 5 }, what)
+            local b = r["buff timer bars"]
+            for i, v in ipairs({ 9 - TM.HALF, bar.anchor.y, 9 - TM.HALF + 149.6, bar.anchor.y + 82 }) do
+                near(b[i], v, what .. ": rectangle " .. i)
+            end
+            for _, n in ipairs({ "pet bar", "player bar", "pet boxes room", "round button", "chat", "large timer icons room" }) do
+                check(not overlapArea(b, r[n]), what .. ": the bars overlap the " .. n)
+            end
+            check(b[3] < r["pet bar"][1] and b[3] < r["player bar"][1], what .. ": the bars reach the slim bars")
+        end
+    end
+    near(TM.plan({ b22Timers = 1 }).Rects(TM.opts(100, 0))["buff timer bars"][2], 125, "at 100%")
+end)
+
+test("timers 0.23: Right bars as 0.22.0 side 1", function()
+    local Plan = TM.plan({ b22Timers = 1 })
+    local o = TM.opts(100, 1)
+    local bar = piece(Plan.Pieces(o), "CooldownViewer", "BuffBar")
+    eq(bar.anchor.point, "BOTTOMLEFT")
+    near(bar.anchor.x, 918.665, "x"); eq(bar.anchor.y, 181)
+    eq(bar.settings, { IconSize = 3, BarWidthScale = 50, IconPadding = 5 })
+    local r = Plan.Rects(o)
+    for i, v in ipairs({ 236, 181, 412, 263 }) do near(r["buff timer bars"][i], v, "rectangle " .. i) end
+    near(r["buff timer bars"][2], r["target boxes room"][4] + 4, "4 over the target's room")
+end)
+
+test("timers 0.23: the chat keeps its normal spot on both sides", function()
+    for _, panels in ipairs({ 0, 1 }) do
+        local On, Off = TM.plan({ b22Timers = 1, b22Panels = panels }), TM.plan({ b22Timers = 0, b22Panels = panels })
+        for _, size in ipairs(T23.SIZES) do
+            for _, side in ipairs({ 0, 1 }) do
+                local what = size .. "% side " .. side .. " panels " .. panels
+                local o = TM.opts(size, side)
+                eq(piece(On.Pieces(o), "ChatFrame"), piece(Off.Pieces(o), "ChatFrame"), what .. ": the chat's piece")
+                eq(On.Rects(o).chat, Off.Rects(o).chat, what .. ": the chat's rectangle")
+                eq(On.TimerSpots(o).chatY, nil, what)
+            end
+        end
+    end
+    eq(piece(TM.plan({ b22Timers = 1 }).Pieces(TM.opts(100, 0)), "ChatFrame").anchor.y, 245)
+end)
+
+test("timers 0.23: the PE button's top is 201 down, 17 in, clear of a 520 by 188 hints box at 5, 5", function()
+    local Plan = TM.plan({ b22Timers = 1 })
+    eq(Plan.CDM.hub, { x = 17, top = 201 })
+    eq(Plan.HINTS_TALLEST, { w = 520, h = 188 })
+    -- The hints box at its tallest, while LB or RB is held, from the screen's top left, 5 in.
+    local box = { 5, 768 - 5 - 188, 5 + 520, 768 - 5 }
+    -- The three button sizes of UI.lua:22-24 (56, 60 and 72 px on a 720 px screen); nil is the largest.
+    for _, side in ipairs({ 0, 1 }) do
+        for _, size in ipairs(T23.SIZES) do
+            local o = TM.opts(size, side)
+            for _, s in ipairs({ 56 * 768 / 720, 64, 72 * 768 / 720, false }) do
+                local what = size .. "% side " .. side .. " button " .. tostring(s)
+                local point, x, y = Plan.HubSpot(o, s or nil)
+                local h = s or 72 * 768 / 720
+                eq({ point, x }, { "BOTTOMLEFT", 17 }, what)
+                local chatTop = Plan.Rects(o).chat[4]
+                if 768 - 201 - h >= chatTop then
+                    near(768 - (y + h), 201, what .. ": 201 down")
+                else
+                    -- At 120% the largest button would reach 1.8 into the chat: it stands on it.
+                    near(y, chatTop, what .. ": on the chat's top")
+                    eq(size, 120, what .. ": moved off 201 down")
+                    near(h, 72 * 768 / 720, what .. ": only the largest button is moved")
+                    near(768 - (y + h), 199.2, what)
+                end
+                local hub = { x, y, x + h, y + h }
+                check(not overlapArea(hub, box), what .. ": under the hints box")
+                check(box[2] - hub[4] >= 6.2 - 1e-9, what .. ": 6.2 under the box")
+                check(not overlapArea(hub, Plan.Rects(o).chat), what .. ": the PE button over the chat")
+            end
+        end
+    end
+end)
+
+test("timers 0.23: every 0.22 and 0.23 row on, nothing overlaps", function()
+    local On = T23.allRows(1)
+    local Off = T23.allRows(0)
+    eq(On.WheelsOn(), true, "the wheels row is not On")
+    local W = TM.HALF
+    for _, size in ipairs({ 100, 120 }) do
+        for _, side in ipairs({ 0, 1 }) do
+            local what = size .. "% side " .. side
+            local o = TM.opts(size, side)
+            local r = On.Rects(o)
+            local was = {}
+            for _, x in ipairs(Off.Overlaps(Off.Rects(o))) do was[x.a .. "|" .. x.b] = true; was[x.b .. "|" .. x.a] = true end
+            for _, x in ipairs(On.Overlaps(r)) do
+                check(was[x.a .. "|" .. x.b], what .. ": " .. x.a .. " overlaps " .. x.b .. " (" .. x.w .. " by " .. x.h .. ")")
+            end
+            for name, q in pairs(r) do
+                check(q[1] >= -W - 1e-9 and q[3] <= W + 1e-9 and q[2] >= -1e-9 and q[4] <= 768 + 1e-9, what .. ": " .. name .. " off the screen")
+            end
+            for _, n in ipairs(TM.RECTS) do check(r[n] ~= nil, what .. ": no " .. n) end
+            -- The PE button under the hints box at its tallest.
+            local box = { -W + 5, 768 - 5 - 188, -W + 525, 768 - 5 }
+            check(not overlapArea(r["round button"], box), what .. ": the PE button under the hints box")
+        end
+    end
+end)
+
+test("timers 0.23: a 0.22.0 record (no spots) is rewritten once at login, out of a fight, and logged", function()
+    local c, PE, m = TM.client()
+    local before = {}
+    for i = 1, 4 do before[i] = deepCopy(TM.timer(c, i)) end
+    local chatBefore = deepCopy(TM.entry(ours(c), SYS.ChatFrame))
+    choose(c, PE, "b22Timers", 1)
+    eq(m.opts.b22Wrote, { timers = 1, size = 100, spots = 23 }, "the record says which version wrote it")
+    -- As 0.22.0 left it: its record (no spots) and its spots for the bars and the chat.
+    m.opts.b22Wrote.spots = nil
+    local bars = TM.timer(c, 4)
+    bars.anchorInfo.offsetX, bars.anchorInfo.offsetY = 166.665, 201
+    for _, s in ipairs(bars.settings) do if s.setting == 11 then s.value = 50 end end
+    TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY = 288
+    local c2, PE2 = OL.relogin(c)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
+    eq(reloadReason(PE2), RELOAD)
+    local l = ours(c2)
+    local b = TM.entry(l, 20, 4)
+    eq({ b.anchorInfo.offsetX, b.anchorInfo.offsetY, settingValue(b, 11) }, { 9, 125, 35 }, "the bars at the wall")
+    near(TM.entry(l, 20, 3).anchorInfo.offsetX, 166.665, "the tracked buff icons")
+    eq(TM.entry(l, SYS.ChatFrame).anchorInfo.offsetY, 245, "the chat at its normal spot")
+    eq(PE2.db.options.ctrlLayout.b22Wrote.spots, 23)
+    eq(#IS.lines(c2, "timers: brought to the 0.23.0 spots at login (large timer icons, small timer icons, "
+        .. "tracked buff icons, buff timer bars, chat)"), 1, "not logged")
+    -- A second login does nothing.
+    local c3, PE3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(layoutCalls(c3), 0, "written again")
+    eq(reloadReason(PE3), nil)
+    eq(#IS.lines(c3, "brought to the 0.23.0 spots"), 0)
+    -- The row Off still puts back what was there before the row (kept by 0.22.0).
+    choose(c3, PE3, "b22Timers", 0)
+    for i = 1, 4 do eq(TM.entry(ours(c3), 20, i), before[i], "entry " .. i .. " put back") end
+    eq(TM.entry(ours(c3), SYS.ChatFrame), chatBefore)
+end)
+
+test("timers 0.23: the same login in a fight writes nothing until the fight ends", function()
+    local c, PE, m = TM.client()
+    choose(c, PE, "b22Timers", 1)
+    m.opts.b22Wrote.spots = nil
+    local c2 = OL.relogin(c, { setup = function(c3) c3.world.inCombat = true end })
+    c2:advance(1)
+    eq(layoutCalls(c2), 0, "written in a fight")
+    eq(#IS.lines(c2, "brought to the 0.23.0 spots"), 0, "logged before the write")
+    c2:leaveCombat()
+    c2:advance(0.1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "not written once the fight ended")
+    eq(TM.entry(ours(c2), 20, 4).anchorInfo.offsetX, 9)
+    eq(#IS.lines(c2, "brought to the 0.23.0 spots"), 1)
+    c2:enterCombat()
+    c2:leaveCombat()
+    c2:advance(0.1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "written twice")
+end)
+
+test("timers 0.23: the row Off still puts everything back", function()
+    local c, PE, m = TM.client()
+    local before = deepCopy(ours(c))
+    local Never = TM.plan({ b22Timers = 0 })
+    local o = TM.opts(100, 0)
+    choose(c, PE, "b22Timers", 1)
+    choose(c, PE, "b22BarsSide", 1)
+    choose(c, PE, "b22BarsSide", 0)
+    choose(c, PE, "b22Timers", 0)
+    eq(ours(c), before, "the layout with the row Off")
+    eq(m.opts.b22TimersBefore, nil)
+    eq(m.opts.b22Wrote, nil)
+    local Plan = PE.LayoutPlan
+    eq(Plan.Rects(o), Never.Rects(o))
+    eq(Plan.Pieces(o), Never.Pieces(o))
+    eq({ Plan.HubSpot(o) }, { Never.HubSpot(o) })
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

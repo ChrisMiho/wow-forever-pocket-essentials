@@ -91,19 +91,19 @@ rewriting the layout, then a reload). "Addon" means the addon draws or places it
 | PE button (round), default spot | 10 | 529.2 | 76.8 | 76.8 | Addon (Hub.lua) | No; it is in the "Move" window |
 
 Pieces and spots that exist or change only **while their 0.22.0 row is On** (the same numbers,
-from `Plan.Rects` with the owner's switches and that row On; none tested on a device):
+from `Plan.Rects` with the owner's switches and that row On; none tested on a device). The
+timers' spots are 0.23.0's (spec item 4); with the timers placed the chat keeps its spot in the
+main table on both sides (0.22.0 raised it 43 for the bars on the left):
 
 | Piece | Left | Top | Width | Height | Placed by | In Arrange |
 |---|---|---|---|---|---|---|
 | Timer icons, large (the game's Cooldown Manager, "Place the game's timers", needs Slim bars) | 41 | 693 | 250 | 40 | Layout; icons 80%, six to a row | Yes, while the row is On |
 | Room kept above the large icons (a seventh and more start a second row there) | 41 | 653 | 250 | 40 | Kept free | No |
 | Timer icons, small | 111 | 736 | 180 | 24 | Layout | Yes, while the row is On |
-| Timer bars, bars on the left (the default side) | 166.7 | 485 | 176 | 82 | Layout; width 100% (stored as 50), growing up | Yes, while the row is On |
-| Tracked buff icons, bars on the left | 351 | 535 | 107 | 32 | Layout; beside the bars | Yes, while the row is On |
-| Timer bars, bars on the right ("Buff timer bars: Right, by the target"); the large and small icons stay where they are | 918.7 | 505 | 176 | 82 | Layout | Yes, while the row is On |
-| Tracked buff icons, bars on the right | 1103 | 555 | 107 | 32 | Layout | Yes, while the row is On |
-| Chat, with the bars on the left (it ends higher; 43 above its spot in the main table) | 17 | 310 | 450 | 170 | Layout | Yes |
-| PE button, with the timers placed (the player's own moved spot is cleared once, while Controller layout is on and placed, and comes back when the timers are no longer placed) | 61 | 576.2 | 76.8 | 76.8 | Addon (Hub.lua) | No |
+| Timer bars, bars on the left ("Buff timer bars: Left, at the wall", the default side; 0.23.0) | 9 | 561 | 149.6 | 82 | Layout; at the left wall, 9 in, the lowest bar level with the player bar, growing up beside the pet bar and the player bar; width 85% (stored as 35) | Yes, while the row is On |
+| Timer bars, bars on the right ("Buff timer bars: Right, by the target"); the large and small icons stay where they are | 918.7 | 505 | 176 | 82 | Layout; width 100% (stored as 50) | Yes, while the row is On |
+| Tracked buff icons, with either side (0.23.0) | 166.7 | 535 | 180 | 32 | Layout; a row right above the player's slim bars, from the player bar's left end, growing right (room kept for five; the game keeps a place for every tracked buff, so the order in its Cooldown Manager decides where each shows) | Yes, while the row is On |
+| PE button, with the timers placed, with either side (0.23.0; the player's own moved spot is cleared once, while Controller layout is on and placed, and comes back when the timers are no longer placed) | 17 | 201 | 76.8 | 76.8 | Addon (Hub.lua); under the game's input hints box at its tallest (520 by 188 at 5, 5, while LB or RB is held), 8 under it. At Spell panel size 120% the largest button stands on the chat's top instead, 199.2 down | No |
 | Your cast bar (the game's own; row "Arrange: cast bar and focus frame" On) | 578.7 | 425 | 208 | 11 | Layout, at the Gamepad preset's spot | Yes, while the row is On |
 | Focus frame (the game's own, small size; the same row) | 1068.7 | 377 | 174 | 75 | Layout, at the Gamepad preset's spot | Yes, while the row is On; it overlaps the lower quest list as before; with "Target menu above the tooltip" On too, the lifted target frame and its tap guard cover its lowest 14 |
 | The game's target frame, invisible with Slim bars On, 174 higher so its menu opens above the tooltip ("Target menu above the tooltip"; not in `Plan.Rects`, numbers at 100% from its spot, x 395 and y 230, and its 232 by 100) | 1077.7 | 438 | 232 | 100 | Layout (piece written from BOTTOMLEFT y 56 to 230); its tap guard moves with it | No |

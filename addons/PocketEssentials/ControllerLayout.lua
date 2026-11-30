@@ -454,6 +454,10 @@ local TRACKER = { x = -5, y = -5, w = 260, h = 400 }
 -- taken at its background's size, 200 by 100 (same file, line 5; the game sizes it to what it
 -- lists, GamepadPersistentInputLegend.lua:119-123).
 local HINTS = { x = 5, y = -5, w = 200, h = 100 }
+-- 0.23.0: the same box at its tallest, while LB or RB is held: 520 wide and 188 tall, from the
+-- same corner (GamepadPersistentInputLegend.lua:312-320, 335-381). The PE button stands under it
+-- while the game's timers are placed (Plan.CDM.hub, Plan.HubSpot).
+Plan.HINTS_TALLEST = { w = 520, h = 188 }
 
 -- The options with every missing or unusable value replaced by its default.
 -- Values saved by older versions for rows that are gone are ignored.
@@ -982,30 +986,50 @@ end
 --            reaches further out, so the rows end 8 short of it there (264 and 238), and the large
 --            row holds fewer icons where six no longer fit on the screen (five at 120%)
 --   essentialY, utilityY  the two rows' bottoms: 35 and 8
---   above    the bars and the tracked buff icons start 4 over the room kept for the buff boxes
---            of their side (Plan.SLIM.boxes), so they rise with the slim bars (Plan.SlimLift)
---   iconsGap the tracked buff icons 8 right of the bars, rounded up to a whole unit
---   bars     three bars fit; with the bars on the left the chat's bottom is 5 over the third
---   hub      the PE button's left edge 61 in from the screen's: more than 40, a full button
---            away from the edge, where a hand holding the device would touch it. Centred
---            between the pet bar's top and the player bar's bottom (149 at 100%)
+--   above    the tracked buff icons, and the bars on the right, start 4 over the room kept for
+--            the buff boxes (Plan.SLIM.boxes), so they rise with the slim bars (Plan.SlimLift)
+--   bars     three bars are kept room for (a fourth grows up toward the chat's lowest lines)
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md item 4, the same rows): the layout redone.
+--   version  the spots' version, kept in the record of what the rows wrote (Snap.WroteNow), so a
+--            layout written by 0.22.0 is brought to these spots once (Snap.InStep)
+--   wallX, wallWidth  the bars on the left stand at the left wall, 9 in (8 px on the 720 px
+--            screen), the lowest bar level with the player bar, growing up beside the pet bar and
+--            the player bar. Bar Width 85%, stored as 85 - 50 = 35: 220 x 0.8 x 85 / 100 = 149.6
+--            wide with the icon (BuffBarCooldownViewerMixin:GetBarWidth, baseBarWidth 220 times
+--            the setting, CooldownViewer.lua:2312, 2356-2357, then scaled by Icon Size)
+--   buffIconsW  the tracked buff icons from the player bar's left end, a left point and growing
+--            right. The game keeps a hidden place in the row for every tracked buff, running or
+--            not (includeAsLayoutChildWhenHidden, Blizzard_CooldownViewer/CooldownViewer.xml:158-163,
+--            read at Blizzard_SharedXML/LayoutFrame.lua:38; CooldownViewer.lua:288-317, 2033-2043),
+--            and lays them from the frame's TOPLEFT growing right (LayoutFrame.lua:562-575), so a
+--            left anchor keeps the row's start at the bar's left end whatever the number tracked.
+--            Kept room: five places, 5 x 32 + 4 x 5 = 180 (on screen the pitch is
+--            (40 + 5 - 4) x 0.8 = 32.8, CooldownViewer.lua:2008, 2015-2017: five are about 163).
+--            The piece is written as moved: one "in default position" is placed by the game
+--            itself (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:350-363)
+--   hub      the PE button under the game's input hints box, with either side: its left edge
+--            17 in, its top 201 down. The box stands TOPLEFT 5, -5 and is at its tallest, 188
+--            tall and 520 wide, while LB or RB is held (Blizzard_Gamepad/UI/PersistentInputLegend/
+--            GamepadPersistentInputLegend.lua:312-320, 335-381; .xml:38-42): 5 + 188 + 8 = 201.
+--            The button keeps that spot when the hints box is switched off (Plan.HINTS_TALLEST)
+-- With either side the chat keeps its normal spot (0.22.0 raised it over the bars on the left).
 -- How the rectangles allow for the game's own spacing: the game lays the icons 4 closer than
 -- the padding says, and the bars 2 closer (CooldownViewerMixin:GetAdditionalPaddingOffset and
 -- BuffBarCooldownViewerMixin:GetAdditionalPaddingOffset, CooldownViewer.lua:2015-2017 and
 -- 2372-2374, added to the padding at 2061-2063, "to allow the icons to touch"). The rectangles
 -- below are worked out with the padding as set, so each one is a little larger than what the
 -- game draws, never smaller: six large icons are 6 x 40 + 5 x 2 = 250 wide here and about 230
--- on screen. The tracked buff icons are taken at 107 by 32 (three icons of 32, 5 apart, and one
--- to spare); a fourth one or more reaches further right, into free space.
+-- on screen. The tracked buff icons are taken at 180 by 32 (0.23.0: five places, above); a sixth
+-- one or more reaches further right, over the free space above the player bar.
 -- A large row holds at most six: a seventh starts a second row. The game lays horizontal rows
 -- from the top down (CooldownViewer.lua:2052-2056) and the piece is held by its bottom edge, so
 -- the piece grows upward: the room for that second row, the same size directly above, is kept free.
 Plan.CDM = {
     size = 80, width = 100,
     icon = { Essential = 50, Utility = 30, BuffIcon = 40 }, bar = { w = 220, h = 30, count = 3 },
-    limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 }, buffIconsW = 107,
-    right = 291, diamondGap = 8, essentialY = 35, utilityY = 8,
-    above = 4, iconsGap = 8, chatOver = 5, hubX = 61,
+    limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 }, buffIconsW = 180,
+    right = 291, diamondGap = 8, essentialY = 35, utilityY = 8, above = 4,
+    version = 23, wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
     -- Orientation Horizontal 0, IconDirection Right 1 (EditModeManagerConstantsDocumentation.lua:131-144).
     horizontal = 0, rightward = 1,
     order = { "Essential", "Utility", "BuffIcon", "BuffBar" },
@@ -1037,8 +1061,7 @@ end
 --                    rect = { left, bottom, right, top } from the screen's bottom centre,
 --                    limit (icons in a row; the bars: nil) }
 --   room     the rectangle kept for a second row of large icons
---   side     0 or 1; chatY  the least bottom of the chat (side 0 only, else nil)
---   hubMid   the PE button's centre, up from the bottom
+--   side     0 or 1
 -- No saved offset is added (the three pieces of Plan.ARRANGE get theirs where they are used):
 -- the slim bars and the spell panels are taken where the plan puts them before a player's move.
 function Plan.TimerSpots(v)
@@ -1064,21 +1087,28 @@ function Plan.TimerSpots(v)
     end
     local e = out.Essential.rect
     out.room = { e[1], e[4], e[3], e[4] + (e[4] - e[2]) }
-    local room = out.side == 1 and slim["target boxes room"] or slim["pet boxes room"]
-    local barW, barH = C.bar.w * s * C.width / 100, C.bar.h * s
+    local barH = C.bar.h * s
     local barsH = C.bar.count * barH + (C.bar.count - 1) * C.pad.buffs
-    local y = room[4] + C.above
-    local barX = half + room[1]
-    out.BuffBar = { point = "BOTTOMLEFT", x = barX, y = y, key = C.keys.BuffBar,
-        rect = { room[1], y, room[1] + barW, y + barsH },
-        settings = { IconSize = stored, BarWidthScale = C.width - 50, IconPadding = C.pad.buffs } }
-    local iconX = math.ceil(barX + barW + C.iconsGap - 1e-9)
-    local icon = C.icon.BuffIcon * s
-    out.BuffIcon = { point = "BOTTOMLEFT", x = iconX, y = y, key = C.keys.BuffIcon,
-        rect = { iconX - half, y, iconX - half + C.buffIconsW, y + icon },
+    -- 0.23.0: the tracked buff icons above the pet boxes room, from the player bar's left end.
+    local iconY = slim["pet boxes room"][4] + C.above
+    local iconX = half + slim["player bar"][1]
+    out.BuffIcon = { point = "BOTTOMLEFT", x = iconX, y = iconY, key = C.keys.BuffIcon,
+        rect = { iconX - half, iconY, iconX - half + C.buffIconsW, iconY + C.icon.BuffIcon * s },
         settings = { IconSize = stored, IconPadding = C.pad.buffs, Orientation = C.horizontal, IconDirection = C.rightward } }
-    if out.side == 0 then out.chatY = math.ceil(y + barsH + C.chatOver - 1e-9) end
-    out.hubMid = (slim["player bar"][2] + slim["pet bar"][4]) / 2
+    if out.side == 1 then
+        -- Right: above the target boxes room, as 0.22.0.
+        local room = slim["target boxes room"]
+        local y = room[4] + C.above
+        out.BuffBar = { point = "BOTTOMLEFT", x = half + room[1], y = y, key = C.keys.BuffBar,
+            rect = { room[1], y, room[1] + C.bar.w * s * C.width / 100, y + barsH },
+            settings = { IconSize = stored, BarWidthScale = C.width - 50, IconPadding = C.pad.buffs } }
+    else
+        -- Left (0.23.0): at the wall, the lowest bar level with the player bar.
+        local y = slim["player bar"][2]
+        out.BuffBar = { point = "BOTTOMLEFT", x = C.wallX, y = y, key = C.keys.BuffBar,
+            rect = { C.wallX - half, y, C.wallX - half + C.bar.w * s * (C.wallWidth + 50) / 100, y + barsH },
+            settings = { IconSize = stored, BarWidthScale = C.wallWidth, IconPadding = C.pad.buffs } }
+    end
     return out
 end
 
@@ -1236,24 +1266,23 @@ local function Rising(v)
     local tipY = frameY + UNIT.h + Plan.TOT_SPOT.y + SMALL.h + TOOLTIP.over
     local tipX = TOOLTIP.x
     if tipY + TOOLTIP.h > SCREEN_H + TRACKER.y - TRACKER.h then tipX = AURA_X end
-    -- 0.22.0 (row b22Timers): with the buff timer bars on the left the chat ends higher, over
-    -- them (Plan.TimerSpots); chatBefore is where it would be without them.
-    local chatBefore = chatY
-    local timers = Plan.TimerSpots(v)
-    if timers and timers.chatY then chatY = math.max(chatY, timers.chatY) end
-    return { hubY = hubY, chatY = chatY, tipX = tipX, tipY = tipY, chatBefore = chatBefore }
+    -- 0.23.0 (spec item 4): the chat keeps this spot with the game's timers placed too (0.22.0
+    -- raised it over the buff timer bars on the left; those now stand at the wall, under it).
+    return { hubY = hubY, chatY = chatY, tipX = tipX, tipY = tipY }
 end
 
 -- The PE button's default spot while the layout is placed: point, x, y on UIParent, in UI
 -- units, for the options (or a Spell panel size, or nil). 0.22.0 (row b22Timers): while the
--- game's timers are placed, left of the slim bars: 61 in, centred on Plan.TimerSpots' hubMid for
--- a button of `size` (nil: the largest, HUB.size), but never lower than the room kept for a
--- second row of large timer icons under it (the largest button would reach 4.4 into it at 100%).
+-- game's timers are placed, its own spot. 0.23.0 (spec item 4): under the game's input hints box
+-- at its tallest (Plan.CDM.hub), 17 in, its top 201 down, for a button of `size` (nil: the
+-- largest, HUB.size), with either side of the bars; but never lower than the chat's top, which
+-- rises with the frames (Rising): at 120% the largest button would reach 1.8 into the chat, so
+-- it stands on the chat's top, 1.8 higher and 6.2 under the hints box at its tallest.
 function Plan.HubSpot(opts, size)
-    local timers = Plan.TimerSpots(opts)
-    if timers then
+    if Plan.TimersActive(opts) then
         if type(size) ~= "number" or size <= 0 then size = HUB.size end
-        return "BOTTOMLEFT", Plan.CDM.hubX, math.max(timers.hubMid - size / 2, timers.room[4])
+        local hub = Plan.CDM.hub
+        return "BOTTOMLEFT", hub.x, math.max(SCREEN_H - hub.top - size, Rising(opts).chatY + CHAT.h)
     end
     return "BOTTOMLEFT", HUB.x, Rising(opts).hubY
 end
@@ -3770,7 +3799,7 @@ Snap.TimersLog = function(layout, e)
     end
     D("bars on the " .. (Plan.TimersSide(o) == 1 and "right" or "left"))
     local rise = Rising(o)
-    D("chat ends at " .. N(rise.chatY) .. " (was " .. N(rise.chatBefore) .. ")")
+    D("chat ends at " .. N(rise.chatY) .. ", its normal spot")
     local view = type(Snap.view) == "table" and Snap.view or o
     local size
     local ui = PE.UI
@@ -3972,7 +4001,9 @@ end
 --   more    1 when the cast bar and the focus frame were written (the row b22More)
 --   timers  1 when the game's timers were written (Plan.TimersActive: the row and Slim bars), and
 --           with them their side, the Spell panel size (sizes up to 100% place them alike, so they
---           count as 100) and the row b22Panels where it moves them (Plan.SlimLift above 0: 120%)
+--           count as 100) and the row b22Panels where it moves them (Plan.SlimLift above 0: 120%);
+--           0.23.0: and the version of their spots (spots, Plan.CDM.version). A record of 0.22.0
+--           has none, so its layout is written again once, with the 0.23.0 spots
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
@@ -3981,7 +4012,7 @@ end
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
 Snap.WROTE_ORDER = { "menuLift", "more", "timers" }
-Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" }, timers = { "timers", "side", "size", "panels" } }
+Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" }, timers = { "timers", "side", "size", "panels", "spots" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
@@ -3992,6 +4023,7 @@ Snap.WroteNow = function(o)
         side = timers and Plan.TimersSide(o) or 0,
         size = timers and math.max(Plan.PanelSize(o), Plan.PANEL_SIZE_DEFAULT) or 0,
         panels = (timers and Plan.SlimLift(o) > 0) and 1 or 0,
+        spots = timers and Plan.CDM.version or 0,
     }
 end
 Snap.WroteSet = function(done)
@@ -4040,6 +4072,9 @@ Snap.InStep = function()
         return (parts.menuLift and REWRITES.b22Menu(p)) or (parts.more and REWRITES.b22More(p))
             or (parts.timers and REWRITES.b22Timers(p)) or false
     end
+    -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
+    -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
+    if now.spots ~= 0 and (type(was.spots) == "number" and was.spots or 0) ~= now.spots then parts.spots = true end
     if Snap.RewritePieces(filter, nil, parts) and Snap.lastWrite and Snap.lastWrite.ok then
         PE:Print("The controller layout was brought in line with the 0.22.0 rows. Open the settings and tap Reload now to finish.")
     end
@@ -4132,6 +4167,19 @@ local function RunRewrites()
     for _, p in ipairs(pieces) do
         if p.system == "CooldownViewer" then
             Snap.TimersLog(state.saved[pos], e)
+            break
+        end
+    end
+    -- 0.23.0: a layout of 0.22.0's timers brought to the new spots (Snap.InStep).
+    for _, r in ipairs(list) do
+        if type(r.parts) == "table" and r.parts.spots and PE.debugOn then
+            local names, chat = {}, false
+            for _, p in ipairs(pieces) do
+                if p.system == "CooldownViewer" then names[#names + 1] = Plan.CDM.names[p.index] end
+                if p.system == "ChatFrame" then chat = true end
+            end
+            if chat then names[#names + 1] = "chat" end
+            PE:Debug("ctrlLayout", "timers: brought to the 0.23.0 spots at login (" .. table.concat(names, ", ") .. ")")
             break
         end
     end
