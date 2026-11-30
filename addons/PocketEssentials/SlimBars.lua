@@ -804,14 +804,6 @@ local function Build(S)
         bar.colour = COLOUR.friend
         bars[def.key] = bar
     end
-    -- 0.23.0 (row b23Rest): the mark is made with the bars and shows only while resting.
-    local R = PE.LayoutPlan.REST
-    restMark = Text(bars.player.frame, 14)
-    restMark:SetPoint("LEFT", bars.player.frame, "RIGHT", R.gap, 0)
-    restMark:SetText("zzz")
-    restMark:SetTextColor(1, 0.88, 0.25) -- the game's resting colour, PlayerFrame.lua:505-507
-    restMark:Hide()
-    Slim.view.rest = restMark
     local frame = Panel(S.w, S.cast.h)
     cast = { frame = frame, shown = false, since = 0 }
     cast.bar = Fill(frame, S.w, 1, S.cast.h - 2, COLOUR.cast)
@@ -835,11 +827,21 @@ end
 -- Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua:1471-1478, read as
 -- QuestArrow.lua does (guarded, a plain true only). One debug line, on a change.
 local function RestOn()
-    return PE.Batch and PE.Batch.On("b23Rest") == true
+    local plan = PE.LayoutPlan
+    return type(plan) == "table" and type(plan.RestOn) == "function" and plan.RestOn() == true
+end
+
+-- The mark is made the first time it must show, so a session with the row Off makes nothing.
+local function MakeRestMark()
+    local R, frame = PE.LayoutPlan.REST, bars.player.frame
+    restMark = Text(frame, 14)
+    restMark:SetPoint("LEFT", frame, "RIGHT", R.gap, 0)
+    restMark:SetText("zzz")
+    restMark:SetTextColor(1, 0.88, 0.25) -- the game's resting colour, PlayerFrame.lua:505-507
+    Slim.view.rest = restMark
 end
 
 local function RefreshRest()
-    if not restMark then return end
     local resting = false
     if running and RestOn() then
         local ok, answer = Game("IsResting")
@@ -847,7 +849,8 @@ local function RefreshRest()
     end
     if resting == restShown then return end
     restShown = resting
-    if resting then restMark:Show() else restMark:Hide() end
+    if resting and not restMark then MakeRestMark() end
+    if resting then restMark:Show() elseif restMark then restMark:Hide() end
     Note("rest: zzz " .. (resting and "shown (resting yes)" or "hidden (resting no)"))
 end
 

@@ -6744,13 +6744,14 @@ function T23.plan(rows)
 end
 
 -- Every 0.22.0 and 0.23.0 row On, with the timers row as given (1 or 0).
-function T23.allRows(timers)
+function T23.allRows(timers, extra)
     local rows = {}
     for _, list in ipairs({ "ROWS", "ROWS23" }) do
         local _, _, PE0 = T23.plan({})
         for _, r in ipairs(PE0.Batch[list]) do rows[r.key] = 1 end
     end
     rows.b22Timers = timers
+    for k, v in pairs(extra or {}) do rows[k] = v end
     return T23.plan(rows)
 end
 
@@ -6874,7 +6875,7 @@ end)
 
 test("timers 0.23: every 0.22 and 0.23 row on, nothing overlaps", function()
     local On = T23.allRows(1)
-    local Off = T23.allRows(0)
+    local Off = T23.allRows(0, { b23Rest = 0 }) -- the zzz Off too, so an overlap it makes fails below
     eq(On.WheelsOn(), true, "the wheels row is not On")
     local W = TM.HALF
     for _, size in ipairs({ 100, 120 }) do

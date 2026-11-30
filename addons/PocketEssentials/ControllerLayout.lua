@@ -966,7 +966,11 @@ function Plan.SlimRects(v)
         if dx ~= 0 or dy ~= 0 then
             for _, name in ipairs(Plan.ARRANGE_BY[key].rects) do
                 local q = out[name]
-                if q then q[1], q[2], q[3], q[4] = q[1] + dx, q[2] + dy, q[3] + dx, q[4] + dy end
+                if q then
+                    q[1], q[2], q[3], q[4] = q[1] + dx, q[2] + dy, q[3] + dx, q[4] + dy
+                elseif name ~= "resting mark" then -- only the resting mark may be absent (row Off)
+                    error("Plan.SlimRects: no rectangle " .. name)
+                end
             end
         end
     end

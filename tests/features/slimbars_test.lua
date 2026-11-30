@@ -1485,26 +1485,26 @@ end
 test("rest: row Off, nothing registered, no mark", function()
     local c, PE, Slim = started({ saved = restSaved(false) })
     eq(restEvent(c), 0)
-    local mark = restText(Slim)
-    check(mark ~= nil, "no mark made")
+    eq(Slim.view.rest, nil, "no mark made while the row is Off")
     c.world.resting = true
     c:fire("PLAYER_UPDATE_RESTING")
-    eq(mark:IsShown(), false)
+    eq(Slim.view.rest, nil)
     eq(notedLike(c, "^rest:"), 0)
     c:assertClean()
 end)
 
 test("rest: row On, the event shows and hides the mark, and the log says so", function()
     local c, PE, Slim = started({ saved = restSaved(true) })
-    local mark = restText(Slim)
     eq(restEvent(c), 1)
-    eq(mark:IsShown(), false)
+    eq(Slim.view.rest, nil, "not made until it must show")
     eq(noted(c, "rest: zzz hidden (resting no)"), 0, "no line without a change")
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
+    local mark = restText(Slim)
+    check(mark ~= nil, "no mark made")
     local col = st(c, mark).textColor
     near(col[1], 1, "red") near(col[2], 0.88, "green") near(col[3], 0.25, "blue")
     eq(mark:GetText(), "zzz")
-    c.world.resting = true
-    c:fire("PLAYER_UPDATE_RESTING")
     eq(mark:IsShown(), true)
     eq(noted(c, "rest: zzz shown (resting yes)"), 1)
     c:fire("PLAYER_UPDATE_RESTING") -- no change, no second line
@@ -1533,6 +1533,8 @@ end)
 
 test("rest: the mark sits just past the player bar's right end, level with it, and moves with it in Arrange", function()
     local c, PE, Slim = started({ saved = restSaved(true) })
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
     local mark = restText(Slim)
     local Plan = PE.LayoutPlan
     local pr = rectOf(c, bar(Slim, "player").frame)
@@ -1564,9 +1566,6 @@ test("rest: the mark is inside the screen and clear of every piece, at every pan
             check(r["resting mark"] ~= nil, what .. ": no mark rect")
             local q = r["resting mark"]
             check(q[1] >= -W / 2 and q[3] <= W / 2 and q[2] >= 0 and q[4] <= 768, what .. ": off the screen")
-            local plain = Plan.Rects({ slim = 1, panelSize = size, mapLook = 0 })
-            local was = {}
-            for _, x in ipairs(Plan.Overlaps(plain)) do was[x.a .. "|" .. x.b] = true end
             for _, x in ipairs(Plan.Overlaps(r)) do
                 if x.a == "resting mark" or x.b == "resting mark" then
                     check(false, what .. ": the mark overlaps " .. (x.a == "resting mark" and x.b or x.a))
