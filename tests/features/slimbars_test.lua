@@ -44,7 +44,7 @@ end
 -- runs before the load. Returns c, PE, Slim.
 local function new(opts)
     opts = opts or {}
-    local c, PE = T.new({ setup = function(c)
+    local c, PE = T.new({ saved = opts.saved, setup = function(c)
         c:addUnitFrames()
         if opts.setup then opts.setup(c) end
     end })
@@ -1466,6 +1466,126 @@ test("0.22.0 menu: the tap guards over the target frame and its target of target
     for _, key in ipairs({ "player", "pet" }) do
         sameRect(rectOf(c, Slim.view.guards[key]), rectOf(c0, Slim0.view.guards[key]), key .. " guard")
     end
+    c:assertClean()
+end)
+
+
+---------------------------------------------------------------------------
+-- 0.23.0: the resting mark (row b23Rest, spec item 3)
+---------------------------------------------------------------------------
+
+local function restSaved(on) return { options = { ctrlLayout = { b23Rest = on and 1 or 0 } } } end
+local function restText(Slim) return Slim.view.rest end
+local function restEvent(c)
+    local n = 0
+    for _, rec in ipairs(slimFrames(c)) do if rec.events.PLAYER_UPDATE_RESTING then n = n + 1 end end
+    return n
+end
+
+test("rest: row Off, nothing registered, no mark", function()
+    local c, PE, Slim = started({ saved = restSaved(false) })
+    eq(restEvent(c), 0)
+    local mark = restText(Slim)
+    check(mark ~= nil, "no mark made")
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
+    eq(mark:IsShown(), false)
+    eq(notedLike(c, "^rest:"), 0)
+    c:assertClean()
+end)
+
+test("rest: row On, the event shows and hides the mark, and the log says so", function()
+    local c, PE, Slim = started({ saved = restSaved(true) })
+    local mark = restText(Slim)
+    eq(restEvent(c), 1)
+    eq(mark:IsShown(), false)
+    eq(noted(c, "rest: zzz hidden (resting no)"), 0, "no line without a change")
+    local col = st(c, mark).textColor
+    near(col[1], 1, "red") near(col[2], 0.88, "green") near(col[3], 0.25, "blue")
+    eq(mark:GetText(), "zzz")
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
+    eq(mark:IsShown(), true)
+    eq(noted(c, "rest: zzz shown (resting yes)"), 1)
+    c:fire("PLAYER_UPDATE_RESTING") -- no change, no second line
+    eq(noted(c, "rest: zzz shown (resting yes)"), 1)
+    c.world.resting = false
+    c:fire("PLAYER_UPDATE_RESTING")
+    eq(mark:IsShown(), false)
+    eq(noted(c, "rest: zzz hidden (resting no)"), 1)
+    -- The row turned Off while running: event dropped, mark gone, no reload.
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
+    PE.db.options.ctrlLayout.b23Rest = 0
+    PE.Batch.Changed("b23Rest")
+    eq(restEvent(c), 0)
+    eq(mark:IsShown(), false)
+    PE.db.options.ctrlLayout.b23Rest = 1
+    PE.Batch.Changed("b23Rest")
+    eq(restEvent(c), 1)
+    eq(mark:IsShown(), true)
+    -- Stop drops it with the rest.
+    Slim:Stop()
+    eq(restEvent(c), 0)
+    eq(mark:IsShown(), false)
+    c:assertClean()
+end)
+
+test("rest: the mark sits just past the player bar's right end, level with it, and moves with it in Arrange", function()
+    local c, PE, Slim = started({ saved = restSaved(true) })
+    local mark = restText(Slim)
+    local Plan = PE.LayoutPlan
+    local pr = rectOf(c, bar(Slim, "player").frame)
+    local mr = rectOf(c, mark)
+    near(mr[1] - pr[3], Plan.REST.gap, "gap")
+    near((mr[2] + mr[4]) / 2, (pr[2] + pr[4]) / 2, "level with the bar")
+    local plain = Plan.SlimRects()["resting mark"]
+    near(plain[1] - Plan.SlimRects()["player bar"][3], Plan.REST.gap, "rect gap")
+    Plan.session = { arrange = 1, charOffsets = { ["player bar"] = { x = 40, y = 30 } } }
+    local moved = Plan.SlimRects()
+    local want = { plain[1] + 40, plain[2] + 30, plain[3] + 40, plain[4] + 30 }
+    sameRect(moved["resting mark"], want, "the mark's rect after the move")
+    eq(Plan.SlimRects()["resting mark"][1] - moved["player bar"][3], Plan.REST.gap)
+    local row = Plan.ARRANGE_BY["player bar"].rects
+    eq(row[#row], "resting mark")
+    Plan.session = nil
+    c:assertClean()
+end)
+
+test("rest: the mark is inside the screen and clear of every piece, at every panel size and after an Arrange move", function()
+    local c, PE = started({ saved = restSaved(true) })
+    local Plan = PE.LayoutPlan
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        for _, moved in ipairs({ false, true }) do
+            local o = { slim = 1, panelSize = size, mapLook = 0 }
+            if moved then o.arrange, o.charOffsets = 1, { ["player bar"] = { x = 20, y = 30 } } end
+            local r = Plan.Rects(o)
+            local what = size .. "%" .. (moved and " moved" or "")
+            check(r["resting mark"] ~= nil, what .. ": no mark rect")
+            local q = r["resting mark"]
+            check(q[1] >= -W / 2 and q[3] <= W / 2 and q[2] >= 0 and q[4] <= 768, what .. ": off the screen")
+            local plain = Plan.Rects({ slim = 1, panelSize = size, mapLook = 0 })
+            local was = {}
+            for _, x in ipairs(Plan.Overlaps(plain)) do was[x.a .. "|" .. x.b] = true end
+            for _, x in ipairs(Plan.Overlaps(r)) do
+                if x.a == "resting mark" or x.b == "resting mark" then
+                    check(false, what .. ": the mark overlaps " .. (x.a == "resting mark" and x.b or x.a))
+                end
+            end
+        end
+    end
+end)
+
+test("rest: Slim bars Off, nothing registered even with the row On", function()
+    local c, PE = new({ saved = restSaved(true) })
+    eq(restEvent(c), 0)
+    eq(PE.SlimBars.view.bars.player, nil)
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
+    eq(notedLike(c, "^rest:"), 0)
+    -- The row changing with the bars never started does nothing.
+    PE.Batch.Changed("b23Rest")
+    eq(restEvent(c), 0)
     c:assertClean()
 end)
 

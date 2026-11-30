@@ -208,6 +208,7 @@ function Client.new(opts)
         inCombat = false,
         mounts = {},                 -- the mount journal: { { id =, name =, icon =, usable =, favourite =, collected = }, ... }
         mounted = nil,               -- the id of the mount the player is on, or nil
+        resting = false,             -- IsResting()
         group = "none",              -- "none" | "party" | "raid"
         channels = {},               -- { { id = 1, name = "General", disabled = false }, ... }
         guild = nil,                 -- guild name, or nil
@@ -2374,6 +2375,9 @@ function Client.new(opts)
     }, { SummonByID = true, Dismiss = true })
     -- PlayerScriptDocumentation.lua:1399.
     Global("IsMounted", function() return world.mounted ~= nil end)
+    -- PlayerScriptDocumentation.lua:1471-1478. world.resting is the state; c:fire("PLAYER_UPDATE_RESTING")
+    -- (UnitDocumentation.lua:3992, no payload) is the event.
+    Global("IsResting", function() return world.resting == true end)
 
     local function ItemAt(bag, slot)
         local b = world.bags[bag]

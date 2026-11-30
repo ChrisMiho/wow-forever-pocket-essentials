@@ -521,7 +521,7 @@ Plan.ARRANGE = {
     { key = "RB targeting picture", label = "RB targeting picture", kind = "live", twin = "LB targeting picture",
       pair = "LB targeting picture", rects = { "RB targeting picture" } },
     { key = "player bar", label = "Slim bars, you and pet", kind = "live", twin = "target bar", pair = "player bar", when = "slim",
-      rects = { "player bar", "pet bar", "pet boxes room" } },
+      rects = { "player bar", "pet bar", "pet boxes room", "resting mark" } },
     { key = "target bar", label = "Slim bars, target", kind = "live", twin = "player bar", pair = "player bar", when = "slim",
       rects = { "target bar", "cast bar", "target of target bar", "target boxes room" } },
     -- Both sub-menu buttons, their prompts and where both wheels open hang on one frame of
@@ -926,6 +926,19 @@ Plan.SLIM = { x = 218, y = 141, w = 280, h = 28, health = 19, power = 6,
 -- SlimBars.lua places from these, and Plan.Rects lists them while the switch is on.
 -- 0.18.0: v as Plan.Moved takes it; each side's rectangles carry that side's offset (the
 -- pieces "player bar" and "target bar" of Plan.ARRANGE).
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md item 3, row b23Rest, Off by default): the letters
+-- "zzz" just past the player bar's inner end (the end toward the screen's middle, its right
+-- end), level with the bar, while the player rests. gap: from the bar's right end; w, h: the
+-- mark's room (14 point letters; h is the bar's height). The rectangle exists only while the
+-- row is On; SlimBars.lua draws the mark. It moves with the player bar (Plan.ARRANGE).
+Plan.REST = { gap = 4, w = 26, h = 28 }
+
+-- Whether the row b23Rest (Batch.lua) is On.
+function Plan.RestOn()
+    local batch = PE.Batch
+    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b23Rest") == true
+end
+
 function Plan.SlimRects(v)
     local S = Plan.SLIM
     local l, r, b, t = S.x, S.x + S.w, S.y, S.y + S.h
@@ -940,6 +953,10 @@ function Plan.SlimRects(v)
         ["pet boxes room"] = { -r, petBoxes, -l, petBoxes + S.boxes.h },
         ["target boxes room"] = { l, row, r - S.small.w - S.boxes.short, row + S.boxes.h },
     }
+    if Plan.RestOn() then
+        local R = Plan.REST
+        out["resting mark"] = { -l + R.gap, b, -l + R.gap + R.w, b + R.h }
+    end
     local lift = Plan.SlimLift(v) -- 0.22.0: the whole group, before the saved offsets
     if lift ~= 0 then
         for _, q in pairs(out) do q[2], q[4] = q[2] + lift, q[4] + lift end
@@ -949,7 +966,7 @@ function Plan.SlimRects(v)
         if dx ~= 0 or dy ~= 0 then
             for _, name in ipairs(Plan.ARRANGE_BY[key].rects) do
                 local q = out[name]
-                q[1], q[2], q[3], q[4] = q[1] + dx, q[2] + dy, q[3] + dx, q[4] + dy
+                if q then q[1], q[2], q[3], q[4] = q[1] + dx, q[2] + dy, q[3] + dx, q[4] + dy end
             end
         end
     end

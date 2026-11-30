@@ -210,6 +210,8 @@ local holder              -- the bars' and the tap guards' parent
 local plainFrame, ownFrame, targetFrame -- the three frames that listen
 local bars = {}           -- [key] = { def, frame, health, power, name, level, value, shown, colour, powerToken }
 local cast                -- { frame, bar, text, shown, since, onUpdate }
+local restMark            -- 0.23.0: the "zzz" beside the player bar (a font string of ours)
+local restShown = false    -- whether the mark shows now
 local guards = {}         -- [key] = the plain frame of ours over that game frame
 local guardPlaced = {}    -- [key] = true once that guard has a place (its game frame's place could be read)
 local gameAlpha = {}      -- [game frame] = its see-through as read before the first change
@@ -249,6 +251,7 @@ local function ReadApi()
     api.UnitCanAttack, api.UnitIsTapDenied = UnitCanAttack, UnitIsTapDenied
     api.UnitCastingInfo, api.UnitChannelInfo = UnitCastingInfo, UnitChannelInfo
     api.GetTime = GetTime
+    api.IsResting = IsResting
 end
 
 local function Answer(name, ok, ...)
@@ -801,6 +804,14 @@ local function Build(S)
         bar.colour = COLOUR.friend
         bars[def.key] = bar
     end
+    -- 0.23.0 (row b23Rest): the mark is made with the bars and shows only while resting.
+    local R = PE.LayoutPlan.REST
+    restMark = Text(bars.player.frame, 14)
+    restMark:SetPoint("LEFT", bars.player.frame, "RIGHT", R.gap, 0)
+    restMark:SetText("zzz")
+    restMark:SetTextColor(1, 0.88, 0.25) -- the game's resting colour, PlayerFrame.lua:505-507
+    restMark:Hide()
+    Slim.view.rest = restMark
     local frame = Panel(S.w, S.cast.h)
     cast = { frame = frame, shown = false, since = 0 }
     cast.bar = Fill(frame, S.w, 1, S.cast.h - 2, COLOUR.cast)
@@ -818,6 +829,26 @@ local function Build(S)
         guards[g.key] = guard
     end
     plainFrame, ownFrame, targetFrame = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
+end
+
+-- 0.23.0 (row b23Rest): the mark shows while the player rests. IsResting:
+-- Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua:1471-1478, read as
+-- QuestArrow.lua does (guarded, a plain true only). One debug line, on a change.
+local function RestOn()
+    return PE.Batch and PE.Batch.On("b23Rest") == true
+end
+
+local function RefreshRest()
+    if not restMark then return end
+    local resting = false
+    if running and RestOn() then
+        local ok, answer = Game("IsResting")
+        resting = ok and not IsSecret(answer) and answer == true
+    end
+    if resting == restShown then return end
+    restShown = resting
+    if resting then restMark:Show() else restMark:Hide() end
+    Note("rest: zzz " .. (resting and "shown (resting yes)" or "hidden (resting no)"))
 end
 
 -- Each bar to its rectangle of the plan; one line per bar in the debug log.
@@ -885,7 +916,9 @@ end
 
 local function OnPlainEvent(event, a1)
     if not running then return end
-    if event == "PLAYER_TARGET_CHANGED" then
+    if event == "PLAYER_UPDATE_RESTING" then
+        RefreshRest()
+    elseif event == "PLAYER_TARGET_CHANGED" then
         RefreshTarget()
     elseif event == "PLAYER_LEVEL_UP" then
         UpdateLevel(bars.player, a1)
@@ -914,6 +947,8 @@ local function Register()
         end
     end
     each(plainFrame, PLAIN_EVENTS)
+    -- 0.23.0: PLAYER_UPDATE_RESTING (UnitDocumentation.lua:3992, no payload) only while the row is On.
+    if RestOn() then each(plainFrame, { "PLAYER_UPDATE_RESTING" }) end
     each(ownFrame, OWN_EVENTS, "player", "pet")
     each(targetFrame, TARGET_EVENTS, "target")
 end
@@ -939,6 +974,8 @@ StopNow = function(why, keepGame)
     if running then
         running = false
         Unregister()
+        if restMark then restMark:Hide() end
+        restShown = false
         if cast then
             cast.shown = false
             cast.bar:SetScript("OnUpdate", nil)
@@ -1005,6 +1042,7 @@ local function StartNow(plan)
     running = true
     holder:Show()
     RefreshAll()
+    RefreshRest()
     -- Only now, with our bars showing, do the game's frames go.
     HideGame(false)
     PlaceGuards()
@@ -1089,5 +1127,19 @@ Slim["SetNames"] = function(_, mode)
             local bar = bars[def.key]
             if bar.shown then UpdateName(bar, true) end
         end
+    end)
+end
+
+-- 0.23.0: the row b23Rest changed (no reload). While the bars run, the event and the mark follow it
+-- at once; otherwise Start reads the row.
+if PE.Batch and PE.Batch.Listen then
+    PE.Batch.Listen("b23Rest", function(on)
+        if not running then return end
+        if on then
+            pcall(plainFrame.RegisterEvent, plainFrame, "PLAYER_UPDATE_RESTING")
+        else
+            pcall(plainFrame.UnregisterEvent, plainFrame, "PLAYER_UPDATE_RESTING")
+        end
+        RefreshRest()
     end)
 end
