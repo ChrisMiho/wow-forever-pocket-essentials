@@ -1619,13 +1619,14 @@ test("0.22.0 empty slots: pictures already empty when the Debug log is switched 
     c:assertClean()
 end)
 
--- 0.22.0 item 5 (spec 2026-11-27-0.22.0-parked-batch.md): bigger direction marks, row b22Marks.
-local function marksOn(PE, on) PE.db.options.ctrlLayout.b22Marks = on and 1 or nil end
+-- 0.23.0 item 6 (spec 2026-11-30-0.23.0-batch.md): round face pictures, square d-pad pictures and no
+-- small marks, row b22Marks ("Round and square pictures").
+local function shapesOn(PE, on) PE.db.options.ctrlLayout.b22Marks = on and 1 or nil end
 
-local function marksLines(c)
+local function shapeLines(c)
     local out = {}
     for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
-        local text = line:match("^%S+ ctrlLayout: (marks: .*)$")
+        local text = line:match("^%S+ ctrlLayout: (shapes: .*)$")
         if text then out[#out + 1] = text end
     end
     return out
@@ -1637,219 +1638,230 @@ local function smallShown(c, p)
     return n
 end
 
-local function partColours(c, p)
-    local out = {}
-    for _, t in ipairs(p.bigParts) do
-        local col = st(c, t).color
-        out[#out + 1] = { col[1], col[2], col[3] }
-    end
-    return out
+local PARTS = { "back", "checked", "icon", "face", "dim", "glow" }
+local SWIPE_ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+
+-- How many masks a picture's textures carry in all.
+local function maskCount(c, p)
+    local n = 0
+    for _, part in ipairs(PARTS) do n = n + #(st(c, p[part]).masks or {}) end
+    return n
 end
 
-test("0.22.0 marks: with the row Off the small glyph shows and the big mark is hidden", function()
-    local c, PE, Face = started()
-    PE:SetDebug(true)
-    for _, g in ipairs(Face.view) do
-        for _, p in ipairs(g.pics) do
-            eq(p.bigMark, nil, "no mark is built while the row is Off")
-            eq(smallShown(c, p), #p.small)
+local function everyPic(Face, fn)
+    for g, group in ipairs(Face.view) do
+        for n, p in ipairs(group.pics) do fn(p, g, n) end
+    end
+end
+
+-- A picture is round when each of its textures carries one mask with its own rect.
+local function isRound(c, p)
+    if p.round ~= true then return false end
+    for _, part in ipairs(PARTS) do
+        local masks = st(c, p[part]).masks or {}
+        if #masks ~= 1 then return false end
+        local ml, mr, mt, mb = c._rect(masks[1])
+        local tl, tr, tt, tb = c._rect(p[part])
+        if not (math.abs(ml - tl) < 1e-6 and math.abs(mr - tr) < 1e-6 and math.abs(mt - tt) < 1e-6 and math.abs(mb - tb) < 1e-6) then
+            return false
         end
     end
+    return st(c, p.cd).swipeTexture == SWIPE_ROUND
+end
+
+local function isSquare(c, p)
+    return p.round ~= true and maskCount(c, p) == 0 and (st(c, p.cd).swipeTexture or "") == ""
+end
+
+test("shapes: row Off, every picture is square with its small mark and no mask", function()
+    local c, PE, Face = started()
+    PE:SetDebug(true)
+    everyPic(Face, function(p)
+        eq(isSquare(c, p), true, "square")
+        eq(p.masks, nil, "no mask is built while the row is Off")
+        eq(smallShown(c, p), #p.small, "the small mark shows")
+    end)
     eq(#pic(Face, 1, 1).small, 6, "a d-pad glyph: backing, middle dot, four dots")
     eq(#pic(Face, 1, 5).small, 5, "a face glyph: backing and four dots")
-    eq(marksLines(c), {}, "no line while the row is Off")
-    c:assertClean()
-end)
-
--- How many frames and regions the pictures' file made.
-local function madeCount(c)
+    -- Recorded from commit 34c7455 (0.22.0 before any mark code): the same login made 108 frames and 438 regions.
     local frames, regions = 0, 0
     for _, rec in ipairs(faceFrames(c)) do
         frames = frames + 1
         regions = regions + #rec.regions
     end
-    return frames, regions
-end
-
-test("0.22.0 marks: with the row never On no mark is built; switching On builds it once, Off hides it", function()
-    local c, PE, Face = started()
-    local f0, r0 = madeCount(c)
-    -- Recorded from commit 34c7455 (0.22.0 before any mark code): the same login made 108 frames and 438 regions.
-    eq({ f0, r0 }, { 108, 438 }, "with the row Off the pictures make what 0.21.0 made")
-    for _, g in ipairs(Face.view) do
-        for _, p in ipairs(g.pics) do eq(p.bigMark, nil) end
-    end
-    marksOn(PE, true)
-    PE.Batch.Changed("b22Marks")
-    local f1, r1 = madeCount(c)
-    eq(f1 - f0, 32, "one frame per picture")
-    check(r1 > r0, "regions were made")
-    for _, g in ipairs(Face.view) do
-        for _, p in ipairs(g.pics) do
-            check(p.bigMark ~= nil, "the mark exists")
-            eq(shown(c, p.bigMark), true)
-            eq(smallShown(c, p), 0)
-        end
-    end
-    marksOn(PE, false)
-    PE.Batch.Changed("b22Marks")
-    marksOn(PE, true)
-    PE.Batch.Changed("b22Marks")
-    local f2, r2 = madeCount(c)
-    eq({ f2, r2 }, { f1, r1 }, "built once, kept")
-    marksOn(PE, false)
-    PE.Batch.Changed("b22Marks")
-    for _, g in ipairs(Face.view) do
-        for _, p in ipairs(g.pics) do
-            eq(shown(c, p.bigMark), false)
-            eq(smallShown(c, p), #p.small)
-        end
-    end
+    eq({ frames, regions }, { 108, 438 }, "with the row Off the pictures make what 0.21.0 made")
+    eq(shapeLines(c), {}, "no line while the row is Off")
     c:assertClean()
 end)
 
-test("0.22.0 marks: with the row On the big mark shows in the corner, 24 units at 42, the small glyph hidden", function()
+test("shapes: row On, face pictures round, d-pad square, no marks", function()
     local c, PE, Face = new()
-    marksOn(PE, true)
-    PE:SetDebug(true)
+    shapesOn(PE, true)
     check(Face:Start() == true, "Start failed")
-    for _, g in ipairs(Face.view) do
-        for _, p in ipairs(g.pics) do
-            eq(shown(c, p.bigMark), true)
-            eq(smallShown(c, p), 0)
-            local s = st(c, p.bigMark)
-            eq({ s.width, s.height }, { 24, 24 })
-            eq(s.points[1].point, "TOPLEFT")
-            eq(st(c, p.bigBack).color, { 0, 0, 0, 0.85 })
+    everyPic(Face, function(p, g, n)
+        if n >= 5 then
+            eq(isRound(c, p), true, "group " .. g .. " face picture " .. n .. " round")
+            eq(st(c, p.cd).swipeColor, { 0, 0, 0, 0.64 })
+            eq(p.masks.pic ~= nil and p.masks.icon ~= nil and p.masks.glow ~= nil, true)
+            eq(st(c, p.masks.pic).atlas, "CircleMask")
+            eq(st(c, p.masks.pic).atlasWrap, { "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE" })
+        else
+            eq(isSquare(c, p), true, "group " .. g .. " d-pad picture " .. n .. " square")
+            eq(p.masks, nil)
         end
-    end
-    eq(marksLines(c), { "marks: bigger marks drawn on 32 pictures (size 24)" })
+        eq(smallShown(c, p), 0, "no mark on any picture")
+    end)
+    -- The glow is drawn outside the picture: its mask is its own rect, not the picture's.
+    local p = pic(Face, 1, 5)
+    local gl, gr = c._rect(p.masks.glow)
+    local pl, pr = c._rect(p.masks.pic)
+    check(gr - gl > pr - pl, "the glow's mask is bigger than the picture's")
     c:assertClean()
 end)
 
-test("0.22.0 marks: a d-pad mark is a plus of five touching squares, the pressed arm gold, the others grey", function()
-    local c, PE, Face = new()
-    marksOn(PE, true)
-    check(Face:Start() == true, "Start failed")
-    local GOLD, GREY = { 0.95, 0.84, 0.48 }, { 0.55, 0.55, 0.53 }
-    for q = 1, 4 do
-        local p = pic(Face, 1, q)
-        eq(#p.bigParts, 5)
-        local cols = partColours(c, p)
-        eq(cols[1], GREY, "the middle")
-        for k = 1, 4 do eq(cols[k + 1], k == q and GOLD or GREY, "arm " .. k .. " of " .. q) end
-        local mid = st(c, p.bigParts[1])
-        eq({ mid.width, mid.height }, { 8, 8 })
-        -- The arms touch the middle square: a connected plus.
-        local want = { { -8, 0 }, { 0, 8 }, { 8, 0 }, { 0, -8 } }
-        for k = 1, 4 do
-            local pt = st(c, p.bigParts[k + 1]).points[1]
-            eq({ pt.x, pt.y }, want[k], "arm " .. k)
-        end
-    end
-end)
-
--- A part's rectangle (x1, y1, x2, y2) about the mark's centre.
-local function dotRect(c, t)
-    local s = st(c, t)
-    local pt = s.points[1]
-    return { pt.x - s.width / 2, pt.y - s.height / 2, pt.x + s.width / 2, pt.y + s.height / 2 }
-end
-
-test("0.22.0 marks: face dots stay apart and inside the backing at every Spell panel size", function()
-    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
-        local c, PE, Face = new()
-        marksOn(PE, true)
-        check(Face:Start(nil, size) == true, "Start failed")
-        for q = 1, 4 do
-            local p = pic(Face, 1, 4 + q)
-            for a = 1, 4 do
-                for b = a + 1, 4 do
-                    local ra, rb = dotRect(c, p.bigParts[a]), dotRect(c, p.bigParts[b])
-                    local gap = math.max(ra[1] - rb[3], rb[1] - ra[3], ra[2] - rb[4], rb[2] - ra[4])
-                    check(gap >= 1, "size " .. size .. " quad " .. q .. " dots " .. a .. "/" .. b .. " gap " .. gap)
+-- Every shown half's pictures are round when they are on the face half, square when on the d-pad half.
+local function checkShapes(c, Face, what)
+    local seen = 0
+    for g, group in ipairs(Face.view) do
+        for h = 1, 2 do
+            if group.halves[h]:IsShown() then
+                for q = 1, 4 do
+                    local p = group.pics[(h - 1) * 4 + q]
+                    local face = p.spot:sub(-5) == " face"
+                    eq(isRound(c, p), face, what .. ": " .. g .. "/" .. p.spot .. " round")
+                    eq(isSquare(c, p), not face, what .. ": " .. g .. "/" .. p.spot .. " square")
+                    seen = seen + 1
                 end
             end
-            local half = p.bigSize / 2
-            for k = 1, 4 do
-                local r = dotRect(c, p.bigParts[k])
-                check(r[1] >= -half and r[2] >= -half and r[3] <= half and r[4] <= half, "size " .. size .. " dot " .. k .. " fits")
-            end
         end
     end
-end)
+    check(seen >= 8, what .. ": pictures were checked")
+end
 
-test("0.22.0 marks: a face mark is four separate square dots, the pressed one gold and a third larger", function()
+test("shapes: each trigger state shows face buttons round and d-pad square", function()
     local c, PE, Face = new()
-    marksOn(PE, true)
+    shapesOn(PE, true)
     check(Face:Start() == true, "Start failed")
-    local GOLD, GREY = { 0.95, 0.84, 0.48 }, { 0.55, 0.55, 0.53 }
-    for q = 1, 4 do
-        local p = pic(Face, 1, 4 + q)
-        eq(#p.bigParts, 4)
-        eq(partColours(c, p), (function()
-            local t = {}
-            for k = 1, 4 do t[k] = k == q and GOLD or GREY end
-            return t
-        end)())
-        for k = 1, 4 do
-            local s = st(c, p.bigParts[k])
-            eq({ s.width, s.height }, k == q and { 8, 8 } or { 6, 6 }, "dot " .. k)
-        end
-        -- No two dots touch: every pair has a gap of at least 1 unit on one axis.
-        for a = 1, 4 do
-            for b = a + 1, 4 do
-                local ra, rb = dotRect(c, p.bigParts[a]), dotRect(c, p.bigParts[b])
-                local gx = math.max(ra[1] - rb[3], rb[1] - ra[3])
-                local gy = math.max(ra[2] - rb[4], rb[2] - ra[4])
-                check(math.max(gx, gy) >= 1, "dots " .. a .. " and " .. b .. " of quad " .. q .. " are apart")
-            end
-        end
-        local half = p.bigSize / 2
-        for k = 1, 4 do
-            local r = dotRect(c, p.bigParts[k])
-            check(r[1] >= -half and r[2] >= -half and r[3] <= half and r[4] <= half, "dot " .. k .. " fits the backing")
-        end
-    end
-end)
-
-test("0.22.0 marks: the row changing switches every picture at once, both ways, and nothing ticks", function()
-    local c, PE, Face = started()
-    PE:SetDebug(true)
-    marksOn(PE, true)
-    PE.Batch.Changed("b22Marks")
-    for _, g in ipairs(Face.view) do
-        for _, p in ipairs(g.pics) do
-            eq(shown(c, p.bigMark), true)
-            eq(smallShown(c, p), 0)
-        end
-    end
-    eq(#marksLines(c), 1)
-    marksOn(PE, false)
-    PE.Batch.Changed("b22Marks")
-    for _, g in ipairs(Face.view) do
-        for _, p in ipairs(g.pics) do
-            eq(shown(c, p.bigMark), false)
-            eq(smallShown(c, p), #p.small)
-        end
-    end
-    eq(#marksLines(c), 1, "switching Off writes nothing")
-    eq(onUpdates(c), 0)
+    checkShapes(c, Face, "rest")
+    c:pressTriggers(true, false)
+    c:advance(0.1)
+    checkState(c, Face, LT, "LT")
+    checkShapes(c, Face, "LT")
+    eq(isRound(c, pic(Face, 2, 5)), true, "inner left is round while LT is held")
+    c:pressTriggers(false, true)
+    c:advance(0.1)
+    checkState(c, Face, RT, "RT")
+    checkShapes(c, Face, "RT")
+    eq(isSquare(c, pic(Face, 3, 1)), true, "inner right is square while RT is held")
+    c:pressTriggers(true, true)
+    c:advance(0.1)
+    checkShapes(c, Face, "both")
+    c:pressTriggers(false, false)
+    c:advance(0.1)
+    checkShapes(c, Face, "released")
     c:assertClean()
 end)
 
-test("0.22.0 marks: an empty picture keeps its mark as in 0.21.0, and the row stopping leaves no listener work", function()
+test("shapes: the count and the range dot sit as the game's round buttons place them", function()
     local c, PE, Face = new()
-    marksOn(PE, true)
+    shapesOn(PE, true)
+    check(Face:Start() == true, "Start failed")
+    local round, square = pic(Face, 1, 5), pic(Face, 1, 1)
+    local cp, rp = st(c, round.count).points[1], st(c, round.range).points[1]
+    eq({ cp.point, cp.x, cp.y }, { "BOTTOMRIGHT", -11, 11 }, "round count, 7 units drawn for 28 at 42 (10.5 rounds up)")
+    eq({ rp.point, rp.x, rp.y }, { "CENTER", 11, 11 }, "round range dot, the game's +10,+10 at 40")
+    cp, rp = st(c, square.count).points[1], st(c, square.range).points[1]
+    eq({ cp.point, cp.x, cp.y }, { "BOTTOMRIGHT", -2, 2 })
+    eq({ rp.point, rp.x, rp.y }, { "TOPRIGHT", -3, -3 })
+    c:assertClean()
+end)
+
+test("shapes: On, Off, On with a cooldown, glow and dimming showing leaves no round leftover when Off", function()
+    local c, PE, Face = new()
+    PE:SetDebug(true)
+    check(Face:Start() == true, "Start failed")
+    -- The main bar's four face buttons hold the game's special icons; the LT bar's hold spells.
+    local p, button = pic(Face, 2, 5), c.barButtons.LeftCenteredAnchor[5]
+    c:setAction(button.action, { texture = 4321, start = 0, duration = 8, count = "", usable = true })
+    c:fire("SPELL_UPDATE_COOLDOWN")
+    c:spellAlert(button, true)
+    c:advance(0.1)
+    eq({ shown(c, p.cd), shown(c, p.dim), shown(c, p.glow) }, { true, true, true }, "cooldown, dimming and glow showing")
+    local before = {}
+    for _, part in ipairs(PARTS) do before[part] = st(c, p[part]).color end
+    for round = 1, 2 do
+        shapesOn(PE, true)
+        PE.Batch.Changed("b22Marks")
+        eq(isRound(c, p), true, "round " .. round)
+        eq({ shown(c, p.cd), shown(c, p.dim), shown(c, p.glow) }, { true, true, true }, "still showing, round " .. round)
+        eq(smallShown(c, p), 0)
+        shapesOn(PE, false)
+        PE.Batch.Changed("b22Marks")
+        eq(isSquare(c, p), true, "square again " .. round)
+        everyPic(Face, function(q)
+            eq(maskCount(c, q), 0, "no texture carries a mask")
+            eq(st(c, q.cd).swipeTexture or "", "", "the swipe texture is the default")
+            eq(smallShown(c, q), #q.small, "marks are back")
+        end)
+        eq(st(c, p.cd).swipeColor, { 0, 0, 0, 0.64 }, "the sweep colour as the template's")
+        local cp, rp = st(c, p.count).points[1], st(c, p.range).points[1]
+        eq({ cp.point, cp.x, cp.y }, { "BOTTOMRIGHT", -2, 2 }, "the count at its old anchor")
+        eq({ rp.point, rp.x, rp.y }, { "TOPRIGHT", -3, -3 }, "the range dot at its old anchor")
+        eq({ shown(c, p.cd), shown(c, p.dim), shown(c, p.glow) }, { true, true, true }, "still showing, Off " .. round)
+    end
+    for _, part in ipairs(PARTS) do eq(st(c, p[part]).color, before[part], part .. " colour") end
+    eq(onUpdates(c), 0, "nothing ticks")
+    Face:Stop()
+    PE.Batch.Changed("b22Marks") -- nothing runs: no error
+    c:assertClean()
+end)
+
+test("shapes: the row switched On after Start builds the masks once and keeps them", function()
+    local c, PE, Face = started()
+    local function regionsMade()
+        local n = 0
+        for _, rec in ipairs(faceFrames(c)) do n = n + #rec.regions end
+        return n
+    end
+    local r0 = regionsMade()
+    shapesOn(PE, true)
+    PE.Batch.Changed("b22Marks")
+    local r1 = regionsMade()
+    eq(r1 - r0, 16 * 3, "three masks for each of the 16 face pictures")
+    shapesOn(PE, false)
+    PE.Batch.Changed("b22Marks")
+    shapesOn(PE, true)
+    PE.Batch.Changed("b22Marks")
+    eq(regionsMade(), r1, "built once, kept")
+    c:assertClean()
+end)
+
+test("shapes: the log line counts the pictures", function()
+    local c, PE, Face = new()
+    shapesOn(PE, true)
+    PE:SetDebug(true)
+    check(Face:Start() == true, "Start failed")
+    eq(shapeLines(c), { "shapes: 16 face pictures round, 16 d-pad pictures square, marks hidden" })
+    shapesOn(PE, false)
+    PE.Batch.Changed("b22Marks")
+    eq(shapeLines(c)[2], "shapes: off: square pictures and small marks")
+    eq(#shapeLines(c), 2)
+    shapesOn(PE, true)
+    PE.Batch.Changed("b22Marks")
+    eq(shapeLines(c)[3], "shapes: 16 face pictures round, 16 d-pad pictures square, marks hidden")
+    c:assertClean()
+end)
+
+test("shapes: an empty picture keeps its round shape and its mark stays hidden", function()
+    local c, PE, Face = new()
+    shapesOn(PE, true)
     check(Face:Start() == true, "Start failed")
     emptyOn(PE, true)
     PE.Batch.Changed("b22Empty")
     c:advance(0.1)
-    local p = pic(Face, 1, 3)
-    eq(p.empty, true)
-    eq(shown(c, p.bigMark), true, "the mark stays on an empty slot")
-    Face:Stop()
-    PE.Batch.Changed("b22Marks") -- nothing runs: no error
+    local p = pic(Face, 1, 7)
+    eq(isRound(c, p), true)
+    eq(smallShown(c, p), 0)
     c:assertClean()
 end)
 

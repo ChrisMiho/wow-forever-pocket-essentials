@@ -73,11 +73,11 @@ local M_SCRIPT_REGION = list([[Show Hide SetShown IsShown IsVisible GetWidth Get
     GetBottom GetLeft GetRight EnableMouse EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
     SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints]])
 local M_REGION = list("GetAlpha SetAlpha GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
-local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated")
+local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures")
 local M_LINE = list("SetColorTexture SetTexture SetStartPoint SetEndPoint SetThickness")
 local M_FONT_INSTANCE = list("SetFont GetFont SetFontObject SetTextColor SetShadowColor SetShadowOffset SetJustifyH SetJustifyV")
 local M_FONTSTRING = list("SetText GetText SetWordWrap SetMaxLines GetStringHeight GetUnboundedStringWidth SetRotation")
-local M_FRAME = list([[GetAlpha SetAlpha GetScale SetScale GetEffectiveScale CreateTexture CreateFontString CreateLine
+local M_FRAME = list([[GetAlpha SetAlpha GetScale SetScale GetEffectiveScale CreateTexture CreateMaskTexture CreateFontString CreateLine
     CreateAnimationGroup RegisterEvent UnregisterEvent UnregisterAllEvents IsEventRegistered SetFrameStrata
     GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetHitRectInsets Raise RegisterUnitEvent]])
 local M_BUTTON = list("RegisterForClicks IsEnabled SetText GetText GetAttribute")
@@ -88,7 +88,7 @@ local M_MINIMAP = list([[GetZoom SetMaskTexture SetQuestBlobInsideAlpha SetQuest
     SetQuestBlobRingScalar SetTaskBlobInsideAlpha SetTaskBlobOutsideAlpha SetTaskBlobRingAlpha SetTaskBlobRingScalar]])
 -- FrameAPICooldownDocumentation.lua (SetCooldown is added to each Cooldown frame by
 -- CreateFrame below, so that a call is recorded rather than raising).
-local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge")
+local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge SetSwipeTexture SetSwipeColor")
 -- SimpleStatusBarAPIDocumentation.lua:229, 282, 318, 355 (0.17.0, the slim bars).
 local M_STATUSBAR = list("SetMinMaxValues SetValue SetStatusBarTexture SetStatusBarColor")
 local M_ANIMGROUP = list("CreateAnimation Play Stop SetToFinalAlpha SetScript GetScript HookScript GetParent IsForbidden")
@@ -103,6 +103,7 @@ end
 
 local TYPE_METHODS = {
     Texture = concat(M_OBJECT, M_SCRIPT_REGION, M_REGION, M_TEXTURE),
+    MaskTexture = concat(M_OBJECT, M_SCRIPT_REGION, M_REGION, M_TEXTURE),
     Line = concat(M_OBJECT, M_SCRIPT_REGION, M_REGION, M_LINE),
     FontString = concat(M_OBJECT, M_SCRIPT_REGION, M_REGION, M_FONT_INSTANCE, M_FONTSTRING),
     Frame = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME),
@@ -135,7 +136,7 @@ local SCRIPTS = {
     StatusBar = FRAME_SCRIPTS,
     AnimationGroup = list("OnPlay OnFinished OnStop OnLoop OnPause OnUpdate"),
     Alpha = list("OnPlay OnFinished OnStop OnLoop OnPause OnUpdate"),
-    Texture = {}, Line = {}, FontString = {},
+    Texture = {}, MaskTexture = {}, Line = {}, FontString = {},
 }
 local SCRIPT_SET = {}
 for t, names in pairs(SCRIPTS) do
@@ -668,11 +669,30 @@ function Client.new(opts)
         St(self).texture = path
         return path ~= nil
     end
-    function METHODS:SetAtlas(atlas)
+    -- SimpleTextureBaseAPIDocumentation.lua:368-380: (atlas, useAtlasSize, filterMode, resetTexCoords,
+    -- wrapModeHorizontal, wrapModeVertical); the wrap modes are kept for the tests.
+    function METHODS:SetAtlas(atlas, useAtlasSize, filterMode, resetTexCoords, wrapH, wrapV)
         if type(atlas) ~= "string" then error("SetAtlas(): atlas name expected", 2) end
         local st = St(self)
         st.atlas, st.texture, st.color = atlas, nil, nil
+        st.atlasWrap = { wrapH, wrapV }
     end
+    -- SimpleTextureAPIDocumentation.lua:10-18, 51-58 and the count: the masks a texture carries.
+    function METHODS:AddMaskTexture(mask)
+        if not IsWidget(mask) or W[mask].type ~= "MaskTexture" then error("AddMaskTexture(): mask texture expected", 2) end
+        local st = St(self)
+        st.masks = st.masks or {}
+        for _, m in ipairs(st.masks) do if m == mask then return end end
+        st.masks[#st.masks + 1] = mask
+    end
+    function METHODS:RemoveMaskTexture(mask)
+        if not IsWidget(mask) or W[mask].type ~= "MaskTexture" then error("RemoveMaskTexture(): mask texture expected", 2) end
+        local st = St(self)
+        for i, m in ipairs(st.masks or {}) do
+            if m == mask then table.remove(st.masks, i) break end
+        end
+    end
+    function METHODS:GetNumMaskTextures() return #(St(self).masks or {}) end
     function METHODS:GetAtlas() return St(self).atlas end
     function METHODS:GetTexture() return St(self).texture end
     -- SimpleTextureBaseAPIDocumentation.lua:185: eight numbers, the four corners.
@@ -778,6 +798,11 @@ function Client.new(opts)
     function METHODS:CreateTexture(name, layer, template, sublevel)
         if template ~= nil then error("CreateTexture(): templates are not modelled by the stand-in", 2) end
         return CreateWidget("Texture", name, self, { layer = layer, sublevel = sublevel, level = 3 })
+    end
+    -- SimpleFrameAPIDocumentation.lua:113-128 (CreateMaskTexture).
+    function METHODS:CreateMaskTexture(name, layer, template, sublevel)
+        if template ~= nil then error("CreateMaskTexture(): templates are not modelled by the stand-in", 2) end
+        return CreateWidget("MaskTexture", name, self, { layer = layer, sublevel = sublevel, level = 3 })
     end
     function METHODS:CreateLine(name, layer, template, sublevel)
         if template ~= nil then error("CreateLine(): templates are not modelled by the stand-in", 2) end
@@ -940,6 +965,17 @@ function Client.new(opts)
     -- default with CooldownFrameTemplate (Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3-10).
     function METHODS:SetDrawBling(v) St(self).drawBling = v and true or false end
     function METHODS:SetDrawEdge(v) St(self).drawEdge = v and true or false end
+    -- FrameAPICooldownDocumentation.lua:512-537: the sweep's picture and colour.
+    function METHODS:SetSwipeTexture(asset, r, g, b, a)
+        if asset ~= nil and type(asset) ~= "string" and type(asset) ~= "number" then error("SetSwipeTexture(): file path or file id expected", 2) end
+        -- The game's own button passes the texture alone (ActionBarButton.lua:253), so the colour
+        -- arguments are optional here and the colour stays as it was.
+        St(self).swipeTexture = asset
+    end
+    function METHODS:SetSwipeColor(r, g, b, a)
+        CheckNumber(r, "SetSwipeColor()"); CheckNumber(g, "SetSwipeColor()"); CheckNumber(b, "SetSwipeColor()")
+        St(self).swipeColor = { r, g, b, a or 1 }
+    end
 
     -- Animation groups (the button flash): played by c:advance().
     function METHODS:CreateAnimation(kind)

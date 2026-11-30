@@ -1,6 +1,7 @@
 Acquire	Blizzard_SharedXMLBase/Pools.lua:318
 Add	Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.lua:39
 AddAuraGroup	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:286
+AddMaskTexture	Blizzard_UnitFrame/Mainline/BuilderSpenderFrame.lua:23
 AddMessage	Blizzard_ChatFrameBase/Shared/ChatFrame.lua:35
 AddPin	Blizzard_HouseEditor/Blizzard_HouseEditorLayoutMode.lua:202
 Apply	Blizzard_SharedXMLBase/AnchorUtil.lua:602
@@ -264,6 +265,7 @@ ZoomIn	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:850
 ZoomOut	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:854
 action	Blizzard_Gamepad/UI/Radials/GamepadRadial.lua:159
 atan2	Blizzard_SharedXMLBase/Compat.lua:25
+checked	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:105
 cos	Blizzard_SharedXMLBase/Compat.lua:27
 disabled	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:343
 down	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:976
@@ -323,9 +325,9 @@ AnyShown	-
 AnyUp	-
 Api	-
 ApplyGuided	-
-ApplyMark	-
 ApplyOption	-
 ApplyScaleNow	-
+ApplyShape	-
 ApplyState	-
 ApplyTextSize	-
 AreaMetrics	-
@@ -454,6 +456,7 @@ ChoiceRow	-
 ChoiceWidth	-
 ChooseHandler	-
 ChosenTabButton	-
+CircleMask	-
 Class	-
 Classes	-
 ClassesOf	-
@@ -529,6 +532,7 @@ CreateButtons	-
 CreateDisc	-
 CreateFont	-
 CreateLine	-
+CreateMaskTexture	-
 CreateNumber	-
 CreatePanel	-
 CreatePin	-
@@ -904,7 +908,9 @@ LeftClassAction	-
 LeftInputPrompt	-
 LeftShoulderBackground	-
 Line	-
+Line23	-
 LineHeight	-
+LineOf	-
 List	-
 ListIndex	-
 Listed	-
@@ -922,12 +928,12 @@ LogAll	-
 LogDrawn	-
 LogError	-
 LogErrorBody	-
-LogMarks	-
 LogMirrors	-
 LogNameOnce	-
 LogPanels	-
 LogQuestError	-
 LogRim	-
+LogShapes	-
 Login	-
 Loot	-
 LowerMapFrame	-
@@ -938,7 +944,6 @@ MainChatWindow	-
 MainHand	-
 MainStatusTrackingBarContainer	-
 MakeArrow	-
-MakeBigMark	-
 MakeBox	-
 MakeButton	-
 MakeHandlers	-
@@ -959,7 +964,6 @@ MarkPart	-
 MarkSection	-
 MarkWhole	-
 MarkWritten	-
-MarksOn	-
 Measure	-
 MeasureCounters	-
 MeasureEnd	-
@@ -1039,6 +1043,7 @@ NeedsSwitch	-
 NewButton	-
 NewCooldown	-
 NewListDrawer	-
+NewMask	-
 NewPanel	-
 NewShape	-
 NewText	-
@@ -1286,6 +1291,7 @@ QuickOn	-
 QuickSlots	-
 QuickState	-
 ROWS	-
+ROWS23	-
 Raid	-
 RaiseTestError	-
 RangeIndicator	-
@@ -1355,6 +1361,7 @@ Relayout	-
 ReloadNow	-
 Remember	-
 RememberApplied	-
+RemoveMaskTexture	-
 RepairAllItems	-
 Replace	-
 RequestRebuild	-
@@ -1487,6 +1494,8 @@ SetSquare	-
 SetStatusBarTexture	-
 SetSuperTrackedQuestID	-
 SetSweep	-
+SetSwipeColor	-
+SetSwipeTexture	-
 SetSwitch	-
 SetTaskBlobInsideAlpha	-
 SetTaskBlobOutsideAlpha	-
@@ -1508,6 +1517,7 @@ Settings	-
 SettingsMissing	-
 SettingsShown	-
 SetupFonts	-
+ShapesOn	-
 SharedFont	-
 Short	-
 ShortPath	-
@@ -1742,6 +1752,7 @@ UseFont	-
 UsesTouch	-
 Utility	-
 VERSION	-
+VERSION23	-
 ValidPin	-
 Value	-
 Values	-
@@ -1874,6 +1885,10 @@ b22Strip	-
 b22Timers	-
 b22TimersBefore	-
 b22Wrote	-
+b23Options	-
+b23Rest	-
+b23Wheels	-
+back	-
 backing	-
 bag	-
 bagWindow	-
@@ -1884,11 +1899,8 @@ bars	-
 base	-
 batch	-
 big	-
-bigBack	-
 bigFace	-
 bigFlags	-
-bigMark	-
-bigParts	-
 biggest	-
 blizz	-
 blocked	-
@@ -1964,6 +1976,7 @@ core	-
 corner	-
 cost	-
 count	-
+countIn	-
 create	-
 ctrlArrange	-
 ctrlLayout	-
@@ -2082,6 +2095,7 @@ getIDs	-
 getInfo	-
 geterrorhandler	-
 global	-
+glow	-
 glyph	-
 glyphFill	-
 gmatch	-
@@ -2279,7 +2293,6 @@ outerLeft	-
 outerRight	-
 outline	-
 outlineModeShowLootEffectWhenDisabled	-
-over	-
 overlap	-
 owner	-
 ox	-
@@ -2295,7 +2308,6 @@ panelTabs	-
 panels	-
 parkedX	-
 parkedY	-
-part	-
 particle	-
 parts	-
 party	-
@@ -2332,6 +2344,7 @@ peTitle	-
 peWidth	-
 perf	-
 pi	-
+pic	-
 pick	-
 picked	-
 pics	-
@@ -2370,7 +2383,6 @@ pvp	-
 pw	-
 px	-
 py	-
-quad	-
 quality	-
 quest	-
 questArrow	-
@@ -2386,6 +2398,7 @@ rad	-
 raid	-
 raidGraphicsOutlineMode	-
 ran	-
+rangeIn	-
 ranged	-
 rate	-
 rawequal	-

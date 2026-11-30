@@ -25,6 +25,7 @@
 Acquire	*	ours	QD:Acquire (QuestData.lua) and the list drawer's Drawer:Acquire (Settings.lua)
 Add	*	ours	local Add in probe/PocketProbe/Trials.lua (also P.Add, used by Errors.lua): adds a trial to the probe's own list
 AddAuraGroup	probe/PocketProbe/Trials.lua	writes-known	Blizzard_CustomAuraContainer.lua:286 CustomAuraContainerSharedMixin:AddAuraGroup, reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates): registers the group and writes self.layoutOptionsByAuraGroup[auraGroup] on the container, then UpdateEventRegistrations and UpdateAllAuras; the container is one the probe made itself from CustomAuraContainerTemplate (the probe's deliberate trial)
+AddMaskTexture	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method (SimpleTextureAPIDocumentation.lua:10-18) called on the addon's own textures with the addon's own MaskTexture; Blizzard_UnitFrame/Mainline/BuilderSpenderFrame.lua:23 is the Builder-Spender bar's own method of that name, never reached from here
 AddMessage	addons/PocketEssentials/Core.lua	writes-known	Blizzard_ChatFrameBase/Shared/ChatFrame.lua:35 ChatFrameMixin:AddMessage (DEFAULT_CHAT_FRAME is a Lua ScrollingMessageFrame) calls ScrollingMessageFrameSecureMixin.AddMessage (ScrollingMessageFrame.lua:806) > ScrollingMessageFrameMixin.AddMessage (:10): writes the new entry into self.historyBuffer (CircularBuffer.lua:46 self.elements[i], headIndex), self.isDisplayDirty = true, and self.scrollOffset when the window is scrolled up; then reads self.addMessageObserver. Blizzard's comment (ScrollingMessageFrame.lua:797-802) calls the secure mixin's functions secure elevation barriers; whether that holds when ChatFrameMixin's own Lua wrapper is what the addon calls is not shown by the source
 AddPin	*	ours	local AddPin in QuestData.lua
 Apply	*	ours	Plan.Apply (ControllerLayout.lua), Arrange's own Apply (Arrange.lua, set and called as Arrange["Apply"]; the other string there is a button label) and the local Apply of LootSparkles.lua, Move.lua and UI.lua
@@ -476,6 +477,7 @@ ZoomOut	addons/PocketEssentials/MapLook.lua	engine	never called: the string is a
 action	*	engine	never called: the plain string "action" (a trial kind), or a game button's action slot number, which is read
 action	addons/PocketEssentials/Settings.lua	ours	a field of the addon's own option tables that holds its own function, run through PE:Safe
 atan2	addons/PocketEssentials/QuestArrow.lua	engine	math.atan2 of the Lua standard library, kept in a local
+checked	addons/PocketEssentials/FaceBars.lua	engine	only read as the field pic.checked, our own picture's texture (Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:105 is an unrelated chat function); never called
 cos	*	engine	math.cos of the Lua standard library (also kept in a local)
 disabled	*	engine	never called: a style name string
 down	*	engine	never called: a plain string, or a field of the addon's own tables that is read

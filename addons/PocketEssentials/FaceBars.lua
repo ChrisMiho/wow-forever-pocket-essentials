@@ -432,78 +432,93 @@ local function Scaled(n, size)
     return max(1, math.floor(n * size / BASE_BUTTON + 0.5))
 end
 
--- 0.22.0 (spec 2026-11-27-0.22.0-parked-batch.md, item 5; row "b22Marks", Off by default).
--- A bigger direction mark, drawn in the same corner as the small glyph: a connected plus in a
--- square for the d-pad, four separate dots in a square for the face buttons, the pressed part gold.
--- Round shapes were looked for and not used. A MaskTexture with the atlas "CircleMaskScalable"
--- exists in the game's source, but only in files that load for other game types (for example
--- Blizzard_Commentator/Classic/Blizzard_CommentatorUnitFrame.xml:32 and the Mainline PVP
--- interface), the addon has no round art of its own, and the test stand-in does not model masks.
--- MapLook's SetMaskTexture is the Minimap widget's own method and cannot be used on a texture.
--- So the face buttons' "round" dots are small squares: the plus (parts touching) and the
--- separate dots are what tell the two marks apart.
--- A picture's mark is built the first time the row is On (at build, or when the row is switched
--- On), once, and kept: with the row never On, no frame or texture is made for it. ShowEmpty does not
--- touch them: as in 0.21.0, an empty picture keeps its position mark.
-local MARK_BASE = 16
-local MARK_GOLD, MARK_GREY = { 0.95, 0.84, 0.48 }, { 0.55, 0.55, 0.53 }
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 6; row "b22Marks", labelled "Round and square
+-- pictures", Off by default; the row key is the one 0.22.0 gave its bigger marks, which are gone).
+-- With the row On the face half's pictures are round, as the game's own round buttons are, the d-pad
+-- half's stay square, and no picture carries a small position mark (the half and the panel say where
+-- it is). Each round picture gets three MaskTextures with the atlas "CircleMask", built the first time
+-- the row is On and kept (with the row never On nothing is made):
+--   pic  the whole picture: masks the backing and the checked highlight;
+--   icon the icon's rect: masks the icon, the button face and the dimming;
+--   glow the glow's rect: the glow is drawn outside the picture, so its mask is its own, bigger rect.
+-- Sources (Blizzard Interface, branch forever): the atlas on a MaskTexture with the wrap mode
+-- CLAMPTOBLACKADDITIVE, Blizzard_GamepadActionBars/ActionBarButton.xml:18 and, from Lua,
+-- ActionBarButton.lua:277; a colour texture masked, MainActionBarFrame.lua:415-419 (AddMaskTexture
+-- first, then the colour); the round sweep, ActionBarButton.lua:253 (SetSwipeTexture with
+-- "Interface\\CharacterFrame\\TempPortraitAlphaMask"); the range dot's spot, ActionBarButton.xml:79-81
+-- (CENTER +10, +10 on a 40 button); CreateMaskTexture, Blizzard_APIDocumentationGenerated/
+-- SimpleFrameAPIDocumentation.lua:113-128; AddMaskTexture and RemoveMaskTexture,
+-- SimpleTextureAPIDocumentation.lua:10-18 and 51-58; SetAtlas, SimpleTextureBaseAPIDocumentation.lua:368-380;
+-- SetSwipeTexture and SetSwipeColor, FrameAPICooldownDocumentation.lua:512-537. A Cooldown is a frame and
+-- cannot take a mask, so its sweep is made round by the swipe texture. Our NewCooldown sets no swipe
+-- colour, so the template's own (CooldownFrameTemplate, black at 0.64) is what is set both ways.
+-- The wrap modes passed from Lua, the sweep's darkness after SetSwipeTexture, and a removed mask
+-- ceasing to mask are not proven on the device: docs/ARCHITECTURE.md, "Unverified API".
+-- ShowEmpty does not touch the shape: an empty picture keeps its position and its mask.
+local MASK_ATLAS, MASK_WRAP = "CircleMask", "CLAMPTOBLACKADDITIVE"
+local SWIPE_ROUND, SWIPE_ALPHA = "Interface\\CharacterFrame\\TempPortraitAlphaMask", 0.64
+local ROUND_COUNT_IN, ROUND_RANGE_OUT = 7, 7 -- drawn for 28; the game's +10 on a 40 button is 7 on 28
 
-local LogMarks -- set below, after the groups exist
+local LogShapes -- set below, after the groups exist
 
-local function MarksOn()
+local function ShapesOn()
     local batch = PE.Batch
     return type(batch) == "table" and type(batch.On) == "function" and batch.On("b22Marks") == true
 end
 
-local function MakeBigMark(over, p, size, quad, dpad)
-    local m = Scaled(MARK_BASE, size)
-    local f = CreateFrame("Frame", nil, over)
-    f:SetSize(m, m)
-    f:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
-    f:SetFrameLevel(over:GetFrameLevel() + 1)
-    local parts = {}
-    local function part(w, dx, dy, colour)
-        local t = f:CreateTexture(nil, "OVERLAY")
-        t:SetSize(w, w)
-        t:SetPoint("CENTER", f, "CENTER", dx, dy)
-        t:SetColorTexture(colour[1], colour[2], colour[3], 1)
-        parts[#parts + 1] = t
-        return t
-    end
-    local back = f:CreateTexture(nil, "ARTWORK")
-    back:SetAllPoints(f)
-    back:SetColorTexture(0, 0, 0, 0.85)
-    if dpad then
-        local u = max(1, math.floor(m / 3))
-        part(u, 0, 0, MARK_GREY)
-        for k, step in ipairs(SPOT_STEPS) do part(u, step[1] * u, step[2] * u, k == quad and MARK_GOLD or MARK_GREY) end
-    else
-        local d = max(1, math.floor(m / 4))
-        -- The gold dot is a third larger; its corner must not touch a neighbour's: a gap of one unit
-        -- between a gold dot and a grey one (centres on the two axes, so the gap is step - (g + d) / 2).
-        local g = math.floor(d * 4 / 3 + 0.5)
-        local step = math.ceil((g + d) / 2) + 1
-        for k, st in ipairs(SPOT_STEPS) do
-            local big = k == quad
-            part(big and math.floor(d * 4 / 3 + 0.5) or d, st[1] * step, st[2] * step, big and MARK_GOLD or MARK_GREY)
-        end
-    end
-    f:Hide()
-    return f, back, parts, m
+-- A circle mask covering the rect of target (a texture or the picture's frame).
+local function NewMask(p, target)
+    local m = p:CreateMaskTexture()
+    m:SetAtlas(MASK_ATLAS, false, nil, nil, MASK_WRAP, MASK_WRAP)
+    m:SetAllPoints(target)
+    return m
 end
 
--- The mark shown and the small glyph hidden while the row is On, and the reverse. Builds the
--- mark when the row is On and there is none yet; with the row Off and no mark, nothing is done.
-local function ApplyMark(pic, on)
-    if on and not pic.bigMark then
-        local a = pic.markArgs
-        pic.bigMark, pic.bigBack, pic.bigParts, pic.bigSize = MakeBigMark(a.over, a.p, a.size, a.quad, a.dpad)
+-- The picture round (on) or square (off). The small marks are hidden while on, on both halves.
+local function ApplyShape(pic, on)
+    for _, t in ipairs(pic.small) do t:SetShown(not on) end
+    if pic.dpad then return end
+    if on and not pic.masks then
+        local p = pic.frame
+        if type(p.CreateMaskTexture) ~= "function" then return end
+        pic.masks = { pic = NewMask(p, p), icon = NewMask(p, pic.icon), glow = NewMask(p, pic.glow) }
     end
-    if not pic.bigMark then return end
-    for _, t in ipairs(pic.small) do
-        if on then t:Hide() else t:Show() end
+    if not pic.masks then return end
+    local m = pic.masks
+    -- Each texture with the mask it takes and the colour it shows now (nil for the icon: its texture
+    -- is the game's and is set again on the next look). Attaching comes first and the colour is set
+    -- again after it, as the game does (MainActionBarFrame.lua:415-419).
+    local parts = {
+        { pic.back, m.pic, pic.empty and { 1, 1, 1, 0.12 } or { 0, 0, 0, 0.75 } },
+        { pic.checked, m.pic, { 1, 0.82, 0, 1 } },
+        { pic.icon, m.icon },
+        { pic.face, m.icon, { FACE_COLOUR[1], FACE_COLOUR[2], FACE_COLOUR[3], 1 } },
+        { pic.dim, m.icon, { 0, 0, 0, 0.55 } },
+        { pic.glow, m.glow, { 1, 0.82, 0.2, 0.6 } },
+    }
+    for _, e in ipairs(parts) do
+        if on then
+            e[1]:AddMaskTexture(e[2])
+            if e[3] then e[1]:SetColorTexture(e[3][1], e[3][2], e[3][3], e[3][4]) end
+        else
+            e[1]:RemoveMaskTexture(e[2])
+        end
     end
-    if on then pic.bigMark:Show() else pic.bigMark:Hide() end
+    pic.round = on
+    pcall(pic.cd.SetSwipeTexture, pic.cd, on and SWIPE_ROUND or "")
+    pcall(pic.cd.SetSwipeColor, pic.cd, 0, 0, 0, SWIPE_ALPHA)
+    pic.count:ClearAllPoints()
+    pic.range:ClearAllPoints()
+    local size = pic.size
+    if on then
+        local inset = Scaled(ROUND_COUNT_IN, size)
+        pic.count:SetPoint("BOTTOMRIGHT", pic.frame, "BOTTOMRIGHT", -inset, inset)
+        local out = Scaled(ROUND_RANGE_OUT, size)
+        pic.range:SetPoint("CENTER", pic.frame, "CENTER", out, out)
+    else
+        pic.count:SetPoint("BOTTOMRIGHT", pic.frame, "BOTTOMRIGHT", -pic.countIn, pic.countIn)
+        pic.range:SetPoint("TOPRIGHT", pic.frame, "TOPRIGHT", -pic.rangeIn, -pic.rangeIn)
+    end
 end
 
 -- One picture, centred (x, y) UI units from its half's centre (parent is the half's
@@ -583,8 +598,6 @@ local function MakePicture(parent, x, y, size, quad, dpad)
         dot:SetColorTexture(1, 1, 1, k == quad and 1 or 0.35)
         pic.small[#pic.small + 1] = dot
     end
-    pic.markArgs = { over = over, p = p, size = size, quad = quad, dpad = dpad }
-    ApplyMark(pic, MarksOn())
     local rangeSize, rangeIn = Scaled(4, size), Scaled(2, size)
     pic.range = over:CreateTexture(nil, "OVERLAY")
     pic.range:SetSize(rangeSize, rangeSize)
@@ -595,6 +608,8 @@ local function MakePicture(parent, x, y, size, quad, dpad)
     pic.count = SmallText(over, Scaled(9, size))
     pic.count:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -countIn, countIn)
     pic.count:SetJustifyH("RIGHT")
+    pic.dpad, pic.size, pic.countIn, pic.rangeIn = dpad, size, countIn, rangeIn
+    ApplyShape(pic, ShapesOn())
     return pic
 end
 
@@ -779,7 +794,7 @@ local function Build(size)
         end
         groups[gi] = g
     end
-    LogMarks()
+    LogShapes()
     LogPanels(face)
     return true
 end
@@ -1148,29 +1163,33 @@ local function ForgetDim()
     end
 end
 
--- The line for the bigger marks: how many pictures carry one now, written only while the row is On.
-function LogMarks()
-    if not PE.debugOn or not MarksOn() then return end
-    local n, units = 0, 0
+-- The line for the shapes: how many pictures are round and square now, written only while the Debug
+-- log is on. changed is true when the row was just switched, which also writes the Off line.
+function LogShapes(changed)
+    if not PE.debugOn then return end
+    if not ShapesOn() then
+        if changed then PE:Debug(KEY, "shapes: off: square pictures and small marks") end
+        return
+    end
+    local face, dpad = 0, 0
     for _, g in ipairs(groups) do
         for _, pic in ipairs(g.pics) do
-            if pic.bigMark then n = n + 1 end
-            units = pic.bigSize or units
+            if pic.round then face = face + 1 elseif pic.dpad then dpad = dpad + 1 end
         end
     end
-    PE:Debug(KEY, "marks: bigger marks drawn on " .. n .. " pictures (size " .. units .. ")")
+    PE:Debug(KEY, "shapes: " .. face .. " face pictures round, " .. dpad .. " d-pad pictures square, marks hidden")
 end
 
--- The row b22Marks changed: each picture's mark is switched at once. Registered once at load.
-local marksRows = PE.Batch
-if type(marksRows) == "table" and type(marksRows.Listen) == "function" then
-    marksRows.Listen("b22Marks", Guard(function()
+-- The row b22Marks changed: each picture's shape is switched at once. Registered once at load.
+local shapeRows = PE.Batch
+if type(shapeRows) == "table" and type(shapeRows.Listen) == "function" then
+    shapeRows.Listen("b22Marks", Guard(function()
         if not running then return end
-        local on = MarksOn()
+        local on = ShapesOn()
         for _, g in ipairs(groups) do
-            for _, pic in ipairs(g.pics) do ApplyMark(pic, on) end
+            for _, pic in ipairs(g.pics) do ApplyShape(pic, on) end
         end
-        LogMarks()
+        LogShapes(true)
     end))
 end
 
