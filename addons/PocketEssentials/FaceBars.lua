@@ -43,7 +43,8 @@ local ADDON_NAME, PE = ...
 -- Each picture takes the mouse, and under the pictures one plain frame per side
 -- takes the mouse over that side's inner diamond and both real bars under it, so a
 -- tap between two pictures (or the game's cursor) never reaches a hidden button
--- (the outer diamonds have no real bar under them): the real bars take taps at
+-- (the outer diamonds have no real bar under them; 0.23.0, row b23Wheels: the bars at a
+-- spot of their own get two more such frames, BackingRects): the real bars take taps at
 -- see-through 0 (enableMouse,
 -- G/ActionBarTemplates.xml:606-699). Nothing is ever written into Blizzard's tables or
 -- frames except the four anchors' see-through (SetAlpha is not a protected call:
@@ -159,6 +160,13 @@ local STATES_DEFAULT = {
 -- until 0.19.0 (87 and 45), with the panels of the built-in arrangement.
 local function BarRect(x, y) return { x - 62.4, y - 20.4, x + 62.4, y + 20.4 } end
 local REAL_DEFAULT = { main = BarRect(-170, 71), lt = BarRect(-170, 29), rt = BarRect(170, 71), both = BarRect(170, 29) }
+-- 0.23.0 (row b23Wheels On at the login, ControllerLayout.lua Plan.WheelsOn): all four at 100 up,
+-- the two of a side on one spot, whatever the Arrange moves (Plan.WHEELS).
+local REAL_WHEELS = { main = BarRect(-170, 100), lt = BarRect(-170, 100), rt = BarRect(170, 100), both = BarRect(170, 100) }
+-- 0.23.0: the d-pad's left button reaches 108 from its bar's centre (offset -92, 32 across,
+-- G/ActionBarStyles.lua:22, 182), the bar's edge 104 (208 across, :172): the frame over a side's
+-- bars takes those 4 (at the bar's scale) in on its left.
+local DPAD_REACH = 108 / 104
 -- The frames under the pictures that take a tap: each side's inner diamond and real
 -- bars plus this margin, but never past the player and target frames, whose boxes
 -- start 395 either side of the centre (ControllerLayout.lua, FRAME_X). With the
@@ -235,6 +243,7 @@ local panelScale = 1      -- the Spell panel size as a fraction, read at Build: 
 local builtSize           -- that size in percent, once built
 local states              -- Plan.FaceStates (or the default), read at Build
 local backings = {}       -- [1] left, [2] right: the plain frames under the pictures that take a tap
+                          -- (0.23.0, row b23Wheels: and [3] left, [4] right, over the real bars)
 local buttonPic = {}      -- [real button] = picture, for the buttons bound now
 local hooked = {}         -- [real button or Blizzard frame] = true: its hooks are on
 local callbackSet, alertsHooked, pageHooked, mainHooked = false, false, false, false
@@ -248,9 +257,12 @@ local Flush, OnUpdate     -- set below
 local emptyLogOn          -- 0.22.0 (row b22Empty): the Debug log was on at the last Flush
 
 -- Read only, for the offline tests and for looking around in /dump: the groups, their
--- halves and pictures, and the two frames under them. Never written from outside.
+-- halves and pictures, and the frames under them. Never written from outside.
 Face.view = groups
 Face.backing = backings
+-- 0.23.0: where each of those frames was last put, { left, bottom, right, top } from the screen's
+-- bottom centre, for ControllerLayout.lua's "wheels:" line (row b23Wheels).
+Face.backingRects = {}
 
 local function IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) == true
@@ -678,12 +690,22 @@ local function IsRect(r)
         and type(r[3]) == "number" and type(r[4]) == "number"
 end
 
+-- 0.23.0: whether the row b23Wheels was On at the login (ControllerLayout.lua's Plan.WheelsOn;
+-- false without it).
+local function WheelsOn()
+    local plan = PE.LayoutPlan
+    local fn = type(plan) == "table" and plan.WheelsOn
+    if type(fn) ~= "function" then return false end
+    local ok, on = pcall(fn)
+    return ok and on == true
+end
+
 -- The four real bars' rectangles at that size: ControllerLayout.lua's, when it has them
--- (the copy is at 100%).
+-- (the copy is at 100%; 0.23.0: at the row b23Wheels' spot while it is On).
 local function RealBars(size)
     return FromPlan("RealBarRects", function(r)
         return type(r) == "table" and IsRect(r.main) and IsRect(r.lt) and IsRect(r.rt) and IsRect(r.both)
-    end, size) or REAL_DEFAULT
+    end, size) or (WheelsOn() and REAL_WHEELS or REAL_DEFAULT)
 end
 
 local function Grow(box, l, b, r, t)
@@ -695,14 +717,20 @@ end
 -- centre, [2] the inner-right diamond and the real bars right of it, each grown by
 -- the margin and cut at the player and target frames and under the targeting pictures.
 -- face is at 100%, s the Spell panel size as a fraction; spots are at that size.
+-- 0.23.0 (row b23Wheels On at the login): four. The bars sit at a spot of their own, over the
+-- panels' top, so [1] and [2] are the inner panels alone (grown and cut as before), and [3] and
+-- [4] the two bars left and right of the centre, exactly, with the d-pad's left button (DPAD_REACH).
 local function BackingRects(face, spots, s, size)
     local boxes = { { huge, huge, -huge, -huge }, { huge, huge, -huge, -huge } }
     local hw, hh = (face.dx + face.button / 2) * s, (face.dy + face.button / 2) * s
     for side, c in ipairs({ spots.inner.left, spots.inner.right }) do
         Grow(boxes[side], c.x - hw, c.y - hh, c.x + hw, c.y + hh)
     end
+    local wheels = WheelsOn()
+    local bars = wheels and { { huge, huge, -huge, -huge }, { huge, huge, -huge, -huge } } or boxes
     for _, r in pairs(RealBars(size)) do
-        Grow(boxes[(r[1] + r[3]) < 0 and 1 or 2], r[1], r[2], r[3], r[4])
+        local left = wheels and (r[1] + r[3]) / 2 - (r[3] - r[1]) / 2 * DPAD_REACH or r[1]
+        Grow(bars[(r[1] + r[3]) < 0 and 1 or 2], left, r[2], r[3], r[4])
     end
     -- 0.18.0 (Arrange it yourself): an inner panel the player moved takes its two cuts with
     -- it, so the frame under it keeps its shape and still lies under every picture and real
@@ -719,6 +747,7 @@ local function BackingRects(face, spots, s, size)
         if side == 1 then box[1] = max(box[1], -FRAME_EDGE + dx) else box[3] = min(box[3], FRAME_EDGE + dx) end
         box[4] = min(box[4], SHOULDER_BOTTOM + dy)
     end
+    if wheels then boxes[3], boxes[4] = bars[1], bars[2] end
     return boxes
 end
 
@@ -767,6 +796,7 @@ local function Build(size)
         f:SetSize(r[3] - r[1], r[4] - r[2])
         f:EnableMouse(true)
         backings[side] = f
+        Face.backingRects[side] = r
     end
     local w, h = 2 * face.dx + face.button, 2 * face.dy + face.button
     for gi, def in ipairs(GROUPS) do
@@ -1628,8 +1658,9 @@ function Public.Reason()
 end
 
 -- 0.18.0 (Arrange it yourself): the spots read again from the plan, and the panels and the
--- two frames under them placed there. For a move made while the pictures show; a session
--- that starts with the pieces moved is built there by Build. Our own frames only. Out of a
+-- frames under them placed there (two; four with the row b23Wheels, a count fixed at the
+-- login). For a move made while the pictures show; a session that starts with the pieces
+-- moved is built there by Build. Our own frames only. Out of a
 -- fight (its one caller, ControllerLayout.lua's placement, runs there). True when placed.
 function Public.Place()
     if not holder or not builtSize or PE:InCombat() then return false end
@@ -1644,6 +1675,7 @@ function Public.Place()
             f:ClearAllPoints()
             f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOM", r[1], r[2])
             f:SetSize(r[3] - r[1], r[4] - r[2])
+            Face.backingRects[side] = r
         end
     end
     LogPanels(face)

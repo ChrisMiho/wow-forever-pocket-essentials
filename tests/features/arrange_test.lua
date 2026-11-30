@@ -2191,4 +2191,142 @@ test("0.22.0 more: the Arrange window lists the cast bar and the focus frame onl
     check(not s3["focus frame"], "the focus frame is listed though left alone")
 end)
 
+---------------------------------------------------------------------------
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 2; row b23Wheels, counts from the next reload):
+-- with the row On the real bars keep a spot of their own, 100 up, whatever the panels' moves
+---------------------------------------------------------------------------
+
+local AW = { ROW = { b23Wheels = 1 } }
+-- The plan of a fresh load with the row saved On.
+function AW.plan()
+    local c, PE = T.new({ saved = { options = { ctrlLayout = { b23Wheels = 1 } } } })
+    return PE.LayoutPlan, c, PE
+end
+-- Both inner panels moved by (30, 40), saved for this character.
+function AW.char()
+    return { ctrlArrange = { offsets = { ["inner left diamond"] = { x = 30, y = 40 }, ["inner right diamond"] = { x = 30, y = 40 } } } }
+end
+-- The frames that take a tap, as { left, bottom, right, top } from the screen's bottom centre.
+function AW.guards(c, PE)
+    local out = {}
+    for i, f in ipairs(PE.FaceBars.backing) do
+        local l, r, t, b = c._rect(f)
+        out[i] = { l - W / 2, b, r - W / 2, t }
+    end
+    return out
+end
+function AW.lines(c)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ ctrlLayout: (wheels: .*)$")
+        if text then out[#out + 1] = text end
+    end
+    return out
+end
+
+test("wheels: row On, twin of the plan: the real bars stay at their own spot when a panel moves", function()
+    local Plan = AW.plan()
+    for _, size in ipairs(SIZES) do
+        local bars, rects = Plan.BarSpots(size), Plan.RealBarRects(size)
+        for _, key in ipairs({ "inner left diamond", "inner right diamond", "outer left diamond" }) do
+            local v = moved(key, -8, 12, { panelSize = size })
+            eq(Plan.BarSpots(v), bars, size .. "% " .. key .. " moved a bar")
+            eq(Plan.RealBarRects(v), rects, size .. "% " .. key .. " moved a real bar")
+        end
+        near(bars.top.x, -170, size .. "% main x")
+        near(bars.both.y, 100, size .. "% LT+RT y")
+        -- The panels themselves still move.
+        local spots = Plan.FaceSpots(moved("inner left diamond", -8, 12, { panelSize = size }))
+        near(spots.inner.left.x, Plan.FaceSpots(size).inner.left.x - 8, size .. "% the panel moved")
+    end
+    eq(Plan.BarSpots(moved("spell wheels", 40, 30)).bottom, { x = 0, y = 268, s = 1 })
+end)
+
+test("wheels: row On, twin of arrange off: the real bars at their own spot, 100 up", function()
+    local char = { ctrlArrange = { offsets = { ["inner left diamond"] = { x = 20, y = 10 } }, alone = {} } }
+    local c, PE = client({ arrange = 0, off = true, char = char, more = AW.ROW })
+    PE:SetModuleEnabled("ctrlLayout", true)
+    c:advance(0.1)
+    c:fire("PLAYER_ENTERING_WORLD")
+    c:advance(0.1)
+    local spots = PE.LayoutPlan.BarSpots(100)
+    local f = barFrames(c)
+    for _, spot in ipairs({ "top", "left", "right", "both", "bottom" }) do
+        local x, y = barAt(c, f[spot])
+        near(x, spots[spot].x, spot .. " x")
+        near(y, spots[spot].y, spot .. " y")
+    end
+    near(spots.top.x, -170, "main x")
+    near(spots.top.y, 100, "main y")
+    near(spots.both.x, 170, "LT+RT x")
+    near(spots.both.y, 100, "LT+RT y")
+    eq(spots.bottom.y, 238)
+end)
+
+test("wheels: row On, twin of another Spell panel size: the panels take their offsets, the real bars do not", function()
+    local char = { ctrlArrange = { offsets = { ["inner left diamond"] = { x = -20, y = 10 }, ["outer right diamond"] = { x = 6, y = 0 } } } }
+    for _, size in ipairs({ 80, 120 }) do
+        local c, PE = client({ panelSize = size, char = char, more = AW.ROW })
+        local f = barFrames(c)
+        local x, y = barAt(c, f.top)
+        near(x, -170, size .. "% main bar x")
+        near(y, 100, size .. "% main bar y")
+        near(c._state(f.top).scale, 0.6 * size / 100, size .. "% main bar scale")
+        x, y = barAt(c, f.right)
+        near(x, 170, size .. "% RT bar x")
+        near(y, 100, size .. "% RT bar y")
+        local spots = PE.LayoutPlan.FaceSpots({ panelSize = size, arrange = 0 })
+        local hp = c._state(PE.FaceBars.view[1].halves[1]).points[1]
+        near(hp.x * size / 100, spots.inner.left.x - 20, size .. "% main d-pad panel x")
+        near(hp.y * size / 100, spots.inner.left.y + 10, size .. "% main d-pad panel y")
+        eq(reloadReason(PE), nil)
+    end
+end)
+
+test("wheels: row On, every point of the real bars lies under a guard", function()
+    for _, size in ipairs(SIZES) do
+        for _, char in ipairs({ false, true }) do
+            local what = size .. "%" .. (char and ", the inner panels moved by 30, 40" or "")
+            local c, PE = client({ panelSize = size, char = char and AW.char() or nil, more = AW.ROW })
+            local guards = AW.guards(c, PE)
+            eq(#guards, 4, what .. ": four frames that take a tap")
+            for bar, r in pairs(PE.LayoutPlan.RealBarRects(size)) do
+                near((r[2] + r[4]) / 2, 100, what .. ": the " .. bar .. " bar's centre")
+                -- Every 2 units across and up, and the far edges.
+                local n = 0
+                for i = 0, math.ceil((r[3] - r[1]) / 2) do
+                    local x = math.min(r[1] + 2 * i, r[3])
+                    for j = 0, math.ceil((r[4] - r[2]) / 2) do
+                        local y = math.min(r[2] + 2 * j, r[4])
+                        local under = false
+                        for _, g in ipairs(guards) do
+                            if x >= g[1] - 1e-6 and x <= g[3] + 1e-6 and y >= g[2] - 1e-6 and y <= g[4] + 1e-6 then under = true break end
+                        end
+                        if not under then error(what .. ": the " .. bar .. " bar's point " .. x .. ", " .. y .. " is under no guard") end
+                        n = n + 1
+                    end
+                end
+                check(n > 100, what .. ": too few points sampled: " .. n)
+            end
+            c:assertClean()
+        end
+    end
+end)
+
+test("wheels: the log at each placement says where the bars are, where they were and the two guards", function()
+    local c, PE = client({ debug = true, char = AW.char(), more = AW.ROW })
+    local lines = AW.lines(c)
+    check(#lines >= 1, "no wheels line")
+    eq(lines[#lines], "wheels: real bars at -170, 100 and 170, 100 (were -140, 111 and 200, 111), "
+        .. "guards -234.8, 79.6, -107.6, 120.4 and 105.2, 79.6, 232.4, 120.4")
+    -- The game re-anchors the bars: placed again, one more line.
+    local n = #lines
+    c.env.GamepadMainActionBarFrame.PageUnit:RefreshCompactLayout()
+    c:advance(0.1)
+    eq(#AW.lines(c), n + 1)
+    -- Row Off: no such line.
+    local c2 = client({ debug = true, char = AW.char() })
+    eq(AW.lines(c2), {})
+end)
+
 return { known = KNOWN_FAILURES }

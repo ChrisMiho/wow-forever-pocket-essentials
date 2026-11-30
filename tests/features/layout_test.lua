@@ -6564,4 +6564,152 @@ test("0.22.0 own layout: one found already saved under the character's name is r
     eq(c3.world.layouts.activeLayout, shared)
 end)
 
+---------------------------------------------------------------------------
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 2; row b23Wheels, Off by default, counts from
+-- the next reload): the four real bars at a spot of their own, 100 up, so a spell's own wheel
+-- (FlyoutRadial.lua:200-224, centred on the button; its choices 60 out with 36 icons, :25, 28,
+-- so about 78 clear all round) opens inside the screen.
+---------------------------------------------------------------------------
+local WH = {}
+-- The plan of a fresh load with the row saved On (1) or Off (0): the row counts from the login.
+function WH.plan(on)
+    local c, PE = T.new({ saved = { options = { ctrlLayout = { b23Wheels = on and 1 or 0 } } } })
+    return PE.LayoutPlan, c, PE
+end
+-- Arrange On, both inner panels moved by (30, 40), at Spell panel size `size`.
+function WH.moved(size)
+    local o = { arrange = 1, panelSize = size, offsets = {}, charOffsets = {
+        ["inner left diamond"] = { x = 30, y = 40 }, ["inner right diamond"] = { x = 30, y = 40 } } }
+    return o
+end
+function WH.inside(r, what)
+    local half = 1365.33 / 2
+    check(r[1] >= -half - 1e-6 and r[3] <= half + 1e-6 and r[2] >= -1e-6 and r[4] <= 768 + 1e-6,
+        what .. ": a wheel's choices off the screen: " .. table.concat(r, ", "))
+end
+
+test("wheels: row Off, the real bars at 71 and 29 as in 0.22.0", function()
+    local Plan = WH.plan(false)
+    eq(Plan.WheelsOn(), false)
+    local s = Plan.BarSpots()
+    eq(s.top, { x = -170, y = 71, s = 0.6 })
+    eq(s.left, { x = -170, y = 29, s = 0.6 })
+    eq(s.right, { x = 170, y = 71, s = 0.6 })
+    eq(s.both, { x = 170, y = 29, s = 0.6 })
+    eq(s.bottom, { x = 0, y = 238, s = 1 })
+    -- An Arrange move of the inner panels still takes the bars with it.
+    local m = Plan.BarSpots(WH.moved(100))
+    eq(m.top, { x = -140, y = 111, s = 0.6 })
+    eq(m.both, { x = 200, y = 69, s = 0.6 })
+    -- Saved On after the login: nothing changes until the next reload.
+    local Plan2, _, PE2 = WH.plan(false)
+    PE2.db.options.ctrlLayout.b23Wheels = 1
+    eq(Plan2.WheelsOn(), false)
+    eq(Plan2.BarSpots(), s)
+end)
+
+test("wheels: row On, all four bars at 100, x -170 and 170, at every panel size and after an Arrange move of the inner diamonds", function()
+    local Plan = WH.plan(true)
+    eq(Plan.WheelsOn(), true)
+    eq(Plan.WHEELS, { x = 170, y = 100 })
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        for _, v in ipairs({ size, { panelSize = size }, WH.moved(size) }) do
+            local what = size .. "%" .. (type(v) == "table" and v.arrange and ", moved" or "")
+            local s = Plan.BarSpots(v)
+            local k = 0.6 * size / 100
+            for _, b in ipairs({ { "top", -170 }, { "left", -170 }, { "right", 170 }, { "both", 170 } }) do
+                near(s[b[1]].x, b[2], what .. " " .. b[1] .. " x")
+                near(s[b[1]].y, 100, what .. " " .. b[1] .. " y")
+                near(s[b[1]].s, k, what .. " " .. b[1] .. " scale")
+            end
+            eq(s.bottom, { x = 0, y = 238, s = 1 }, what .. ": the spell wheel buttons")
+        end
+    end
+    -- The spell wheel buttons still follow their own Arrange move.
+    local w = { arrange = 1, offsets = {}, charOffsets = { ["spell wheels"] = { x = 0, y = 30 } } }
+    eq(Plan.BarSpots(w).bottom, { x = 0, y = 268, s = 1 })
+end)
+
+test("wheels: row On, every wheel's choices inside the screen", function()
+    local Plan = WH.plan(true)
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        for _, v in ipairs({ size, WH.moved(size) }) do
+            for _, os in ipairs({ 0.6 * size / 100, 1 }) do
+                local list = Plan.WheelChoices(v, os)
+                eq(#list, 32, size .. "%: eight buttons on each of four bars")
+                for _, r in ipairs(list) do WH.inside(r, size .. "% at offset scale " .. os .. ", " .. tostring(r.name)) end
+            end
+        end
+    end
+    -- The lowest choice: the bar at 100, the lowest button 18 under it and 2 more pressed, at full
+    -- scale and 120%: 2 above the screen's bottom.
+    local low = math.huge
+    for _, r in ipairs(Plan.WheelChoices(120, 1)) do low = math.min(low, r[2]) end
+    near(low, 2, "the lowest choice")
+end)
+
+test("wheels: row Off, the lowest wheel is cut (documents 0.22.0)", function()
+    local Plan = WH.plan(false)
+    for _, os in ipairs({ 0.6, 1 }) do
+        local cut = false
+        for _, r in ipairs(Plan.WheelChoices(100, os)) do if r[2] < 0 then cut = true end end
+        check(cut, "offset scale " .. os .. ": no wheel cut by the screen's bottom")
+    end
+    -- The LT bar's lowest button (29 up, 18 under it, 2 more pressed), at full scale: 69 under the edge.
+    local low = math.huge
+    for _, r in ipairs(Plan.WheelChoices(100, 1)) do low = math.min(low, r[2]) end
+    near(low, 29 - 18 - 2 - 78, "the lowest choice")
+end)
+
+test("wheels: row On, twin of the four real bars at 60%: at 100 up, the two a side on one spot", function()
+    local Plan = WH.plan(true)
+    local s = Plan.BarSpots()
+    eq(s.top, { x = -170, y = 100, s = 0.6 })
+    eq(s.left, { x = -170, y = 100, s = 0.6 })
+    eq(s.right, { x = 170, y = 100, s = 0.6 })
+    eq(s.both, { x = 170, y = 100, s = 0.6 })
+    eq(Plan.BarSpots({ size = 70, fineBoth = 0.85, main = "under", map = 60 }), s)
+    local real = Plan.RealBarRects()
+    for _, bar in ipairs({ "main", "lt", "rt", "both" }) do
+        near(real[bar][3] - real[bar][1], 124.8, bar .. " width")
+        near(real[bar][4] - real[bar][2], 40.8, bar .. " height")
+        near((real[bar][2] + real[bar][4]) / 2, 100, bar .. " centre")
+    end
+    eq(real.main, real.lt)
+    eq(real.rt, real.both)
+end)
+
+test("wheels: row On, twin of each real bar under its own diamond: they reach over the diamond's top, under nothing else but the targeting picture", function()
+    local Plan = WH.plan(true)
+    local r, real = Plan.Rects(), Plan.RealBarRects()
+    local side = { main = "inner left diamond", lt = "inner left diamond", rt = "inner right diamond", both = "inner right diamond" }
+    local shoulder = { main = "LB targeting picture", lt = "LB targeting picture", rt = "RB targeting picture", both = "RB targeting picture" }
+    for bar, b in pairs(real) do
+        local d = r[side[bar]]
+        near((b[1] + b[3]) / 2, (d[1] + d[3]) / 2, bar .. " real bar centred across on its diamond")
+        check(b[4] > d[4], bar .. " real bar does not reach over its diamond")
+        check(b[2] < d[4], bar .. " real bar does not start on its diamond")
+        for name, a in pairs(r) do
+            if name ~= side[bar] and name ~= shoulder[bar] then
+                local w = math.min(a[3], b[3]) - math.max(a[1], b[1])
+                local h = math.min(a[4], b[4]) - math.max(a[2], b[2])
+                check(not (w > 0 and h > 0), bar .. " real bar overlaps " .. name)
+            end
+        end
+    end
+end)
+
+test("wheels: row On, twin of the size numbers: the real bars at 100 and 170 either side at every size", function()
+    local Plan = WH.plan(true)
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        local bars, what = Plan.BarSpots(size), size .. "%"
+        for _, b in ipairs({ { "top", -1 }, { "left", -1 }, { "right", 1 }, { "both", 1 } }) do
+            near(bars[b[1]].x, b[2] * 170, what .. " " .. b[1] .. " x")
+            near(bars[b[1]].y, 100, what .. " " .. b[1] .. " y")
+            near(bars[b[1]].s, 0.6 * size / 100, what .. " " .. b[1] .. " scale")
+        end
+        eq(bars.bottom, { x = 0, y = 238, s = 1 }, what .. " sub-menu buttons")
+    end
+end)
+
 return { known = KNOWN_FAILURES }

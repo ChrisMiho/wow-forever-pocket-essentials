@@ -777,11 +777,29 @@ function Plan.Face(v)
     return Geometry(v).face
 end
 
+-- 0.23.0 (row b23Wheels, Off by default, counts from the next reload): a spell's own wheel opens
+-- centred on the real button it comes from (GamepadFlyoutMixin:AttachToButton,
+-- Blizzard_GamepadActionBars/FlyoutRadial.lua:200-224, which never keeps it inside the screen),
+-- its choices 60 out with 36-unit icons (FlyoutRadial.lua:25, 28): about 78 clear all round. The
+-- lowest button sits 18 under its bar's centre (ActionBarStyles.lua:180-187) and 2 more while
+-- pressed (ActionBarStyles.lua:11-12, 140-143), so a bar's centre needs about 98 up. The bars'
+-- own spot with the row On: x either side of the centre, y up from the screen's bottom.
+Plan.WHEELS = { x = 170, y = 100 }
+-- Whether the row is On, as it was at the login (set once by the module's OnLoad; nil before).
+Plan.wheelsAtLogin = nil
+function Plan.WheelsOn()
+    return Plan.wheelsAtLogin == true
+end
+
 -- Where each real bar group's centre goes, and its scale, for size v (nil: 100%). x and
 -- y are UI units from the screen's bottom centre.
 -- 0.18.0: the two bars of a side follow that side's inner spell panel when it is moved, and
 -- the bottom anchor (the sub-menu buttons and the wheels) follows "spell wheels", up and down.
-local function BarSpots(v)
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 2; row b23Wheels): with the row On the four
+-- bars have a spot of their own, Plan.WHEELS (main and LT at its x to the left, RT and LT+RT at
+-- its x to the right), whatever the Arrange moves of the panels. asOff: the spots as with the
+-- row Off (for the log's "were").
+local function BarSpots(v, asOff)
     local g = Geometry(v)
     local up, down = FACE_Y + g.barStep, FACE_Y - g.barStep
     local lx, ly = Plan.Moved(v, "inner left diamond")
@@ -789,6 +807,16 @@ local function BarSpots(v)
     local _, wy = Plan.Moved(v, "spell wheels")
     local bottom = DeepCopy(SPOTS.bottom)
     bottom.y = bottom.y + wy
+    if Plan.WheelsOn() and not asOff then
+        local w = Plan.WHEELS
+        return {
+            top = { x = -w.x, y = w.y, s = g.barScale },
+            left = { x = -w.x, y = w.y, s = g.barScale },
+            right = { x = w.x, y = w.y, s = g.barScale },
+            both = { x = w.x, y = w.y, s = g.barScale },
+            bottom = bottom,
+        }
+    end
     return {
         top = { x = -g.inner + lx, y = up + ly, s = g.barScale },     -- main bar (no trigger)
         left = { x = -g.inner + lx, y = down + ly, s = g.barScale },  -- LT bar
@@ -1367,6 +1395,36 @@ function Plan.RealBarRects(v)
         r[bar] = { s.x - w / 2, s.y - h / 2, s.x + w / 2, s.y + h / 2 }
     end
     return r
+end
+
+-- 0.23.0 (row b23Wheels): each bar's eight buttons, collapsed (the layout's ShouldExpand 0), as
+-- { x, y } from the bar's centre: the d-pad group then the face group
+-- (Blizzard_GamepadActionBars/ActionBarStyles.lua:180-187). A pressed button sits 2 lower
+-- (ActionBarStyles.lua:11-12, 140-143). A wheel's choices reach 78 from its centre (60 out,
+-- 36-unit icons: FlyoutRadial.lua:25, 28).
+Plan.WHEEL_BUTTONS = {
+    { -92, 0 }, { -58, 17 }, { -24, 0 }, { -58, -17 },
+    { 25, 0 }, { 55, 18 }, { 85, 0 }, { 55, -18 },
+}
+Plan.WHEEL_REACH = 78
+Plan.WHEEL_PRESSED = 2
+
+-- For every button of every real bar at Spell panel size v, the rectangle { l, b, r, t } its
+-- wheel's choices take (from the screen's bottom centre), with the button pressed or not; each
+-- carries its name. offsetScale: how the button's offset counts (the bar's scale or 1; the
+-- device has not shown which); nil: the bar's scale.
+function Plan.WheelChoices(v, offsetScale)
+    local out, spots = {}, BarSpots(v)
+    local reach, pressed = Plan.WHEEL_REACH, Plan.WHEEL_PRESSED
+    for _, spot in ipairs({ "top", "left", "right", "both" }) do
+        local s = spots[spot]
+        local k = offsetScale or s.s
+        for i, b in ipairs(Plan.WHEEL_BUTTONS) do
+            local x, y = s.x + b[1] * k, s.y + b[2] * k
+            out[#out + 1] = { x - reach, y - pressed * k - reach, x + reach, y + reach, name = SPOT_FACE[spot] .. " button " .. i }
+        end
+    end
+    return out
 end
 
 -- The two sub-menu wheels: centred on the sub-menu buttons, 175 across (the
@@ -2909,6 +2967,28 @@ Snap.ArrangeBack = function()
     end
 end
 
+-- 0.23.0 (row b23Wheels): one line at each placement while the row is On and our pictures show:
+-- where the real bars are, where they would be with the row Off (BarSpots' asOff), and the two
+-- frames over them that take a tap (FaceBars.lua, as it last put them).
+Snap.WheelsLog = function(spots)
+    if not PE.debugOn or not Plan.WheelsOn() then return end
+    local function N(x)
+        if type(x) ~= "number" then return tostring(x) end
+        if x == math.floor(x) then return tostring(x) end
+        return string.format("%.1f", x)
+    end
+    local function RectText(r)
+        if type(r) ~= "table" then return "not made" end
+        return N(r[1]) .. ", " .. N(r[2]) .. ", " .. N(r[3]) .. ", " .. N(r[4])
+    end
+    local was = BarSpots(SessionSize(), true)
+    local face = PE.FaceBars
+    local rects = type(face) == "table" and type(face.backingRects) == "table" and face.backingRects or {}
+    PE:Debug("ctrlLayout", "wheels: real bars at " .. N(spots.top.x) .. ", " .. N(spots.top.y) .. " and "
+        .. N(spots.right.x) .. ", " .. N(spots.right.y) .. " (were " .. N(was.top.x) .. ", " .. N(was.top.y) .. " and "
+        .. N(was.right.x) .. ", " .. N(was.right.y) .. "), guards " .. RectText(rects[3]) .. " and " .. RectText(rects[4]))
+end
+
 local function PlaceNow()
     Snap.View() -- 0.18.0: the session's offsets are known before anything is placed
     -- 0.22.0: once a session, where the game's timers are (while their row is On).
@@ -2955,6 +3035,7 @@ local function PlaceNow()
         if PE.debugOn then PE:Debug("ctrlLayout", "bars at full size: the spell pictures are off") end
     end
     Snap.ArrangeCall("Placed") -- 0.18.0: our own panels and bars follow a move made this session
+    if not FaceStatus() then Snap.WheelsLog(spots) end -- 0.23.0: the bars are at the row's spot
     Snap.ArrangeBack()
     Snap.InStep() -- 0.22.0: once a login, the layout in step with the 0.22.0 rows (defined below)
 end
@@ -4492,6 +4573,9 @@ mod = PE:RegisterModule({
     -- remembered for this character (it was switched off on another one), Settle puts it back.
     -- With the feature on, OnEnable (right after) does the same check.
     OnLoad = function(self)
+        -- 0.23.0 (row b23Wheels): read once; the row counts from the next reload.
+        local batch = PE.Batch
+        Plan.wheelsAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b23Wheels") == true
         if type(self.opts) ~= "table" then return end
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.OwnStart() -- 0.22.0 (row b22OwnLayout): before anything reads the options

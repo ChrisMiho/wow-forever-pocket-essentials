@@ -23,9 +23,10 @@ local function near(a, b, msg)
 end
 
 -- A client with the addon loaded; opts.setup(c) runs before the load. Returns c, PE, Face.
+-- opts.saved: the saved file at that login (0.23.0: a batch row saved On counts from it).
 local function new(opts)
     opts = opts or {}
-    local c, PE = T.new({ setup = opts.setup })
+    local c, PE = T.new({ setup = opts.setup, saved = opts.saved })
     return c, PE, PE.FaceBars
 end
 
@@ -1887,6 +1888,111 @@ test("0.22.0 panels: the row Off logs nothing; On, the pictures say their size a
     eq(#lines, 1)
     eq(lines[1], "panels: size 120%, lowest button's bottom at 1.0")
     c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 2; row b23Wheels, counts from the next reload):
+-- the real bars at 100 up, x -170 and +170, with frames of their own that take a tap
+---------------------------------------------------------------------------
+
+local WF = {}
+function WF.new(on)
+    return new({ saved = { options = { ctrlLayout = { b23Wheels = on and 1 or 0 } } } })
+end
+-- Every rectangle of the game's that takes a tap with the row On, from Blizzard's numbers as in
+-- realTapRects: each bar (208 by 68) and its eight collapsed buttons, at bar scale k.
+function WF.tapRects(k)
+    local out = {}
+    local buttons = {
+        { -92, 0, 32 }, { -58, 17, 32 }, { -24, 0, 32 }, { -58, -17, 32 },
+        { 25, 0, 30 }, { 55, 18, 30 }, { 85, 0, 30 }, { 55, -18, 30 },
+    }
+    for _, bar in ipairs({ { "main and LT", -170 }, { "RT and LT+RT", 170 } }) do
+        local cx, cy = bar[2], 100
+        out[#out + 1] = { name = bar[1] .. " bar", r = { cx - 104 * k, cy - 34 * k, cx + 104 * k, cy + 34 * k } }
+        for i, b in ipairs(buttons) do
+            local x, y, h = cx + b[1] * k, cy + b[2] * k, b[3] / 2 * k
+            out[#out + 1] = { name = bar[1] .. " button " .. i, r = { x - h, y - h, x + h, y + h } }
+        end
+    end
+    return out
+end
+
+test("wheels: row Off, two frames under the pictures as in 0.22.0", function()
+    local c, PE, Face = WF.new(false)
+    eq(Face:Start(), true)
+    checkBacking(c, PE, Face, "row Off")
+    c:assertClean()
+end)
+
+test("wheels: row On, four frames that take a tap: each inner panel alone under the cap, and each side's real bars", function()
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        local c, PE, Face = WF.new(true)
+        eq(Face:Start(nil, size), true)
+        local what = size .. "%"
+        eq(#Face.backing, 4, what .. ": four frames")
+        local holder = holderOf(c, Face)
+        local lowestPicture = math.huge
+        for g = 1, 4 do for n = 1, 8 do lowestPicture = math.min(lowestPicture, pic(Face, g, n).frame:GetFrameLevel()) end end
+        local rects = {}
+        for i, f in ipairs(Face.backing) do
+            local rec = st(c, f)
+            eq(rec.parent, holder, what .. ": in the holder")
+            eq(rec.mouse, true, what .. ": takes a tap")
+            eq(f:GetFrameStrata(), "MEDIUM", what .. ": the pictures' strata")
+            check(f:GetFrameLevel() < lowestPicture, what .. ": under the pictures")
+            eq(#rec.regions, 0, what .. ": draws nothing")
+            for name in pairs(rec.scripts) do error(what .. ": a frame that takes a tap has a " .. name .. " script") end
+            check(f:IsVisible(), what .. ": shown with the pictures")
+            rects[i] = rectOf(f)
+        end
+        local plan = PE.LayoutPlan
+        local d, real = plan.Rects(size), plan.RealBarRects(size)
+        -- [1] and [2]: the inner panels, 4 more each way, cut at 112 (as in 0.22.0, without the bars).
+        for side = 1, 2 do
+            local p = d[side == 1 and "inner left diamond" or "inner right diamond"]
+            local want = { p[1] - 4, p[2] - 4, p[3] + 4, math.min(p[4] + 4, 112) }
+            for i = 1, 4 do near(rects[side][i], want[i], what .. " panel frame " .. side .. "/" .. i) end
+        end
+        -- [3] and [4]: the two bars of a side (one spot), and the d-pad's left button, which pokes
+        -- 4 at bar scale past the bar's left edge (92 + 32 / 2 = 108 from the centre, the bar 104).
+        local k = 0.6 * size / 100
+        for i, bar in ipairs({ "main", "rt" }) do
+            local b = real[bar]
+            local want = { b[1] - 4 * k, b[2], b[3], b[4] }
+            for j = 1, 4 do near(rects[i + 2][j], want[j], what .. " bar frame " .. i .. "/" .. j) end
+        end
+        eq(real.main, real.lt)
+        eq(real.rt, real.both)
+        -- Every bar and button of the game's lies under a frame of ours.
+        for _, t in ipairs(WF.tapRects(k)) do
+            local under = false
+            for _, r in ipairs(rects) do if inside(t.r, r) then under = true end end
+            check(under, what .. ": " .. t.name .. " is not under a frame of ours that takes a tap")
+        end
+        -- The frames stay put whatever trigger is held.
+        c:pressTriggers(true, true)
+        c:advance(0.1)
+        for i, f in ipairs(Face.backing) do for j = 1, 4 do near(rectOf(f)[j], rects[i][j], what .. " held " .. i .. "/" .. j) end end
+        c:assertClean()
+    end
+end)
+
+test("wheels: row On, without ControllerLayout's numbers the fallback gives the same four frames", function()
+    local c, PE, Face = WF.new(true)
+    eq(Face:Start(), true)
+    local want = {}
+    for i, f in ipairs(Face.backing) do want[i] = rectOf(f) end
+    local c2, PE2, Face2 = WF.new(true)
+    rawset(PE2.LayoutPlan, "RealBarRects", nil)
+    eq(Face2:Start(), true)
+    eq(#Face2.backing, 4)
+    for i, f in ipairs(Face2.backing) do
+        local r = rectOf(f)
+        for j = 1, 4 do near(r[j], want[i][j], "fallback " .. i .. "/" .. j) end
+    end
+    c:assertClean()
+    c2:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

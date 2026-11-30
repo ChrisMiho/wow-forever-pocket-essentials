@@ -1769,6 +1769,8 @@ ViewerStep	-
 Visibility	-
 Visible	-
 VisibleRows	-
+WHEEL_BUTTONS	-
+WHEEL_REACH	-
 WROTE_ORDER	-
 WaitForFightEnd	-
 Waiting	-
@@ -1795,6 +1797,8 @@ Watched	-
 Welcome	-
 WheelClock	-
 WheelText	-
+WheelsLog	-
+WheelsOn	-
 Where	-
 Whispers	-
 Whole	-
@@ -1890,6 +1894,7 @@ b23Rest	-
 b23Wheels	-
 back	-
 backing	-
+backingRects	-
 bag	-
 bagWindow	-
 bags	-
