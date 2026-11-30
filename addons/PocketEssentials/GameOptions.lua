@@ -21,22 +21,36 @@ local ADDON_NAME, PE = ...
 --   Settings.RegisterInitializer(category, initializer): Blizzard_Settings.lua:170-172 >
 --     Blizzard_SettingsInbound.lua:152-154, handler :221-223.
 --   These three hand their arguments to the game's own gateway (a forbidden frame's attribute,
---   Blizzard_SettingsInbound.lua:16, 279-280), which unpacks them with securecallfunction and
---   refuses a function at the top level only (:18-31); the button's click function sits inside
---   the initializer's data table, so it passes.
+--   Blizzard_SettingsInbound.lua:16, 279-280). The handlers of RegisterAddOnCategory and
+--   RegisterInitializer (and of the two initializer makers below, :224-228) unpack theirs with
+--   securecallfunction and refuse a function at the top level only (SecureUnpackArgs, :18-31);
+--   the button's click function sits inside the initializer's data table, so it passes. The
+--   handler of RegisterVerticalLayoutCategory takes the name as the attribute's value directly
+--   (:176-180).
 --   CreateSettingsListSectionHeaderInitializer(name, tooltip, newTagID): Blizzard_SettingControls.lua:131-134.
 --     The game has no plain small-text line: a header is one large line.
 --   CreateSettingsButtonInitializer(name, buttonText, buttonClick, tooltip, addSearchTags, ...):
 --     Blizzard_SettingControls.lua:1040-1052; addSearchTags must not be nil (:1045); the
 --     click function becomes the button's OnClick (:979).
 --   SettingsPanel: Blizzard_SettingsPanel.xml:4, IsShown read as at Blizzard_SettingsPanel.lua:41.
---     Closing it runs HideUIPanel and then ToggleGameMenu (Blizzard_SettingsPanel.lua:290-297),
+--     Closing it runs HideUIPanel and then ToggleGameMenu (Blizzard_SettingsPanel.lua:295-302),
 --     so its OnHide comes before the Esc menu shows: the check waits for the next frame.
 --   GameMenuFrame: Blizzard_GameMenu/Shared/GameMenuFrame.xml:7. Showing it runs CloseAllWindows
 --     (Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua:109-112), which would close our window too:
 --     that is why the wish waits for the Esc menu as well.
 --   HookScript and IsShown are engine methods; no field is set on either frame and neither
 --   frame is shown or hidden by this file. The game's EventRegistry event is not used.
+--   Another game window: every Esc menu button hides the Esc menu and then runs its own action
+--   (Blizzard_GameMenu/Shared/GameMenuFrame.lua:166-171): Edit Mode (:235), AddOns (:227),
+--   Support (:250), Macros (:252-259), Log Out and Exit (:265-266). Closing the options can also go
+--   back into Edit Mode (EditModeManagerFrame:ShowIfActive, Blizzard_SettingsPanel.lua:299).
+--   So at the check, read only: EditModeManagerFrame:IsShown() (engine), GetUIPanel(key) for
+--   the panel manager's five places (Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:
+--   946-948 > :596-602, keys :32-38; Edit Mode, AddOns and Support are "center", Macros is "left":
+--   Mainline/UIPanelWindows.lua:5-6, Blizzard_AddOnList/AddonList.lua:32, Blizzard_MacroUI.lua:2)
+--   and StaticPopup_Visible("CAMP" / "QUIT") for the log-out and exit countdowns
+--   (Blizzard_StaticPopup/StaticPopup.lua:170-181). The shop is not read (its own window, not
+--   held by the panel manager).
 --
 -- With the row Off this file makes no game call: nothing is registered and nothing is hooked.
 
@@ -72,6 +86,28 @@ local function MenusShown()
     return Shown(SettingsPanel) or Shown(GameMenuFrame)
 end
 
+local PANEL_PLACES = { "left", "center", "right", "doublewide", "fullscreen" }
+local COUNTDOWNS = { "CAMP", "QUIT" }
+
+-- Whether a game window opened from the Esc menu (or by closing the options) is showing now.
+-- Only read; each name looked up when used and called under pcall.
+local function OtherWindowShown()
+    if Shown(EditModeManagerFrame) then return true end
+    if type(GetUIPanel) == "function" then
+        for _, place in ipairs(PANEL_PLACES) do
+            local ok, frame = pcall(GetUIPanel, place)
+            if ok and frame ~= nil then return true end
+        end
+    end
+    if type(StaticPopup_Visible) == "function" then
+        for _, which in ipairs(COUNTDOWNS) do
+            local ok, name = pcall(StaticPopup_Visible, which)
+            if ok and name then return true end
+        end
+    end
+    return false
+end
+
 function GameOptions.Forget(reason)
     if not GameOptions.wish then return end
     GameOptions.wish = nil
@@ -80,7 +116,7 @@ function GameOptions.Forget(reason)
 end
 
 -- The next frame after a menu closed: the Esc menu shows only after the options' OnHide has
--- run (Blizzard_SettingsPanel.lua:290-297), so the menus are read here, not in the hook.
+-- run (Blizzard_SettingsPanel.lua:295-302), so the menus are read here, not in the hook.
 local function Check()
     checkPending = false
     if not GameOptions.wish then return end
@@ -93,6 +129,11 @@ local function Check()
     if PE:InCombat() then
         Debug("the menus closed in a fight: nothing done")
         PE:Print(FIGHT_LINE)
+        return
+    end
+    -- An Esc menu button opened another game window: ours would open on top of it.
+    if OtherWindowShown() then
+        Debug("the wish was forgotten (another game window opened)")
         return
     end
     Debug("the menus closed: the settings window opened")
@@ -112,14 +153,18 @@ end
 local function Hook()
     if hooked then return end
     hooked = true
-    pcall(SettingsPanel.HookScript, SettingsPanel, "OnHide", PE:Wrap("options", function() OnMenuHidden(true) end))
-    pcall(GameMenuFrame.HookScript, GameMenuFrame, "OnHide", PE:Wrap("options", function() OnMenuHidden(false) end))
+    local ok, err = pcall(SettingsPanel.HookScript, SettingsPanel, "OnHide", PE:Wrap("options", function() OnMenuHidden(true) end))
+    if not ok then Debug("hook refused: " .. tostring(err)) end
+    ok, err = pcall(GameMenuFrame.HookScript, GameMenuFrame, "OnHide", PE:Wrap("options", function() OnMenuHidden(false) end))
+    if not ok then Debug("hook refused: " .. tostring(err)) end
 end
 
 local function OnClick()
     if PE:InCombat() then
         Debug("pressed in a fight: nothing done")
         PE:Print(FIGHT_LINE)
+        -- "Press the button again afterwards": a wish kept before the fight goes too.
+        GameOptions.Forget("pressed in a fight")
         return
     end
     Debug("pressed: waiting for the menus to close")

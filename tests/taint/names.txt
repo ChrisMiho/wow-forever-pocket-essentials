@@ -88,6 +88,7 @@ GetSuperTrackedQuestID	Blizzard_FrameXMLUtil/Mainline/Blizzard_QuestSuperTrackin
 GetText	Blizzard_Menu/MenuTemplates.lua:727
 GetTexture	Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookItem.lua:137
 GetTop	Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua:10
+GetUIPanel	Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:596
 GetValidFrameLevel	Blizzard_MapCanvas/MapCanvas_PinFrameLevelsManager.lua:146
 GetVertexColor	Blizzard_VisualAlerts/VisualAlertTemplates.lua:32
 GetWidth	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:120
@@ -243,6 +244,7 @@ SmartNavigation_ClearJumpNavigationOverridesInDirection	Blizzard_GamepadSmartNav
 SmartNavigation_MarkFrameIgnored	Blizzard_GamepadSmartNavigation/Utility.lua:46
 Sort	Blizzard_SharedXML/DataProvider.lua:208
 Start	Blizzard_AnimatedShine/Shared/AnimatedShine.lua:17
+StaticPopup_Visible	Blizzard_StaticPopup/StaticPopup.lua:179
 Status	Blizzard_TutorialManager/Blizzard_TutorialBase.lua:466
 Stop	Blizzard_AnimatedShine/Shared/AnimatedShine.lua:33
 Switch	Blizzard_GlueXML/Mainline/CreditsFrame.lua:120
@@ -956,6 +958,7 @@ MakeButton	-
 MakeHandlers	-
 MakePicture	-
 MakePin	-
+MakeRestMark	-
 MakeTab	-
 Map	-
 MapBox	-
@@ -1299,6 +1302,7 @@ QuickHide	-
 QuickOn	-
 QuickSlots	-
 QuickState	-
+REST	-
 ROWS	-
 ROWS23	-
 Raid	-
@@ -1354,6 +1358,7 @@ RefreshPanel	-
 RefreshPet	-
 RefreshPlaceName	-
 RefreshPlayer	-
+RefreshRest	-
 RefreshSettings	-
 RefreshSortJump	-
 RefreshTarget	-
@@ -1381,6 +1386,7 @@ RescaleMapPins	-
 ResetCovered	-
 ResetDebugSession	-
 ResolvePendingCVar	-
+RestOn	-
 Restore	-
 RestoreBars	-
 RestoreButtons	-
@@ -1949,6 +1955,7 @@ casting	-
 casts	-
 cd	-
 ceil	-
+center	-
 challenge	-
 change	-
 channel	-
@@ -1957,7 +1964,6 @@ charDB	-
 charOffsets	-
 character	-
 chat	-
-chatBefore	-
 chatFrame	-
 chatPrompt	-
 chatType	-
@@ -2037,6 +2043,7 @@ distLabel	-
 distText	-
 divider	-
 done	-
+doublewide	-
 downDim	-
 dpad	-
 draw	-
@@ -2100,6 +2107,7 @@ friendlyTargetingBar	-
 fromX	-
 fromY	-
 full	-
+fullscreen	-
 g	-
 game	-
 gameFixes	-
@@ -2148,7 +2156,6 @@ how	-
 hub	-
 hubColor	-
 hubPos	-
-hubX	-
 hubY	-
 hyperlink	-
 i	-
@@ -2361,7 +2368,6 @@ peTitle	-
 peWidth	-
 perf	-
 pi	-
-pic	-
 pick	-
 picked	-
 pics	-
@@ -2660,6 +2666,8 @@ viewWidth	-
 w	-
 wait	-
 waitfight	-
+wallWidth	-
+wallX	-
 warn	-
 warning	-
 watch	-
@@ -2683,3 +2691,4 @@ yes	-
 yn	-
 z	-
 zone	-
+zzz	-

@@ -281,11 +281,19 @@ for _, f in ipairs(files) do
     local toks = parsed[f]
     for name, cut in listing(dir .. f):gmatch('GGET[^\n]-; "([^"]+)"(~?)') do
         -- The listing cuts a long string short and marks it with "~": the whole name is the
-        -- one name token in the file that starts with what was printed.
+        -- name token in the file that starts with what was printed, when exactly one distinct
+        -- token does. With none or several the cut name is kept, so the audit fails on it
+        -- rather than leaving a second long name out.
         if cut == "~" then
+            local whole, count = nil, 0
+            local seenName = {}
             for _, t in ipairs(toks) do
-                if t.t == "name" and #t.v > #name and t.v:sub(1, #name) == name then name = t.v break end
+                if t.t == "name" and #t.v > #name and t.v:sub(1, #name) == name and not seenName[t.v] then
+                    seenName[t.v] = true
+                    whole, count = t.v, count + 1
+                end
             end
+            if count == 1 then name = whole end
         end
         if not STD[name] and not isOwnGlobal(name) then
             if not name:match("^C_") and name ~= "Enum" then

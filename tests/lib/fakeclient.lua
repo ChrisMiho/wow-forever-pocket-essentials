@@ -2401,7 +2401,7 @@ function Client.new(opts)
             if escMenu then escMenu:Hide() end
             if options then options:Show() end
         end
-        -- The options closed with B or Esc (Blizzard_SettingsPanel.lua:290-297): HideUIPanel, then
+        -- The options closed with B or Esc (Blizzard_SettingsPanel.lua:295-302): HideUIPanel, then
         -- ToggleGameMenu shows the Esc menu, in that order and in the same frame.
         c.closeGameOptions = function()
             if options then options:Hide() end
@@ -2409,6 +2409,48 @@ function Client.new(opts)
         end
         c.closeGameMenu = function()
             if escMenu then escMenu:Hide() end
+        end
+        -- The panel manager's five places and the shown pop-ups, read only by the addon:
+        -- GetUIPanel(key) (UIParentPanelManager.lua:946-948, :596-602, keys :32-38) and
+        -- StaticPopup_Visible(which) (StaticPopup.lua:170-181). world.uiPanels[place] = frame,
+        -- world.popups[which] = true.
+        world.uiPanels, world.popups = {}, {}
+        local PLACES = { left = true, center = true, right = true, doublewide = true, fullscreen = true }
+        if snap.global.GetUIPanel then
+            Global("GetUIPanel", function(key)
+                if not PLACES[key] then return nil end
+                return world.uiPanels[key]
+            end)
+        end
+        if snap.global.StaticPopup_Visible then
+            Global("StaticPopup_Visible", function(which)
+                if world.popups[which] then return "StaticPopup1", {} end
+                return nil
+            end)
+        end
+        -- An Esc menu button (GameMenuFrame.lua:166-171): the Esc menu hides, then its action
+        -- runs. "editMode" (:235, center panel), "macros" (:252-259, left panel), "logout" (:265,
+        -- the CAMP countdown pop-up).
+        c.pressEscMenuButton = function(_, which)
+            if escMenu then escMenu:Hide() end
+            local editMode = rawget(env, "EditModeManagerFrame")
+            if which == "editMode" then
+                if editMode then editMode:Show() end
+                world.uiPanels.center = editMode
+            elseif which == "macros" then
+                world.uiPanels.left = Blizz("Frame", nil, UIParent)
+            elseif which == "logout" then
+                world.popups.CAMP = true
+            else
+                error("pressEscMenuButton: unknown button " .. tostring(which), 2)
+            end
+        end
+        -- The options closed while Edit Mode is on: Edit Mode shows instead of the Esc menu
+        -- (EditModeManagerFrame:ShowIfActive, Blizzard_SettingsPanel.lua:299).
+        c.closeGameOptionsToEditMode = function()
+            if options then options:Hide() end
+            local editMode = rawget(env, "EditModeManagerFrame")
+            if editMode then editMode:Show() end
         end
         -- A press on the button of a page (by default the last button registered), as the game's
         -- button runs its OnClick (Blizzard_SettingControls.lua:979). Returns false when there is none.

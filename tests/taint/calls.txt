@@ -189,6 +189,7 @@ GetTexture	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method on 
 GetTop	*	engine	widget method; on the addon's own frames and on UIParent (a plain Frame)
 GetTop	addons/PocketEssentials/Setup.lua	engine	widget method on UIParent and on the Minimap widget (neither has a Lua GetTop)
 GetTop	probe/PocketProbe/Trials.lua	engine	widget method, called by name through Dim on UIParent; read only
+GetUIPanel	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:946-948 returns FramePositionDelegate:GetUIPanel(key) (:596-602): reads FRAME_POSITION_KEYS[key] (:32-38) and self[key], returns the frame or nil; no write
 GetValidFrameLevel	addons/PocketEssentials/QuestIcons.lua	clean	Blizzard_MapCanvas/MapCanvas_PinFrameLevelsManager.lua:146 reads self.definitions and returns definition.startLevel + offset; no write
 GetVertexColor	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method on a game button's textures (read only)
 GetWidth	*	engine	widget method; on the addon's own frames and font strings and on UIParent (a plain Frame)
@@ -230,7 +231,7 @@ IsShown	addons/PocketEssentials/Bags.lua	engine	widget method on our own frames 
 IsShown	addons/PocketEssentials/Chat.lua	engine	widget method on our own frames and on the chat edit box that ChatFrameUtil.OpenChat returned (ChatFrameEditBoxMixin has no IsShown); read only
 IsShown	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on EditModeManagerFrame, the chat windows' background textures, the minimap ring textures, MinimapCluster.Tracking, GameTimeFrame and AddonCompartmentFrame (no Lua IsShown on them); read only
 IsShown	addons/PocketEssentials/FaceBars.lua	engine	widget method on the game's bar frames, buttons and their textures (GamepadActionBarMixin and the mixins built on it do not replace IsShown; EditModeActionBarMixin and OverrideActionBarMixin, which do, are not these bars' mixins); read only
-IsShown	addons/PocketEssentials/GameOptions.lua	engine	widget method on SettingsPanel and GameMenuFrame (SettingsPanelMixin, GameMenuFrameMixin and their templates have no Lua IsShown), as Blizzard_SettingsPanel.lua:41 reads it; read only
+IsShown	addons/PocketEssentials/GameOptions.lua	engine	widget method on SettingsPanel, GameMenuFrame and EditModeManagerFrame (SettingsPanelMixin, GameMenuFrameMixin, EditModeManagerFrameMixin and their templates have no Lua IsShown), as Blizzard_SettingsPanel.lua:41 reads it; read only
 IsShown	addons/PocketEssentials/Hub.lua	engine	widget method on WorldMapFrame and its portrait texture (read only)
 IsShown	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.ZoneTextButton, TimeManagerClockButton, PlayerCoords and, for the debug log, the pieces the game hangs on the map (see GetBottom); none has a Lua IsShown; read only
 IsShown	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's open menu frame (MenuProxyMixin has no IsShown); read only
@@ -317,7 +318,7 @@ RegisterEvent	probe/PocketProbe/Run.lua	engine	Frame widget method on the probe'
 RegisterEvent	probe/PocketProbe/Trials.lua	engine	Frame widget method on the probe's own frame
 RegisterEvent	probe/PocketProbe/Watch.lua	engine	Frame widget method on the probe's own frame
 RegisterInitializer	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_Settings_Shared/Blizzard_Settings.lua:170-172 calls SettingsInbound.RegisterInitializer (Blizzard_SettingsInbound.lua:152-154), which hands a new table to the game's own gateway for addons: SettingsInbound sets an attribute on its AttributeDelegate, a forbidden frame (Blizzard_Settings_Shared/Blizzard_SettingsInbound.lua:16, 279-280), whose handler unpacks the arguments with securecallfunction and refuses a function at the top level (:18-31); the handler (:221-223) adds the line or the button to the page's own layout (Blizzard_SettingsPanel.lua:765-768), so our code never writes the layout's list (not layout:AddInitializer). No field and no global is written by the call
-RegisterVerticalLayoutCategory	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_Settings_Shared/Blizzard_Settings.lua:154-156 returns SettingsInbound.RegisterVerticalLayoutCategory (Blizzard_SettingsInbound.lua:84-87), which hands the name to the game's own gateway for addons: SettingsInbound sets an attribute on its AttributeDelegate, a forbidden frame (Blizzard_Settings_Shared/Blizzard_SettingsInbound.lua:16, 279-280), whose handler unpacks the arguments with securecallfunction and refuses a function at the top level (:18-31); the handler (:176-180) makes the page and its layout and the call reads them back with GetSecureAttributeResults (:275-277, unpack only). No field and no global is written by the call
+RegisterVerticalLayoutCategory	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_Settings_Shared/Blizzard_Settings.lua:154-156 returns SettingsInbound.RegisterVerticalLayoutCategory (Blizzard_SettingsInbound.lua:84-87), which sets the name as an attribute on the game's AttributeDelegate, a forbidden frame (:16, 279-280); its handler (:176-180) takes the name as the attribute's value directly (no SecureUnpackArgs), makes the page and its layout and stores them with SetSecureAttributeResults (:271-273), and the call reads them back with GetSecureAttributeResults (:275-277, unpack only). No field and no global is written by the call
 Release	*	ours	QD:Release (QuestData.lua) and the local Release of MenuBackground.lua
 ReleaseAll	*	ours	local ReleaseAll in MenuBackground.lua
 Reload	addons/PocketEssentials/Core.lua	engine	C_UI.Reload
@@ -439,6 +440,7 @@ Start	addons/PocketEssentials/SlimBars.lua	ours	Slim["Start"] is defined here (S
 Start	probe/PocketProbe/Errors.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Trials.lua	engine	never called: the string is a button label
+StaticPopup_Visible	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 Status	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Status (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Status (SlimBars.lua), looked up by this name through Snap.SlimCall
 Status	addons/PocketEssentials/FaceBars.lua	ours	Face["Status"] is defined here (FaceBars.lua)
 Status	addons/PocketEssentials/QuestIcons.lua	ours	local Status in QuestIcons.lua
