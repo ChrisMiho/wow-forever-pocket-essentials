@@ -517,9 +517,11 @@ function Client.new(opts)
     -- Object / ScriptRegion
     function METHODS:GetParent() return St(self).parent end
     function METHODS:IsForbidden() return false end
-    function METHODS:Show() SetShownState(self, true) end
-    function METHODS:Hide() SetShownState(self, false) end
-    function METHODS:SetShown(v) SetShownState(self, v) end
+    -- showCalls counts every Show, Hide and SetShown call on a widget, changed or not.
+    local function CountShow(self) local st = St(self) st.showCalls = (st.showCalls or 0) + 1 end
+    function METHODS:Show() CountShow(self) SetShownState(self, true) end
+    function METHODS:Hide() CountShow(self) SetShownState(self, false) end
+    function METHODS:SetShown(v) CountShow(self) SetShownState(self, v) end
     function METHODS:IsShown() return St(self).shown end
     function METHODS:IsVisible() return IsVisible(self) end
     function METHODS:GetWidth()

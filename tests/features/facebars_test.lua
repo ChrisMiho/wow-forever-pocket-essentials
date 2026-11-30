@@ -1692,6 +1692,10 @@ test("shapes: row Off, every picture is square with its small mark and no mask",
     end
     eq({ frames, regions }, { 108, 438 }, "with the row Off the pictures make what 0.21.0 made")
     eq(shapeLines(c), {}, "no line while the row is Off")
+    -- With the row never On the build makes no Show, Hide or SetShown call on a small mark (0.22.0 made none).
+    everyPic(Face, function(p)
+        for _, t in ipairs(p.small) do eq(st(c, t).showCalls, nil, "a small mark was shown or hidden at build") end
+    end)
     c:assertClean()
 end)
 
@@ -1811,9 +1815,30 @@ test("shapes: On, Off, On with a cooldown, glow and dimming showing leaves no ro
         eq({ shown(c, p.cd), shown(c, p.dim), shown(c, p.glow) }, { true, true, true }, "still showing, Off " .. round)
     end
     for _, part in ipairs(PARTS) do eq(st(c, p[part]).color, before[part], part .. " colour") end
+    c:advance(0.1)
     eq(onUpdates(c), 0, "nothing ticks")
     Face:Stop()
     PE.Batch.Changed("b22Marks") -- nothing runs: no error
+    c:assertClean()
+end)
+
+test("shapes: a special icon on the main bar keeps its rim backing through On, Off and On", function()
+    local c, PE, Face = started()
+    local RIMC = { 0.55, 0.55, 0.60, 1 }
+    local p = pic(Face, 1, 6)
+    eq(p.special, true)
+    eq(st(c, p.back).color, RIMC, "before")
+    for round = 1, 2 do
+        shapesOn(PE, true)
+        PE.Batch.Changed("b22Marks")
+        c:advance(0.1)
+        eq(isRound(c, p), true, "round " .. round)
+        eq(st(c, p.back).color, RIMC, "On " .. round)
+        shapesOn(PE, false)
+        PE.Batch.Changed("b22Marks")
+        c:advance(0.1)
+        eq(st(c, p.back).color, RIMC, "Off " .. round)
+    end
     c:assertClean()
 end)
 

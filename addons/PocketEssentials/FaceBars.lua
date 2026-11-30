@@ -488,6 +488,9 @@ end
 
 -- The picture round (on) or square (off). The small marks are hidden while on, on both halves.
 local function ApplyShape(pic, on)
+    -- With the row never On nothing is touched: 0.22.0's game calls stay as they were.
+    if not on and not pic.shaped then return end
+    if on then pic.shaped = true end
     for _, t in ipairs(pic.small) do t:SetShown(not on) end
     if pic.dpad then return end
     if on and not pic.masks then
@@ -497,24 +500,15 @@ local function ApplyShape(pic, on)
     end
     if not pic.masks then return end
     local m = pic.masks
-    -- Each texture with the mask it takes and the colour it shows now (nil for the icon: its texture
-    -- is the game's and is set again on the next look). Attaching comes first and the colour is set
-    -- again after it, as the game does (MainActionBarFrame.lua:415-419).
+    -- Each texture with the mask it takes. The colours are not set here: the listener marks every
+    -- picture for a redraw, which sets them (the rim of a special icon, the empty outline) after the
+    -- mask is on, as the game orders it (MainActionBarFrame.lua:415-419).
     local parts = {
-        { pic.back, m.pic, pic.empty and { 1, 1, 1, 0.12 } or { 0, 0, 0, 0.75 } },
-        { pic.checked, m.pic, { 1, 0.82, 0, 1 } },
-        { pic.icon, m.icon },
-        { pic.face, m.icon, { FACE_COLOUR[1], FACE_COLOUR[2], FACE_COLOUR[3], 1 } },
-        { pic.dim, m.icon, { 0, 0, 0, 0.55 } },
-        { pic.glow, m.glow, { 1, 0.82, 0.2, 0.6 } },
+        { pic.back, m.pic }, { pic.checked, m.pic }, { pic.icon, m.icon },
+        { pic.face, m.icon }, { pic.dim, m.icon }, { pic.glow, m.glow },
     }
     for _, e in ipairs(parts) do
-        if on then
-            e[1]:AddMaskTexture(e[2])
-            if e[3] then e[1]:SetColorTexture(e[3][1], e[3][2], e[3][3], e[3][4]) end
-        else
-            e[1]:RemoveMaskTexture(e[2])
-        end
+        if on then e[1]:AddMaskTexture(e[2]) else e[1]:RemoveMaskTexture(e[2]) end
     end
     pic.round = on
     pcall(pic.cd.SetSwipeTexture, pic.cd, on and SWIPE_ROUND or "")
@@ -1219,6 +1213,8 @@ if type(shapeRows) == "table" and type(shapeRows.Listen) == "function" then
         for _, g in ipairs(groups) do
             for _, pic in ipairs(g.pics) do ApplyShape(pic, on) end
         end
+        MarkAll() -- every colour set again after the masks, by the normal redraw
+        Schedule()
         LogShapes(true)
     end))
 end
