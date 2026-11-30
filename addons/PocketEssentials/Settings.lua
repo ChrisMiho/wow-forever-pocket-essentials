@@ -1374,14 +1374,16 @@ local function DoRefresh()
         local ok
         ok, total = PE:Safe("core", BuildPage, area.viewWidth)
         if not ok or type(total) ~= "number" then total = list.lowest + M.pad end
-        if total <= area.viewHeight + 0.5 or not PE:UsesTouch() then break end
+        if total <= area.viewHeight + 0.5 or not (PE:UsesTouch() or UI.ArrowsAlways()) then break end
     end
     list:End()
     area:SetContentHeight(total)
 
-    if (tab == "errors" or page == "key") and area.upButton:IsShown() then
-        -- Little in these pages can take the controller highlight, so the
-        -- scroll bar's tabs do.
+    if (tab == "errors" or page == "key" or (UI.ArrowsAlways() and not PE:UsesTouch()))
+        and area.upButton:IsShown() then
+        -- Little in the errors and key pages can take the controller
+        -- highlight, so the scroll bar's tabs do. With "Menu arrows, always"
+        -- On (0.22.0) a controller player reaches them on every page.
         navList[#navList + 1] = area.upButton
         navList[#navList + 1] = area.downButton
     end

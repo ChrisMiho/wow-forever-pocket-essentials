@@ -1848,4 +1848,48 @@ test("chat options: Chat text size keeps always and gains help; the window size 
     eq(PE:GetModule("chat").opts.scale, 100)
 end)
 
+-- 0.23.0: row b22Arrows in the chat window: a controller player gets the bar,
+-- and the chips' columns leave its width free.
+local function longChat(on)
+    local c, PE = newChat(function(c)
+        c.world.group, c.world.guild = "raid", "Pocket Guild"
+        local list = {}
+        for i = 1, 10 do list[i] = { id = i, name = "Channel " .. i } end
+        c.world.channels = list
+    end)
+    PE:SetUISetting("touch", false)
+    if on then PE.db.options.ctrlLayout.b22Arrows = 1 end
+    for _, n in ipairs({ "Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Hal", "Ivy", "Kim", "Lou" }) do
+        c:whisperIn(n, "hi")
+    end
+    PE:GetModule("chat").opts.scale = 150
+    local p = openPicker(c, PE)
+    return c, PE, p
+end
+
+test("arrows 0.23: chat, controller player, row On, the arrows show and no chip lies under them", function()
+    local c, PE, p = longChat(true)
+    local area = panelOf(c).peNavArea
+    check(area.upButton:IsShown(), "no arrows on a long list")
+    local barLeft = c._rect(area.upButton)
+    local n = 0
+    for _, b in ipairs(p.buttons) do
+        if b.peChatTarget or b.peChatEntry then
+            local _, right = c._rect(b)
+            n = n + 1
+            check(right <= barLeft + 0.01, "a chip lies under the bar: " .. T.labelOf(b))
+        end
+    end
+    check(n > 3, "too few chips seen: " .. n)
+    c:assertClean("chat arrows on")
+end)
+
+test("arrows 0.23: chat, controller player, row Off, as 0.21.0", function()
+    local c, PE = longChat(false)
+    local area = panelOf(c).peNavArea
+    check(not area.upButton:IsShown(), "arrows with the row Off")
+    near(area:GetWidth(), area.viewWidth, "room kept for a bar that is not there")
+    c:assertClean("chat arrows off")
+end)
+
 return { known = KNOWN_FAILURES }

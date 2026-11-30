@@ -1523,5 +1523,33 @@ test("b22Dpad: the log says the direction and the labels, or that nothing is tha
     check(found, "no from-to line")
 end)
 
+-- 0.23.0: the row b22Arrows reaches the settings window too. The three
+-- bareArea tests above are kept: they still test the area itself.
+test("arrows 0.23: settings, controller player, row On, a long tab shows the arrows and the D-pad reaches them", function()
+    local c, PE = T.new({})
+    PE:SetUISetting("touch", false)
+    rowOn(PE, "b22Arrows")
+    openSettings(c, PE, "controller")
+    local panel = settingsPanel(c)
+    local area = panel.peNavArea
+    check(area.upButton:IsShown() and area:GetRange() > 0, "no arrows on the long Controller tab")
+    dpadKey(c, "DOWN")    -- onto the chosen tab
+    dpadKey(c, "RIGHT")   -- into the page
+    for _ = 1, 400 do
+        if panel.peNavFocus == area.downButton then break end
+        dpadKey(c, "DOWN")
+    end
+    check(panel.peNavFocus == area.downButton, "the D-pad never reached the down arrow")
+    c:assertClean("arrows settings on")
+end)
+
+test("arrows 0.23: settings, controller player, row Off, no arrows (0.21.0)", function()
+    local c, PE = T.new({})
+    PE:SetUISetting("touch", false)
+    openSettings(c, PE, "controller")
+    local area = settingsPanel(c).peNavArea
+    check(not area.upButton:IsShown() and not area.downButton:IsShown(), "arrows with the row Off")
+    c:assertClean("arrows settings off")
+end)
 
 return { known = KNOWN_FAILURES }

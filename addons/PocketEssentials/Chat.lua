@@ -841,7 +841,7 @@ local function DoRefresh()
     local maxHeight = screenHeight * 0.92
     local scroll = chrome + contentHeight > maxHeight
     -- The scroll bar follows the window's own scale, like its chips.
-    local barWidth = (scroll and PE:UsesTouch()) and (S.button * 0.75 + S.gap) or 0
+    local barWidth = (scroll and (PE:UsesTouch() or UI.ArrowsAlways())) and (S.button * 0.75 + S.gap) or 0
     local viewHeight = scroll and max(maxHeight - chrome, S.button) or contentHeight
 
     LayoutChrome(2 * S.pad + contentWidth + barWidth, chrome + viewHeight)
