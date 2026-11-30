@@ -123,6 +123,20 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**0.23.0, from the owner's test of 0.22.0, built 2026-11-30, not yet tested on a device**
+(branch `batch-0.23.0`, on top of 0.22.0): three new rows under a "0.23.0" heading on the
+Controller tab, all Off by default, with their own "Turn all on" and "Turn all off" and a second
+login line in the Debug log: an entry in the game's options (a page with a button that opens our
+window once the options and the Esc menu are closed), spell wheels inside the screen (the real
+bars fixed at about 100 up) and a resting zzz by the slim player bar. Four 0.22.0 rows are fixed:
+"Round and square pictures" (the old "Bigger direction marks": face buttons round, D-pad
+square, no marks), "Menu arrows, always" for a controller player, "Place the game's timers"
+redone (buff icons above the bars, timer bars at the left wall or by the target, the chat at its
+normal height, the PE button under the hints box) and its side choice labels. Installing it
+changes nothing until a row is turned On. Waiting for the device test: `docs/TESTING.md` 38.
+Unproven off the device: `docs/ARCHITECTURE.md` ("Unverified API") and the spec's "As built"
+(`2026-11-30-0.23.0-batch.md`).
+
 **0.22.0, the parked batch, built 2026-11-27, not yet tested on a device**
 (branch `batch-0.22.0`, on top of 0.21.0): eleven rows and one choice row
 under a "0.22.0" heading on the Controller tab, all Off by default, with

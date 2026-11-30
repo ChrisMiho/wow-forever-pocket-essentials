@@ -5,10 +5,11 @@ kept free. Read it before moving or adding a piece. **A change that moves, adds 
 piece updates this page in the same change** (the note beside `Plan.BASE_2` in
 `addons/PocketEssentials/ControllerLayout.lua` says the same).
 
-- Written 2026-11-27 for addon 0.22.0, built-in arrangement 2 (`Plan.ARRANGEMENT`). With every
-  0.22.0 row Off the tables are 0.21.0's. A piece or spot marked "while its 0.22.0 row is On"
-  exists only then; every 0.22.0 row is Off until the player turns it on (Controller tab, the
-  "0.22.0" heading) and none is device-tested yet.
+- Written 2026-11-27 for addon 0.22.0, updated 2026-11-30 for 0.23.0, built-in arrangement 2
+  (`Plan.ARRANGEMENT`). With every 0.22.0 and 0.23.0 row Off the tables are 0.21.0's. A piece or
+  spot marked "while its 0.22.0 row is On" (or 0.23.0) exists only then; every row is Off until
+  the player turns it on (Controller tab, the "0.22.0" and "0.23.0" headings) and none is
+  device-tested yet.
 - The numbers in "Pieces the plan places" are not typed by hand: they are what
   `PE.LayoutPlan.Rects(options)` returns under the offline harness (`tests/lib/fakeclient.lua`)
   with the owner's switches (Slim bars, Map look Square, Map buttons, hints, Spell panel size 100%,
@@ -29,14 +30,14 @@ page before any spec is written.
 | Option 1: map stays bottom middle | The playing screen as first designed (2026-11-24) | Built, 0.16.0 to 0.21.0 (0.19.0 to 0.21.0 reported working) |
 | Option 2: map in the top corner | The same with the map top right | Wanted later |
 | Timers: icons bottom left, bars on the right | The Cooldown Manager placed, bars by the target (`#artboard-Timers`) | Approved 2026-11-27; built in 0.22.0 as the row "Buff timer bars: Right, by the target", not yet tested |
-| Timers: bars on the left, by your name | The same with the bars above your slim bars and the chat ending higher (`#artboard-TimersLeft`) | Built in 0.22.0 (row "Place the game's timers", the default side), not yet tested. Drawn at the game's real sizes: icons and bars at Icon Size 80%, bar width 100%, one row of six large icons and seven small ones, the tracked buff icons beside the bars, room kept above for a second row of large ones |
-| Direction marks on the spell pictures | Today's mark and two options, at true size and three times larger (`#artboard-Marks`) | Option A picked 2026-11-27; built in 0.22.0 (row "Bigger direction marks"), not yet tested. Built with squares: five touching squares in a cross for the D-pad, four separate square dots for the face buttons, the pressed part gold, both on a square dark backing, 24 units. No round art could be verified for this client |
+| Timers: bars on the left, by your name | The same with the bars above your slim bars and the chat ending higher (`#artboard-TimersLeft`) | Built in 0.22.0 (row "Place the game's timers", the default side), redone in 0.23.0 (the next screens), not yet tested. Drawn at the game's real sizes: icons and bars at Icon Size 80%, bar width 100%, one row of six large icons and seven small ones, the tracked buff icons beside the bars, room kept above for a second row of large ones |
+| Direction marks on the spell pictures | Today's mark and two options, at true size and three times larger (`#artboard-Marks`) | Option A picked 2026-11-27; built in 0.22.0 (row "Bigger direction marks") and taken out in 0.23.0, where the same row is now "Round and square pictures" (next two screens). It was built with squares: five touching squares in a cross for the D-pad, four separate square dots for the face buttons, the pressed part gold, 24 units |
 | Target menu: opens above the tooltip corner | The bottom right quarter of the screen: where the target's menu opens today (over the tooltip) and where it is proposed (the same right edge, one menu height higher) (`#artboard-TargetMenu`) | Approved 2026-11-27; built in 0.22.0 (row "Target menu above the tooltip", needs Slim bars On), not yet tested. The lift of 174 comes from this mockup |
-| 0.23.0 proposal: buff icons above your bars, timer bars on the right, zzz | After the owner's 0.22.0 test: the tracked buff icons as a row right above the player's slim bars, the buff timer bars on the right by default, the chat at its normal height, a "zzz" resting mark past the player bar's inner end (`#artboard-Timers23`) | Drawn 2026-11-30, being discussed with the owner; not in a spec yet |
+| 0.23.0 proposal: buff icons above your bars, timer bars on the right, zzz | After the owner's 0.22.0 test: the tracked buff icons as a row right above the player's slim bars, the buff timer bars on the right by default, the chat at its normal height, a "zzz" resting mark past the player bar's inner end (`#artboard-Timers23`) | Built in 0.23.0 (the timers redone, the resting zzz), not yet tested |
 | 0.23.0: direction marks over spell art | After the owner's 0.22.0 test ("completely covering up the icon of the spell"): today's 0.22.0 mark (24 units, dark square at 85%) beside A (the same shapes at 15 units, dark square at 60%), B (15 units, no dark square, each part on a black edge one unit wide) and C (one gold piece on the picture's own side: a strip for the D-pad, a dot for a face button), over painted multi-coloured pictures, at true size and three times larger (`#artboard-Marks23`) | B liked best 2026-11-30 ("the black outline really helps distinguish the shape"), but its gold part was hard to see; see the next screen |
 | 0.23.0: option B, ways to make your button's part stand out | B as drawn beside B1 (the lit part white, the rest dark grey #6b6b66), B2 (the lit part bright blue #3fe6ff, the rest dark grey) and B3 (as B1, the lit part also bigger: the d-pad arm 6 by 7 not 5 by 5, the face dot 6 not 4, the other face dots 3; 19 units with the edges) (`#artboard-Marks23B`) | Set aside 2026-11-30: the owner chose the game's own shapes instead (next screen) |
-| 0.23.0: the game's own shapes | Every picture square with the small mark (before 0.22.0, and with the row Off) beside the proposal: D-pad pictures square, face button pictures round, no mark on any picture, the cooldown sweep and glow taking the round shape (`#artboard-Shapes23`). From the game's "left square, right circle" style (`Blizzard_GamepadActionBars/ActionBarStyles.lua:10, 220, 233`; the round mask atlas "CircleMask" at `ActionBarButton.xml:18`; `SetShapeToCircle` at `ActionBarButton.lua:235-255`; the folder loads for camelot) | Drawn 2026-11-30 after the owner: "lets scrap the overlay button icon for now ... the buttons circles or squares to differentiate between the sides ... lets steal that". Approved 2026-11-30 ("this looks soooo much better"); goes into the 0.23.0 spec in place of the bigger marks |
-| 0.23.0: the shapes while a trigger is held | The four states of the spell panels (nothing held, LT, RT, LT and RT) with each picture's shape, from `FaceBars.lua:136-155`: the shape follows the buttons, so holding LT gives the left side a square panel (LT d-pad, outer left) and a round one (LT face buttons, inner left), and holding RT gives the right side a square one (RT d-pad, inner right) and a round one (RT face buttons, outer right) (`#artboard-ShapesStates23`) | Drawn 2026-11-30 after the owner: "when the triggers are clicked, the left or right side should morph into both, requiring both sets of buttons"; in the 0.23.0 spec, item 6. Approved 2026-11-30 ("this mock up is perfect") |
+| 0.23.0: the game's own shapes | Every picture square with the small mark (before 0.22.0, and with the row Off) beside the proposal: D-pad pictures square, face button pictures round, no mark on any picture, the cooldown sweep and glow taking the round shape (`#artboard-Shapes23`). From the game's "left square, right circle" style (`Blizzard_GamepadActionBars/ActionBarStyles.lua:10, 220, 233`; the round mask atlas "CircleMask" at `ActionBarButton.xml:18`; `SetShapeToCircle` at `ActionBarButton.lua:235-255`; the folder loads for camelot) | Drawn 2026-11-30 after the owner: "lets scrap the overlay button icon for now ... the buttons circles or squares to differentiate between the sides ... lets steal that". Approved 2026-11-30 ("this looks soooo much better"); built in 0.23.0 (row "Round and square pictures"), not yet tested |
+| 0.23.0: the shapes while a trigger is held | The four states of the spell panels (nothing held, LT, RT, LT and RT) with each picture's shape, from `FaceBars.lua:136-155`: the shape follows the buttons, so holding LT gives the left side a square panel (LT d-pad, outer left) and a round one (LT face buttons, inner left), and holding RT gives the right side a square one (RT d-pad, inner right) and a round one (RT face buttons, outer right) (`#artboard-ShapesStates23`) | Drawn 2026-11-30 after the owner: "when the triggers are clicked, the left or right side should morph into both, requiring both sets of buttons"; in the 0.23.0 spec, item 6. Approved 2026-11-30 ("this mock up is perfect"); built in 0.23.0, not yet tested |
 
 Since 2026-11-30 every playing-screen mockup (Option 1, Option 2, both Timers screens and both 0.23.0 proposals) draws the face button pictures round and the D-pad pictures square, as the approved shapes have them. Those screens show the state with nothing held; the trigger states are on `#artboard-ShapesStates23`; the spots and sizes on those screens did not change.
 
@@ -116,6 +117,19 @@ bar stays at least 2 above the diamonds' tops, and the game's timers that stand 
 "Place the game's timers" On) rise with them. The timer icon rows end further left at 110% and
 120% so they stay clear of the outer spell panels (right edge 264 and 238, not 291).
 
+Pieces that exist only **while a 0.23.0 row is On** (none tested on a device):
+
+| Piece | Left | Top | Width | Height | Placed by | In Arrange |
+|---|---|---|---|---|---|---|
+| Resting zzz (row "Resting zzz"; needs Slim bars): just past the player bar's inner end, level with the bar, in the resting yellow; shown only while resting. It is inside the screen and clear of every piece after modest Arrange moves; a large move of the player bar can put it on the LB+LT prompt, and Arrange warns | past the player bar's inner end | level with the bar | one line of text | one line | Addon | Moves with the player bar |
+| The four real action bars, invisible, with "Spell wheels inside the screen" On: main and LT at x -170, RT and LT+RT at x +170, all four 100 up, at the same scale, whatever Arrange does (`Plan.RealBarRects` with the row Off follows the spell pictures: 71 and 29 up) | -170 and +170 from the screen's middle | 100 up | the bars' own | the bars' own | Addon (PageUnit's anchors) | No |
+| Their tap guards, one for each side, covering exactly the bars' rectangles (the left one 4 times the scale wider on the left, for the d-pad's left button); the panel guard no longer stretches to take the bars in | the bars' rectangles | | | | Addon (`FaceBars.lua`) | No |
+
+The game's page marker (`PageTracker`) is visible and follows the main bar, so with the wheels row
+On it stands about 29 higher, near the LB+LT prompt. With "Round and square pictures" On no piece
+moves; the face button pictures are round, the D-pad pictures square and no mark shows. The
+timers' spots (above) were rewritten in 0.23.0 and the PE button now stands under the hints box.
+
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).
 
 ## The addon's pieces outside the plan
@@ -132,7 +146,7 @@ The game's four real action bars sit invisible under the inner spell panels (`Pl
 | Area | Left | Top | Width | Height | Why |
 |---|---|---|---|---|---|
 | Target boxes room | 918.7 | 591 | 140 | 21 | One row for the target's buff and debuff boxes, not built yet (`Plan.SLIM.boxes`). It is left of the target of target bar, above the target bar. |
-| Pet boxes room | 166.7 | 571 | 280 | 21 | The same for your side, above the pet bar. The timer bars (bars on the left) stand on it, 4 above its top, while "Place the game's timers" is On. |
+| Pet boxes room | 166.7 | 571 | 280 | 21 | The same for your side, above the pet bar. The tracked buff icons stand above it (from the player bar's left end) while "Place the game's timers" is On; the timer bars (bars on the left) are at the wall beside it. |
 | Bottom right corner | about 1155 | about 560 | to the edge | to the edge | The tooltip grows up from here, and the game's target menu (Interact With Target, Target Marker Icon, Set Focus, Edit Mode) appears here. Put nothing new in it. The menu is the target's ordinary unit menu, pinned to the game's target frame (`TargetFrame.lua:674-676`); while "Target menu above the tooltip" is On the game's target frame is written 174 higher (its bottom from 56 to 230 up at 100%), so the menu opens that much higher, above the tooltip, and the invisible frame's tap guard sits there too. |
 
 ## Free space today
@@ -182,8 +196,8 @@ What is left of the owner's decisions of 2026-11-27 (handoff item 7 and the open
   lowest lines.
 - **Open:** a handheld-only profile (handoff item 9) and anything that asks which device this is.
 
-Built in 0.22.0 (see the second pieces table, not yet tested): the PE button's move to the left
-of the slim bars (61 in from the screen's edge, the owner's rule of never hugging it), the
-Cooldown Manager icon rows in the bottom left corner, the buff bars on the left by your name
-(or on the right by the target, chosen by a row), the chat ending higher, and the cast bar and
+Built in 0.22.0 and redone in 0.23.0 (see the second pieces table, not yet tested): the PE
+button under the game's hints box (17 in, 201 down), the Cooldown Manager icon rows in the bottom
+left corner, the tracked buff icons above the bars, the buff bars at the left wall (or above the
+target bar on the right, chosen by a row), the chat at its normal height, and the cast bar and
 the focus frame as Arrange pieces.

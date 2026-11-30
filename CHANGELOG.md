@@ -4,6 +4,71 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.23.0] - 2026-11-30
+
+Forty-third test build, from your test of 0.22.0. Three new rows and fixes to
+four 0.22.0 rows. **Every new row starts Off, so installing this changes
+nothing on screen until you turn a row On. Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-11-30-0.23.0-batch.md` (with "As built"). It
+sits on top of 0.22.0.
+
+### Added
+
+- **A "0.23.0" heading under the 0.22.0 rows** on the Controller tab, with its
+  own **Turn all on** and **Turn all off**, and a second line in the Debug log
+  at every login: `batch: 0.23.0 rows: options=off wheels=off rest=off`.
+- **Entry in the game's options (reload).** The game's options get an
+  **AddOns** tab with a page **Pocket Essentials** and a button **Open Pocket
+  Essentials**, so you can get in with the controller alone: Right to AddOns,
+  Down, Right, A on the button. Press it, then close the options with B and
+  the Esc menu with B: our window opens. Pressed in a fight, chat says so and
+  nothing opens. Leaving the Esc menu through one of its own buttons (Edit
+  Mode, Macros, Log Out) opens nothing. The game's shop is not detected.
+- **Spell wheels inside the screen (reload).** The wheel a spell opens (the
+  demon wheel, a pet's) is no longer cut by the screen's edge: the four real
+  bars sit about 100 up whatever you do in Arrange, with a tap guard of their
+  own. Nothing you can see moves. The game's small page marker shows near the
+  LB+LT prompt, about 29 higher.
+- **Resting zzz.** The letters zzz in the resting yellow, past the inner end
+  of your slim player bar, while you rest (an inn or a city). They follow the
+  bar in Arrange. Needs Slim bars On.
+
+### Changed
+
+- **Bigger direction marks is now Round and square pictures** (0.22.0 row,
+  same switch). The face button pictures are round, the D-pad pictures square,
+  and no picture has a mark any more. The glow, dimming and cooldown sweep
+  take the round shape, and the count and range dot sit inside the circle. The
+  shape follows the buttons, so with LT or RT held the side that holds both
+  sets shows one round and one square panel. The old bigger mark is gone.
+- **Menu arrows, always now works for a controller player** (0.22.0 row). The
+  settings window and the chat window both ask for the arrows, the chat keeps
+  room for them so they do not cover the third column of chips, and on a long
+  page the D-pad reaches them after the end of the list.
+- **Place the game's timers, redone** (0.22.0 row). The tracked buff icons are
+  a row above your bars, from the player bar's left end. The buff timer bars
+  stand at the left wall, 9 in, or above the target bar on the right, and
+  the chat keeps its normal height on both sides. The PE button sits at 17
+  from the left and 201 down, under the game's hints box (199.2 at Spell panel
+  size 120%, where the largest button would otherwise cover the chat). If the
+  row was On in 0.22.0, the first login moves everything to the new spots,
+  once, out of a fight.
+- **The two sides of Buff timer bars** are now called **Left, at the wall**
+  and **Right, by the target**, and Left is the default.
+
+### Notes
+
+- With every 0.23.0 row Off, and the 0.22.0 rows as you had them, the game
+  calls and the screen are 0.22.0's. A saved file of 0.22.0 with the timers
+  row On is the one exception: it is moved once, as said above.
+- A large Arrange move of the player bar can put the zzz on the LB+LT prompt;
+  Arrange warns.
+- The options page: the game has no small-text line, so its two lines are
+  headers and may be cut at 720p. The button still works.
+- The wheel's offset at the bar's scale and the real shape of the sweep after
+  the row goes Off are for the device. For the technically minded: every new
+  game call is listed in `docs/ARCHITECTURE.md` with its worst case.
+
 ## [0.22.0] - 2026-11-27
 
 Forty-second test build: all the parked fixes and ideas in one go, each behind

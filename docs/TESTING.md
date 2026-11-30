@@ -2647,7 +2647,7 @@ addon never switches them on or off.
 2. Menu arrows, always
 3. D-pad moves by direction
 4. Map name strip, tidy
-5. Bigger direction marks
+5. Bigger direction marks (0.23.0: now "Round and square pictures")
 6. Target menu above the tooltip (reload)
 7. Arrange: cast bar and focus frame (reload)
 8. Place the game's timers (reload), and under it **Buff timer bars**
@@ -2711,7 +2711,8 @@ screenshot for each. If a check is wrong, say its number and what you saw.
     the map's top right corner, not over the name. Look at the map's left
     edge: is the small "?" still there? We could not find what it is, so it
     was left alone; say whether you see it.
-11. **Bigger direction marks.** Look at a D-pad panel and a face button panel.
+11. **Bigger direction marks.** (0.23.0 replaces this with round and
+    square pictures: see TESTING 38.) Look at a D-pad panel and a face button panel.
     Can you tell the two apart at a glance? The D-pad mark should be a cross
     of squares; the face buttons four separate dots; the part you are
     holding should be gold. Both sit on a dark square. They are squares, not
@@ -2743,6 +2744,8 @@ screenshot for each. If a check is wrong, say its number and what you saw.
     - The timer bars above your slim bars on the left, growing upward, at
       the standard width (the game's own default is wider, which is what the
       old screenshot showed); three fit, and the chat ends higher.
+      (0.23.0 changes this: the chat keeps its normal height and the spots
+      are new; see TESTING 38.)
     - The tracked buff icons in a row beside the bars.
     - The round PE button to the left of your slim bars, not hugging the
       screen's edge. If you had moved it, it is put at the new spot once,
@@ -2848,3 +2851,148 @@ Things to watch for (known, not fixed):
 - With the timers placed, switching Controller layout off (the timers row
   still On) leaves the PE button at its default spot, not at your own moved
   spot, until the timers row is turned Off.
+
+### 38. Version 0.23.0: from your test of 0.22.0, three new rows and four fixes
+
+Not yet tested on a device. This is one build on top of 0.22.0. The three new
+rows are all Off, and the four 0.22.0 rows it fixes keep the switch you
+already have. Installing it should change nothing you can see, except that
+if your timers row was On in 0.22.0, the first login moves the timers to
+their new spots (once, out of a fight). Same setup as before: Controller
+layout On, **Slim bars On**, **Arrange it yourself On**, **Map look: Square,
+bigger**, Chat picker On. The game's own timers (the Cooldown Manager) must
+be switched on in the game's settings for the timers check. The marks go on
+counting; the numbers below assume the first one here is 43.
+
+**What this is.** At the bottom of the Controller tab, under the 0.22.0 rows,
+there is a new heading **0.23.0** with **Turn all on** and **Turn all off**,
+then three rows:
+
+1. Entry in the game's options (reload)
+2. Spell wheels inside the screen (reload)
+3. Resting zzz
+
+The four fixed 0.22.0 rows are **Round and square pictures** (it was "Bigger
+direction marks"), **Menu arrows, always**, **Place the game's timers
+(reload)** and, under it, **Buff timer bars** (now "Left, at the wall" and
+"Right, by the target").
+
+Section 43, every 0.23.0 row Off: nothing should change.
+
+1. Take a screenshot of the playing screen standing still with a target
+   picked. If your 0.22.0 rows are Off too, install the build and log in;
+   **Mark** (43). Take the same screenshot. Did anything move or look
+   different, even a little? (It should not.) If your timers row was On, only
+   the timers, the chat height and the PE button change, to the new spots.
+2. Settings, Controller tab, scroll to the bottom. Screenshot the heading
+   **0.23.0**. The three rows should read **Off**.
+
+Section 44, set up the log, then turn everything on.
+
+3. Settings, Debug log tab: switch **Debug log** On and **Catch all errors**
+   On. Back on the Controller tab tap **Snapshot**. The log has a line
+   starting `batch: 0.23.0 rows:` with every row `off`.
+4. **Mark** (44). Tap **Turn all on** under 0.23.0, and turn on the 0.22.0
+   rows you use (**Round and square pictures**, **Menu arrows, always**,
+   **Place the game's timers**, **Large spell panels, whole**). Tap Save (it
+   reloads). The login line should now say every 0.23.0 row `on`.
+   Screenshot the whole playing screen.
+
+Section 45, one check for each item. Take a screenshot for each. If a check is
+wrong, say its number and what you saw.
+
+5. **Spell wheels inside the screen.** Open a spell's own wheel (a demon
+   or pet wheel) from the main bar, with LT held, with RT held, and with
+   LT and RT held (the wheel opens from the button you press). Each time the
+   whole wheel should show, none of its choices cut by the screen's edge.
+   Wrong: a wheel cut at any edge; a tap on the world casting a spell; any
+   spell picture moved. Look at the game's small page marker (it shows
+   while LB or RB is held): it now stands about 29 higher, near the LB+LT
+   prompt. Say if it covers the prompt.
+6. **Resting zzz.** Go into an inn or a city so the game shows you as
+   resting. A yellow **zzz** should show just past the inner end of your
+   slim player bar, level with it. Leave: it goes. Wrong: no zzz while
+   resting, a zzz outside, or a zzz over another piece. Open **Arrange the
+   screen** and move the player bar a little: the zzz follows it. (A large
+   move can put it on the LB+LT prompt; Arrange warns.)
+7. **The timers, redone.** Needs Slim bars On and the game's timers on.
+   With **Buff timer bars: Left, at the wall** you should see:
+   - the tracked buff icons in a row right above your slim bars, starting at
+     the player bar's left end (a buff that is not running keeps its place,
+     so one buff may show further right: that is the game's own order);
+   - the buff timer bars at the left wall, 9 from the edge, growing up
+     beside the pet and player bars, readable at that width;
+   - the large timer icons bottom left as before, the chat at its normal
+     height (not raised);
+   - the PE button under the game's hints box (17 from the left, 201 down):
+     hold LB or RB and look that the box, at its tallest, does not cover it.
+     At Spell panel size 120% it stands at 199.2 down.
+   Wrong: any piece over the map, the spell panels or another piece; the
+   chat raised. Then tap **Right, by the target**, reload, and check the
+   timer bars stand above the target bar. Put it back to Left.
+   If your 0.22.0 file had this row On, did the first login move everything
+   to these spots by itself, with a chat line? Did a second login leave it?
+8. **Round and square pictures.** Look at the spell panels with nothing
+   held, then LT, RT, and LT with RT. The face button pictures should be
+   round and the D-pad pictures square, in every state (with LT held the
+   left side shows both: one square, one round; with RT held the right side
+   does). No mark on any picture. Wrong: a square corner on a round picture
+   (the glow, the dimming, the cooldown sweep: cast something and look); the
+   count or the range dot cut by the circle; a spell picture hidden. The
+   four main-bar face buttons keep their thin grey rim. Turn the row Off:
+   squares with the small mark come back (if a round shape stays, say so;
+   a reload puts it right).
+9. **Menu arrows, always.** With the controller only, open Settings and the
+   Controller tab (a long page): the small scroll arrows should show at the
+   side, and the D-pad should reach them after the end of the list. Then open
+   the Chat picker with a long list: the arrows show and do not cover the
+   third column of chips. Wrong: no arrows; chips covered; arrows on a page
+   that fits.
+10. **Entry in the game's options.** With the controller only: open the
+    game's options (Esc menu, Options). An **AddOns** tab should show beside
+    the Game tab. Right to AddOns, Down, Right, A on **Open Pocket
+    Essentials**. Nothing should happen yet. Press B (the options close and
+    the Esc menu shows), press B again: our settings window opens. Wrong: it
+    opens at once, or never, or a "blocked" pop-up. Say if the two lines on
+    the page are cut off or run into the button.
+    - Press the button in a fight: chat says "not during a fight", and
+      nothing opens, even after the fight and the menus close.
+    - Press the button, then leave the Esc menu through one of its own
+      buttons (Edit Mode, Macros, Log Out): our window must not open over it.
+    - The game's shop is not detected: our window may open over it. Say if
+      that happens.
+    - Press the button and leave the menus open for two minutes: nothing
+      opens later.
+
+Section 46, if something misbehaves.
+
+11. Do not guess which row it is. Turn the 0.23.0 rows **Off one at a time**,
+    **Reload** after each (the two marked "(reload)" count from the next
+    reload), and look again. The row that makes it stop is the cause. Say
+    which. At the end tap **Turn all off** under 0.23.0 and reload: the
+    screen should be what 0.22.0 gave with its rows as you had them.
+
+Section 47, send it.
+
+12. **Mark** (47). Tap **Snapshot**. Settings, Errors tab: screenshot it. Tap
+    **Save** (reload). Send `SavedVariables/PocketEssentials.lua` and
+    `SavedVariables/<your character>/PocketEssentials.lua` with the
+    screenshots. The Debug log inside has lines for every row: `options
+    entry:`, `wheels:`, `rest:`, `shapes:` and `timers:`.
+
+What I most want to hear:
+- Did anything change at step 1, with every 0.23.0 row Off? (It should not.)
+- Which rows worked, which looked wrong, and which was the cause.
+- Any "Interface action failed", a "blocked" pop-up, or a controller button
+  that does nothing afterwards, especially after using the options page.
+- The wheels: is any wheel still cut? The timers: are the places right?
+
+Things to watch for (known, not fixed):
+- A large Arrange move of the player bar can put the zzz on the LB+LT
+  prompt; Arrange warns.
+- The options page cannot tell that the game's shop is open.
+- The page's two lines are large headers (the game has no small-text line).
+- Whether the round shapes need a reload to go back to squares is not known.
+- With Slim bars the game's own pet happiness and combo points, threat,
+  elite or rare mark and the PvP mark are not shown (found in the audit of
+  2026-11-30; not changed in this build).
