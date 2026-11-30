@@ -290,7 +290,10 @@ local function DebugSessionStart()
     PE:Debug("core", SESSION_MARK .. DebugHeader())
     headerSlot, headerLine = slot, debugStore.lines[slot]
     -- The 0.22.0 batch rows, one line (Batch.lua), right after the header.
-    if PE.Batch then PE:Debug("core", PE.Batch.Line()) end
+    if PE.Batch then
+        PE:Debug("core", PE.Batch.Line())
+        PE:Debug("core", PE.Batch.Line23())
+    end
 end
 
 -- Called at login once the features saved on have started: the header gets
@@ -318,7 +321,10 @@ function PE:SetDebug(on)
         ResetDebugSession()
         PE:Debug("core", SWITCHED_ON_MARK .. DebugHeader())
         -- The 0.22.0 batch rows, as at login (DebugSessionStart): the log is whole from now on.
-        if PE.Batch then PE:Debug("core", PE.Batch.Line()) end
+        if PE.Batch then
+            PE:Debug("core", PE.Batch.Line())
+            PE:Debug("core", PE.Batch.Line23())
+        end
     end
     self:RefreshSettings()
 end

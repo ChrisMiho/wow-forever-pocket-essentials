@@ -4312,8 +4312,19 @@ do
     -- Where the buff timer bars sit (spec item 8): a change rewrites the game's timers while they
     -- are placed and asks for the reload.
     OPTIONS[#OPTIONS + 1] = { key = "b22BarsSide", label = "Buff timer bars", always = true,
-        choices = { { value = 0, label = "Left, by your name" }, { value = 1, label = "Right, by the target" } },
+        choices = { { value = 0, label = "Left, at the wall" }, { value = 1, label = "Right, by the target" } },
         OnChange = function() Snap.TimersRow("b22BarsSide") end }
+    -- 0.23.0 (Batch.lua): the next three rows, under their own heading, with their own Turn all.
+    OPTIONS[#OPTIONS + 1] = { heading = PE.Batch.VERSION23, always = true }
+    OPTIONS[#OPTIONS + 1] = { label = "Everything in " .. PE.Batch.VERSION23, always = true, buttons = {
+        { label = "Turn all on", action = function() PE.Batch.SetAll(true, PE.Batch.ROWS23) mod:RefreshPanel() end },
+        { label = "Turn all off", action = function() PE.Batch.SetAll(false, PE.Batch.ROWS23) mod:RefreshPanel() end },
+    } }
+    for _, row in ipairs(PE.Batch.ROWS23) do
+        local key = row.key
+        OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
+            OnChange = function() PE.Batch.Changed(key) end }
+    end
 end
 -- 0.16.4, for the device test (spec 2026-11-24-0.16.4-cleanup.md, 6 and 7): a numbered mark
 -- in the debug log, and the snapshot (the block at the end of the file). `always`: the two
@@ -4394,6 +4405,7 @@ defaults.prev = false -- the 0.11.0 file's single layout to go back to; read onc
 -- 0.22.0: every batch row starts Off (Batch.lua); the buff timer bars start on the left.
 for _, row in ipairs(PE.Batch.ROWS) do defaults[row.key] = 0 end
 defaults.b22BarsSide = 0
+for _, row in ipairs(PE.Batch.ROWS23) do defaults[row.key] = 0 end -- 0.23.0 rows, all Off
 -- (opts.prevs, 0.11.1's entries by character name, is only read: Migrate. Each
 -- character's entry now lives in its own saved file, PE.charDB.ctrlLayoutPrev.)
 

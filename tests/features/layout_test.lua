@@ -1415,9 +1415,12 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         -- 0.16.4: for the device test
         -- 0.22.0 (Batch.lua): the batch rows under their heading, all Off
         "heading 0.22.0", "Everything in 0.22.0",
-        "Empty slots, clean", "Menu arrows, always", "D-pad moves by direction", "Map name strip, tidy", "Bigger direction marks",
+        "Empty slots, clean", "Menu arrows, always", "D-pad moves by direction", "Map name strip, tidy", "Round and square pictures",
         "Target menu above the tooltip (reload)", "Arrange: cast bar and focus frame (reload)", "Place the game's timers (reload)",
         "A layout for each character (reload)", "Large spell panels, whole (reload)", "Mount square, live", "Buff timer bars",
+        -- 0.23.0 (Batch.lua): the next heading and its rows, all Off
+        "heading 0.23.0", "Everything in 0.23.0", "Entry in the game's options (reload)",
+        "Spell wheels inside the screen (reload)", "Resting zzz",
         "Mark a test section", "Save a snapshot" })
     eq(list[1].key, "panelSize")
     local n = list[1].number

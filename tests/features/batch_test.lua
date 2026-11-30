@@ -13,7 +13,7 @@ local KEYS = { "b22Empty", "b22Arrows", "b22Dpad", "b22Strip", "b22Marks", "b22M
 -- The rows as the Controller tab shows them in a fresh install (Slim bars Off, so the timers'
 -- row says what it needs: Task 8, spec item 8).
 local LABELS = { "Empty slots, clean", "Menu arrows, always", "D-pad moves by direction", "Map name strip, tidy",
-    "Bigger direction marks", "Target menu above the tooltip (reload)", "Arrange: cast bar and focus frame (reload)",
+    "Round and square pictures", "Target menu above the tooltip (reload)", "Arrange: cast bar and focus frame (reload)",
     "Place the game's timers (reload): needs Slim bars", "A layout for each character (reload)", "Large spell panels, whole (reload)",
     "Mount square, live" }
 
@@ -123,9 +123,10 @@ end)
 test("batch: with the Debug log on, a login writes the batch line once, under core", function()
     local c, PE = T.new({ saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 }, options = { ctrlLayout = { b22Mount = 1 } } } })
     local lines = loginLines(c)
-    eq(#lines, 1)
+    eq(#lines, 2)
     check(lines[1]:match("^%d%d:%d%d:%d%d%.%d%d%d core: ") ~= nil, lines[1])
     check(lines[1]:find(PE.Batch.Line(), 1, true), "not the batch line: " .. lines[1])
+    check(lines[2]:find(PE.Batch.Line23(), 1, true), "not the 0.23.0 line: " .. lines[2])
     check(lines[1]:find("b22Mount=on", 1, true), "the saved On row reads off")
     c:assertClean()
 end)
@@ -185,14 +186,14 @@ test("batch: with Controller layout Off, Turn all on raises nothing and makes no
     c:assertClean()
 end)
 
-test("batch: Buff timer bars has two choices and Left, by your name is the default", function()
+test("batch: Buff timer bars has two choices and Left, at the wall is the default", function()
     local _, PE = T.new({})
     local row
     for _, o in ipairs(PE:GetModule("ctrlLayout").options) do if o.key == "b22BarsSide" then row = o end end
     check(row ~= nil, "no row")
     eq(row.label, "Buff timer bars")
     eq({ row.choices[1].value, row.choices[1].label, row.choices[2].value, row.choices[2].label },
-        { 0, "Left, by your name", 1, "Right, by the target" })
+        { 0, "Left, at the wall", 1, "Right, by the target" })
     check(row.always, "not always")
 end)
 
@@ -201,10 +202,70 @@ test("batch: the rows' line is written when the Debug log is switched on, not on
     eq(#loginLines(c), 0, "a line with the log off")
     PE:SetDebug(true)
     local lines = loginLines(c)
-    eq(#lines, 1)
+    eq(#lines, 2)
     check(lines[1]:find("batch: 0.22.0 rows: b22Empty=on b22Arrows=off", 1, true) ~= nil, lines[1])
     local all = rawget(c.env, "PocketEssentialsDB").debug.lines
-    check(all[#all - 1]:find("---- debug log switched on ----", 1, true) ~= nil, "not right after the header")
+    check(all[#all - 2]:find("---- debug log switched on ----", 1, true) ~= nil, "not right after the header")
+end)
+
+local KEYS23 = { "b23Options", "b23Wheels", "b23Rest" }
+local LABELS23 = { "Entry in the game's options (reload)", "Spell wheels inside the screen (reload)", "Resting zzz" }
+
+test("batch 0.23: the three rows are Off on a fresh login, under a 0.23.0 heading after the 0.22.0 rows", function()
+    local c, PE = T.new({})
+    eq(PE.Batch.VERSION23, "0.23.0")
+    eq(#PE.Batch.ROWS23, 3)
+    for i, key in ipairs(KEYS23) do
+        eq(PE.Batch.ROWS23[i].key, key)
+        eq(PE.Batch.On(key), false, key)
+        eq(opts(PE)[key], 0, key)
+    end
+    eq({ PE.Batch.ROWS23[1].reload, PE.Batch.ROWS23[2].reload, PE.Batch.ROWS23[3].reload }, { true, true, false })
+    PE:OpenSettings("controller")
+    c:advance(0.2)
+    local texts = settingsTexts(c)
+    local last = indexOf(texts, LABELS[#LABELS])
+    check(last ~= nil, "no last 0.22.0 row")
+    local heading = indexOf(texts, "0.23.0")
+    check(heading and heading > last, "no 0.23.0 heading after the 0.22.0 rows: " .. table.concat(texts, " | "))
+    local everything = indexOf(texts, "Everything in 0.23.0")
+    check(everything and everything > heading, "no Everything in 0.23.0 row")
+    for _, label in ipairs(LABELS23) do
+        local at = indexOf(texts, label)
+        check(at ~= nil, "no row " .. label .. ": " .. table.concat(texts, " | "))
+        check(at > everything, "row " .. label .. " is out of order")
+        everything = at
+    end
+    c:assertClean()
+end)
+
+test("batch 0.23: Turn all on flips only the 0.23.0 rows", function()
+    local c, PE = T.new({})
+    PE:OpenSettings("controller")
+    c:advance(0.2)
+    local mod = PE:GetModule("ctrlLayout")
+    local row
+    for _, o in ipairs(mod.options) do if o.label == "Everything in 0.23.0" then row = o end end
+    check(row ~= nil, "no Everything in 0.23.0 row")
+    eq(row.buttons[1].label, "Turn all on")
+    PE:Safe("ctrlLayout", row.buttons[1].action, mod)
+    for _, key in ipairs(KEYS23) do eq(opts(PE)[key], 1, key) end
+    for _, key in ipairs(KEYS) do eq(opts(PE)[key], 0, key) end
+    PE:Safe("ctrlLayout", row.buttons[2].action, mod)
+    for _, key in ipairs(KEYS23) do eq(opts(PE)[key], 0, key) end
+    PE.Batch.SetAll(true)
+    PE:Safe("ctrlLayout", row.buttons[2].action, mod)
+    for _, key in ipairs(KEYS) do eq(opts(PE)[key], 1, key) end
+    eq(#PE.errors, 0)
+end)
+
+test("batch 0.23: the login writes both lines", function()
+    local c, PE = T.new({ saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 }, options = { ctrlLayout = { b23Rest = 1 } } } })
+    local lines = loginLines(c)
+    eq(#lines, 2)
+    check(lines[1]:find(PE.Batch.Line(), 1, true), lines[1])
+    check(lines[2]:find("batch: 0.23.0 rows: b23Options=off b23Wheels=off b23Rest=on", 1, true), lines[2])
+    eq(PE.Batch.Line23(), "batch: 0.23.0 rows: b23Options=off b23Wheels=off b23Rest=on")
 end)
 
 return { known = KNOWN_FAILURES }

@@ -21,13 +21,21 @@ Batch.ROWS = {
     { key = "b22Arrows", label = "Menu arrows, always", reload = false },
     { key = "b22Dpad", label = "D-pad moves by direction", reload = false },
     { key = "b22Strip", label = "Map name strip, tidy", reload = false },
-    { key = "b22Marks", label = "Bigger direction marks", reload = false },
+    { key = "b22Marks", label = "Round and square pictures", reload = false },
     { key = "b22Menu", label = "Target menu above the tooltip", reload = true },
     { key = "b22More", label = "Arrange: cast bar and focus frame", reload = true },
     { key = "b22Timers", label = "Place the game's timers", reload = true },
     { key = "b22OwnLayout", label = "A layout for each character", reload = true },
     { key = "b22Panels", label = "Large spell panels, whole", reload = true },
     { key = "b22Mount", label = "Mount square, live", reload = false },
+}
+
+-- 0.23.0: three more rows, under their own heading, Off until tried on the device.
+Batch.VERSION23 = "0.23.0"
+Batch.ROWS23 = {
+    { key = "b23Options", label = "Entry in the game's options", reload = true },
+    { key = "b23Wheels", label = "Spell wheels inside the screen", reload = true },
+    { key = "b23Rest", label = "Resting zzz", reload = false },
 }
 
 local listeners = {} -- [key] = { fn, ... }
@@ -64,24 +72,29 @@ function Batch.Changed(key)
     for _, fn in ipairs(list) do PE:Safe("batch", fn, on) end
 end
 
--- "Turn all on" and "Turn all off": sets every row, then tells the rows that changed.
-function Batch.SetAll(on)
+-- "Turn all on" and "Turn all off": sets every row of the list (Batch.ROWS when rows is nil),
+-- then tells the rows that changed.
+function Batch.SetAll(on, rows)
     local saved = Saved()
     if not saved then return end
     local value = on and 1 or 0
     local changed = {}
-    for _, row in ipairs(Batch.ROWS) do
+    for _, row in ipairs(rows or Batch.ROWS) do
         if saved[row.key] ~= value then changed[#changed + 1] = row.key end
         saved[row.key] = value
     end
     for _, key in ipairs(changed) do Batch.Changed(key) end
 end
 
--- The login line: every row and whether it is On, in table order.
-function Batch.Line()
+-- The login line: every row of a list and whether it is On, in table order.
+local function LineOf(version, rows)
     local parts = {}
-    for _, row in ipairs(Batch.ROWS) do
+    for _, row in ipairs(rows) do
         parts[#parts + 1] = row.key .. "=" .. (Batch.On(row.key) and "on" or "off")
     end
-    return "batch: " .. Batch.VERSION .. " rows: " .. table.concat(parts, " ")
+    return "batch: " .. version .. " rows: " .. table.concat(parts, " ")
 end
+
+function Batch.Line() return LineOf(Batch.VERSION, Batch.ROWS) end
+
+function Batch.Line23() return LineOf(Batch.VERSION23, Batch.ROWS23) end
