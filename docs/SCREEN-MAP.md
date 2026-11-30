@@ -13,8 +13,11 @@ piece updates this page in the same change** (the note beside `Plan.BASE_2` in
 - The numbers in "Pieces the plan places" are not typed by hand: they are what
   `PE.LayoutPlan.Rects(options)` returns under the offline harness (`tests/lib/fakeclient.lua`)
   with the owner's switches (Slim bars, Map look Square, Map buttons, hints, Spell panel size 100%,
-  Arrange it yourself On), once with the 0.22.0 rows Off and once with them On. If this page and that function disagree, the function is right
-  and this page is out of date.
+  Arrange it yourself On), once with the 0.22.0 rows Off and once with them On. The 0.23.0 rows'
+  numbers (the timers' new spots, the PE button, the real bars at 100 up and the zzz) come from
+  the same function with every 0.22.0 and 0.23.0 row On, and the bars' tap guards from
+  `FaceBars.lua` (`BackingRects`) under the same harness. If this page and that function disagree,
+  the function is right and this page is out of date.
 - Rows marked "measured" were read off a device screenshot and are good to a few units only.
 
 ## The mockup page
@@ -123,10 +126,15 @@ Pieces that exist only **while a 0.23.0 row is On** (none tested on a device):
 |---|---|---|---|---|---|---|
 | Resting zzz (row "Resting zzz"; needs Slim bars): just past the player bar's inner end, level with the bar, in the resting yellow; shown only while resting. It is inside the screen and clear of every piece after modest Arrange moves; a large move of the player bar can put it on the LB+LT prompt, and Arrange warns | past the player bar's inner end | level with the bar | one line of text | one line | Addon | Moves with the player bar |
 | The four real action bars, invisible, with "Spell wheels inside the screen" On: main and LT at x -170, RT and LT+RT at x +170, all four 100 up, at the same scale, whatever Arrange does (`Plan.RealBarRects` with the row Off follows the spell pictures: 71 and 29 up) | -170 and +170 from the screen's middle | 100 up | the bars' own | the bars' own | Addon (PageUnit's anchors) | No |
-| Their tap guards, one for each side, covering exactly the bars' rectangles (the left one 4 times the scale wider on the left, for the d-pad's left button); the panel guard no longer stretches to take the bars in | the bars' rectangles | | | | Addon (`FaceBars.lua`) | No |
+| Their tap guards, one for each side, covering the bars' rectangles grown by 4 on every side (a pressed face button reaches 1 at bar scale past the bar; the left one also 4 times the scale wider on the left, for the d-pad's left button); the panel guard no longer stretches to take the bars in. At 100%: -238.8 to -103.6 and 101.2 to 236.4 across, 75.6 to 124.4 up | the bars' rectangles, 4 more each way | | | | Addon (`FaceBars.lua`) | No |
 
 The game's page marker (`PageTracker`) is visible and follows the main bar, so with the wheels row
-On it stands about 29 higher, near the LB+LT prompt. With "Round and square pictures" On no piece
+On it stands about 29 higher, near the LB+LT prompt. Unverified: with the zzz and Slim bars On too
+it lies on about 13 by 18 of the zzz while LB or RB is held (marker about 100 by 40, 135 to 175
+up; zzz 125 to 153 up, at 100%; `ActionBarTemplates.xml:639-642`). It is not in the plan's
+rectangles; TESTING 38 step 6 asks. The PE button can also cover the chat's General tab at Spell
+panel size 110% and 120% (the chat tabs, about 24 to 32 tall over the chat, are not in the plan's
+rectangles; TESTING 38 step 7 asks). With "Round and square pictures" On no piece
 moves; the face button pictures are round, the D-pad pictures square and no mark shows. The
 timers' spots (above) were rewritten in 0.23.0 and the PE button now stands under the hints box.
 

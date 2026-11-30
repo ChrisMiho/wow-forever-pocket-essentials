@@ -2880,10 +2880,17 @@ direction marks"), **Menu arrows, always**, **Place the game's timers
 Section 43, every 0.23.0 row Off: nothing should change.
 
 1. Take a screenshot of the playing screen standing still with a target
-   picked. If your 0.22.0 rows are Off too, install the build and log in;
-   **Mark** (43). Take the same screenshot. Did anything move or look
-   different, even a little? (It should not.) If your timers row was On, only
-   the timers, the chat height and the PE button change, to the new spots.
+   picked. Install the build and log in; **Mark** (43). Take the same
+   screenshot. Then the case that is yours:
+   - **A: your 0.22.0 rows are Off** (or at least **Place the game's
+     timers** is Off). Did anything move or look different, even a little?
+     (It should not.)
+   - **B: your timers row (Place the game's timers) was On in 0.22.0.** Only
+     the timers, the chat height and the PE button change, to the new spots,
+     and chat asks for a reload once. If you can, try this once logging in
+     while in a fight (for example, reload next to a training dummy you are
+     hitting): nothing should move until the fight ends, then everything
+     moves once.
 2. Settings, Controller tab, scroll to the bottom. Screenshot the heading
    **0.23.0**. The three rows should read **Off**.
 
@@ -2903,23 +2910,36 @@ wrong, say its number and what you saw.
 
 5. **Spell wheels inside the screen.** Open a spell's own wheel (a demon
    or pet wheel) from the main bar, with LT held, with RT held, and with
-   LT and RT held (the wheel opens from the button you press). Each time the
-   whole wheel should show, none of its choices cut by the screen's edge.
-   Wrong: a wheel cut at any edge; a tap on the world casting a spell; any
-   spell picture moved. Look at the game's small page marker (it shows
-   while LB or RB is held): it now stands about 29 higher, near the LB+LT
-   prompt. Say if it covers the prompt.
+   LT and RT held. The wheel opens from the spell button that holds it (for
+   a Warlock, the demon summons; press that spell's face button or D-pad
+   direction). Each time the whole wheel should show, none of its choices
+   cut by the screen's edge. Wrong: a wheel cut at any edge; a tap on the
+   world casting a spell; any spell picture moved. Look at the game's small
+   page marker (it shows while LB or RB is held): it now stands about 29
+   higher, near the LB+LT prompt. Say if it covers the prompt.
+   - **Panel sizes.** Set **Spell panel size** to 80%, reload, and tap the
+     empty world all around the spell panels and just above them: a tap
+     must cast nothing. Open a wheel again. Do the same at 120%. At 120%
+     also hold LB or RB: the PE button must stay clear of the hints box,
+     and clear of the chat. Put the size back to what you use, move an inner
+     spell panel a little in **Arrange the screen**, and tap around it
+     again: still nothing cast.
 6. **Resting zzz.** Go into an inn or a city so the game shows you as
    resting. A yellow **zzz** should show just past the inner end of your
    slim player bar, level with it. Leave: it goes. Wrong: no zzz while
    resting, a zzz outside, or a zzz over another piece. Open **Arrange the
    screen** and move the player bar a little: the zzz follows it. (A large
-   move can put it on the LB+LT prompt; Arrange warns.)
+   move, such as 40 across and 30 up at Spell panel size 80%, can put it on
+   the LB+LT prompt; Arrange warns.)
+   - With **Spell wheels inside the screen** On as well, hold LB or RB while
+     resting: the game's small page marker may lie on a corner of the zzz.
+     Say if it does and whether it bothers you.
 7. **The timers, redone.** Needs Slim bars On and the game's timers on.
    With **Buff timer bars: Left, at the wall** you should see:
    - the tracked buff icons in a row right above your slim bars, starting at
-     the player bar's left end (a buff that is not running keeps its place,
-     so one buff may show further right: that is the game's own order);
+     the player bar's left end (a buff that is not running may keep its
+     place, so one buff may show further right: that would be the game's
+     own order; if so, say so);
    - the buff timer bars at the left wall, 9 from the edge, growing up
      beside the pet and player bars, readable at that width;
    - the large timer icons bottom left as before, the chat at its normal
@@ -2927,6 +2947,9 @@ wrong, say its number and what you saw.
    - the PE button under the game's hints box (17 from the left, 201 down):
      hold LB or RB and look that the box, at its tallest, does not cover it.
      At Spell panel size 120% it stands at 199.2 down.
+   - At Spell panel size 120% (and 110% if you use it), look at the chat's
+     tabs (General and the others, just above the chat): the PE button may
+     cover the General tab. Say if it does.
    Wrong: any piece over the map, the spell panels or another piece; the
    chat raised. Then tap **Right, by the target**, reload, and check the
    timer bars stand above the target bar. Put it back to Left.
@@ -2961,14 +2984,18 @@ wrong, say its number and what you saw.
       buttons (Edit Mode, Macros, Log Out): our window must not open over it.
     - The game's shop is not detected: our window may open over it. Say if
       that happens.
-    - Press the button and leave the menus open for two minutes: nothing
-      opens later.
+    - Press the button, then wait two minutes without touching anything,
+      with the options still open. Then close the options and the Esc menu
+      with B twice: check our window stays closed (the press is forgotten
+      after two minutes).
 
 Section 46, if something misbehaves.
 
 11. Do not guess which row it is. Turn the 0.23.0 rows **Off one at a time**,
-    **Reload** after each (the two marked "(reload)" count from the next
-    reload), and look again. The row that makes it stop is the cause. Say
+    **Reload** after each (the three rows marked "(reload)", **Entry in the
+    game's options**, **Spell wheels inside the screen** and the 0.22.0 row
+    **Place the game's timers**, count from the next reload), and look
+    again. The row that makes it stop is the cause. Say
     which. At the end tap **Turn all off** under 0.23.0 and reload: the
     screen should be what 0.22.0 gave with its rows as you had them.
 
@@ -2988,8 +3015,17 @@ What I most want to hear:
 - The wheels: is any wheel still cut? The timers: are the places right?
 
 Things to watch for (known, not fixed):
-- A large Arrange move of the player bar can put the zzz on the LB+LT
-  prompt; Arrange warns.
+- A large Arrange move of the player bar (40 across and 30 up at Spell
+  panel size 80%) can put the zzz on the LB+LT prompt; Arrange warns.
+- With the wheels row and the zzz both On, the game's page marker can lie
+  on a corner of the zzz while LB or RB is held.
+- The PE button can cover the chat's General tab at Spell panel size 110%
+  or 120% (the tabs are not counted, so the button is not pushed under the
+  hints box).
+- With touch (not the controller), the Chat picker on a narrow screen or at
+  a large size can be a little too wide for the screen when its list
+  scrolls: the scroll bar's room is not counted when it is made to fit. This
+  has been so since 0.21.0 and is kept as 0.22.0 made it.
 - The options page cannot tell that the game's shop is open.
 - The page's two lines are large headers (the game has no small-text line).
 - Whether the round shapes need a reload to go back to squares is not known.

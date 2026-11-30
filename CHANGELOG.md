@@ -16,7 +16,7 @@ sits on top of 0.22.0.
 
 - **A "0.23.0" heading under the 0.22.0 rows** on the Controller tab, with its
   own **Turn all on** and **Turn all off**, and a second line in the Debug log
-  at every login: `batch: 0.23.0 rows: options=off wheels=off rest=off`.
+  at every login: `batch: 0.23.0 rows: b23Options=off b23Wheels=off b23Rest=off`.
 - **Entry in the game's options (reload).** The game's options get an
   **AddOns** tab with a page **Pocket Essentials** and a button **Open Pocket
   Essentials**, so you can get in with the controller alone: Right to AddOns,
@@ -63,6 +63,10 @@ sits on top of 0.22.0.
   row On is the one exception: it is moved once, as said above.
 - A large Arrange move of the player bar can put the zzz on the LB+LT prompt;
   Arrange warns.
+- With the wheels row and the zzz both On, the game's small page marker can
+  lie on part of the zzz while LB or RB is held.
+- The PE button can cover the chat's General tab at Spell panel size 110% or
+  120%.
 - The options page: the game has no small-text line, so its two lines are
   headers and may be cut at 720p. The button still works.
 - The wheel's offset at the bar's scale and the real shape of the sweep after
