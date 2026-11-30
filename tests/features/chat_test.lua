@@ -1884,6 +1884,29 @@ test("arrows 0.23: chat, controller player, row On, the arrows show and no chip 
     c:assertClean("chat arrows on")
 end)
 
+test("arrows 0.23: chat, narrow screen, scale 150, row On, the window with its bar fits the screen", function()
+    for _, on in ipairs({ true, false }) do
+        local c, PE = newChat(function(c)
+            c.world.group, c.world.guild = "raid", "Pocket Guild"
+            local list = {}
+            for i = 1, 10 do list[i] = { id = i, name = "Channel " .. i } end
+            c.world.channels = list
+        end)
+        PE:SetUISetting("touch", false)
+        if on then PE.db.options.ctrlLayout.b22Arrows = 1 end
+        for _, n in ipairs({ "Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Hal", "Ivy", "Kim", "Lou" }) do
+            c:whisperIn(n, "hi")
+        end
+        rawget(c.env, "UIParent"):SetSize(900, 400)
+        PE:GetModule("chat").opts.scale = 150
+        openPicker(c, PE)
+        local w = panelSize(c)
+        check(w <= 900 + 0.01, (on and "row On" or "row Off") .. ": the window is wider than the screen: " .. w)
+        eq(panelOf(c).peNavArea.upButton:IsShown(), on, "arrows shown")
+        c:assertClean("chat narrow " .. tostring(on))
+    end
+end)
+
 test("arrows 0.23: chat, controller player, row Off, as 0.21.0", function()
     local c, PE = longChat(false)
     local area = panelOf(c).peNavArea

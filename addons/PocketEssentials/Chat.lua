@@ -501,6 +501,9 @@ local function ScaledMetrics()
     local screenWidth = UIParent:GetWidth()
     if type(screenWidth) ~= "number" or screenWidth < 100 then screenWidth = 1024 end
     local width = (2 * M.pad + COLS * CHIP_WIDTH * M.button + (COLS - 1) * M.gap) * s
+    -- Where the scroll bar may show it takes its room too, so the window with
+    -- the bar still fits (a controller player with the row Off has no bar).
+    if PE:UsesTouch() or UI.ArrowsAlways() then width = width + (M.button * 0.75 + M.gap) * s end
     if width > screenWidth * 0.96 then s = s * screenWidth * 0.96 / width end
     S = S or {}
     S.scale = s
