@@ -284,3 +284,473 @@ Marks["Colour"] = function(unit, c)
     if not (RowOn("b24Elite") or RowOn("b24States")) then return c end
     return c
 end
+
+---------------------------------------------------------------------------
+-- The pet row (spec items 3, 9 and 10; rule 5): one row above the player bar holds the pet bar
+-- (hunters, warlocks), with the happiness face past its inner end for a hunter's pet, and its
+-- power strip and attack pulse inside it; or, for a shaman, who has no pet, the four totems.
+--
+-- Where the facts come from (FX/ = Blizzard_FrameXML/, U/ = Blizzard_UnitFrame/, as above):
+--   * Happiness: C_PetInfo.GetPetHappiness (DOC/PetInfoDocumentation.lua:35-45: happiness,
+--     damagePercentage, loyaltyRate; may return nothing) and C_PetInfo.GetPetFoodTypes (:26-32, a
+--     table of strings), on UNIT_HAPPINESS (DOC/UnitDocumentation.lua:4290) and UNIT_PET (:4451).
+--     The faces for 1, 2, 3 and the tooltip's lines are the game's (FX/PetHappiness.lua:1-24,
+--     92-122): PET_HAPPINESS1 to 3, PET_DAMAGE_PERCENTAGE, LOSING_LOYALTY or GAINING_LOYALTY,
+--     PET_DIET_TEMPLATE with PET_FOOD_DELIMIT, NONE. The game's template
+--     (FX/PetHappiness.xml:3-9) is not used: its OnEnter writes GameTooltip through Blizzard's Lua
+--     (GameTooltip_SetTitle, GameTooltip_AddNormalLine) from our frame. Ours calls the tooltip's
+--     own methods only: SetOwner, SetText, AddLine, Show, Hide.
+--   * A hunter's pet is told by the player's class: HasPetUI, which the game's face asks
+--     (FX/PetHappiness.lua:58), is not in the generated documentation.
+--   * Pet power: UnitPower, UnitPowerMax (DOC/UnitDocumentation.lua:2732, 2801; may be hidden, so
+--     they go straight into the widget) and UnitPowerType (:2859), on UNIT_POWER_UPDATE (:4554),
+--     UNIT_MAXPOWER (:4409), UNIT_DISPLAYPOWER (:4237). The colours are SlimBars.lua's.
+--   * Pet attacking: PET_ATTACK_START and PET_ATTACK_STOP (DOC/PetInfoDocumentation.lua:172,
+--     178); the game's pet frame pulses a red texture between them (U/Mainline/PetFrame.lua:120-124,
+--     140-159). Ours is an AnimationGroup with one Alpha animation that loops back and forth
+--     (DOC/SimpleAnimGroupAPIDocumentation.lua:276 Play, :316 SetLooping, :359 Stop), so no
+--     OnUpdate of ours runs.
+--   * Totems: GetTotemInfo(slot) (DOC/TotemDocumentation.lua:59-80: haveTotem, name, startTime,
+--     duration, icon; hidden while the slot is) on PLAYER_TOTEM_UPDATE
+--     (DOC/SpellBookDocumentation.lua:873) and PLAYER_ENTERING_WORLD (DOC/SystemDocumentation.lua:136).
+--     The time left: a Cooldown of ours from CooldownFrameTemplate
+--     (Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3) given SetCooldown(start, duration)
+--     (DOC/FrameAPICooldownDocumentation.lua:281), as the game's own totem button does
+--     (U/Mainline/TotemFrame.lua:82-93); the game counts the time. Its numbers on:
+--     SetHideCountdownNumbers (:461). No totem: Clear (:10).
+--   * The tap guard: the game's totem buttons (U/Mainline/TotemFrame.xml:3-55, 37 by 37; a right
+--     tap destroys a totem, TotemFrame.lua:61-68) sit in TotemFrame (:56-71), laid out in
+--     PlayerBottomManagedFrameContainer (U/Mainline/PlayerFrame.xml:477-483, fixedWidth 160,
+--     under the player frame; U/Shared/PlayerFrameTemplates.xml:4-31;
+--     Blizzard_ManagedFrameSystem/Shared/ManagedFrameSystem.lua:46-50). With Slim bars they are
+--     invisible (the player frame's see-through is 0) but still take a tap. Our guard is a plain
+--     frame like the four frames' guards (SlimBars.lua, Build): it takes the tap and does nothing.
+---------------------------------------------------------------------------
+
+local format, concat = string.format, table.concat
+
+local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar" -- as SlimBars.lua's bars
+local GLOW = { 1, 0.16, 0.16 }       -- the attack pulse's red
+local PULSE = { to = 0.75, time = 0.5 }
+local FAINT = 0.25                   -- a totem slot with no totem
+local NORMAL = { 1, 0.82, 0 }        -- the tooltip's line colour (NORMAL_FONT_COLOR)
+local HAPPY = {
+    [1] = { atlas = "UI-PetMad", word = "mad" },
+    [2] = { atlas = "UI-PetNeutral", word = "neutral" },
+    [3] = { atlas = "UI-PetHappiness", word = "happy" },
+}
+
+local function PlainNumber(v)
+    return not IsSecret(v) and type(v) == "number"
+end
+
+-- True for a plain nil (a hidden value is never compared, not even with nil).
+local function Nothing(v)
+    return not IsSecret(v) and v == nil
+end
+
+local function MarksPlan()
+    local plan = PE.LayoutPlan
+    return type(plan) == "table" and plan.MARKS or nil
+end
+
+local function Bars()
+    return PE.SlimBars
+end
+
+-- One of the game's functions: true and its answers, or false (missing, or it raised).
+local function Game(fn, ...)
+    if type(fn) ~= "function" then return false end
+    return pcall(fn, ...)
+end
+
+---------------------------------------------------------------------------
+-- Pet happiness (row b24Happy): a hunter's pet
+---------------------------------------------------------------------------
+
+local happy = { face = nil, tex = nil, level = nil, damage = nil, rate = nil, word = nil, tip = false }
+
+-- The text for a level, read only when the tooltip is asked for.
+local function HappyTitle(level)
+    local text
+    if level == 1 then text = PET_HAPPINESS1 elseif level == 2 then text = PET_HAPPINESS2 else text = PET_HAPPINESS3 end
+    if type(text) ~= "string" then text = NONE end
+    return type(text) == "string" and text or ""
+end
+
+local function HideHappyTip()
+    if not happy.tip then return end
+    happy.tip = false
+    local tip = GameTooltip
+    if type(tip) == "table" and type(tip.Hide) == "function" then tip:Hide() end
+end
+
+local function ShowHappyTip(face)
+    local tip = GameTooltip
+    if not happy.level or type(tip) ~= "table" or type(tip.SetOwner) ~= "function" then return end
+    tip:SetOwner(face, "ANCHOR_RIGHT")
+    tip:SetText(HappyTitle(happy.level), 1, 1, 1)
+    local function line(text)
+        if type(text) == "string" then tip:AddLine(text, NORMAL[1], NORMAL[2], NORMAL[3], true) end
+    end
+    if happy.damage and type(PET_DAMAGE_PERCENTAGE) == "string" then
+        local ok, text = pcall(format, PET_DAMAGE_PERCENTAGE, happy.damage)
+        if ok then line(text) end
+    end
+    if happy.rate and happy.rate < 0 then line(LOSING_LOYALTY) elseif happy.rate and happy.rate > 0 then line(GAINING_LOYALTY) end
+    local foods = {}
+    if type(C_PetInfo) == "table" then
+        local ok, list = Game(C_PetInfo.GetPetFoodTypes)
+        if ok and not IsSecret(list) and type(list) == "table" then
+            for _, food in ipairs(list) do
+                if not IsSecret(food) and type(food) == "string" then foods[#foods + 1] = food end
+            end
+        end
+    end
+    local diet = (#foods > 0) and concat(foods, type(PET_FOOD_DELIMIT) == "string" and PET_FOOD_DELIMIT or ", ")
+        or (type(NONE) == "string" and NONE or "")
+    if type(PET_DIET_TEMPLATE) == "string" then
+        local ok, text = pcall(format, PET_DIET_TEMPLATE, diet)
+        if ok then line(text) end
+    end
+    tip:Show()
+    happy.tip = true
+end
+
+-- The face follows the game's answer: shown for a plain 1, 2 or 3, hidden otherwise. It is a child
+-- of the pet bar, so it shows only while the pet bar does.
+local function ReadHappiness()
+    local level, damage, rate
+    if type(C_PetInfo) == "table" then
+        local ok, a, b, c = Game(C_PetInfo.GetPetHappiness)
+        if ok then level, damage, rate = a, b, c end
+    end
+    local data = PlainNumber(level) and HAPPY[level] or nil
+    happy.level = data and level or nil
+    happy.damage = PlainNumber(damage) and damage or nil
+    happy.rate = PlainNumber(rate) and rate or nil
+    if data then
+        happy.tex:SetAtlas(data.atlas)
+        happy.face:Show()
+    else
+        HideHappyTip()
+        happy.face:Hide()
+    end
+    local word = data and data.word or "none"
+    if happy.word ~= word then
+        happy.word = word
+        Note("happiness: " .. word)
+    end
+end
+
+Marks["Part"]({
+    row = "b24Happy",
+    classes = { HUNTER = true },
+    build = function(view)
+        local M, pet = MarksPlan(), view.bars.pet
+        local face = CreateFrame("Frame", nil, pet.frame)
+        face:SetSize(M.happy.w, M.happy.h)
+        face:SetPoint("LEFT", pet.frame, "RIGHT", M.gap, 0)
+        face:EnableMouse(true) -- for its tooltip
+        local tex = face:CreateTexture(nil, "ARTWORK")
+        tex:SetAllPoints(face)
+        face:SetScript("OnEnter", PE:Wrap(KEY, ShowHappyTip))
+        face:SetScript("OnLeave", PE:Wrap(KEY, HideHappyTip))
+        face:Hide()
+        happy.face, happy.tex = face, tex
+        view.marks.happy = face
+    end,
+    on = function()
+        happy.word = nil
+        ReadHappiness()
+    end,
+    off = function()
+        HideHappyTip()
+        happy.face:Hide()
+    end,
+    unitEvents = { pet = { "UNIT_HAPPINESS" }, player = { "UNIT_PET" } },
+    onEvent = function()
+        ReadHappiness()
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Pet power and the attack pulse (row b24PetPower): a hunter's or a warlock's pet
+---------------------------------------------------------------------------
+
+local power = { strip = nil, glowFrame = nil, glow = nil, pulse = nil, colour = nil, token = nil, attacking = false }
+
+-- colour: read the power's kind too (at the start, a new pet, a new kind).
+local function ReadPetPower(colour)
+    local strip = power.strip
+    if colour then
+        local ok, _, token = Game(UnitPowerType, "pet")
+        local POWER = Bars()["POWER"]
+        local plainToken = ok and not IsSecret(token) and type(token) == "string"
+        local c = (plainToken and POWER[token]) or POWER.MANA
+        if power.colour ~= c then
+            power.colour = c
+            strip:SetStatusBarColor(c[1], c[2], c[3])
+        end
+        if plainToken and power.token ~= token then
+            power.token = token
+            Note("pet power: " .. token)
+        end
+    end
+    local okMax, most = Game(UnitPowerMax, "pet")
+    local okNow, now = Game(UnitPower, "pet")
+    if not (okMax and okNow) or Nothing(most) or Nothing(now) then return end
+    -- Straight into the widget, as the game gave them (they may be hidden values).
+    pcall(strip.SetMinMaxValues, strip, 0, most)
+    pcall(strip.SetValue, strip, now)
+end
+
+local function BeginPulse()
+    if power.attacking then return end
+    power.attacking = true
+    power.pulse:Play()
+    Note("pet attack: start")
+end
+
+local function EndPulse()
+    power.pulse:Stop()
+    power.glow:SetAlpha(0)
+    if not power.attacking then return end
+    power.attacking = false
+    Note("pet attack: stop")
+end
+
+Marks["Part"]({
+    row = "b24PetPower",
+    classes = { HUNTER = true, WARLOCK = true },
+    build = function(view)
+        local M, pet = MarksPlan(), view.bars.pet
+        local frame = pet.frame
+        local level = pet.health:GetFrameLevel()
+        -- The strip: inside the pet bar's bottom, above its 1-unit line, over the health fill.
+        local strip = CreateFrame("StatusBar", nil, frame)
+        strip:SetFrameLevel(level + 1)
+        strip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
+        strip:SetSize(frame:GetWidth() - 2, M.petPower.h)
+        strip:SetStatusBarTexture(BAR_TEXTURE)
+        local c = Bars()["POWER"].MANA
+        strip:SetStatusBarColor(c[1], c[2], c[3])
+        strip:SetMinMaxValues(0, 1)
+        strip:SetValue(0)
+        strip:Hide()
+        -- The pulse: a red glow over the bar inside its line, see-through 0 unless it plays.
+        local glowFrame = CreateFrame("Frame", nil, frame)
+        glowFrame:SetFrameLevel(level + 2)
+        glowFrame:SetAllPoints(frame)
+        local glow = glowFrame:CreateTexture(nil, "OVERLAY")
+        glow:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+        glow:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+        glow:SetColorTexture(GLOW[1], GLOW[2], GLOW[3], 1)
+        glow:SetAlpha(0)
+        local pulse = glow:CreateAnimationGroup()
+        local fade = pulse:CreateAnimation("Alpha")
+        fade:SetFromAlpha(0)
+        fade:SetToAlpha(PULSE.to)
+        fade:SetDuration(PULSE.time)
+        pulse:SetLooping("BOUNCE")
+        glowFrame:Hide()
+        power.strip, power.glowFrame, power.glow, power.pulse, power.colour = strip, glowFrame, glow, pulse, c
+        view.marks.petPower, view.marks.pulse = strip, pulse
+    end,
+    on = function()
+        power.token = nil
+        power.strip:Show()
+        power.glowFrame:Show()
+        EndPulse()
+        ReadPetPower(true)
+    end,
+    off = function()
+        EndPulse()
+        power.strip:Hide()
+        power.glowFrame:Hide()
+    end,
+    events = { "PET_ATTACK_START", "PET_ATTACK_STOP" },
+    unitEvents = { pet = { "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }, player = { "UNIT_PET" } },
+    onEvent = function(event)
+        if event == "PET_ATTACK_START" then
+            BeginPulse()
+        elseif event == "PET_ATTACK_STOP" then
+            EndPulse()
+        elseif event == "UNIT_PET" then
+            EndPulse()
+            ReadPetPower(true)
+        else
+            ReadPetPower(event == "UNIT_DISPLAYPOWER")
+        end
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Totems and the tap guard over the game's totem buttons (row b24Totems): a shaman
+---------------------------------------------------------------------------
+
+local totems = { row = nil, slots = {}, guard = nil, on = false, up = nil, placed = false, guardSaid = false, petBar = nil }
+
+-- The four slots show while the pet bar is hidden (a shown pet bar wins the row).
+local function TotemRowShown()
+    if not totems.on then return end
+    local pet = totems.petBar
+    if pet and pet.shown == true then totems.row:Hide() else totems.row:Show() end
+end
+
+local function EmptySlot(slot)
+    slot.frame:SetAlpha(FAINT)
+    slot.icon:SetTexture(nil)
+    if slot.cd then pcall(slot.cd.Clear, slot.cd) end
+end
+
+local function ReadTotems()
+    local up, hidden = 0, false
+    for i, slot in ipairs(totems.slots) do
+        local ok, have, _, start, duration, icon = Game(GetTotemInfo, i)
+        if not ok or IsSecret(have) then
+            hidden = true -- the slot is left as it was
+        elseif have == true then
+            up = up + 1
+            slot.frame:SetAlpha(1)
+            pcall(slot.icon.SetTexture, slot.icon, icon)
+            local set = false
+            if slot.cd and PlainNumber(start) and PlainNumber(duration) and duration > 0 then
+                set = pcall(slot.cd.SetCooldown, slot.cd, start, duration)
+                if set then slot.cd:Show() end
+            end
+            if not set then
+                if slot.cd then pcall(slot.cd.Clear, slot.cd) end
+                Once("totems: a totem's time could not be shown")
+            end
+        else
+            EmptySlot(slot)
+        end
+    end
+    if hidden then
+        Once("totems: hidden by the game")
+    elseif totems.up ~= up then
+        totems.up = up
+        Note("totems: " .. up .. " up")
+    end
+end
+
+-- Out of a fight only (the game may hide a frame's place in a fight; in a fight the guard keeps
+-- its place). The rectangle: from the container's top left, MARKS.totemGuard (its fixed width and
+-- room for four buttons and their time line below them), joined with TotemFrame's own rectangle
+-- when that can be read.
+local function PlaceTotemGuard()
+    if PE:InCombat() then
+        -- Never placed yet (the row turned On in a fight): placed when the fight ends.
+        if not totems.placed then
+            PE:RunOutOfCombat("ctrlLayout:totemGuard", function()
+                if totems.on then PlaceTotemGuard() end
+            end)
+        end
+        return
+    end
+    local rectOf = Bars()["RectOf"]
+    local G = MarksPlan().totemGuard
+    local L, B, R, T
+    local function add(l, b, r, t)
+        if not L then
+            L, B, R, T = l, b, r, t
+            return
+        end
+        if l < L then L = l end
+        if b < B then B = b end
+        if r > R then R = r end
+        if t > T then T = t end
+    end
+    local l, b, w, h = rectOf(PlayerBottomManagedFrameContainer)
+    if l then
+        local k = w / G.w -- the container's own units to UIParent's
+        add(l, b + h - G.h * k, l + G.w * k, b + h)
+    end
+    l, b, w, h = rectOf(TotemFrame)
+    if l then add(l, b, l + w, b + h) end
+    local guard = totems.guard
+    if not L then
+        totems.placed = false
+        guard:Hide()
+        Once("totems: no tap guard: the place of the game's totem buttons cannot be read")
+        return
+    end
+    guard:ClearAllPoints()
+    guard:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", L, B)
+    guard:SetSize(R - L, T - B)
+    totems.placed = true
+    if totems.on then guard:Show() end
+    if not totems.guardSaid then
+        totems.guardSaid = true
+        Note(format("totems: guard placed: BOTTOMLEFT x %.1f y %.1f, %.1f by %.1f", L, B, R - L, T - B))
+    end
+end
+
+Marks["Part"]({
+    row = "b24Totems",
+    classes = { SHAMAN = true },
+    build = function(view)
+        local M, pet = MarksPlan(), view.bars.pet
+        local T = M.totems
+        local holder = pet.frame:GetParent()
+        local row = CreateFrame("Frame", nil, holder)
+        row:SetFrameLevel(holder:GetFrameLevel() + 2) -- with the bars, above the tap guards
+        row:SetPoint("BOTTOMLEFT", pet.frame, "BOTTOMLEFT", 0, 0)
+        row:SetSize(T.n * T.size + (T.n - 1) * T.gap, T.size)
+        row:Hide()
+        local slots = {}
+        for i = 1, T.n do
+            local f = CreateFrame("Frame", nil, row)
+            f:SetSize(T.size, T.size)
+            f:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", (i - 1) * (T.size + T.gap), 0)
+            local ground = f:CreateTexture(nil, "BACKGROUND")
+            ground:SetAllPoints(f)
+            ground:SetColorTexture(0, 0, 0, 0.6)
+            local icon = f:CreateTexture(nil, "ARTWORK")
+            icon:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+            icon:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+            local ok, cd = pcall(CreateFrame, "Cooldown", nil, f, "CooldownFrameTemplate")
+            if not ok or type(cd) ~= "table" then ok, cd = pcall(CreateFrame, "Cooldown", nil, f) end
+            if not ok or type(cd) ~= "table" or type(cd.SetCooldown) ~= "function" then
+                cd = nil
+                Once("totems: no Cooldown frame on this client, the time left is not shown")
+            else
+                pcall(cd.SetHideCountdownNumbers, cd, false)
+            end
+            local slot = { frame = f, icon = icon, cd = cd }
+            EmptySlot(slot)
+            slots[i] = slot
+        end
+        local guard = CreateFrame("Frame", nil, holder)
+        guard:SetFrameStrata("MEDIUM")
+        guard:SetFrameLevel(holder:GetFrameLevel() + 1)
+        guard:EnableMouse(true) -- takes a tap and does nothing with it
+        guard:Hide()
+        -- The pet bar is ours: the row follows it at once when it shows or hides.
+        pet.frame:HookScript("OnShow", PE:Wrap(KEY, TotemRowShown))
+        pet.frame:HookScript("OnHide", PE:Wrap(KEY, TotemRowShown))
+        totems.row, totems.slots, totems.guard, totems.petBar = row, slots, guard, pet
+        local list = {}
+        for i, slot in ipairs(slots) do list[i] = slot.frame end
+        view.marks.totems, view.marks.totemGuard = list, guard
+    end,
+    on = function()
+        totems.on, totems.up = true, nil
+        ReadTotems()
+        PlaceTotemGuard()
+        if totems.placed then totems.guard:Show() end
+        TotemRowShown()
+    end,
+    off = function()
+        totems.on = false
+        totems.row:Hide()
+        totems.guard:Hide()
+    end,
+    events = { "PLAYER_TOTEM_UPDATE", "PLAYER_ENTERING_WORLD" },
+    onEvent = function()
+        ReadTotems()
+        PlaceTotemGuard()
+        TotemRowShown()
+    end,
+})

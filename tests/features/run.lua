@@ -166,11 +166,13 @@ end
 -- Run
 ---------------------------------------------------------------------------
 
+-- FEATURES_ONLY=<file> (for example slimmarks_test.lua) runs that one file, while working on it.
+local only = os.getenv("FEATURES_ONLY")
 local files = {}
 do
     local p = assert(io.popen("ls '" .. root .. "/tests/features/' 2>/dev/null"))
     for line in p:lines() do
-        if line:match("_test%.lua$") then files[#files + 1] = line end
+        if line:match("_test%.lua$") and (not only or only == "" or line == only) then files[#files + 1] = line end
     end
     p:close()
     table.sort(files)

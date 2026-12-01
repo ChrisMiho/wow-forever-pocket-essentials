@@ -1,6 +1,7 @@
 Acquire	Blizzard_SharedXMLBase/Pools.lua:318
 Add	Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.lua:39
 AddAuraGroup	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:286
+AddLine	Blizzard_SharedMapDataProviders/QuestOfferDataProvider.lua:965
 AddMaskTexture	Blizzard_UnitFrame/Mainline/BuilderSpenderFrame.lua:23
 AddMessage	Blizzard_ChatFrameBase/Shared/ChatFrame.lua:35
 AddPin	Blizzard_HouseEditor/Blizzard_HouseEditorLayoutMode.lua:202
@@ -124,10 +125,12 @@ OnClick	Blizzard_AccountStore/Blizzard_AccountStore.lua:110
 OnCooldownDone	Blizzard_CooldownViewer/CooldownViewer.lua:1403
 OnDisable	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseWoWTokenFrame.lua:435
 OnEnable	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseWoWTokenFrame.lua:427
+OnEnter	Blizzard_AccountStore/Blizzard_AccountStoreCardTemplates.lua:60
 OnEvent	Blizzard_AccountSaveUI/Blizzard_AccountSaveUI.lua:125
 OnFinished	Blizzard_ActionBar/Shared/ActionButton.lua:1509
 OnFlyoutOpened	Blizzard_GamepadActionBars/ActionBarButton.lua:737
 OnHide	Blizzard_AccountStore/Blizzard_AccountStore.lua:31
+OnLeave	Blizzard_AccountStore/Blizzard_AccountStoreCardTemplates.lua:87
 OnLoad	Blizzard_APIDocumentation/Blizzard_APIDocumentation.lua:4
 OnMapChanged	Blizzard_BoostTutorial/Blizzard_TutorialLogic.lua:237
 OnMouseDown	Blizzard_AlliedRacesUI/AlliedRacesModelControlButtonMixin.lua:11
@@ -204,6 +207,7 @@ SetLabel	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSellFrame.lua:8
 SetMaskTexture	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:1175
 SetMaxLines	Blizzard_SharedXML/ScrollingMessageFrame.lua:240
 SetMinMaxValues	Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282
+SetOwner	Blizzard_AzeriteUI/AzeriteEmpoweredItemTierMixin.lua:29
 SetParent	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:614
 SetPoint	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:446
 SetPressed	Blizzard_SharedXML/Mainline/SharedUIPanelTemplates.lua:1802
@@ -386,9 +390,11 @@ BarOffScreen	-
 BarRect	-
 BarSpots	-
 BarWidthScale	-
+Bars	-
 BarsSnapshot	-
 Base	-
 BeginClean	-
+BeginPulse	-
 BigWaiting	-
 Blizzard	-
 Blizzard_WorldMap	-
@@ -601,10 +607,12 @@ EditModeOpen	-
 EditModePresetLayoutManager	-
 EditModeReady	-
 EmptyOn	-
+EmptySlot	-
 EnableModule	-
 EnableMouseWheel	-
 Encounter	-
 End	-
+EndPulse	-
 EnsureDB	-
 EnsureErrorHook	-
 EnsureHook	-
@@ -747,6 +755,8 @@ GetMountIDs	-
 GetNumQuestLogEntries	-
 GetNumQuestWatches	-
 GetOffset	-
+GetPetFoodTypes	-
+GetPetHappiness	-
 GetPins	-
 GetPinsForQuest	-
 GetPlayerFacing	-
@@ -786,6 +796,7 @@ GuidedWaiting	-
 Guild	-
 Halt	-
 Handler	-
+HappyTitle	-
 Has	-
 HasLegacy	-
 HasOldEntry	-
@@ -802,6 +813,7 @@ HideCustom	-
 HideDisplay	-
 HideGame	-
 HideGameCoords	-
+HideHappyTip	-
 HideLabel	-
 HideMapPins	-
 HideMiniPins	-
@@ -982,6 +994,7 @@ MarkSection	-
 MarkWhole	-
 MarkWritten	-
 MarksCall	-
+MarksPlan	-
 Measure	-
 MeasureCounters	-
 MeasureEnd	-
@@ -1206,6 +1219,7 @@ PlaceScreen	-
 PlaceShape	-
 PlaceText	-
 PlaceThumb	-
+PlaceTotemGuard	-
 Placed	-
 Placement	-
 Plain	-
@@ -1331,15 +1345,18 @@ ReadCVar	-
 ReadDim	-
 ReadEnums	-
 ReadGrid	-
+ReadHappiness	-
 ReadHints	-
 ReadName	-
 ReadOurs	-
+ReadPetPower	-
 ReadPixels	-
 ReadPoints	-
 ReadPosition	-
 ReadSetting	-
 ReadState	-
 ReadTags	-
+ReadTotems	-
 Ready	-
 RealBarRects	-
 RealBars	-
@@ -1355,6 +1372,7 @@ RecordingOffered	-
 RecordingText	-
 Rect	-
 RectAt	-
+RectOf	-
 RectText	-
 Rects	-
 Redraw	-
@@ -1509,6 +1527,7 @@ SetFromAlpha	-
 SetHideCountdownNumbers	-
 SetHitRectInsets	-
 SetIgnoreParentAlpha	-
+SetLooping	-
 SetMessage	-
 SetModuleEnabled	-
 SetMouseMotionEnabled	-
@@ -1735,6 +1754,7 @@ Top	-
 TopAnchor	-
 TopCenteredAnchor	-
 Total	-
+TotemRowShown	-
 Totems	-
 Touch	-
 Tracked	-
@@ -1907,6 +1927,7 @@ ask	-
 at	-
 atAnswer	-
 atFightEnd	-
+atlas	-
 aura	-
 auto	-
 available	-
@@ -2055,6 +2076,7 @@ dCount	-
 dGlow	-
 dIcon	-
 dRange	-
+damage	-
 data	-
 date	-
 db	-
@@ -2159,6 +2181,7 @@ getInfo	-
 geterrorhandler	-
 global	-
 glow	-
+glowFrame	-
 glyph	-
 glyphFill	-
 gmatch	-
@@ -2169,9 +2192,11 @@ graphicsParticleDensity	-
 graphicsQuality	-
 graphicsSpellDensity	-
 gsub	-
+guard	-
 guided	-
 h	-
 halves	-
+happy	-
 has	-
 hasQuestieDB	-
 heading	-
@@ -2255,6 +2280,7 @@ lowest	-
 lt	-
 luaWarnings	-
 m	-
+mad	-
 made	-
 main	-
 mainHand	-
@@ -2299,6 +2325,7 @@ navCross	-
 navList	-
 navOnFocus	-
 needsOn	-
+neutral	-
 no	-
 noName	-
 noRow	-
@@ -2405,6 +2432,7 @@ peText	-
 peTitle	-
 peWidth	-
 perf	-
+petPower	-
 pi	-
 pick	-
 picked	-
@@ -2438,6 +2466,7 @@ pressIndex	-
 presses	-
 prev	-
 probe	-
+pulse	-
 put	-
 putback	-
 pvp	-
@@ -2610,6 +2639,7 @@ stop	-
 stopped	-
 strbyte	-
 string	-
+strip	-
 strips	-
 strsub	-
 style	-
@@ -2657,11 +2687,13 @@ tipY	-
 title	-
 titleFont	-
 titleText	-
+to	-
 tonumber	-
 top	-
 tostring	-
 tot	-
 totFrame	-
+totems	-
 touch	-
 touched	-
 track	-

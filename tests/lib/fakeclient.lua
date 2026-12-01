@@ -91,7 +91,8 @@ local M_MINIMAP = list([[GetZoom SetMaskTexture SetQuestBlobInsideAlpha SetQuest
 local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge SetSwipeTexture SetSwipeColor")
 -- SimpleStatusBarAPIDocumentation.lua:229, 282, 318, 355 (0.17.0, the slim bars).
 local M_STATUSBAR = list("SetMinMaxValues SetValue SetStatusBarTexture SetStatusBarColor")
-local M_ANIMGROUP = list("CreateAnimation Play Stop SetToFinalAlpha SetScript GetScript HookScript GetParent IsForbidden")
+-- SimpleAnimGroupAPIDocumentation.lua:316 SetLooping (0.24.0, the pet's attack pulse).
+local M_ANIMGROUP = list("CreateAnimation Play Stop SetToFinalAlpha SetLooping SetScript GetScript HookScript GetParent IsForbidden")
 local M_ANIM = list("SetFromAlpha SetToAlpha SetDuration Play Stop SetScript GetScript HookScript GetParent IsForbidden")
 local M_FONT = list("SetFont GetFont SetFontObject SetTextColor SetShadowColor SetShadowOffset SetJustifyH SetJustifyV GetAlpha SetAlpha IsForbidden")
 
@@ -210,6 +211,16 @@ function Client.new(opts)
         mounted = nil,               -- the id of the mount the player is on, or nil
         resting = false,             -- IsResting()
         class = "WARRIOR",           -- UnitClassBase("player"): the class's file name; nil: no answer
+        -- 0.24.0, the pet row: C_PetInfo.GetPetHappiness's three answers { happiness, damage
+        -- percent, loyalty rate } (nil: nothing), C_PetInfo.GetPetFoodTypes's list, and the totems:
+        -- [slot 1-4] = { name =, start =, duration =, icon = } (a slot not listed has none);
+        -- totemsHidden: GetTotemInfo answers with secret values. c:layoutTotems() lays out the
+        -- game's totem buttons for them (c:addUnitFrames); the game's TotemFrame does it on
+        -- PLAYER_TOTEM_UPDATE.
+        petHappiness = nil,
+        petFood = {},
+        totems = {},
+        totemsHidden = false,
         group = "none",             -- "none" | "party" | "raid"
         channels = {},               -- { { id = 1, name = "General", disabled = false }, ... }
         guild = nil,                 -- guild name, or nil
@@ -993,6 +1004,12 @@ function Client.new(opts)
     function METHODS:SetToAlpha(v) CheckNumber(v, "SetToAlpha()"); St(self).toAlpha = v end
     function METHODS:SetDuration(v) CheckNumber(v, "SetDuration()"); St(self).duration = v end
     function METHODS:SetToFinalAlpha(v) St(self).toFinal = v and true or false end
+    -- A looping group ("REPEAT" or "BOUNCE", LoopType) plays until it is stopped: rec.looping;
+    -- rec.playing tells whether it plays now.
+    function METHODS:SetLooping(kind)
+        if kind ~= "NONE" and kind ~= "REPEAT" and kind ~= "BOUNCE" then error("SetLooping(): NONE, REPEAT or BOUNCE expected", 2) end
+        St(self).looping = kind
+    end
     function METHODS:Play()
         local st = St(self)
         if st.type ~= "AnimationGroup" then return end
@@ -1736,6 +1753,58 @@ function Client.new(opts)
         local pet = Blizz("Button", "PetFrame", UIParent)
         pet:SetSize(120, 49)
         pet:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOM", -395, 181)
+        -- 0.24.0: the box under the player frame and the game's totem buttons in it
+        -- (PlayerFrame.xml:477-483: TOP on the player frame's BOTTOM at 30, 25, fixedWidth 160,
+        -- minimumHeight 1, PlayerFrameTemplates.xml:12-31). A shown TotemFrame goes into the box's
+        -- bottom row, which is laid out left to right from the box's top left
+        -- (ManagedFrameSystem.lua:46-50; LayoutFrame.lua:368-430). TotemFrame (TotemFrame.xml:56-63,
+        -- a HorizontalLayoutFrame: leftPadding 15, topPadding -2, spacing -6) is then
+        -- 15 + 37 n - 6 (n - 1) wide and 37 - 2 tall for n totems, its buttons (37 by 37, they
+        -- take taps, TotemFrame.xml:3-4) each 31 on from the last and 2 above its top; with no
+        -- totem it is hidden and has no place (RemoveManagedFrame clears its points). The game's
+        -- TotemFrame lays itself out on PLAYER_TOTEM_UPDATE, before any addon's frame hears it.
+        local container = Blizz("Frame", "PlayerBottomManagedFrameContainer", player)
+        container:SetSize(160, 1)
+        container:SetPoint("TOP", player, "BOTTOM", 30, 25)
+        local totemFrame = Blizz("Frame", "TotemFrame", container)
+        W[totemFrame].shown = false
+        local buttons = {}
+        for i = 1, 4 do
+            local b = Blizz("Button", nil, totemFrame)
+            b:SetSize(37, 37)
+            W[b].mouse, W[b].shown = true, false
+            buttons[i] = b
+        end
+        c.totemButtons = buttons
+        function c:layoutTotems()
+            local n = 0
+            for slot = 1, 4 do
+                local b = buttons[slot]
+                if world.totems[slot] then
+                    n = n + 1
+                    b:ClearAllPoints()
+                    b:SetPoint("TOPLEFT", totemFrame, "TOPLEFT", 15 + (n - 1) * 31, 2)
+                    W[b].shown = true
+                else
+                    W[b].shown = false
+                end
+            end
+            totemFrame:ClearAllPoints()
+            if n == 0 then
+                W[totemFrame].shown = false
+                container:SetHeight(1)
+                return 0
+            end
+            totemFrame:SetSize(15 + 37 * n - 6 * (n - 1), 35)
+            totemFrame:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
+            W[totemFrame].shown = true
+            container:SetHeight(35)
+            return n
+        end
+        if snap.event.PLAYER_TOTEM_UPDATE then
+            totemFrame:RegisterEvent("PLAYER_TOTEM_UPDATE")
+            totemFrame:SetScript("OnEvent", function() c:layoutTotems() end)
+        end
         GuardUnitFrame(player, "PlayerFrame")
         GuardUnitFrame(pet, "PetFrame")
         local target = rawget(env, "TargetFrame")
@@ -1960,6 +2029,35 @@ function Client.new(opts)
     end })
     local tooltip = Blizz("Frame", "GameTooltip", UIParent)
     W[tooltip].shown = false
+    -- 0.24.0 (the happiness face): the tooltip's own engine methods. Each call goes into c.calls
+    -- ("GameTooltip:SetOwner", ...), and what it shows into c.tooltip = { owner =, anchor =,
+    -- shown =, lines = { { text =, r =, g =, b = }, ... } }.
+    c.tooltip = { shown = false, lines = {} }
+    local function TipMethod(name, fn)
+        if not allowedMethod[name] then return end
+        local base = METHODS[name]
+        rawset(tooltip, name, function(self, ...)
+            Log("GameTooltip:" .. name, ...)
+            if fn then fn(...) end
+            if base then return base(self, ...) end
+        end)
+    end
+    TipMethod("SetOwner", function(owner, anchor)
+        c.tooltip.owner, c.tooltip.anchor, c.tooltip.lines = owner, anchor, {}
+    end)
+    TipMethod("SetText", function(text, r, g, b) c.tooltip.lines = { { text = text, r = r, g = g, b = b } } end)
+    TipMethod("AddLine", function(text, r, g, b)
+        local lines = c.tooltip.lines
+        lines[#lines + 1] = { text = text, r = r, g = g, b = b }
+    end)
+    TipMethod("Show", function() c.tooltip.shown = true end)
+    TipMethod("Hide", function() c.tooltip.shown = false end)
+    -- The game's own strings the pet row reads (GlobalStrings; the English text).
+    for k, v in pairs({ PET_HAPPINESS1 = "Unhappy", PET_HAPPINESS2 = "Content", PET_HAPPINESS3 = "Happy",
+        PET_DAMAGE_PERCENTAGE = "Pet is doing %d%% damage", LOSING_LOYALTY = "Losing loyalty",
+        GAINING_LOYALTY = "Gaining loyalty", PET_DIET_TEMPLATE = "Diet: %s", PET_FOOD_DELIMIT = ", ", NONE = "None" }) do
+        rawset(env, k, v)
+    end
 
     -- Chat frame 1 and its edit box (Blizzard_ChatFrameBase).
     local chatFrame = Blizz("ScrollingMessageFrame", "ChatFrame1", UIParent)
@@ -2778,10 +2876,16 @@ function Client.new(opts)
         if name ~= nil and type(name) ~= "string" then error("CreateFrame(): name must be a string", 2) end
         local w = CreateWidget(kind, name, parent)
         if kind == "Cooldown" then
-            -- Present although the addon must never call it (it is refused with the game's
-            -- secret numbers): a call is recorded in c.cdCalls instead of raising.
+            -- Every call is recorded in c.cdCalls. The face pictures never call it (they get the
+            -- game's secret numbers); 0.24.0's totems do, with plain numbers only. A secret number
+            -- raises, as the game refuses one from addon code (FrameAPICooldownDocumentation.lua:281,
+            -- "AllowedWhenUntainted"). rec.cooldown = { start =, duration = }.
             rawset(w, "SetCooldown", function(self, start, duration)
                 c.cdCalls[#c.cdCalls + 1] = { frame = self, method = "SetCooldown", args = Pack(start, duration) }
+                if world.secrets[start] or world.secrets[duration] then
+                    error("SetCooldown(): Secret values are only allowed during untainted execution", 2)
+                end
+                W[self].cooldown = { start = start, duration = duration }
             end)
             if cooldownTemplate then
                 W[w].shown = false
@@ -2872,6 +2976,30 @@ function Client.new(opts)
             local file = (u and u.class) or (unit == "player" and world.class) or nil
             if file == nil then return end
             return Open("UnitClassBase", file), CLASS_ID[file] or 0
+        end, true)
+    end
+    -- 0.24.0, the pet row (PetInfoDocumentation.lua:26-45; TotemDocumentation.lua:59-80), from
+    -- world.petHappiness, world.petFood and world.totems; each call is logged in c.calls.
+    Namespace("C_PetInfo", {
+        GetPetHappiness = function()
+            if world.unitCallFails.GetPetHappiness then error("GetPetHappiness failed", 2) end
+            local h = world.petHappiness
+            if not h then return end
+            return h[1], h[2], h[3]
+        end,
+        GetPetFoodTypes = function()
+            local out = {}
+            for i, food in ipairs(world.petFood or {}) do out[i] = food end
+            return out
+        end,
+    }, { GetPetHappiness = true, GetPetFoodTypes = true })
+    if snap.global.GetTotemInfo then
+        Global("GetTotemInfo", function(slot)
+            if world.unitCallFails.GetTotemInfo then error("GetTotemInfo failed", 2) end
+            local function S(v) if world.totemsHidden then return c:secret(v) end return v end
+            local t = world.totems[slot]
+            if not t then return S(false), S(""), S(0), S(0), S(0), S(1), S(0) end
+            return S(true), S(t.name or "Totem"), S(t.start or 0), S(t.duration or 0), S(t.icon or 0), S(1), S(t.spellID or 0)
         end, true)
     end
     -- :828-852 and :870-894. Nothing while the unit casts nothing. isTradeskill (the sixth answer)
@@ -3296,7 +3424,12 @@ function Client:advance(seconds)
                 rec.elapsed = rec.elapsed + dt
                 local duration = 0
                 for _, a in ipairs(rec.anims) do duration = math.max(duration, self._state(a).duration or 0) end
-                if rec.elapsed >= duration then
+                local loops = (rec.looping == "REPEAT" or rec.looping == "BOUNCE") and duration > 0
+                if loops and rec.elapsed >= duration then
+                    rec.elapsed = rec.elapsed - duration
+                    rec.loops = (rec.loops or 0) + 1
+                    self._runScript(rec.frame, "OnLoop", "FORWARD")
+                elseif rec.elapsed >= duration then
                     rec.playing = false
                     self:_animDone(rec)
                 end

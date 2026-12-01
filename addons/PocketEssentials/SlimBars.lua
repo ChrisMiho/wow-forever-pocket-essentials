@@ -22,6 +22,8 @@ local ADDON_NAME, PE = ...
 --                         every bar that shows, at once.
 --   PE.SlimBars.Running() 0.24.0: whether the bars show now.
 --   PE.SlimBars.Redraw(key)  0.24.0: a shown bar reads its colour and health again.
+--   PE.SlimBars.RectOf(frame)  0.24.0: a frame's rectangle in UIParent's units, or nil.
+--   PE.SlimBars.POWER     0.24.0: the power colours by the game's token (read only).
 --
 -- 0.24.0: the marks (SlimMarks.lua) start at the end of a Start and stop with the bars; the
 -- health number and the health colour ask them first (Marks.Word, Marks.Colour).
@@ -222,8 +224,9 @@ local guardPlaced = {}    -- [key] = true once that guard has a place (its game 
 local gameAlpha = {}      -- [game frame] = its see-through as read before the first change
 local gameOrder = {}      -- the frames in gameAlpha, in order
 
--- Read only, for the offline tests and for looking around in /dump. Never written from outside.
-Slim.view = { bars = bars, guards = guards }
+-- Read only, for the offline tests and for looking around in /dump. Never written from outside,
+-- except view.marks: SlimMarks.lua's own table, where each mark's frames go when they are built.
+Slim.view = { bars = bars, guards = guards, marks = {} }
 
 local function IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) == true
@@ -713,35 +716,52 @@ ShowGame = function()
     gameAlpha, gameOrder = {}, {}
 end
 
+-- 0.24.0: a frame's rectangle in UIParent's units: left, bottom, width and height, or nil when it
+-- cannot be read (not a frame, no place, a hidden value, no size). Read only, and out of a fight
+-- only (the game may hide a frame's place in a fight). The tap guards below use it, and so does
+-- the totems' guard (SlimMarks.lua).
+Slim["RectOf"] = function(f)
+    local ui = UIParent:GetEffectiveScale()
+    local l, b, w, h, scale
+    local ok
+    if type(f) == "table" and type(f.GetLeft) == "function" and type(f.GetBottom) == "function"
+        and type(f.GetWidth) == "function" and type(f.GetHeight) == "function"
+        and type(f.GetEffectiveScale) == "function" then
+        local o1, o2, o3, o4, o5
+        o1, l = pcall(f.GetLeft, f)
+        o2, b = pcall(f.GetBottom, f)
+        o3, w = pcall(f.GetWidth, f)
+        o4, h = pcall(f.GetHeight, f)
+        o5, scale = pcall(f.GetEffectiveScale, f)
+        ok = o1 and o2 and o3 and o4 and o5
+    else
+        ok = false
+    end
+    if ok and PlainNumber(l) and PlainNumber(b) and PlainNumber(w) and PlainNumber(h) and PlainNumber(scale)
+        and PlainNumber(ui) and ui > 0 and w > 0 and h > 0 then
+        local k = scale / ui
+        return l * k, b * k, w * k, h * k
+    end
+    return nil
+end
+
+-- 0.24.0: the power colours, read by SlimMarks.lua for the pet's power strip. Read only.
+Slim["POWER"] = POWER
+
 -- The tap guards: each on the rectangle read from its game frame, in UIParent's units.
 -- Out of a fight only (the game may hide a frame's place in a fight).
 local function PlaceGuards()
-    local ui = UIParent:GetEffectiveScale()
     for _, g in ipairs(GAME) do
         local guard = guards[g.key]
         local ok, f = pcall(g.get)
-        local l, b, w, h, scale
-        if ok and type(f) == "table" and type(f.GetLeft) == "function" and type(f.GetBottom) == "function"
-            and type(f.GetWidth) == "function" and type(f.GetHeight) == "function"
-            and type(f.GetEffectiveScale) == "function" then
-            local o1, o2, o3, o4, o5
-            o1, l = pcall(f.GetLeft, f)
-            o2, b = pcall(f.GetBottom, f)
-            o3, w = pcall(f.GetWidth, f)
-            o4, h = pcall(f.GetHeight, f)
-            o5, scale = pcall(f.GetEffectiveScale, f)
-            ok = o1 and o2 and o3 and o4 and o5
-        else
-            ok = false
-        end
-        if ok and PlainNumber(l) and PlainNumber(b) and PlainNumber(w) and PlainNumber(h) and PlainNumber(scale)
-            and PlainNumber(ui) and ui > 0 and w > 0 and h > 0 then
-            local k = scale / ui
+        local l, b, w, h
+        if ok then l, b, w, h = Slim["RectOf"](f) end
+        if l then
             guard:ClearAllPoints()
-            guard:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, b * k)
-            guard:SetSize(w * k, h * k)
+            guard:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l, b)
+            guard:SetSize(w, h)
             if not guardPlaced[g.key] then
-                Note(format("tap guard over %s: BOTTOMLEFT x %.1f y %.1f, %.1f by %.1f", g.label, l * k, b * k, w * k, h * k))
+                Note(format("tap guard over %s: BOTTOMLEFT x %.1f y %.1f, %.1f by %.1f", g.label, l, b, w, h))
             end
             guardPlaced[g.key] = true
             if bars[g.key].shown then guard:Show() else guard:Hide() end

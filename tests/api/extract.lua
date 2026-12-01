@@ -172,7 +172,8 @@ local INDIRECT = {
 -- Event names held as table keys rather than strings.
 -- Strings that look like events but are other constants.
 -- (SMART_NAV_INPUT_DIRECTION is the name of a Blizzard table, listed in INDIRECT above.)
-local NOT_AN_EVENT = { PIN_FRAME_LEVEL_QUEST_PING = true, SMART_NAV_INPUT_DIRECTION = true }
+-- (ANCHOR_RIGHT is a tooltip anchor, SlimMarks.lua.)
+local NOT_AN_EVENT = { PIN_FRAME_LEVEL_QUEST_PING = true, SMART_NAV_INPUT_DIRECTION = true, ANCHOR_RIGHT = true }
 local EVENT_TABLES = { ["QuestData.lua"] = "EVENTS" }
 -- Tables whose first string in each row is a method name called as obj[name](...).
 local METHOD_TABLES = { ["QuestIcons.lua"] = "BLOB_SETTINGS" }
@@ -276,6 +277,10 @@ local MINIMAP_FRAMES = {
     -- 0.23.0, the entry in the game's options (GameOptions.lua): the game's options window
     -- (Blizzard_Settings_Shared/Blizzard_SettingsPanel.xml:4).
     SettingsPanel = true,
+    -- 0.24.0, the pet row (SlimMarks.lua): the game's tooltip (Blizzard_GameTooltip/Mainline/
+    -- GameTooltip.xml) and the box under the player frame that holds its totem buttons
+    -- (Blizzard_UnitFrame/Mainline/PlayerFrame.xml:477).
+    GameTooltip = true, PlayerBottomManagedFrameContainer = true,
 }
 for _, f in ipairs(files) do
     local toks = parsed[f]

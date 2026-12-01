@@ -374,4 +374,607 @@ test("marks: no line at login with every row Off, with the Debug log off, or wit
     c3:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.24.0 Task 2: the pet row (rows b24Happy, b24PetPower, b24Totems; spec items 3, 9, 10)
+---------------------------------------------------------------------------
+
+local W_UI = 768 * 1280 / 720 -- the stand-in's screen in UI units
+
+local function wolf()
+    return { name = "Wolf", level = 10, health = 50, healthMax = 100, power = 40, powerMax = 100, powerToken = "FOCUS" }
+end
+local function imp()
+    return { name = "Imp", level = 10, health = 60, healthMax = 90, power = 70, powerMax = 200, powerToken = "MANA" }
+end
+
+-- The world of a class: a hunter with a happy wolf, a warlock with an imp, a shaman with no pet.
+local function classWorld(x, class)
+    x.world.class = class
+    if class == "HUNTER" then
+        x.world.units.pet = wolf()
+        x.world.petHappiness = { 3, 125, 1 }
+        x.world.petFood = { "Meat", "Fish" }
+    elseif class == "WARLOCK" then
+        x.world.units.pet = imp()
+    end
+end
+
+-- A client for a class with the rows given (saved), Slim bars not started yet.
+local function petClient(class, rows, more)
+    return new({ saved = saved(rows or {}), setup = function(x)
+        classWorld(x, class)
+        if more then more(x) end
+    end })
+end
+
+local function stOf(c, w) return c._state(w) end
+-- A region's rectangle { left, bottom, right, top } from the screen's bottom middle (as Plan.SlimRects).
+local function placeOf(c, w)
+    local l, r, t, b = c._rect(w)
+    return { l - W_UI / 2, b, r - W_UI / 2, t }
+end
+local function close(a, b, what)
+    check(type(a) == "number" and math.abs(a - b) < 1e-6, (what or "number") .. ": expected " .. tostring(b) .. ", got " .. tostring(a))
+end
+local function sameRect(got, want, what)
+    for i = 1, 4 do close(got[i], want[i], what .. " " .. i) end
+end
+local function within(inner, outer, what)
+    local e = 1e-6
+    check(inner[1] >= outer[1] - e and inner[2] >= outer[2] - e and inner[3] <= outer[3] + e and inner[4] <= outer[4] + e,
+        what .. ": " .. table.concat(inner, ", ") .. " is not inside " .. table.concat(outer, ", "))
+end
+local function marksOf(Slim) return Slim.view.marks end
+local function petBar(Slim) return Slim.view.bars.pet end
+local function rowLines(c, pattern)
+    local n = 0
+    for _, l in ipairs(lines(c)) do if l:find(pattern) then n = n + 1 end end
+    return n
+end
+local function totemsAt(c, list)
+    c.world.totems = list
+    c:fire("PLAYER_TOTEM_UPDATE", 1)
+end
+local function addOnUpdates(c)
+    local n = 0
+    for _, rec in ipairs(markFrames(c)) do if rec.scripts.OnUpdate then n = n + 1 end end
+    return n
+end
+
+local ALL_PET_ROWS = { b24Happy = 1, b24PetPower = 1, b24Totems = 1 }
+
+test("pet row: rows Off, nothing made for a hunter, a warlock or a shaman", function()
+    for _, class in ipairs({ "HUNTER", "WARLOCK", "SHAMAN" }) do
+        local c, PE, Slim = petClient(class)
+        c.world.totems = { [1] = { name = "Searing Totem", start = 1000, duration = 60, icon = 135825 } }
+        c:layoutTotems()
+        check(Slim:Start() == true, class .. ": Slim bars did not start")
+        c:fire("UNIT_HAPPINESS", "pet")
+        c:fire("PET_ATTACK_START")
+        c:fire("UNIT_POWER_UPDATE", "pet", "FOCUS")
+        c:fire("PLAYER_TOTEM_UPDATE", 1)
+        eq(#markFrames(c), 0, class .. ": frames")
+        eq(eventsHeld(c), 0, class .. ": events")
+        eq(next(marksOf(Slim)), nil, class .. ": marks")
+        for _, name in ipairs({ "UnitClassBase", "C_PetInfo.GetPetHappiness", "C_PetInfo.GetPetFoodTypes", "GetTotemInfo",
+            "GameTooltip:SetOwner" }) do
+            eq(#c:callsTo(name), 0, class .. ": " .. name)
+        end
+        eq(rowLines(c, "^happiness:") + rowLines(c, "^pet ") + rowLines(c, "^totems:") + rowLines(c, "^b24"), 0, class .. ": lines")
+        Slim:Stop()
+        c:assertClean()
+    end
+end)
+
+test("happiness: a hunter's pet face follows UNIT_HAPPINESS, the tooltip has its lines, and the log says each change", function()
+    local c, PE, Slim = petClient("HUNTER", { b24Happy = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local face = marksOf(Slim).happy
+    check(face ~= nil, "no face made")
+    local tex = stOf(c, face).regions[1]
+    eq(stOf(c, tex).atlas, "UI-PetHappiness")
+    eq(face:IsVisible(), true, "the face shows with the pet bar")
+    eq(stOf(c, face).mouse, true, "the face takes the pointer (its tooltip)")
+    close(face:GetWidth(), 17, "width") close(face:GetHeight(), 17, "height")
+    sameRect(placeOf(c, face), PE.LayoutPlan.SlimRects()["pet happiness"], "the face's spot")
+    eq(noted(c, "happiness: happy"), 1)
+    c.world.petHappiness = { 1, 75, -1 }
+    c:fire("UNIT_HAPPINESS", "pet")
+    eq(stOf(c, tex).atlas, "UI-PetMad")
+    eq(noted(c, "happiness: mad"), 1)
+    c:fire("UNIT_HAPPINESS", "pet") -- no change, no line
+    eq(noted(c, "happiness: mad"), 1)
+    c.world.petHappiness = { 2, 100, 0 }
+    c:fire("UNIT_HAPPINESS", "player") -- not the pet: not heard
+    eq(stOf(c, tex).atlas, "UI-PetMad")
+    c:fire("UNIT_HAPPINESS", "pet")
+    eq(stOf(c, tex).atlas, "UI-PetNeutral")
+    eq(noted(c, "happiness: neutral"), 1)
+    -- The tooltip: the game's own lines, through the tooltip's engine methods only.
+    c.world.petHappiness = { 1, 75, -1 }
+    c:fire("UNIT_HAPPINESS", "pet")
+    c._runScript(face, "OnEnter")
+    local tip = c.tooltip
+    check(tip.owner == face, "the tooltip's owner is not the face")
+    eq(tip.anchor, "ANCHOR_RIGHT")
+    eq(tip.shown, true)
+    local texts = {}
+    for i, l in ipairs(tip.lines) do texts[i] = l.text end
+    eq(texts, { "Unhappy", "Pet is doing 75% damage", "Losing loyalty", "Diet: Meat, Fish" })
+    eq({ tip.lines[1].r, tip.lines[1].g, tip.lines[1].b }, { 1, 1, 1 }, "the title's colour")
+    eq({ tip.lines[2].r, tip.lines[2].g, tip.lines[2].b }, { 1, 0.82, 0 }, "a line's colour")
+    c._runScript(face, "OnLeave")
+    eq(tip.shown, false, "the tooltip stays after the pointer left")
+    c.world.petHappiness, c.world.petFood = { 3, 125, 2 }, {}
+    c:fire("UNIT_HAPPINESS", "pet")
+    c._runScript(face, "OnEnter")
+    texts = {}
+    for i, l in ipairs(tip.lines) do texts[i] = l.text end
+    eq(texts, { "Happy", "Pet is doing 125% damage", "Gaining loyalty", "Diet: None" })
+    c._runScript(face, "OnLeave")
+    c.world.petHappiness = { 2, 100, 0 }
+    c:fire("UNIT_HAPPINESS", "pet")
+    c._runScript(face, "OnEnter")
+    eq(#tip.lines, 3, "no loyalty line while it neither grows nor falls")
+    c._runScript(face, "OnLeave")
+    -- No happiness to show (the game answers nothing): hidden, said.
+    c.world.petHappiness = nil
+    c:fire("UNIT_HAPPINESS", "pet")
+    eq(face:IsShown(), false)
+    eq(noted(c, "happiness: none"), 1)
+    -- The pet goes: the face goes with the pet bar.
+    c.world.petHappiness = { 3, 125, 1 }
+    c:fire("UNIT_HAPPINESS", "pet")
+    eq(face:IsVisible(), true)
+    c.world.units.pet, c.world.petHappiness = nil, nil
+    c:fire("UNIT_PET", "player")
+    eq(face:IsVisible(), false, "the face shows without a pet")
+    -- Only the tooltip's own methods were called on GameTooltip, and no Blizzard tooltip helper.
+    for _, call in ipairs(c.calls) do
+        if call.name:find("^GameTooltip:") then
+            check(({ ["GameTooltip:SetOwner"] = 1, ["GameTooltip:SetText"] = 1, ["GameTooltip:AddLine"] = 1,
+                ["GameTooltip:Show"] = 1, ["GameTooltip:Hide"] = 1 })[call.name], "a call: " .. call.name)
+        end
+    end
+    Slim:Stop()
+    c:assertClean()
+end)
+
+test("happiness: a warlock gets nothing made, and the log says so once", function()
+    local c, PE, Slim = petClient("WARLOCK", { b24Happy = 1 }, function(x) x.world.petHappiness = { 3, 100, 0 } end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    eq(marksOf(Slim).happy, nil)
+    eq(#markFrames(c), 0)
+    eq(eventsHeld(c), 0)
+    setRow(PE, "b24Happy", false)
+    setRow(PE, "b24Happy", true)
+    Slim:Stop()
+    Slim:Start()
+    eq(#markFrames(c), 0)
+    eq(noted(c, "b24Happy: not for a WARLOCK, nothing made"), 1)
+    eq(#c:callsTo("C_PetInfo.GetPetHappiness"), 0, "the game was asked")
+    eq(rowLines(c, "^happiness:"), 0)
+    -- A shaman neither, and the hunter-only face is not in the totems' row.
+    local c2, PE2, Slim2 = petClient("SHAMAN", { b24Happy = 1 })
+    Slim2:Start()
+    eq(marksOf(Slim2).happy, nil)
+    eq(noted(c2, "b24Happy: not for a SHAMAN, nothing made"), 1)
+    c:assertClean()
+    c2:assertClean()
+end)
+
+test("pet power: a hunter's focus strip and a warlock's mana strip, fed as the game gave them (a hidden value goes in as it came)", function()
+    local POWER_FOCUS, POWER_MANA = { 1.00, 0.50, 0.25, 1 }, { 0.20, 0.40, 1.00, 1 }
+    for _, case in ipairs({ { "HUNTER", "FOCUS", POWER_FOCUS, 40, 100 }, { "WARLOCK", "MANA", POWER_MANA, 70, 200 } }) do
+        local class, token, colour, now, most = case[1], case[2], case[3], case[4], case[5]
+        local c, PE, Slim = petClient(class, { b24PetPower = 1 })
+        check(Slim:Start() == true, class .. ": Slim bars did not start")
+        local strip = marksOf(Slim).petPower
+        check(strip ~= nil, class .. ": no strip")
+        local s = stOf(c, strip)
+        eq(s.type, "StatusBar")
+        eq(s.barColor, colour, class .. ": colour")
+        eq({ s.barMin, s.barMax, s.barValue }, { 0, most, now }, class .. ": fed")
+        eq(strip:IsVisible(), true, class .. ": shown with the pet bar")
+        -- Inside the pet bar's bottom, above its line, the bar's width less 2, 3 tall.
+        local bar = placeOf(c, petBar(Slim).frame)
+        sameRect(placeOf(c, strip), { bar[1] + 1, bar[2] + 1, bar[3] - 1, bar[2] + 4 }, class .. ": strip spot")
+        check(s.level > stOf(c, petBar(Slim).health).level, class .. ": the strip is under the health fill")
+        eq(noted(c, "pet power: " .. token), 1, class)
+        c.world.units.pet.power = now - 10
+        c:fire("UNIT_POWER_UPDATE", "pet", token)
+        eq(s.barValue, now - 10, class .. ": after an update")
+        c:fire("UNIT_POWER_UPDATE", "player", token) -- not the pet's
+        c.world.units.pet.powerMax = most + 50
+        c:fire("UNIT_MAXPOWER", "pet", token)
+        eq(s.barMax, most + 50, class .. ": a new most")
+        -- Hidden values: straight into the widget, the very same value.
+        c.world.unitSecret = true
+        c.world.units.pet.power = 33
+        c:fire("UNIT_POWER_UPDATE", "pet", token)
+        check(c.world.secrets[s.barValue], class .. ": the value is not the game's hidden one")
+        eq(c.secretValue[s.barValue], 33, class)
+        c.world.unitSecret = false
+        -- A new kind of power: the colour follows, said once.
+        c.world.units.pet.powerToken = "RAGE"
+        c:fire("UNIT_DISPLAYPOWER", "pet")
+        eq(s.barColor, { 1, 0, 0, 1 }, class .. ": rage")
+        eq(noted(c, "pet power: RAGE"), 1, class)
+        eq(noted(c, "pet power: " .. token), 1, class .. ": said again")
+        Slim:Stop()
+        eq(strip:IsVisible(), false, class .. ": after Stop")
+        c:assertClean()
+    end
+    -- A shaman: nothing.
+    local c, PE, Slim = petClient("SHAMAN", { b24PetPower = 1 })
+    Slim:Start()
+    eq(marksOf(Slim).petPower, nil)
+    eq(noted(c, "b24PetPower: not for a SHAMAN, nothing made"), 1)
+    c:assertClean()
+end)
+
+test("pet attack: the pulse plays only between start and stop; Off and Stop end it; no OnUpdate", function()
+    local c, PE, Slim = petClient("HUNTER", { b24PetPower = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local pulse = marksOf(Slim).pulse
+    local p = stOf(c, pulse)
+    local glow = p.parent
+    local g = stOf(c, glow)
+    eq(g.color, { 1, 0.16, 0.16, 1 }, "the glow's red")
+    eq(g.alpha, 0, "see-through while the pet does not attack")
+    eq(p.looping, "BOUNCE")
+    eq(#p.anims, 1)
+    local a = stOf(c, p.anims[1])
+    eq({ a.type, a.fromAlpha, a.toAlpha, a.duration }, { "Alpha", 0, 0.75, 0.5 })
+    -- Inside the pet bar, inside its line, above the strip.
+    local bar = placeOf(c, petBar(Slim).frame)
+    sameRect(placeOf(c, glow), { bar[1] + 1, bar[2] + 1, bar[3] - 1, bar[4] - 1 }, "the glow's spot")
+    check(stOf(c, g.parent).level > stOf(c, marksOf(Slim).petPower).level, "the glow is under the strip")
+    eq(p.playing == true, false, "playing before the attack")
+    c:fire("PET_ATTACK_START")
+    eq(p.playing == true, true)
+    eq(noted(c, "pet attack: start"), 1)
+    local before = c.stats.addonOnUpdate
+    c:advance(3)
+    eq(p.playing == true, true, "the pulse ended by itself in the attack")
+    check((p.loops or 0) >= 5, "the pulse does not go back and forth")
+    eq(c.stats.addonOnUpdate, before, "an OnUpdate of ours ran")
+    eq(addOnUpdates(c), 0)
+    c:fire("PET_ATTACK_START") -- again: no second line
+    eq(noted(c, "pet attack: start"), 1)
+    c:fire("PET_ATTACK_STOP")
+    eq(p.playing == true, false)
+    eq(g.alpha, 0)
+    eq(noted(c, "pet attack: stop"), 1)
+    c:fire("PET_ATTACK_STOP")
+    eq(noted(c, "pet attack: stop"), 1, "a stop without a start")
+    -- A new pet (or none) ends it.
+    c:fire("PET_ATTACK_START")
+    c:fire("UNIT_PET", "player")
+    eq(p.playing == true, false, "after UNIT_PET")
+    eq(g.alpha, 0)
+    -- The row Off ends it, and On again does not start it.
+    c:fire("PET_ATTACK_START")
+    setRow(PE, "b24PetPower", false)
+    eq(p.playing == true, false, "after Off")
+    eq(g.alpha, 0)
+    c:fire("PET_ATTACK_START")
+    eq(p.playing == true, false, "heard while Off")
+    setRow(PE, "b24PetPower", true)
+    eq(p.playing == true, false, "after On")
+    -- A Stop of the bars ends it.
+    c:fire("PET_ATTACK_START")
+    Slim:Stop()
+    eq(p.playing == true, false, "after Stop")
+    eq(g.alpha, 0)
+    eq(noted(c, "pet attack: start"), 4)
+    eq(noted(c, "pet attack: stop"), 4)
+    c:assertClean()
+end)
+
+-- Totems: a slot with one and one without, as the game's TotemFrame lays them out.
+local function searing() return { name = "Searing Totem", start = 1000, duration = 60, icon = 135825 } end
+local function stoneskin() return { name = "Stoneskin Totem", start = 1005, duration = 120, icon = 136098 } end
+local function cdCallsOf(c, cd)
+    local out = {}
+    for _, call in ipairs(c.cdCalls) do if call.frame == cd then out[#out + 1] = call end end
+    return out
+end
+local function cooldownOf(c, slot)
+    for _, ch in ipairs(stOf(c, slot).children) do
+        if stOf(c, ch).type == "Cooldown" then return ch end
+    end
+end
+local function iconOf(c, slot)
+    for _, r in ipairs(stOf(c, slot).regions) do
+        if stOf(c, r).layer == "ARTWORK" then return r end
+    end
+end
+
+test("totems: a shaman's four slots, faint without a totem, each cooldown set from GetTotemInfo; none takes a tap", function()
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, function(x)
+        x.world.totems = { [1] = searing(), [3] = stoneskin() }
+    end)
+    c:layoutTotems()
+    check(Slim:Start() == true, "Slim bars did not start")
+    local slots = marksOf(Slim).totems
+    eq(#slots, 4)
+    local bar = placeOf(c, petBar(Slim).frame)
+    for i, slot in ipairs(slots) do
+        local r = placeOf(c, slot)
+        sameRect(r, { bar[1] + (i - 1) * 19, bar[2], bar[1] + (i - 1) * 19 + 17, bar[2] + 17 }, "slot " .. i)
+        within(r, bar, "slot " .. i)
+        eq(slot:IsVisible(), true, "slot " .. i .. " shows (no pet)")
+        local cd = cooldownOf(c, slot)
+        check(cd ~= nil, "slot " .. i .. ": no Cooldown")
+        eq(stOf(c, cd).hideNumbers, false, "slot " .. i .. ": its numbers")
+    end
+    eq(stOf(c, slots[1]).alpha, 1)
+    eq(stOf(c, iconOf(c, slots[1])).texture, 135825)
+    local cd1 = cooldownOf(c, slots[1])
+    local calls = cdCallsOf(c, cd1)
+    eq(calls[#calls].method, "SetCooldown")
+    eq({ calls[#calls].args[1], calls[#calls].args[2] }, { 1000, 60 })
+    eq(cd1:IsShown(), true)
+    eq(stOf(c, slots[2]).alpha, 0.25, "an empty slot is faint")
+    eq(stOf(c, iconOf(c, slots[2])).texture, nil)
+    eq(cooldownOf(c, slots[2]):IsShown(), false)
+    eq(stOf(c, slots[3]).alpha, 1)
+    eq(stOf(c, iconOf(c, slots[3])).texture, 136098)
+    eq(noted(c, "totems: 2 up"), 1)
+    -- No tap: only the guard takes the pointer.
+    for _, rec in ipairs(markFrames(c)) do
+        if rec.frame ~= marksOf(Slim).totemGuard then check(rec.mouse ~= true, "a frame of the totems takes a tap") end
+    end
+    -- No OnUpdate of ours: the game counts the time.
+    eq(addOnUpdates(c), 0)
+    -- A totem dropped, one gone.
+    totemsAt(c, { [1] = searing(), [2] = stoneskin(), [4] = searing() })
+    eq(noted(c, "totems: 3 up"), 1)
+    eq(stOf(c, slots[3]).alpha, 0.25)
+    eq(stOf(c, slots[2]).alpha, 1)
+    totemsAt(c, { [1] = searing(), [2] = stoneskin(), [4] = searing() })
+    eq(noted(c, "totems: 3 up"), 1, "said again without a change")
+    -- A shown pet bar wins the row; gone again, the totems are back.
+    c.world.units.pet = imp()
+    c:fire("UNIT_PET", "player")
+    eq(petBar(Slim).frame:IsVisible(), true)
+    eq(slots[1]:IsVisible(), false, "the totems show over a shown pet bar")
+    c.world.units.pet = nil
+    c:fire("UNIT_PET", "player")
+    eq(slots[1]:IsVisible(), true)
+    -- Hidden by the game: the slots stay, one line.
+    c.world.totemsHidden = true
+    totemsAt(c, { [1] = searing() })
+    eq(noted(c, "totems: hidden by the game"), 1)
+    eq(stOf(c, slots[2]).alpha, 1, "a hidden slot changed")
+    c.world.totemsHidden = false
+    -- A hunter or a warlock: nothing made.
+    for _, class in ipairs({ "HUNTER", "WARLOCK" }) do
+        local c2, PE2, Slim2 = petClient(class, { b24Totems = 1 })
+        Slim2:Start()
+        eq(marksOf(Slim2).totems, nil, class)
+        eq(noted(c2, "b24Totems: not for a " .. class .. ", nothing made"), 1, class)
+        eq(#c2:callsTo("GetTotemInfo"), 0, class)
+        c2:assertClean()
+    end
+    Slim:Stop()
+    c:assertClean()
+end)
+
+-- Every point (each 2 units, and the far edges) of a rectangle { l, b, r, t } in UIParent units,
+-- inside the guard's rectangle or one of the others given.
+local function covered(rect, guards, what)
+    local function under(x, y)
+        for _, g in ipairs(guards) do
+            if x >= g[1] - 1e-6 and x <= g[3] + 1e-6 and y >= g[2] - 1e-6 and y <= g[4] + 1e-6 then return true end
+        end
+        return false
+    end
+    local xs, ys = {}, {}
+    local x = rect[1]
+    while x < rect[3] do xs[#xs + 1] = x x = x + 2 end
+    xs[#xs + 1] = rect[3]
+    local y = rect[2]
+    while y < rect[4] do ys[#ys + 1] = y y = y + 2 end
+    ys[#ys + 1] = rect[4]
+    for _, px in ipairs(xs) do
+        for _, py in ipairs(ys) do
+            if not under(px, py) then
+                check(false, what .. ": the point " .. px .. ", " .. py .. " is not under the guard")
+                return
+            end
+        end
+    end
+end
+local function uiRect(c, w)
+    local l, r, t, b = c._rect(w)
+    return { l, b, r, t }
+end
+
+test("totems: every point of the game's totem buttons lies under the guard", function()
+    local full = { [1] = searing(), [2] = stoneskin(), [3] = searing(), [4] = stoneskin() }
+    local function some(n)
+        local t = {}
+        for i = 1, n do t[i] = full[i] end
+        return t
+    end
+    local function check4(c, Slim, n, what)
+        local guard = marksOf(Slim).totemGuard
+        eq(guard:IsVisible(), true, what .. ": the guard shows")
+        local gs = stOf(c, guard)
+        eq({ gs.strata, gs.mouse }, { "MEDIUM", true }, what)
+        eq(gs.level, stOf(c, gs.parent).level + 1, what .. ": the guard's level")
+        local g = uiRect(c, guard)
+        -- The buttons rise 2 above their frame (TotemFrame.xml:61, topPadding -2), into the player
+        -- frame, whose own guard is there.
+        local player = uiRect(c, Slim.view.guards.player)
+        eq(Slim.view.guards.player:IsVisible(), true, what .. ": the player frame's guard")
+        covered(uiRect(c, c.env.TotemFrame), { g }, what .. ": TotemFrame")
+        local shown = 0
+        for i, b in ipairs(c.totemButtons) do
+            if b:IsShown() then
+                shown = shown + 1
+                covered(uiRect(c, b), { g, player }, what .. ": button " .. i)
+                local r = uiRect(c, b)
+                covered({ r[1], r[2], r[3], r[4] - 2 }, { g }, what .. ": button " .. i .. " below its frame's top")
+            end
+        end
+        eq(shown, n, what .. ": buttons laid out")
+    end
+    -- Placed with the totems already down.
+    for n = 1, 4 do
+        local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, function(x) x.world.totems = some(n) end)
+        c:layoutTotems()
+        check(Slim:Start() == true, "Slim bars did not start")
+        check4(c, Slim, n, n .. " at the start")
+        eq(rowLines(c, "^totems: guard placed: BOTTOMLEFT x %d"), 1, "the guard's line")
+        c:assertClean()
+    end
+    -- Placed out of a fight with no totem, then dropped one by one in a fight: the guard keeps
+    -- its place and covers each.
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local guard = marksOf(Slim).totemGuard
+    local before = uiRect(c, guard)
+    c.world.inCombat = true
+    c:fire("PLAYER_REGEN_DISABLED")
+    for n = 1, 4 do
+        totemsAt(c, some(n))
+        eq(uiRect(c, guard), before, n .. " in a fight: the guard moved")
+        check4(c, Slim, n, n .. " in a fight")
+    end
+    c.world.inCombat = false
+    c:fire("PLAYER_REGEN_ENABLED")
+    eq(noted(c, "totems: 4 up"), 1)
+    eq(rowLines(c, "^totems: guard placed"), 1, "the guard's line is said once a session")
+    -- Out of the fight it is placed again at the next update (with the frame's own place).
+    totemsAt(c, some(4))
+    check4(c, Slim, 4, "after the fight")
+    c:assertClean()
+end)
+
+test("totems: row Off hides the guard and holds no event", function()
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, function(x) x.world.totems = { [1] = searing() } end)
+    c:layoutTotems()
+    check(Slim:Start() == true, "Slim bars did not start")
+    local guard, slots = marksOf(Slim).totemGuard, marksOf(Slim).totems
+    eq(guard:IsVisible(), true)
+    local _, names = eventsHeld(c)
+    check(names.PLAYER_TOTEM_UPDATE and names.PLAYER_ENTERING_WORLD, "the totems' events are not held")
+    setRow(PE, "b24Totems", false)
+    eq(guard:IsShown(), false, "the guard after Off")
+    eq(slots[1]:IsVisible(), false, "the totems after Off")
+    eq(eventsHeld(c), 0)
+    local calls = #c:callsTo("GetTotemInfo")
+    c:fire("PLAYER_TOTEM_UPDATE", 1)
+    eq(#c:callsTo("GetTotemInfo"), calls, "asked while Off")
+    -- Stop hides it too.
+    setRow(PE, "b24Totems", true)
+    eq(guard:IsShown(), true)
+    Slim:Stop()
+    eq(guard:IsShown(), false, "the guard after Stop")
+    eq(eventsHeld(c), 0)
+    c:assertClean()
+    -- The row first turned On in a fight: the guard is placed when the fight ends.
+    local c2, PE2, Slim2 = petClient("SHAMAN", {}, function(x) x.world.totems = { [1] = searing() } end)
+    c2:layoutTotems()
+    check(Slim2:Start() == true, "Slim bars did not start")
+    c2.world.inCombat = true
+    c2:fire("PLAYER_REGEN_DISABLED")
+    setRow(PE2, "b24Totems", true)
+    local guard2 = marksOf(Slim2).totemGuard
+    eq(guard2:IsShown(), false, "a guard with no place shows")
+    eq(rowLines(c2, "^totems: guard placed"), 0)
+    c2.world.inCombat = false
+    c2:fire("PLAYER_REGEN_ENABLED")
+    c2:advance(0.1)
+    eq(guard2:IsVisible(), true, "the guard after the fight")
+    eq(rowLines(c2, "^totems: guard placed"), 1)
+    c2:assertClean()
+end)
+
+-- The layout on with Slim bars and Arrange (as arrange_test.lua's client), for a class.
+local function arrangeClient(class, rows)
+    local ctrl = { arrange = 1, slim = 1, arrangeBase = 2 }
+    for k, v in pairs(rows) do ctrl[k] = v end
+    local c, PE = T.new({ gamepadUI = true, saved = { options = { ctrlLayout = ctrl } }, setup = function(x)
+        x.world.layouts = { layouts = {}, activeLayout = 3 }
+        x:addUnitFrames()
+        classWorld(x, class)
+    end })
+    PE:SetDebug(true)
+    PE:SetModuleEnabled("ctrlLayout", true)
+    c:advance(0.1)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    return c, PE, PE.SlimBars, PE.Arrange
+end
+
+test("pet row: each mark lies inside the pet bar or on \"pet happiness\", and moves with the player bar in Arrange", function()
+    for _, class in ipairs({ "HUNTER", "SHAMAN" }) do
+        local c, PE, Slim, A = arrangeClient(class, ALL_PET_ROWS)
+        check(Slim.Running(), class .. ": Slim bars did not start")
+        local Plan = PE.LayoutPlan
+        local m = marksOf(Slim)
+        local function inPet(what)
+            local bar = placeOf(c, petBar(Slim).frame)
+            if class == "HUNTER" then
+                sameRect(placeOf(c, m.happy), Plan.SlimRects()["pet happiness"], what .. ": the face")
+                within(placeOf(c, m.petPower), bar, what .. ": the strip")
+                within(placeOf(c, stOf(c, m.pulse).parent), bar, what .. ": the glow")
+            else
+                for i, slot in ipairs(m.totems) do within(placeOf(c, slot), bar, what .. ": slot " .. i) end
+            end
+            return bar
+        end
+        local was = inPet(class)
+        local face = class == "HUNTER" and placeOf(c, m.happy) or placeOf(c, m.totems[1])
+        local guard = uiRect(c, m.totemGuard or Slim.view.guards.player)
+        eq(A:ToggleStep(), 10)
+        eq(A:Step("player bar", -1, 0), true)
+        eq(A:Step("player bar", 0, 1), true)
+        local now = inPet(class .. " moved")
+        sameRect(now, { was[1] - 10, was[2] + 10, was[3] - 10, was[4] + 10 }, class .. ": the pet bar moved")
+        local after = class == "HUNTER" and placeOf(c, m.happy) or placeOf(c, m.totems[1])
+        sameRect(after, { face[1] - 10, face[2] + 10, face[3] - 10, face[4] + 10 }, class .. ": the mark moved")
+        if class == "SHAMAN" then eq(uiRect(c, m.totemGuard), guard, "the guard is over the game's buttons, not ours") end
+        c:assertClean()
+    end
+end)
+
+test("pet row: On, Off, On leaves no pulse, no strip and no guard behind", function()
+    for _, class in ipairs({ "HUNTER", "SHAMAN" }) do
+        local c, PE, Slim = petClient(class, ALL_PET_ROWS, function(x) x.world.totems = { [2] = searing() } end)
+        c:layoutTotems()
+        check(Slim:Start() == true, class .. ": Slim bars did not start")
+        local m = marksOf(Slim)
+        if class == "HUNTER" then c:fire("PET_ATTACK_START") end
+        local frames = #markFrames(c)
+        for _, row in ipairs({ "b24Happy", "b24PetPower", "b24Totems" }) do setRow(PE, row, false) end
+        local function nothingShows(what)
+            eq(eventsHeld(c), 0, what .. ": events")
+            for _, rec in ipairs(markFrames(c)) do
+                if rec.parent ~= nil then check(not rec.frame:IsVisible(), what .. ": a mark's frame still shows") end
+            end
+            if m.pulse then
+                eq(stOf(c, m.pulse).playing == true, false, what .. ": the pulse")
+                eq(stOf(c, stOf(c, m.pulse).parent).alpha, 0, what .. ": the glow")
+            end
+        end
+        nothingShows(class .. " Off")
+        for _, row in ipairs({ "b24Happy", "b24PetPower", "b24Totems" }) do setRow(PE, row, true) end
+        eq(#markFrames(c), frames, class .. ": made again")
+        if m.pulse then eq(stOf(c, m.pulse).playing == true, false, class .. ": the pulse after On") end
+        if m.totemGuard then eq(m.totemGuard:IsShown(), true, class .. ": the guard after On") end
+        for _, row in ipairs({ "b24Happy", "b24PetPower", "b24Totems" }) do setRow(PE, row, false) end
+        nothingShows(class .. " Off again")
+        -- With the rows On, a Stop of the bars leaves nothing either.
+        for _, row in ipairs({ "b24Happy", "b24PetPower", "b24Totems" }) do setRow(PE, row, true) end
+        if class == "HUNTER" then c:fire("PET_ATTACK_START") end
+        Slim:Stop()
+        nothingShows(class .. " Stop")
+        c:assertClean()
+    end
+end)
+
 return { known = KNOWN_FAILURES }
