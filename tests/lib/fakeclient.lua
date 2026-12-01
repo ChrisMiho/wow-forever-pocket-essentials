@@ -2871,8 +2871,14 @@ function Client.new(opts)
     })
 
     Namespace("C_InputInterfaceStyle", {
+        -- world.styleAnswer (0.24.0): "raise" raises, "secret" gives the style as a hidden value,
+        -- "nil" gives nothing; nil answers the style plainly.
         GetCurrentStyle = function()
-            return world.gamepadUI and Enum.InputDeviceInterfaceType.Gamepad or Enum.InputDeviceInterfaceType.Mkb
+            local style = world.gamepadUI and Enum.InputDeviceInterfaceType.Gamepad or Enum.InputDeviceInterfaceType.Mkb
+            if world.styleAnswer == "raise" then error("the stand-in's GetCurrentStyle fails") end
+            if world.styleAnswer == "secret" then return c:secret(style) end
+            if world.styleAnswer == "nil" then return nil end
+            return style
         end,
     })
 

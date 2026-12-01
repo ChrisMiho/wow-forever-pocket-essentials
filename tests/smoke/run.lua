@@ -191,7 +191,8 @@ local function isReload(label) return label == "Reload" or label == "Reload now"
 
 -- Presses every button on one settings page once (re-opening the page after a
 -- button closed it or moved to another page), until none is left unpressed.
-local function pressAll(c, PE, page, skip)
+-- after(c, PE), if given, runs after each press (0.24.0: scenario 1 turns the step aside row back Off).
+local function pressAll(c, PE, page, skip, after)
     local pressed, count = {}, 0
     for _ = 1, 600 do
         openPage(c, PE, page)
@@ -214,6 +215,7 @@ local function pressAll(c, PE, page, skip)
         c:click(target)
         c:advance(0.4)
         c:assertClean("after pressing \"" .. key .. "\"")
+        if after then after(c, PE) end
     end
     error("pressAll(" .. page .. "): more than 600 presses; the page keeps changing")
 end
@@ -734,6 +736,21 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     c:assertClean("setup guide at first install")
 
     local presses = 0
+    -- 0.24.0: "Turn all on" and the row's own On turn "Step aside without the Gamepad UI" On, and
+    -- this client starts with the Gamepad UI off: the screen parts would wait (Core.lua, step
+    -- aside; its rules are in tests/features/stepaside_test.lua) for the rest of the presses. So
+    -- each time it steps aside, that is checked and the row goes back Off at once (the step back).
+    local asides = 0
+    local function stepBack(cl, pe)
+        if not pe:SteppedAside() then return end
+        asides = asides + 1
+        check(pe.Batch.On("b24StepAside"), "stepped aside with the step aside row Off")
+        pe.db.options.ctrlLayout.b24StepAside = 0
+        pe.Batch.Changed("b24StepAside")
+        cl:advance(0.1)
+        check(not pe:SteppedAside(), "the step aside row Off did not step back")
+        cl:assertClean("the step aside row Off")
+    end
     -- bags switched on asks for a reload ("Reload now" in the header)
     c.world.cvars.combinedBags = "0"
     for _, size in ipairs({ "Small", "Medium", "Large" }) do
@@ -745,22 +762,15 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
         check(PE.db.ui.size == size:lower(), "pressing " .. size .. " left the size at " .. tostring(PE.db.ui.size))
         local skip = function(label, ctx) return ctx == "Size of all buttons" end
         for _, page in ipairs(PAGES) do
-            presses = presses + pressAll(c, PE, page, skip)
+            presses = presses + pressAll(c, PE, page, skip, stepBack)
             c:assertClean("pressing every button on page " .. page .. " at " .. size)
         end
     end
     check(presses >= 60, "only " .. presses .. " buttons were pressed")
     if os.getenv("SMOKE_VERBOSE") then print("  buttons pressed: " .. presses) end
 
-    -- 0.24.0: every row ends On after the presses, "Step aside without the Gamepad UI" too, and
-    -- this client starts with the Gamepad UI off: the screen parts wait (Core.lua, step aside;
-    -- its rules are in tests/features/stepaside_test.lua). The row Off brings them back.
-    check(PE.Batch.On("b24StepAside") and PE:SteppedAside(), "the step aside row On did not step aside without the Gamepad UI")
-    PE.db.options.ctrlLayout.b24StepAside = 0
-    PE.Batch.Changed("b24StepAside")
-    c:advance(0.1)
-    check(not PE:SteppedAside(), "the step aside row Off did not step back")
-    c:assertClean("the step aside row Off")
+    check(asides >= 1, "the step aside row On never stepped aside without the Gamepad UI")
+    if os.getenv("SMOKE_VERBOSE") then print("  step asides: " .. asides) end
 
     -- Reload buttons: each press calls C_UI.Reload exactly once.
     PE:SetModuleEnabled("bags", true)

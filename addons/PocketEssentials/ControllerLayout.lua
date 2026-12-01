@@ -3657,6 +3657,10 @@ end
 
 -- given (0.22.0): the layout to go back to, when a switch-on to the character's own layout fell
 -- back to the shared one (AddOurs' third answer), so the second try remembers what the first read.
+-- 0.24.0: true when ours is (or is made) the active one; nil after a refusal or a failure.
+-- While Snap.asideForce is set (the way back after a step aside, Snap.AsideBack), ours reading
+-- as active already is not trusted: the game may report the step aside's layout change only
+-- after a reload, so SetActiveLayout is called for ours all the same.
 local function SwitchOn(given)
     if not wanted then return end -- switched off again before this ran
     if EditModeOpen() then
@@ -3674,14 +3678,14 @@ local function SwitchOn(given)
         return
     end
     local oursIndex = OursIndex(state)
-    if oursIndex and state.active == oursIndex then
+    if oursIndex and state.active == oursIndex and not Snap.asideForce then
         -- Already in use (picked in Edit Mode, or switched on for this character
         -- elsewhere): nothing to change. Off goes back to the Gamepad preset.
         if not ThisPrev() then SetThisPrev({ preset = e.preset.Gamepad }) end
         if Plan.own and Plan.own.name then Plan.own.rec.name = Plan.own.name end -- 0.22.0: recorded as ours
         SyncBars()
         mod:RefreshPanel()
-        return
+        return true
     end
     local current = state.current
     local prev = current and { name = current.name, layoutType = current.layoutType, preset = current.preset }
@@ -3750,6 +3754,7 @@ local function SwitchOn(given)
     end
     SyncBars() -- best effort: placed only once ours reads as active
     mod:RefreshPanel()
+    return true
 end
 
 -- 0.24.0 (row b24StepAside): the layout a step aside makes active, as an index counting the
@@ -3862,11 +3867,19 @@ Snap.AsideBack = function()
         return
     end
     if PE.debugOn then PE:Debug("ctrlLayout", "step aside: the Pocket Essentials layout comes back") end
-    autoSwitch = true
-    local ok, err = pcall(SwitchOn, ThisPrev())
-    autoSwitch = false
-    char.ctrlAside = nil
-    if not ok then error(err, 0) end
+    local remembered = ThisPrev()
+    autoSwitch, Snap.asideForce = true, true
+    local ok, back = pcall(SwitchOn, remembered)
+    autoSwitch, Snap.asideForce = false, nil
+    if ok and back == true then
+        char.ctrlAside = nil
+        return
+    end
+    -- Refused or failed (Edit Mode open, a list that could not be read, a refused call): the
+    -- remembered layout and the mark stay, so the next login (or step back) tries again.
+    SetThisPrev(remembered)
+    if PE.debugOn then PE:Debug("ctrlLayout", "step aside: the way back did not finish; it tries again at the next login") end
+    if not ok then error(back, 0) end
 end
 
 ---------------------------------------------------------------------------

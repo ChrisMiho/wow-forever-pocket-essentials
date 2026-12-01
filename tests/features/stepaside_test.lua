@@ -71,6 +71,41 @@ local function addonEvents(c)
     return set
 end
 
+-- The events Core.lua's own frames listen to, as a set.
+local function coreEvents(c)
+    local set = {}
+    for _, rec in ipairs(c:frames()) do
+        if rec.addonFile == "Core.lua" then for e in pairs(rec.events) do set[e] = true end end
+    end
+    return set
+end
+
+-- A feature's switch on a settings page (the panel's own tap path), opened there.
+local function switchOf(c, PE, page, key)
+    PE:OpenSettings(page)
+    c:advance(0.1)
+    for _, rec in ipairs(c:frames()) do
+        if rec.type == "Button" and rec.frame.peKey == key and rec.frame:IsVisible() then return rec.frame end
+    end
+    error("no switch for " .. key .. " on page " .. page, 2)
+end
+
+local function tap(c, sw)
+    c:click(sw)
+    c:advance(0.1)
+end
+
+-- True when a visible text of the addon reads `text`.
+local function textShown(c, text)
+    for _, rec in ipairs(c:frames()) do
+        for _, r in ipairs(rec.regions) do
+            local st = c._state(r)
+            if st.type == "FontString" and st.text == text and r:IsVisible() then return true end
+        end
+    end
+    return false
+end
+
 -- The debug log's core lines that start with "step aside:".
 local function stepLines(c)
     local out = {}
@@ -155,6 +190,7 @@ end
 test("step aside: row Off, no CVAR_UPDATE listener and nothing changes when the style changes", function()
     local c, PE = start({ saved("Mine", 1, MKB) }, 4, { keep = false })
     check(not addonEvents(c).CVAR_UPDATE, "CVAR_UPDATE is listened for with the row Off")
+    check(not coreEvents(c).CVAR_UPDATE, "Core listens for CVAR_UPDATE with the row Off")
     local layoutsBefore = deepCopy(c.world.layouts)
     local calls = count(c, "C_EditMode.SetActiveLayout") + count(c, "C_EditMode.SaveLayouts")
     setStyle(c, MKB)
@@ -171,7 +207,7 @@ test("step aside: row On, Gamepad UI switched off: every screen part saved On st
     local c, PE = start({ saved("Mine", 1, MKB) }, 4)
     PE:SetDebug(true)
     setRow(c, PE, true)
-    check(addonEvents(c).CVAR_UPDATE, "CVAR_UPDATE is not listened for with the row On")
+    check(coreEvents(c).CVAR_UPDATE, "Core does not listen for CVAR_UPDATE with the row On")
     local enabledBefore = deepCopy(PE.db.enabled)
     local optsBefore = deepCopy(opts(PE))
     local prevBefore = deepCopy(prev(PE))
@@ -346,21 +382,46 @@ test("step aside: a screen part switched On while stepped aside is saved On, doe
     local c, PE = start({}, 3, { row = true })
     PE:SetModuleEnabled("menuBg", false)
     setStyle(c, MKB)
-    PE:SetModuleEnabled("menuBg", true)
-    c:advance(0.1)
-    eq(PE.db.enabled.menuBg, true, "saved On")
+    -- Tapped in the settings window (Game fixes): the switch shows the saved Off and the reason.
+    local sw = switchOf(c, PE, "gameFixes", "menuBg")
+    eq(sw.peSwitchState, "off", "the switch before the tap")
+    check(textShown(c, BLOCKED), "the step aside line is not shown on the card")
+    tap(c, sw)
+    eq(PE.db.enabled.menuBg, true, "saved On by the tap")
     check(not PE:IsModuleEnabled("menuBg"), "it started")
+    sw = switchOf(c, PE, "gameFixes", "menuBg")
+    eq(sw.peSwitchState, "on", "the switch shows the saved On")
+    check(textShown(c, BLOCKED), "the step aside line is not shown after the tap")
     local state, detail = PE:GetModuleState("menuBg")
-    eq({ state, detail }, { "blocked", BLOCKED }, "the panel's state")
+    eq({ state, detail }, { "aside", BLOCKED }, "the panel's state")
+    eq({ PE:GetModuleSwitch("menuBg") }, { "ON", "on", "aside", BLOCKED }, "the switch's look")
     eq(PE:ModuleBlockedReason(PE:GetModule("menuBg")), BLOCKED)
     check(PE:ModuleBlockedReason(PE:GetModule("sellJunk")) == nil, "a keep part is refused")
+    PE:CloseSettings()
     setStyle(c, GAMEPAD)
     check(PE:IsModuleEnabled("menuBg"), "it did not start at the step back")
     c:assertClean()
 end)
 
-test("step aside: the row turned Off while stepped aside brings everything back", function()
+test("step aside: a screen part switched Off while stepped aside (Controller layout too) is saved Off and stays off at the step back", function()
     local c, PE = start({ saved("Mine", 1, MKB) }, 4, { row = true })
+    setStyle(c, MKB)
+    local sw = switchOf(c, PE, "controller", "ctrlLayout")
+    eq(sw.peSwitchState, "on", "Controller layout's switch shows the saved On")
+    tap(c, sw)
+    eq(PE.db.enabled.ctrlLayout, false, "saved Off by the tap")
+    sw = switchOf(c, PE, "controller", "ctrlLayout")
+    eq(sw.peSwitchState, "off", "the switch shows the saved Off")
+    PE:CloseSettings()
+    setStyle(c, GAMEPAD)
+    check(not PE:IsModuleEnabled("ctrlLayout"), "Controller layout started though switched Off")
+    eq(c.world.layouts.activeLayout, indexOf(c, "Mine"), "the player's layout stays")
+    check(PE:IsModuleEnabled("chat"), "chat did not start")
+    c:assertClean()
+end)
+
+test("step aside: the row turned Off while stepped aside brings everything back", function()
+    local c, PE = start({ saved("Mine", 1, MKB) }, 4, { row = true, keep = false })
     setStyle(c, MKB)
     check(PE:SteppedAside(), "not stepped aside")
     setRow(c, PE, false)
@@ -368,7 +429,7 @@ test("step aside: the row turned Off while stepped aside brings everything back"
     eq(enabledSet(PE, SCREEN), allTrue(SCREEN), "screen parts")
     check(oursActive(c), "ours not back")
     eq(prev(PE), { name = "Mine", layoutType = 1 }, "still remembered")
-    check(not addonEvents(c).CVAR_UPDATE or PE:IsModuleEnabled("sparkles"), "CVAR_UPDATE still held for the row")
+    check(not coreEvents(c).CVAR_UPDATE, "Core still listens for CVAR_UPDATE with the row Off")
     c:assertClean()
 end)
 
@@ -478,6 +539,151 @@ test("step aside: the step back starts Controller layout as a login does: a refu
     eq(c.world.layouts.activeLayout, 4, "the player's layout")
     check(PE:IsModuleEnabled("chat"), "chat did not start")
     c:assertClean()
+end)
+
+test("step aside: Edit Mode open at the step back: the way back is refused, the remembered layout and the mark stay, and the next login brings ours back", function()
+    local c, PE = start({ saved("Mine", 1, MKB) }, 4, { row = true })
+    setStyle(c, MKB)
+    c.world.editMode = true
+    setStyle(c, GAMEPAD)
+    c:advance(0.5)
+    eq(c.world.layouts.activeLayout, indexOf(c, "Mine"), "the player's layout stays")
+    eq(prev(PE), { name = "Mine", layoutType = 1 }, "still remembered")
+    eq(PE.charDB.ctrlAside, true, "the mark stays")
+    eq(PE.db.enabled.ctrlLayout, true, "the saved switch")
+    c.world.editMode = false
+    local c2, PE2 = relog(c, true)
+    c2:advance(0.5)
+    check(oursActive(c2), "ours did not come back at the next login")
+    eq(prev(PE2), { name = "Mine", layoutType = 1 }, "still remembered after the login")
+    eq(PE2.charDB.ctrlAside, nil, "the mark cleared")
+    c:assertClean()
+    c2:assertClean()
+end)
+
+test("step aside: SetActiveLayout raising at the step back keeps the remembered layout and the mark", function()
+    local c, PE = start({ saved("Mine", 1, MKB) }, 4, { row = true })
+    setStyle(c, MKB)
+    c.world.layoutCallFails.SetActiveLayout = true
+    setStyle(c, GAMEPAD)
+    c:advance(0.5)
+    eq(c.world.layouts.activeLayout, indexOf(c, "Mine"), "the player's layout stays")
+    eq(prev(PE), { name = "Mine", layoutType = 1 }, "still remembered")
+    eq(PE.charDB.ctrlAside, true, "the mark stays")
+    eq(PE.db.enabled.ctrlLayout, true, "the saved switch")
+    local logged = false
+    for _, e in ipairs(PE.errors) do
+        if tostring(e.msg):find("SetActiveLayout failed", 1, true) then logged = true end
+    end
+    check(logged, "the failure is not on the Errors page")
+    PE:ClearErrors() -- the Errors page is saved; the next login starts from a clean one
+    c.world.layoutCallFails.SetActiveLayout = nil
+    local c2, PE2 = relog(c, true)
+    c2:advance(0.5)
+    check(oursActive(c2), "ours did not come back at the next login")
+    eq(prev(PE2), { name = "Mine", layoutType = 1 }, "still remembered after the login")
+    c2:assertClean()
+end)
+
+test("step aside: the game reports the layout change only after a reload: the way back still makes ours active", function()
+    local c, PE = start({ saved("Mine", 1, MKB) }, 4, { row = true })
+    local oursAt = indexOf(c, NAME)
+    c.world.layoutsLag = true -- SetActiveLayout changes nothing GetLayouts reads until the reload
+    setStyle(c, MKB)
+    local calls = c:callsTo("C_EditMode.SetActiveLayout")
+    eq(calls[#calls].args[1], indexOf(c, "Mine"), "the step aside asked for the player's layout")
+    eq(c.world.layouts.activeLayout, oursAt, "the stand-in still reads ours")
+    eq(PE.charDB.ctrlAside, true, "the mark")
+    local before = #calls
+    setStyle(c, GAMEPAD)
+    calls = c:callsTo("C_EditMode.SetActiveLayout")
+    eq(#calls, before + 1, "SetActiveLayout calls on the way back")
+    eq(calls[#calls].args[1], oursAt, "the way back asked for ours")
+    eq(PE.charDB.ctrlAside, nil, "the mark cleared")
+    eq(prev(PE), { name = "Mine", layoutType = 1 }, "still remembered")
+    c:assertClean()
+end)
+
+test("step aside: the style cannot be read (GetCurrentStyle raises): nothing changes, logged once", function()
+    local c, PE = start({}, 3, { row = true })
+    PE:SetDebug(true)
+    c.world.gamepadUI = false
+    c.world.styleAnswer = "raise"
+    for _ = 1, 2 do
+        c:fire("CVAR_UPDATE", "InputDeviceInterfaceStyle", "0")
+        c:advance(0.1)
+    end
+    check(not PE:SteppedAside(), "stepped aside on a style that cannot be read")
+    eq(enabledSet(PE, SCREEN), allTrue(SCREEN), "screen parts")
+    check(oursActive(c), "ours")
+    eq(stepLines(c), { "step aside: the Gamepad UI cannot be read, nothing changed" }, "log lines")
+    c:assertClean()
+end)
+
+test("step aside: the style cannot be read (GetCurrentStyle answers a hidden value): nothing changes, logged once", function()
+    local c, PE = start({}, 3, { row = true })
+    PE:SetDebug(true)
+    c.world.gamepadUI = false
+    c.world.styleAnswer = "secret"
+    for _ = 1, 2 do
+        c:fire("CVAR_UPDATE", "InputDeviceInterfaceStyle", "0")
+        c:advance(0.1)
+    end
+    check(not PE:SteppedAside(), "stepped aside on a style that cannot be read")
+    eq(enabledSet(PE, SCREEN), allTrue(SCREEN), "screen parts")
+    check(oursActive(c), "ours")
+    eq(stepLines(c), { "step aside: the Gamepad UI cannot be read, nothing changed" }, "log lines")
+    c:assertClean()
+end)
+
+test("step aside: the style cannot be read (GetCurrentStyle answers nothing): nothing changes, logged once", function()
+    local c, PE = start({}, 3, { row = true })
+    PE:SetDebug(true)
+    c.world.gamepadUI = false
+    c.world.styleAnswer = "nil"
+    for _ = 1, 2 do
+        c:fire("CVAR_UPDATE", "InputDeviceInterfaceStyle", "0")
+        c:advance(0.1)
+    end
+    check(not PE:SteppedAside(), "stepped aside on a style that cannot be read")
+    eq(enabledSet(PE, SCREEN), allTrue(SCREEN), "screen parts")
+    check(oursActive(c), "ours")
+    eq(stepLines(c), { "step aside: the Gamepad UI cannot be read, nothing changed" }, "log lines")
+    c:assertClean()
+end)
+
+test("step aside: the style cannot be read (GetCurrentStyle is missing): nothing changes, logged once", function()
+    local c, PE = start({}, 3, { row = true })
+    PE:SetDebug(true)
+    c.world.gamepadUI = false
+    rawset(c.env.C_InputInterfaceStyle, "GetCurrentStyle", nil)
+    for _ = 1, 2 do
+        c:fire("CVAR_UPDATE", "InputDeviceInterfaceStyle", "0")
+        c:advance(0.1)
+    end
+    check(not PE:SteppedAside(), "stepped aside on a style that cannot be read")
+    eq(enabledSet(PE, SCREEN), allTrue(SCREEN), "screen parts")
+    check(oursActive(c), "ours")
+    eq(stepLines(c), { "step aside: the Gamepad UI cannot be read, nothing changed" }, "log lines")
+    c:assertClean()
+end)
+
+test("step aside: the style cannot be read while stepped aside or at the login: nothing changes", function()
+    local c, PE = start({ saved("Mine", 1, MKB) }, 4, { row = true })
+    setStyle(c, MKB)
+    c.world.styleAnswer = "raise"
+    c:fire("CVAR_UPDATE", "InputDeviceInterfaceStyle", "1")
+    c:advance(0.1)
+    check(PE:SteppedAside(), "stepped back on a style that cannot be read")
+    eq(enabledSet(PE, SCREEN), allFalse(SCREEN), "screen parts")
+    -- A login (Gamepad UI on) where the style does not read: nothing is put away or brought back.
+    local c2, PE2 = relog(c, true, { setup = function(cl) cl.world.styleAnswer = "raise" end })
+    c2:advance(0.5)
+    check(not PE2:SteppedAside(), "stepped aside at a login where the style does not read")
+    eq(c2.world.layouts.activeLayout, indexOf(c2, "Mine"), "the layout is left as it was")
+    eq(PE2.charDB.ctrlAside, true, "the mark stays")
+    c:assertClean()
+    c2:assertClean()
 end)
 
 test("step aside: a normal switch-off after a step back forgets the remembered layout and the state mark", function()

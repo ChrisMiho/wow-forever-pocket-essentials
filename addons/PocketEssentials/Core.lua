@@ -622,6 +622,20 @@ function PE:GamepadUI()
     return style == Enum.InputDeviceInterfaceType.Gamepad
 end
 
+-- 0.24.0 (row b24StepAside): "on", "off", or "unknown" when the style cannot be read (the API
+-- missing, an error, nothing, or a hidden value), which PE:GamepadUI() reads as off. The step
+-- aside does nothing on "unknown", so a controller player's screen is not put away on a guess.
+-- C_InputInterfaceStyle.GetCurrentStyle: InputInterfaceStyleDocumentation.lua:11-18.
+function PE:GamepadUIState()
+    if not (C_InputInterfaceStyle and C_InputInterfaceStyle.GetCurrentStyle
+            and Enum and Enum.InputDeviceInterfaceType and Enum.InputDeviceInterfaceType.Gamepad ~= nil) then
+        return "unknown"
+    end
+    local ok, style = pcall(C_InputInterfaceStyle.GetCurrentStyle)
+    if not ok or style == nil or (issecretvalue and issecretvalue(style)) then return "unknown" end
+    return style == Enum.InputDeviceInterfaceType.Gamepad and "on" or "off"
+end
+
 -- Blizzard's controller navigation does not ask InCombatLockdown: it asks
 -- whether the "Combat" addon restriction is active
 -- (Blizzard_GamepadSmartNavigation/SecureHelper.lua), which can be so when
@@ -1189,8 +1203,9 @@ function PE:ModuleBlockedReason(mod)
     return nil
 end
 
--- For the panel: "on", "off", "failed" (saved on, OnEnable hit an error) or
--- "blocked" (needs QuestieDB, or the module's own `blocked` says why). Second
+-- For the panel: "on", "off", "failed" (saved on, OnEnable hit an error),
+-- "blocked" (needs QuestieDB, or the module's own `blocked` says why) or, 0.24.0,
+-- "aside" (a screen part waiting while stepped aside: its switch still saves). Second
 -- value is a plain-language detail.
 function PE:GetModuleState(key)
     local mod = key ~= nil and self.modules[key]
@@ -1201,6 +1216,11 @@ function PE:GetModuleState(key)
         -- 0.24.0 (row b24Questie): the reason also says where to get QuestieDB.
         if PE:QuestieRowOn() and type(reason) == "string" then reason = reason .. PE.QUESTIE_TEXT.where end
         return "blocked", reason
+    end
+    -- 0.24.0 (row b24StepAside): a screen part waiting for the Gamepad UI. Its switch can still
+    -- be tapped (the saved value changes; the part starts at the step back), and shows that value.
+    if not st.enabled and self.SCREEN_PARTS[key] and self:SteppedAside() then
+        return "aside", self.TEXT_STEPPED_ASIDE
     end
     if not st.enabled then
         local reason = self:ModuleBlockedReason(mod)
@@ -1215,6 +1235,10 @@ end
 -- the settings window and the setup guide, so the two always agree.
 function PE:GetModuleSwitch(key)
     local state, detail = self:GetModuleState(key)
+    if state == "aside" then
+        if self:IsModuleSavedOn(key) then return "ON", "on", state, detail end
+        return "OFF", "off", state, detail
+    end
     if state == "blocked" then return "OFF", "disabled", state, detail end
     if state == "on" then return "ON", "on", state, detail end
     if state == "failed" then return "PROBLEM", "warn", state, detail end
@@ -1279,6 +1303,7 @@ local step = {
     world = false,    -- the first PLAYER_ENTERING_WORLD after login was seen (or not needed: row Off at login)
     decided = false,  -- the first decision ran (Controller layout's way back waits for it)
     back = false,     -- the step back is starting the parts (Controller layout: as a login, not a tap)
+    unknownSaid = false, -- the "cannot be read" line is in the debug log this session
 }
 
 function PE:SteppedAside()
@@ -1337,9 +1362,20 @@ end
 local function StepDecide()
     if not step.world then return end -- the first PLAYER_ENTERING_WORLD decides
     step.decided = true
-    if StepRowOn() and not PE:GamepadUI() then
-        StepAside()
-        return
+    if StepRowOn() then
+        local style = PE:GamepadUIState()
+        if style == "unknown" then
+            -- Nothing changes: stepped aside stays so, and the screen stays as it is.
+            if PE.debugOn and not step.unknownSaid then
+                step.unknownSaid = true
+                PE:Debug("core", "step aside: the Gamepad UI cannot be read, nothing changed")
+            end
+            return
+        end
+        if style == "off" then
+            StepAside()
+            return
+        end
     end
     StepBack()
     -- Controller layout's way back after a reload while stepped aside waited for this decision.

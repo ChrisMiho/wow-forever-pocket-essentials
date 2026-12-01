@@ -741,6 +741,7 @@ GamepadPetSpellFlyout	-
 GamepadPresetIndex	-
 GamepadShowPersistentInputLegend	-
 GamepadUI	-
+GamepadUIState	-
 GateOpen	-
 GatherTargets	-
 General	-

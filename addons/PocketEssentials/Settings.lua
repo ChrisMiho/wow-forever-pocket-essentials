@@ -607,7 +607,7 @@ function Drawer:Status(mod, x, y, width, failedText, skipInfo)
             end
         end
     end
-    if state == "blocked" then
+    if state == "blocked" or state == "aside" then
         y = y + M.gap * 0.3
         y = y + self:Text("small", detail or "This cannot be switched on right now.", x, y, width, COLOR.warn)
     elseif state == "failed" then
@@ -648,7 +648,10 @@ function Drawer:FeatureCard(mod, x, y, width, opts)
         ty = self:Status(mod, ix, ty, tw, opts.failedText or TEXT_FAILED,
             NO_STATUS_LINES[key] or (state ~= "on" and not mod.statusWhenOff))
         local headerHeight = max(M.button, ty - iy)
-        local switch = self:Switch(ix + iw - sw, iy + (headerHeight - M.button) * 0.5, SWITCH_STATE[state] or "off",
+        local look = SWITCH_STATE[state] or "off"
+        -- 0.24.0 (step aside): the switch shows what is saved; the line above says it waits.
+        if state == "aside" then look = PE:IsModuleSavedOn(key) and "on" or "off" end
+        local switch = self:Switch(ix + iw - sw, iy + (headerHeight - M.button) * 0.5, look,
             PE:Wrap("core", function()
                 if PE:GetModuleState(key) == "blocked" then return end
                 PE:SetModuleEnabled(key, not PE:IsModuleSavedOn(key))
@@ -664,7 +667,7 @@ function Drawer:FeatureCard(mod, x, y, width, opts)
             self:Divider(ix, y2 - M.gap * 0.5, iw)
             y2 = y2 + M.gap * 0.5
             y2 = self:Options(mod, ix, y2, iw, opts)
-        elseif hasOptions and state ~= "on" and not opts.setup
+        elseif hasOptions and state ~= "on" and state ~= "aside" and not opts.setup
                 and not (state == "blocked" and type(mod.blocked) == "function") then
             y2 = y2 + self:Text("small", TEXT_SWITCH_ON_FIRST, ix, y2, iw, COLOR.dim) + M.gap
         end
