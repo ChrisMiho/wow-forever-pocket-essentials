@@ -2480,4 +2480,28 @@ test("setup: no guide screen says Big chat buttons or has the Icon key row", fun
     end
 end)
 
+-- 0.24.0, docs/superpowers/specs/2026-11-29-questiedb-1.1.7.md part 5 (the setup guide says whether
+-- QuestieDB was found), behind the row b24Questie (spec 2026-11-30-0.24.0-batch.md rule 2).
+test("setup 0.24: the Quest icons page says whether QuestieDB was found, only with the row On", function()
+    local OLD = "Quest locations come from QuestieDB, which is included."
+    local FOUND = "Quest locations come from QuestieDB, which was found."
+    local LOST = "Quest locations come from QuestieDB, which was not found. Get QuestieDB from CurseForge or from the Questie team's GitHub."
+    local function page(row, withQuestie)
+        local c, PE = T.new({ quest = withQuestie, saved = { setup = "skipped", enabled = {}, options = { ctrlLayout = { b24Questie = row and 1 or 0 } } } })
+        open(c, PE)
+        goTo(c, 2)
+        eq(screenId(PE), "questIcons")
+        return c
+    end
+    local c = page(false, false)
+    check(hasText(c, OLD), "row Off: the old line is gone")
+    c = page(false, true)
+    check(hasText(c, OLD), "row Off, found: the old line is gone")
+    c = page(true, true)
+    check(hasText(c, FOUND), "row On, found")
+    check(not hasText(c, OLD), "row On: the old line stays")
+    c = page(true, false)
+    check(hasText(c, LOST), "row On, missing")
+end)
+
 return { known = KNOWN_FAILURES }

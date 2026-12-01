@@ -2494,9 +2494,11 @@ function Client.new(opts)
             local on = world.addons[name] and true or false
             return on, on
         end,
-        -- Only the addon's own version line is modelled.
+        -- The addon's own version line, and QuestieDB's (c.world.questieVersion, set when the
+        -- real release is loaded or by a test).
         GetAddOnMetadata = function(name, field)
             if name == "PocketEssentials" and field == "Version" then return "0.0.0-test" end
+            if name == "QuestieDB" and field == "Version" then return world.questieVersion end
             return nil
         end,
     })
@@ -3186,6 +3188,7 @@ function Client.new(opts)
         if type(lib) ~= "table" then error("fakeclient: QuestieDB did not load from " .. tostring(opts.questieDB), 2) end
         rawset(env, "LibQuestieDB", lib)
         world.addons.QuestieDB = true
+        world.questieVersion = "1.1.7"   -- the pinned release (scripts/fetch-questiedb.sh)
     end
 
     return c

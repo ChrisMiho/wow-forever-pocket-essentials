@@ -85,7 +85,14 @@ local SCREENS = {
       lines = { "A few helpers for playing on a handheld. They all start off: switch on the ones you want.",
                 "You can change everything later in the settings." } },
     { id = "questIcons", title = "Quest icons",
-      lines = { "Quest locations come from QuestieDB, which is included." },
+      lines = { function()
+          -- 0.24.0 (row b24Questie): says whether QuestieDB was found. Off, the old line.
+          if PE:QuestieRowOn() then
+              if PE.hasQuestieDB then return "Quest locations come from QuestieDB, which was found." end
+              return "Quest locations come from QuestieDB, which was not found." .. PE.QUESTIE_TEXT.where
+          end
+          return "Quest locations come from QuestieDB, which is included."
+      end },
       cards = { { key = "questIcons", only = { "show", "Icons on", "size" } } } },
     { id = "questDetails", title = "Quest icon details", draw = "QuestDetails", needsOn = "questIcons" },
     { id = "questArrow", title = "Quest arrow", cards = { { key = "questArrow" } } },
@@ -654,6 +661,7 @@ local function DrawScreen(screen, width)
     local y = 0
     y = y + list:Text("title", screen.title, 0, y, width) + M.gap * 0.5
     for _, line in ipairs(screen.lines or {}) do
+        if type(line) == "function" then line = line() end
         y = y + list:Text("font", line, 0, y, width, COLOR.line) + M.gap * 0.5
     end
     y = y + M.gap * 0.5

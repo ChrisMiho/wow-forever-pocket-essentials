@@ -40,5 +40,6 @@ if PE_QUESTIEDB_ZIP="$zip" scripts/test.sh; then
     echo "QuestieDB $newest: offline tests PASS (to adopt it, update the version and checksum in scripts/fetch-questiedb.sh)"
 else
     echo "QuestieDB $newest: offline tests FAIL"
+    echo "A counts-only difference is expected for a data update: the harness compares against tests/questiedb/baseline.txt, pinned to $pinned. Read the mismatch list above."
     exit 1
 fi

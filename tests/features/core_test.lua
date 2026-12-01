@@ -1114,4 +1114,98 @@ test("debug: a logged line does not redraw the settings window; the count is fre
     check(hasText(select(2, pageOf(c, panel)), "24 of 6,000 lines"), "the count is stale after reopening the page")
 end)
 
+---------------------------------------------------------------------------
+-- 0.24.0: the missing-QuestieDB warning (row b24Questie)
+-- Source: docs/superpowers/specs/2026-11-30-0.24.0-batch.md item 1 and
+-- docs/superpowers/specs/2026-11-29-questiedb-1.1.7.md part 5.
+---------------------------------------------------------------------------
+
+local MISSING_LINE = "Quest icons and the Quest arrow need the QuestieDB addon, which is not installed or not switched on. Get QuestieDB from CurseForge or from the Questie team's GitHub."
+local UNUSABLE_LINE = "Quest icons and the Quest arrow need a newer QuestieDB (or a newer Pocket Essentials). Update whichever is older."
+
+-- Saved settings with the row set, and the Debug log on.
+local function questieSaved(row, on)
+    local s = saved(on or {}, { ctrlLayout = { b24Questie = row and 1 or 0 } })
+    s.debug = { on = true, lines = {}, next = 1 }
+    return s
+end
+
+-- A QuestieDB stand-in that refuses the contract the addon asks for.
+local function oldQuestieDB(c)
+    rawset(c.env, "LibQuestieDB", { Quest = {}, contractVersion = 3, RequireContract = function(n) return n <= 3 end })
+    c.world.addons.QuestieDB = true
+    c.world.questieVersion = "0.9.0"
+end
+
+test("questie 0.24: row Off, no chat line, no new call, the reason and the setup line as 0.23.0", function()
+    local c, PE = T.new({ saved = questieSaved(false, { questIcons = true }) })
+    eq(linesWith(c, "QuestieDB"), 0)
+    eq(#debugLines(c, "questie:"), 0)
+    local state, reason = PE:GetModuleState("questIcons")
+    eq(state, "blocked")
+    eq(reason, "Needs the QuestieDB addon, which is not installed or did not load.")
+    c:assertClean()
+end)
+
+test("questie 0.24: row On, Quest icons On, QuestieDB missing: the chat line once a login, the reason with where to get it, and the log line", function()
+    local c, PE = T.new({ saved = questieSaved(true, { questIcons = true }) })
+    eq(linesWith(c, MISSING_LINE), 1)
+    eq(#debugLines(c, "questie: warned (missing)"), 1)
+    local _, reason = PE:GetModuleState("questIcons")
+    eq(reason, "Needs the QuestieDB addon, which is not installed or did not load." .. PE.QUESTIE_TEXT.where)
+    eq((PE:QuestieDBState()), "missing")
+    c:assertClean()
+end)
+
+test("questie 0.24: row On, the Quest arrow On, a QuestieDB that refuses contract 4: the unusable line and the log line", function()
+    local c, PE = T.new({ saved = questieSaved(true, { questArrow = true }), setup = oldQuestieDB })
+    eq(linesWith(c, UNUSABLE_LINE), 1)
+    eq(linesWith(c, "not installed"), 0)
+    eq(#debugLines(c, "questie: warned (unusable version)"), 1)
+    local state, version, contract = PE:QuestieDBState()
+    eq(state, "unusable")
+    eq(version, "0.9.0")
+    eq(contract, 3)
+    c:assertClean()
+end)
+
+test("questie 0.24: row On, QuestieDB found: no chat line; the log says QuestieDB 1.1.7 found, contract 5", function()
+    local c, PE = T.new({ saved = questieSaved(true, { questIcons = true, questArrow = true }), quest = true })
+    eq(linesWith(c, "QuestieDB addon"), 0)
+    eq(linesWith(c, "newer QuestieDB"), 0)
+    eq(#debugLines(c, "questie: QuestieDB 1.1.7 found, contract 5"), 1)
+    eq(#debugLines(c, "questie: warned"), 0)
+    eq((PE:QuestieDBState()), "found")
+    c:assertClean()
+end)
+
+test("questie 0.24: row On, neither helper On: no chat line", function()
+    local c = T.new({ saved = questieSaved(true, {}) })
+    eq(linesWith(c, "QuestieDB"), 0)
+    eq(#debugLines(c, "questie: warned"), 0)
+    c:assertClean()
+end)
+
+test("questie 0.24: the row turned On in a session prints once, and a second On prints nothing", function()
+    local c, PE = T.new({ saved = questieSaved(false, { questIcons = true }) })
+    eq(linesWith(c, MISSING_LINE), 0)
+    PE.db.options.ctrlLayout.b24Questie = 1
+    PE.Batch.Changed("b24Questie")
+    eq(linesWith(c, MISSING_LINE), 1)
+    PE.db.options.ctrlLayout.b24Questie = 0
+    PE.Batch.Changed("b24Questie")
+    PE.db.options.ctrlLayout.b24Questie = 1
+    PE.Batch.Changed("b24Questie")
+    eq(linesWith(c, MISSING_LINE), 1)
+    c:assertClean()
+end)
+
+test("questie 0.24: the row turned On with QuestieDB found prints nothing", function()
+    local c, PE = T.new({ saved = questieSaved(false, { questIcons = true }), quest = true })
+    PE.db.options.ctrlLayout.b24Questie = 1
+    PE.Batch.Changed("b24Questie")
+    eq(linesWith(c, "QuestieDB addon"), 0)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

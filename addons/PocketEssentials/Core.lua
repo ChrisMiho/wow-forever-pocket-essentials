@@ -1195,7 +1195,10 @@ function PE:GetModuleState(key)
     local st = mod and S[mod]
     if not st then return "off" end
     if mod.requiresQuestieDB and self.loggedIn and not self.hasQuestieDB then
-        return "blocked", self.questieDBReason
+        local reason = self.questieDBReason
+        -- 0.24.0 (row b24Questie): the reason also says where to get QuestieDB.
+        if PE:QuestieRowOn() and type(reason) == "string" then reason = reason .. PE.QUESTIE_TEXT.where end
+        return "blocked", reason
     end
     if not st.enabled then
         local reason = self:ModuleBlockedReason(mod)
@@ -1278,6 +1281,59 @@ local function CheckQuestieDB()
     end
 end
 
+-- 0.24.0 (row b24Questie): the missing-QuestieDB warning. Used only while the row is On.
+-- The chat lines are the spec's (2026-11-29-questiedb-1.1.7.md part 5); Print adds the name.
+PE.QUESTIE_TEXT = {
+    missing = "Pocket Essentials: Quest icons and the Quest arrow need the QuestieDB addon, which is not installed or not switched on. Get QuestieDB from CurseForge or from the Questie team's GitHub.",
+    unusable = "Pocket Essentials: Quest icons and the Quest arrow need a newer QuestieDB (or a newer Pocket Essentials). Update whichever is older.",
+    where = " Get QuestieDB from CurseForge or from the Questie team's GitHub.",
+}
+
+-- True while the row b24Questie is saved On.
+function PE:QuestieRowOn()
+    local batch = self.Batch
+    return batch ~= nil and batch.On("b24Questie") == true
+end
+
+-- "found", "missing" or "unusable", then QuestieDB's version (string or nil) and contract (number or nil).
+-- Unusable is what QuestData.lua:182 decides: RequireContract(4) is missing or not true.
+-- C_AddOns.GetAddOnMetadata is checked by scripts/audit-api.sh.
+function PE:QuestieDBState()
+    local version, contract
+    if C_AddOns and C_AddOns.GetAddOnMetadata then
+        local ok, v = pcall(C_AddOns.GetAddOnMetadata, "QuestieDB", "Version")
+        if ok and type(v) == "string" and v ~= "" then version = v end
+    end
+    local lib = _G.LibQuestieDB
+    if not self.hasQuestieDB or type(lib) ~= "table" then return "missing", version, nil end
+    if type(lib.contractVersion) == "number" then contract = lib.contractVersion end
+    if type(lib.RequireContract) ~= "function" then return "unusable", version, contract end
+    local ok, usable = pcall(lib.RequireContract, 4)
+    if not (ok and usable == true) then return "unusable", version, contract end
+    return "found", version, contract
+end
+
+local questieLogged, questieWarned = false, false
+
+-- Once a login and when the row is turned On: log what was found; warn when Quest icons or the Quest
+-- arrow is saved On and QuestieDB is missing or unusable. At most one warning a session.
+local function QuestieCheck()
+    if not PE:QuestieRowOn() then return end
+    local state, version, contract = PE:QuestieDBState()
+    if state == "found" then
+        if not questieLogged then
+            questieLogged = true
+            if PE.debugOn then PE:Debug("questie", "QuestieDB " .. tostring(version) .. " found, contract " .. tostring(contract)) end
+        end
+        return
+    end
+    if questieWarned or not (PE:IsModuleSavedOn("questIcons") or PE:IsModuleSavedOn("questArrow")) then return end
+    questieWarned = true
+    local text = state == "missing" and PE.QUESTIE_TEXT.missing or PE.QUESTIE_TEXT.unusable
+    PE:Print((text:gsub("^Pocket Essentials: ", "")))
+    if PE.debugOn then PE:Debug("questie", "warned (" .. (state == "missing" and "missing" or "unusable version") .. ")") end
+end
+
 local function Login()
     if PE.loggedIn then return end
     EnsureDB()
@@ -1303,6 +1359,11 @@ local function Login()
         if PE.db.enabled[mod.key] == true then EnableModule(mod) end
     end
     xpcall(DebugSessionFeatures, coreHandler)
+
+    xpcall(QuestieCheck, coreHandler)
+    if PE.Batch and PE.Batch.Listen then
+        PE.Batch.Listen("b24Questie", function(on) if on then QuestieCheck() end end)
+    end
 
     local fns = loginFns
     loginFns = {}

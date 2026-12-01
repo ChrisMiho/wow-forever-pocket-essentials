@@ -1300,7 +1300,10 @@ QuestDetails	-
 QuestDots	-
 QuestID	-
 QuestTitle	-
+QuestieCheck	-
 QuestieDB	-
+QuestieDBState	-
+QuestieRowOn	-
 QueueDraw	-
 QueueNav	-
 QueuePopup	-
@@ -2025,6 +2028,7 @@ container	-
 content	-
 contentHeight	-
 contentWidth	-
+contractVersion	-
 controller	-
 cooldown	-
 cooldownViewerEnabled	-
@@ -2447,6 +2451,7 @@ questData	-
 questDetails	-
 questID	-
 questIcons	-
+questie	-
 questieDBReason	-
 quests	-
 r	-
@@ -2685,6 +2690,7 @@ unknown	-
 unnamed	-
 unpack	-
 unreadable	-
+unusable	-
 upDim	-
 usable	-
 useCompactLayout	-
