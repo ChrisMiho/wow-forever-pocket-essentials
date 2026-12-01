@@ -2228,4 +2228,68 @@ test("states: rows Off, nothing made and no game call of theirs", function()
     end
 end)
 
+test("pet bar: the attack pulse draws above the aggro edge and the power strip above both; either row Off leaves the other right", function()
+    local c, PE, Slim = petClient("HUNTER", { b24Aggro = 1, b24PetPower = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local m, pet = marksOf(Slim), petBar(Slim)
+    local edge, strip, glow = m.aggro.pet, m.petPower, stOf(c, m.pulse).parent
+    local health = stOf(c, pet.health).level
+    local function order(what)
+        local e, g, s = stOf(c, edge).level, stOf(c, glow).level, stOf(c, strip).level
+        check(e > health, what .. ": the edge (" .. e .. ") is not over the health fill (" .. health .. ")")
+        check(g > e, what .. ": the pulse (" .. g .. ") is not above the edge (" .. e .. ")")
+        check(s > g, what .. ": the strip (" .. s .. ") is not above the pulse (" .. g .. ")")
+    end
+    threat(c, "pet", 3)
+    c:fire("PET_ATTACK_START")
+    eq({ edge:IsVisible(), glow:IsVisible(), strip:IsVisible() }, { true, true, true }, "both rows On")
+    eq(stOf(c, m.pulse).playing, true, "the pulse plays")
+    order("both rows On")
+    -- b24Aggro Off: the pulse and the strip as they were, no edge.
+    setRow(PE, "b24Aggro", false)
+    eq(edge:IsShown(), false, "aggro Off: the edge")
+    eq({ glow:IsVisible(), strip:IsVisible(), stOf(c, m.pulse).playing }, { true, true, true }, "aggro Off: the pulse and the strip")
+    order("aggro Off")
+    setRow(PE, "b24Aggro", true)
+    eq(edge:IsVisible(), true, "aggro On again")
+    order("aggro On again")
+    -- b24PetPower Off: the edge as it was, no pulse or strip.
+    setRow(PE, "b24PetPower", false)
+    eq(edge:IsVisible(), true, "pet power Off: the edge")
+    for i, t in ipairs(stOf(c, edge).regions) do eq(stOf(c, t).color, { 1, 0, 0, 1 }, "pet power Off: the edge's colour " .. i) end
+    eq({ glow:IsVisible(), strip:IsVisible(), stOf(c, m.pulse).playing or false }, { false, false, false },
+        "pet power Off: the pulse and the strip")
+    setRow(PE, "b24PetPower", true)
+    order("pet power On again")
+    c:assertClean()
+end)
+
+test("states: an offline player target shows no word, also with b24Marks On", function()
+    for _, rows in ipairs({ { b24Marks = 1 }, { b24States = 1 }, { b24Marks = 1, b24States = 1 } }) do
+        local what = (rows.b24Marks and "b24Marks " or "") .. (rows.b24States and "b24States" or "")
+        local c, PE, Slim = targetClient("WARRIOR", rows)
+        check(Slim:Start() == true, what .. ": Slim bars did not start")
+        local bar = targetBar(Slim)
+        setTarget(c, otherPlayer({ health = 0, dead = true, offline = true }))
+        eq(tostring(bar.value:GetText()), "0", what .. ": an offline dead player")
+        setTarget(c, otherPlayer({ health = 0, ghost = true, offline = true }))
+        eq(tostring(bar.value:GetText()), "0", what .. ": an offline ghost")
+        setTarget(c, otherPlayer({ health = 0, unconscious = true, offline = true }))
+        eq(tostring(bar.value:GetText()), "0", what .. ": an offline unconscious player")
+        -- Connected again: the word.
+        setTarget(c, otherPlayer({ health = 0, dead = true }))
+        eq(tostring(bar.value:GetText()), "Dead", what .. ": a dead player online")
+        -- A hidden connection counts as connected (the word shows).
+        c.world.unitAnswerHidden.UnitIsConnected = true
+        c:fire("UNIT_HEALTH", "target")
+        eq(tostring(bar.value:GetText()), "Dead", what .. ": a hidden connection")
+        c.world.unitAnswerHidden = {}
+        if rows.b24Marks then
+            setTarget(c, hostile({ health = 0, dead = true }))
+            eq(tostring(bar.value:GetText()), "Dead", what .. ": a dead monster")
+        end
+        c:assertClean()
+    end
+end)
+
 return { known = KNOWN_FAILURES }

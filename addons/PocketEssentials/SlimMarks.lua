@@ -560,10 +560,12 @@ Marks["Part"]({
         local M, pet = MarksPlan(), view.bars.pet
         local frame = pet.frame
         local level = pet.health:GetFrameLevel()
-        -- The strip: inside the pet bar's bottom, above its 1-unit line, over the health fill and
-        -- over the pulse's edge.
+        -- The levels over the health fill: the aggro edge (row b24Aggro) at + 1, this pulse at + 2
+        -- (it bounces in alpha, so the threat colour shows through in its low phase), the strip at
+        -- + 3, over both.
+        -- The strip: inside the pet bar's bottom, above its 1-unit line.
         local strip = CreateFrame("StatusBar", nil, frame)
-        strip:SetFrameLevel(level + 2)
+        strip:SetFrameLevel(level + 3)
         strip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
         strip:SetSize(frame:GetWidth() - 2, M.petPower.h)
         strip:SetStatusBarTexture(BAR_TEXTURE)
@@ -576,7 +578,7 @@ Marks["Part"]({
         -- nothing over the inside of the bar, where the name and the health are); its frame is
         -- see-through 0 unless the animation plays.
         local glowFrame = CreateFrame("Frame", nil, frame)
-        glowFrame:SetFrameLevel(level + 1)
+        glowFrame:SetFrameLevel(level + 2)
         glowFrame:SetAllPoints(frame)
         local E, inset = PULSE.edge, 1
         for _, side in ipairs({
@@ -1419,8 +1421,8 @@ Marks["Part"]({
         view.marks.aggro = list
     end,
     on = function()
-        -- The power strip over the player's edge (the pet bar's own strip, b24PetPower, is
-        -- already over its health fill and this edge).
+        -- The power strip over the player's edge (on the pet bar, b24PetPower's pulse and strip
+        -- are built at + 2 and + 3, over this edge at + 1).
         LiftStrip(aggro.bars.player, "aggro", aggro.edges.player)
         for _, unit in ipairs(AGGRO_UNITS) do
             aggro.said[unit] = 0 -- no line for "0" at the start
@@ -1563,15 +1565,20 @@ local function SetCombat(fight)
     RestAgain()
 end
 
+-- A player target that is offline (a plain false from UnitIsConnected; a hidden answer counts as
+-- connected). The game shows no word for it (TargetFrame.lua:472-486).
+local function OfflinePlayer()
+    if not PlainTrue(UnitIsPlayer, "target") then return false end
+    local ok, connected = Game(UnitIsConnected, "target")
+    return ok and not IsSecret(connected) and connected == false
+end
+
 -- "offline" (a player), "unconscious", "ghost" or "dead" (a player), or nil. A hidden answer
 -- counts as no.
 local function TargetState()
     if not TargetThere() then return nil end
+    if OfflinePlayer() then return "offline" end
     local player = PlainTrue(UnitIsPlayer, "target")
-    if player then
-        local ok, connected = Game(UnitIsConnected, "target")
-        if ok and not IsSecret(connected) and connected == false then return "offline" end
-    end
     if PlainTrue(UnitIsUnconscious, "target") then return "unconscious" end
     if not player then return nil end
     if PlainTrue(UnitIsGhost, "target") then return "ghost" end
@@ -1726,16 +1733,17 @@ end
 ---------------------------------------------------------------------------
 -- The word and the colour for a bar (SlimBars.lua asks; Marks.Word and Marks.Colour above check
 -- the rows first). One word per bar: the states' (row b24States) before "Dead" (row b24Marks), so
--- a player ghost reads "Ghost" with both rows on. One colour: the states' tint or grey before a
--- neutral monster's yellow (row b24Elite).
+-- a player ghost reads "Ghost" with both rows on; an offline player has no word from either row.
+-- One colour: the states' tint or grey before a neutral monster's yellow (row b24Elite).
 ---------------------------------------------------------------------------
 
 TargetWord = function(unit)
     if unit ~= "target" then return nil end
     local word = StatesWord()
     if word then return word end
-    -- "Dead" for a dead target while b24Marks is on (a hidden answer counts as alive).
-    if marks.on and PlainTrue(UnitIsDeadOrGhost, "target") then return DEAD_WORD end
+    -- "Dead" for a dead target while b24Marks is on (a hidden answer counts as alive); none for an
+    -- offline player, as the game (the states give none for it either).
+    if marks.on and PlainTrue(UnitIsDeadOrGhost, "target") and not OfflinePlayer() then return DEAD_WORD end
     return nil
 end
 
