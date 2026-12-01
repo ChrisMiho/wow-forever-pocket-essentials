@@ -3083,8 +3083,8 @@ Section 48, every 0.24.0 row Off: nothing should change.
 Section 49, set up the log, then turn everything on.
 
 4. Settings, Debug log tab: switch **Debug log** On and **Catch all errors**
-   On. Back on the Controller tab tap **Snapshot**. The log has a line
-   starting `batch: 0.24.0 rows:` with every row `off`.
+   On. Back on the Controller tab tap **Snapshot**. The Debug log has a line
+   listing the 0.24.0 rows, every one off.
 5. **Mark** (49). Tap **Turn all on** under 0.24.0. Leave the 0.22.0 and
    0.23.0 rows as you use them. Tap **Save** (it reloads).
 6. **Step aside, first look (the Gamepad UI is on).** Right after that
@@ -3100,68 +3100,80 @@ Section 50, one check for each row. Tap **Mark** (50) first. Take a
 screenshot for each check. If a check is wrong, say its number and what you
 saw.
 
-8. **Your class's marks.** Do the parts for the characters you have:
-   - **Hunter with a pet:** a small face just past the pet bar's inner end
-     (toward the map): happy, content or angry, as the pet is. Touch it: a
-     tooltip with the pet's happiness, loyalty and diet. Along the pet bar's
-     bottom, a thin focus strip that moves as the pet uses focus. Send the
-     pet to attack: a red edge pulses round the pet bar while it attacks and
-     stops when it stops. Wrong: a tooltip that stays after you let go; a
-     pulse that keeps going after the fight.
-   - **Warlock with a demon:** the thin strip is mana, and there is **no**
-     face.
-   - **Rogue, or a druid in cat form:** pick a monster and build combo
-     points: five small red points just past the target bar's inner end, one
-     lit for each point. A druid in bear or caster form, and every other
-     class, gets none.
-   - **Shaman:** drop totems. Four small squares in the pet's row, each with
-     the totem's picture and its time running down; a slot with no totem is
-     faint. Then tap, and touch and hold, the empty ground just under your
-     player bar (where the game's own totem buttons would be): no totem may
-     go. Wrong: a totem destroyed by a tap; no time on a totem.
-   - **Druid:** in cat or bear form a thin blue mana strip shows just under
-     your bar; in caster form it goes (your bar shows mana then).
-9. **Aggro edge.** Pull a monster. Your bar gets a yellow, orange or red
-   edge while it is on you, and the pet bar too while it is on your pet. The
-   edge goes when the fight ends. Is the pet's name still readable with the
-   edge round it?
-10. **The target bar.** Pick, when you meet them:
-    - an elite (a gold edge inside the target bar), a rare (silver), a boss
-      or a rare elite (a thicker edge). The game's winged frame is not drawn:
-      there is no room for it. Can you tell the thin and the thick edge
-      apart?
-    - monsters of different levels: the level number takes the game's colour
-      (grey, green, yellow, orange, red). A friendly target's level is gold.
-    - a neutral monster (one that does not attack first): its bar is yellow,
-      not red.
-    - a target with a raid marker (if the game lets you, put one on a monster
-      from its target menu): the marker shows just past the target bar's
-      outer end. A quest boss gets the quest mark under it.
-    - a monster you killed, still targeted: "Dead" in place of its number.
-11. **Cast bar icon and shield.** Fight a monster that casts. The target's
+Your class's marks (steps 8 to 12): do the ones for the characters you have,
+and say which you skipped.
+
+8. **Hunter with a pet.** A small face just past the pet bar's inner end
+   (toward the map): happy, content or angry, as the pet is. Touch it: a
+   tooltip with the pet's happiness, loyalty and diet. Along the pet bar's
+   bottom, a thin focus strip that moves as the pet uses focus. Send the pet
+   to attack: a red edge pulses round the pet bar while it attacks and stops
+   when it stops. Wrong: a tooltip that stays after you let go; a pulse that
+   keeps going after the fight.
+9. **Warlock with a demon.** The thin strip along the pet bar's bottom is
+   mana, and there is **no** face.
+10. **Rogue, or a druid in cat form.** Pick a monster and build combo points:
+    five small red points just past the target bar's inner end, one lit for
+    each point. A druid in bear or caster form, and every other class, gets
+    none.
+11. **Shaman.** Drop totems. Four small squares in the pet's row, each with
+    the totem's picture and its time running down; a slot with no totem is
+    faint. Then tap, and touch and hold, where the game's own totem buttons
+    would be: under the outer (left) half of your slim player bar, a little
+    lower. At Spell panel size 80%, 90% or 100% that is about a bar and a half
+    below the bar; at 110% and 120% it reaches up onto the bar's outer part.
+    No totem may go. Wrong: a totem destroyed by a tap; no time on a totem.
+12. **Druid.** In cat or bear form a thin blue mana strip shows just under
+    your bar; in caster form it goes (your bar shows mana then).
+13. **Aggro edge.** Pull a monster. Your bar gets a yellow, orange or red
+    edge while it is on you, and the pet bar too while it is on your pet. The
+    edge goes when the fight ends. Is the pet's name still readable with the
+    edge round it?
+
+The target bar (steps 14 to 19): do each when you meet such a target.
+
+14. **Elite, rare, boss.** Pick an elite (a gold edge inside the target bar),
+    a rare (silver), a boss or a rare elite (a thicker edge). The game's
+    winged frame is not drawn: there is no room for it. Can you tell the thin
+    and the thick edge apart?
+15. **The edge and the power strip.** With an elite picked, look at the thin
+    power strip along the bottom of the target bar. Where the strip is not
+    full, the gold edge shows through its empty part. Tell me if that looks
+    wrong.
+16. **Level colour.** Pick monsters of different levels: the level number
+    takes the game's colour (grey, green, yellow, orange, red). Pick a
+    friendly player or creature: its level is gold.
+17. **Neutral monster.** Pick a monster that does not attack first: its bar
+    is yellow, not red.
+18. **Raid marker, quest boss.** Put a raid marker on a monster (if the game
+    lets you, from its target menu): the marker shows just past the target
+    bar's outer end. A quest boss gets the quest mark under it.
+19. **Dead.** Kill a monster and keep it targeted: "Dead" in place of its
+    number.
+20. **Cast bar icon and shield.** Fight a monster that casts. The target's
     cast bar starts with the spell's small picture, and the spell's name
     starts after it and stops before the bar's end. A cast you cannot
     interrupt turns the bar grey, with a small shield at its right end.
     Wrong: the name running under the shield or past the bar.
-12. **Your debuffs on the target.** Put your own debuffs on a monster (a
+21. **Your debuffs on the target.** Put your own debuffs on a monster (a
     damage over time spell, a curse, a sunder). Each shows as a small picture
     above the target bar, with a dark sweep for the time left and a number
     for stacks. Six fit in a row; more go in a second row above. Other
     players' debuffs do not show. Wrong: a debuff that is not yours; a sweep
     that does not move. In a dungeon or a hard fight the game may hide them:
     then none show, and the log says so.
-13. **In combat and other states.** Start a fight: crossed swords show just
+22. **In combat and other states.** Start a fight: crossed swords show just
     past your bar's inner end while you fight, and go when it ends. With
     **Resting zzz** (0.23.0) On they take the zzz's spot: start a fight right
     outside an inn or a city while it shows, and the zzz hides in the fight
     and comes back after. If you meet them: a dead or ghost player target
     reads "Dead" or "Ghost"; an offline friend in your party is grey.
-14. **PvP flag.** Flag yourself for PvP (type `/pvp` in chat, or attack a
+23. **PvP flag.** Flag yourself for PvP (type `/pvp` in chat, or attack a
     flagged player): your faction's small circle shows just past the zzz's
     spot. A flagged player target gets a smaller one past the target bar's
     outer end, level with the cast bar. Wrong: a circle while you are not
     flagged.
-15. **The look, together** (one screenshot with a target, at 720p if you
+24. **The look, together** (one screenshot with a target, at 720p if you
     can): are the edges, the combo points, the raid marker, the pet face and
     the totems big enough to see, and not too big? Is the grey cast bar
     plainly grey, and the cast's picture clear? Do the debuffs' sweep and
@@ -3169,14 +3181,14 @@ saw.
 
 Section 51, the three rows that change the whole screen.
 
-16. **The game's bars above the map.** You cannot switch our spell pictures
+25. **The game's bars above the map.** You cannot switch our spell pictures
     off yourself, so you will most likely see no change here: our pictures
-    show, and the log says `bars high: not placed (the spell pictures are
-    on)`. Only if the Controller tab ever says "Pocket Essentials' spell
-    pictures are off": the game's four bars should stand in a block of four
-    just above the map, and every spell's wheel opened from them should show
-    whole. Say if you saw it.
-17. **Step aside, the box off.** **Mark** (51). Open the game's options, the
+    show, and the Debug log says the bars were not placed because our spell
+    pictures are on. Only if the Controller tab ever says "Pocket
+    Essentials' spell pictures are off": the game's four bars should stand in
+    a block of four just above the map, and every spell's wheel opened from
+    them should show whole. Say if you saw it.
+26. **Step aside, the box off.** **Mark** (51). Open the game's options, the
     **Gamepad** page, and switch the **Gamepad UI** box off (use touch). You
     should see:
     - in chat, once: "Pocket Essentials: the game's Gamepad UI is off, so the
@@ -3190,23 +3202,24 @@ Section 51, the three rows that change the whole screen.
     - Settings, Controller tab: the switches read as you saved them, with the
       line "Stepped aside: the game's Gamepad UI is off."
     Screenshot the screen and the Controller tab.
-18. **Step aside, the box on again.** Switch the **Gamepad UI** box back on.
+27. **Step aside, the box on again.** Switch the **Gamepad UI** box back on.
     Our controller screen should come back. Chat may ask for a reload ("This
     character now uses the controller layout ... tap Reload now"): take it.
     After it, the screen and every switch should be as at step 7. Open Edit
     Mode and look at your own layouts: none changed, none gone. Screenshot.
-19. **QuestieDB warning** (needs Quest icons or the Quest arrow On). Log out
-    to the character list. Open the AddOns
-    list there and switch **QuestieDB** off (or move the `QuestieDB` folder
-    out of `AddOns`). Log in. Chat should say once that Quest icons and the
-    Quest arrow need the QuestieDB addon, and where to get it. Settings, the
-    Quest icons row: the line under it says where to get it too. Screenshot
-    both. Then log out, switch QuestieDB back on (or put the folder back) and
-    log in: no such line, and the quest icons work.
+28. **QuestieDB warning** (needs Quest icons or the Quest arrow On). Log out
+    to the character list. Open the AddOns list there and switch
+    **QuestieDB** off (or move the `QuestieDB` folder out of the game's
+    `Interface/AddOns` folder, where you put both folders when installing).
+    Log in. Chat should say once that Quest icons and the Quest arrow need
+    the QuestieDB addon, and where to get it. Settings, the Quest icons row:
+    the line under it says where to get it too. Screenshot both. Then log
+    out, switch QuestieDB back on (or put the folder back) and log in: no
+    such line, and the quest icons work.
 
 Section 52, the two open faults (each now has a log line).
 
-20. **Controller layout off.** The fault from your 0.23.0 test (the chat or
+29. **Controller layout off.** The fault from your 0.23.0 test (the chat or
     the map stayed in our spots, the action bars missing or odd). **Mark**
     (52). With the Debug log still on and Controller layout On, tap **Save**
     (it reloads). Then switch **Controller layout** Off. Chat says your own
@@ -3214,14 +3227,14 @@ Section 52, the two open faults (each now has a log line).
     chat, the map and the action bars: are they where the game had them
     before you ever used Pocket Essentials? Screenshot. Tap **Snapshot**.
     Then switch Controller layout back On and reload.
-21. **Chat channel pick.** Open the Chat picker, pick **Say**, type a short
+30. **Chat channel pick.** Open the Chat picker, pick **Say**, type a short
     line and send it. If the keyboard ever does not come up, or A does not
     send, tap **Mark** at once and say so: the log now says what state the
     chat box was in.
 
 Section 53, if something misbehaves.
 
-22. Do not guess which row it is. Turn the 0.24.0 rows **Off one at a
+31. Do not guess which row it is. Turn the 0.24.0 rows **Off one at a
     time**, **Reload** after each (**The game's bars above the map** counts
     from the next reload), and look again. The row that makes it stop is the
     cause. Say which. At the end tap **Turn all off** under 0.24.0 and
@@ -3229,13 +3242,11 @@ Section 53, if something misbehaves.
 
 Section 54, send it.
 
-23. **Mark** (54). Tap **Snapshot**. Settings, Errors tab: screenshot it. Tap
+32. **Mark** (54). Tap **Snapshot**. Settings, Errors tab: screenshot it. Tap
     **Save** (reload). Send `SavedVariables/PocketEssentials.lua` and
     `SavedVariables/<your character>/PocketEssentials.lua` with the
-    screenshots. The Debug log inside has lines for every row: `questie:`,
-    `combo:`, `happiness:`, `aggro:`, `elite:`, `pvp:`, `marks:`, `cast:`,
-    `pet power:`, `totems:`, `states:`, `debuffs:`, `bars high:` and
-    `step aside:`, and the two new ones, `chat: picked` and `layout off:`.
+    screenshots. The Debug log inside has a line for each row you turned on,
+    and for the two open faults (the chat pick and Controller layout off).
 
 What I most want to hear:
 - Did anything change at step 1, with every 0.24.0 row Off? (It should not.)
@@ -3243,7 +3254,7 @@ What I most want to hear:
 - Which rows worked, which looked wrong, and which was the cause.
 - Any "Interface action failed", a "blocked" pop-up, a spell that would not
   cast, or a totem destroyed by a tap.
-- Step 20: what stayed wrong after Controller layout Off and the reload.
+- Step 29: what stayed wrong after Controller layout Off and the reload.
 
 Things to watch for (known, not fixed):
 - The marks show only with Slim bars On. With Slim bars off the game's own
@@ -3258,7 +3269,8 @@ Things to watch for (known, not fixed):
   a world boss the game does not call a boss gets the thick gold one.
 - For a shaman with **Totems** On and the game's large timer icons shown, the
   totems' tap guard may cover part of those icons, so a tap there may do
-  nothing.
+  nothing. At Spell panel size 110% or 120% with the buff timer bars on the
+  Left, it covers part of those bars too.
 - While stepped aside, Loot sparkles, Auto sell junk, Auto repair and Catch
   all errors keep running (Loot sparkles needs a game restart to change). If
   the way back is refused (for example with Edit Mode open), nothing tries

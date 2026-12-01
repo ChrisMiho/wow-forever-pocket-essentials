@@ -95,6 +95,11 @@ built"). It sits on top of 0.23.0.
   under the buff timer bars); Arrange warns.
 - For the technically minded: every new game call not proven on the device
   is listed in `docs/ARCHITECTURE.md` with its worst case.
+- For the technically minded: the "every row Off is 0.23.0" check
+  (`scripts/rows-off-diff.sh`) now plays 28 situations with the Debug log on
+  and off, as a touch and a controller player, with and without QuestieDB,
+  and compares every game read and what every frame shows; it found and we
+  fixed one extra read at login.
 
 ## [0.23.0] - 2026-11-30
 
