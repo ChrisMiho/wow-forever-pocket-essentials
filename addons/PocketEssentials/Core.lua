@@ -1180,6 +1180,8 @@ end
 -- `blocked = function(mod) -> text or nil` (Catch all errors: another error
 -- addon is loaded); the text is shown under its name.
 function PE:ModuleBlockedReason(mod)
+    -- 0.24.0 (row b24StepAside): a screen part waits while the game's Gamepad UI is off.
+    if type(mod) == "table" and self.SCREEN_PARTS[mod.key] and self:SteppedAside() then return self.TEXT_STEPPED_ASIDE end
     if type(mod) ~= "table" or type(mod.blocked) ~= "function" then return nil end
     local st = S[mod]
     local ok, reason = xpcall(mod.blocked, st and st.handler or coreHandler, mod)
@@ -1230,6 +1232,160 @@ function PE:SetModuleEnabled(key, on)
     end
     self:RefreshSettings()
     return self:IsModuleEnabled(key)
+end
+
+---------------------------------------------------------------------------
+-- 0.24.0 (row b24StepAside, spec 2026-11-30-0.24.0-batch.md item 14): step aside when the
+-- game's Gamepad UI is off. With the row On and the Gamepad UI off, every screen part stops for
+-- the session through its own switch-off (DisableModule: OnDisable runs, PE.db.enabled stays as
+-- saved) and waits (ModuleBlockedReason); with the Gamepad UI on again, or the row Off, the parts
+-- saved On start again. Controller layout's own switch-off then keeps the layout it remembered
+-- and makes the player's layout active (ControllerLayout.lua, SwitchOff); PE.charDB.ctrlAside
+-- marks that across a reload, and its OnEnable brings ours back.
+--
+-- When it decides: at the first PLAYER_ENTERING_WORLD after login, not at PLAYER_LOGIN (the game
+-- may not report its Gamepad UI yet at PLAYER_LOGIN: the reason for WatchLateGamepadUI in
+-- ControllerLayout.lua, and a wrong "off" would put away a controller player's screen). Then
+-- while the row is On, on CVAR_UPDATE for the setting the game's Gamepad UI box writes
+-- (InputDeviceInterfaceStyle, Blizzard_SettingsDefinitions_Shared/Gamepad.lua:276-286; the game
+-- has no event of its own for the change, InputInterfaceStyleDocumentation.lua). CVAR_UPDATE
+-- (ConsoleDocumentation.lua:174-183) is synchronous, inside the box's own SetCVar, so the style is
+-- read a frame later. The name is compared in lower case, as LootSparkles.lua does. Everything
+-- runs out of a fight (PE:RunOutOfCombat: in a fight the last wish runs once when it ends).
+---------------------------------------------------------------------------
+
+-- The screen parts, by module key (one list, to trim after the device test if need be). Not
+-- here: Loot sparkles (an engine setting whose Off needs a restart of the game), Auto sell junk
+-- and Auto repair (vendor actions, nothing on screen) and Catch all errors (the safety net).
+-- Bag sorter is here: it draws its Sort tab on the game's bag window.
+PE.SCREEN_PARTS = {
+    ctrlLayout = true,  -- the layout and all of its parts (slim bars, spell pictures, map look, Arrange ...)
+    chat = true,        -- the chat window and the A button it lends
+    menuBg = true,      -- the panel behind menus
+    questIcons = true,  -- drawn on the map
+    questArrow = true,  -- drawn on the screen
+    bagWindow = true,   -- replaces the game's bag
+    bags = true,        -- the Sort tab on the game's bag
+}
+PE.STEP_ASIDE_TEXT = "Pocket Essentials: the game's Gamepad UI is off, so the controller screen is put away."
+    .. " Turn the Gamepad UI on to bring it back."
+PE.TEXT_STEPPED_ASIDE = "Stepped aside: the game's Gamepad UI is off. Turn it on to bring this back."
+
+local STEP_ROW = "b24StepAside"
+local STEP_KEY = "core:stepAside"
+local STEP_CVAR = "inputdeviceinterfacestyle"
+local step = {
+    aside = false,    -- stepped aside now
+    world = false,    -- the first PLAYER_ENTERING_WORLD after login was seen (or not needed: row Off at login)
+    decided = false,  -- the first decision ran (Controller layout's way back waits for it)
+    back = false,     -- the step back is starting the parts (Controller layout: as a login, not a tap)
+}
+
+function PE:SteppedAside()
+    return step.aside
+end
+
+local function StepRowOn()
+    local batch = PE.Batch
+    return batch ~= nil and batch.On(STEP_ROW) == true
+end
+
+-- True while Controller layout's way back must wait for the first decision: the row is On and
+-- the first PLAYER_ENTERING_WORLD's decision has not run yet.
+function PE:StepAsideWaiting()
+    return not step.decided and StepRowOn()
+end
+
+-- True while the step back is starting the parts again.
+function PE:SteppingBack()
+    return step.back
+end
+
+local function StepAside()
+    if step.aside then return end
+    step.aside = true
+    local n = 0
+    for _, mod in ipairs(PE.moduleList) do
+        local st = S[mod]
+        if PE.SCREEN_PARTS[mod.key] and st and st.enabled then
+            DisableModule(mod)
+            n = n + 1
+        end
+    end
+    PE:Print((PE.STEP_ASIDE_TEXT:gsub("^Pocket Essentials: ", "")))
+    if PE.debugOn then PE:Debug("core", "step aside: Gamepad UI off, " .. n .. " parts stopped") end
+    PE:RefreshSettings()
+end
+
+local function StepBack()
+    if not step.aside then return end
+    step.aside = false
+    local n = 0
+    step.back = true
+    for _, mod in ipairs(PE.moduleList) do
+        local st = S[mod]
+        if PE.SCREEN_PARTS[mod.key] and st and not st.enabled and PE.db and PE.db.enabled[mod.key] == true then
+            if EnableModule(mod) then n = n + 1 end
+        end
+    end
+    step.back = false
+    if PE.debugOn then PE:Debug("core", "step aside: Gamepad UI on, " .. n .. " parts started") end
+    PE:RefreshSettings()
+end
+
+-- Steps aside or back as the row and the Gamepad UI say now. Out of a fight only.
+local function StepDecide()
+    if not step.world then return end -- the first PLAYER_ENTERING_WORLD decides
+    step.decided = true
+    if StepRowOn() and not PE:GamepadUI() then
+        StepAside()
+        return
+    end
+    StepBack()
+    -- Controller layout's way back after a reload while stepped aside waited for this decision.
+    local layout = PE.modules.ctrlLayout
+    if layout and type(layout.AsideBack) == "function" then PE:Safe("ctrlLayout", layout.AsideBack, layout) end
+end
+
+local function StepWish()
+    PE:RunOutOfCombat(STEP_KEY, StepDecide)
+end
+
+local function OnStepCVar(_, name)
+    if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return end
+    if name:lower() ~= STEP_CVAR then return end
+    -- C_Timer.After (Blizzard_APIDocumentationGenerated/TimerDocumentation.lua): the next frame.
+    if C_Timer and C_Timer.After then C_Timer.After(0, PE:Wrap("core", StepWish)) else StepWish() end
+end
+
+local function StepListen(on)
+    if on then
+        PE:RegisterCoreEvent("CVAR_UPDATE", STEP_KEY, OnStepCVar)
+    else
+        PE:UnregisterCoreEvent("CVAR_UPDATE", STEP_KEY)
+    end
+end
+
+-- At login (Login, below): with the row On, listen, and decide at the first PLAYER_ENTERING_WORLD.
+-- With the row Off, nothing is registered; a row turned On later decides at once.
+local function StepLogin()
+    local batch = PE.Batch
+    if batch and batch.Listen then
+        batch.Listen(STEP_ROW, function(on)
+            StepListen(on)
+            StepWish()
+        end)
+    end
+    if not StepRowOn() then
+        step.world, step.decided = true, true
+        return
+    end
+    StepListen(true)
+    PE:RegisterCoreEvent("PLAYER_ENTERING_WORLD", STEP_KEY, function()
+        PE:UnregisterCoreEvent("PLAYER_ENTERING_WORLD", STEP_KEY)
+        step.world = true
+        StepWish()
+    end)
 end
 
 ---------------------------------------------------------------------------
@@ -1348,6 +1504,9 @@ local function Login()
 
     for i = 1, #coreLoginFns do xpcall(coreLoginFns[i], coreHandler) end
     coreLoginFns = {}
+    -- 0.24.0 (row b24StepAside): before the features start, so its PLAYER_ENTERING_WORLD
+    -- decision is heard first. The features start now as before; the decision comes then.
+    xpcall(StepLogin, coreHandler)
 
     local list = {}
     for i, mod in ipairs(PE.moduleList) do list[i] = mod end

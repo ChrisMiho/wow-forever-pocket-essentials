@@ -752,6 +752,16 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     check(presses >= 60, "only " .. presses .. " buttons were pressed")
     if os.getenv("SMOKE_VERBOSE") then print("  buttons pressed: " .. presses) end
 
+    -- 0.24.0: every row ends On after the presses, "Step aside without the Gamepad UI" too, and
+    -- this client starts with the Gamepad UI off: the screen parts wait (Core.lua, step aside;
+    -- its rules are in tests/features/stepaside_test.lua). The row Off brings them back.
+    check(PE.Batch.On("b24StepAside") and PE:SteppedAside(), "the step aside row On did not step aside without the Gamepad UI")
+    PE.db.options.ctrlLayout.b24StepAside = 0
+    PE.Batch.Changed("b24StepAside")
+    c:advance(0.1)
+    check(not PE:SteppedAside(), "the step aside row Off did not step back")
+    c:assertClean("the step aside row Off")
+
     -- Reload buttons: each press calls C_UI.Reload exactly once.
     PE:SetModuleEnabled("bags", true)
     openPage(c, PE, "general")
@@ -887,6 +897,8 @@ scenarios[#scenarios + 1] = { name = "4 everything off again", needsQDB = true, 
         for event in pairs(rec.events) do
             local ok = (rec == coreFrame and CORE_EVENTS[event])
                 or (rec.addonFile == "Bags.lua" and event == "PLAYER_LOGOUT" and bagsOpts.cvarWant ~= nil)
+                -- 0.24.0: a row, not a feature: while it is On it listens for the Gamepad UI box.
+                or (rec == coreFrame and event == "CVAR_UPDATE" and PE.Batch.On("b24StepAside"))
             check(ok, "with everything off, a frame made by " .. rec.addonFile .. " still has " .. event)
             if os.getenv("SMOKE_VERBOSE") then print("  event kept while off: " .. rec.addonFile .. " " .. event) end
         end

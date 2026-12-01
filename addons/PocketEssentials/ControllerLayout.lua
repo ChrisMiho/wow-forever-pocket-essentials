@@ -1961,7 +1961,11 @@ local function ReadEnums()
             Character = Optional(function() return Enum.EditModeLayoutType.Character end),
         },
         style = { Gamepad = Enum.InputDeviceInterfaceType.Gamepad },
-        preset = { Gamepad = Enum.EditModePresetLayouts.Gamepad },
+        -- Modern (0.24.0, row b24StepAside): the keyboard-and-mouse preset, the game's default
+        -- layout (EditModeManagerConstantsDocumentation.lua:632, 1052). May be missing on another
+        -- client: a step aside then only puts back a remembered keyboard layout.
+        preset = { Gamepad = Enum.EditModePresetLayouts.Gamepad,
+                   Modern = Optional(function() return Enum.EditModePresetLayouts.Modern end) },
         numPresets = Enum.EditModePresetLayoutsMeta.NumValues,
     }
     return e
@@ -3748,14 +3752,47 @@ local function SwitchOn(given)
     mod:RefreshPanel()
 end
 
+-- 0.24.0 (row b24StepAside): the layout a step aside makes active, as an index counting the
+-- presets: the remembered one (prev), unless it is a gamepad one (the Gamepad preset, a preset of
+-- Gamepad style, or a saved layout whose interfaceStyle is Enum.InputDeviceInterfaceType.Gamepad,
+-- EditModeManagerDocumentation.lua:178, InputConstantsDocumentation.lua:27-28) or is not found;
+-- then the Modern preset (the keyboard-and-mouse one). nil when neither is found. Reads only.
+Snap.AsideTarget = function(state, prev)
+    local e = Enums()
+    if not e or not state or type(prev) ~= "table" then return nil end
+    local index, gamepad
+    if prev.preset ~= nil then
+        local preset
+        index, preset = FindPreset(state, prev.preset)
+        gamepad = prev.preset == e.preset.Gamepad or (preset ~= nil and preset.style == e.style.Gamepad)
+    else
+        local layout
+        index, layout = FindSaved(state, prev.name, prev.layoutType)
+        gamepad = layout ~= nil and layout.interfaceStyle == e.style.Gamepad
+    end
+    if index and not gamepad then return index end
+    return e.preset.Modern ~= nil and (FindPreset(state, e.preset.Modern)) or nil
+end
+
 -- Puts back this character's own layout, if ours is the active one, and forgets
 -- the entry. atLogin: Settle's check with the feature off, which asks for the
 -- reload only when it changed the layout (a tap on the switch always asks).
+-- 0.24.0 (row b24StepAside): while stepped aside (PE:SteppedAside(), Core.lua) this is the aside
+-- mode: the entry is kept (the layout comes back with the Gamepad UI), the layout set is
+-- Snap.AsideTarget's, PE.charDB.ctrlAside marks that it was changed, the reload is asked only
+-- when it was, and nothing is said in chat (Core says the one line). Only SetActiveLayout is
+-- called: no layout is written. Edit Mode's layouts are waited for first (Settle runs this again).
 local function SwitchOff(atLogin)
     if wanted then return end -- switched on again before this ran
     Migrate()
     local prev = ThisPrev()
     if not prev then return end
+    local aside = PE.SteppedAside ~= nil and PE:SteppedAside()
+    if aside and not EditModeReady() then
+        if PE.debugOn then PE:Debug("ctrlLayout", "step aside: waiting for Edit Mode's layouts") end
+        Begin(false)
+        return
+    end
     local state, why = ReadState()
     if not state then
         -- Kept: the next switch-off tries again.
@@ -3766,14 +3803,18 @@ local function SwitchOff(atLogin)
     local changed = false
     -- 0.22.0 (row b22OwnLayout): either of ours active (Snap.OtherOursActive: no game call for a
     -- character that never had the row On).
+    local target
     if (oursIndex and state.active == oursIndex) or Snap.OtherOursActive(state) then
-        local target
-        if prev.preset ~= nil then
-            target = FindPreset(state, prev.preset)
+        if aside then
+            target = Snap.AsideTarget(state, prev)
         else
-            target = FindSaved(state, prev.name, prev.layoutType)
+            if prev.preset ~= nil then
+                target = FindPreset(state, prev.preset)
+            else
+                target = FindSaved(state, prev.name, prev.layoutType)
+            end
+            target = target or GamepadPresetIndex(state)
         end
-        target = target or GamepadPresetIndex(state)
         if target then
             local ok, err = pcall(state.api.SetActiveLayout, target)
             if not ok then
@@ -3783,10 +3824,49 @@ local function SwitchOff(atLogin)
             changed = true
         end
     end
+    if aside then
+        local char = CharDB()
+        if changed and char then char.ctrlAside = true end
+        if PE.debugOn then
+            PE:Debug("ctrlLayout", "step aside: " .. (changed and ("layout " .. tostring(target) .. " made active, ours kept to come back")
+                or "ours was not active, nothing changed"))
+        end
+        if changed then mod:RequestReload(RELOAD_REASON) end
+        return
+    end
     SetThisPrev(nil)
+    local char = CharDB()
+    if char then char.ctrlAside = nil end
     if PE.debugOn then PE:Debug("ctrlLayout", "switched off for this character" .. (changed and ", its own layout put back" or "")) end
     if changed or not atLogin then mod:RequestReload(RELOAD_REASON) end
     if changed and atLogin then PE:Print(CHAT_SWITCHED_OFF) end
+end
+
+-- 0.24.0 (row b24StepAside): the way back after a step aside put our layout away
+-- (PE.charDB.ctrlAside). Out of a fight (OnEnable, Settle, Core's first decision). Waits while
+-- Core's first decision of the session is still to come (PE:StepAsideWaiting(): the Gamepad UI
+-- may still be off, and coming back only to step aside again would ask for a reload after each
+-- reload), and for Edit Mode's layouts (Settle calls this again). SwitchOn gets the remembered
+-- layout as `given`, so it stays the one remembered; as at a login (autoSwitch), a refusal
+-- leaves the switch on. The mark is cleared once SwitchOn has run. Does not depend on the row:
+-- a row turned Off at a reload still brings our layout back.
+Snap.AsideBack = function()
+    local char = CharDB()
+    if not (wanted and char and char.ctrlAside and ThisPrev()) then return end
+    if PE.StepAsideWaiting ~= nil and PE:StepAsideWaiting() then
+        if PE.debugOn then PE:Debug("ctrlLayout", "step aside: the way back waits for the first look at the Gamepad UI") end
+        return
+    end
+    if not EditModeReady() then
+        Begin(false)
+        return
+    end
+    if PE.debugOn then PE:Debug("ctrlLayout", "step aside: the Pocket Essentials layout comes back") end
+    autoSwitch = true
+    local ok, err = pcall(SwitchOn, ThisPrev())
+    autoSwitch = false
+    char.ctrlAside = nil
+    if not ok then error(err, 0) end
 end
 
 ---------------------------------------------------------------------------
@@ -4640,7 +4720,12 @@ Settle = function()
     if wanted then
         -- 0.22.0: a character with its layout to go back to and the other one of ours active is
         -- switched to this session's one (Snap.NeedsSwitch; false for one that never had the row On).
-        if ThisPrev() and not Snap.NeedsSwitch() then
+        -- 0.24.0 (row b24StepAside): a layout put away by a step aside comes back by its own way
+        -- (Snap.AsideBack), which keeps the remembered layout (SwitchOn without it would remember
+        -- the player's layout active now in place of it).
+        if ThisPrev() and CharDB().ctrlAside then
+            Snap.AsideBack()
+        elseif ThisPrev() and not Snap.NeedsSwitch() then
             SyncBars()
             mod:RefreshPanel()
         else
@@ -4820,10 +4905,13 @@ mod = PE:RegisterModule({
             if atLogin and (SavedTemplate() < Plan.TEMPLATE or Plan.own or (type(rec) == "table" and rec.name)) then
                 Begin(false)
             end
+            -- 0.24.0 (row b24StepAside): a step aside put our layout away; it comes back.
+            if CharDB().ctrlAside then PE:RunOutOfCombat("ctrlLayout:asideBack", Snap.AsideBack) end
         else
             -- This character's login check, or a switch-on: Settle, once the character's
-            -- name and Edit Mode's layouts are known.
-            Begin(not atLogin)
+            -- name and Edit Mode's layouts are known. 0.24.0: the step back (Core) starts the
+            -- feature as a login does, so a refusal leaves the saved switch on.
+            Begin(not atLogin and not (PE.SteppingBack ~= nil and PE:SteppingBack()))
         end
     end,
 
@@ -4853,6 +4941,12 @@ function mod:HubSpot(size)
     return Plan.HubSpot(type(Snap.view) == "table" and Snap.view or SessionSize(), size)
 end
 PE.ControllerLayout = mod
+
+-- 0.24.0 (row b24StepAside): called by Core (StepDecide) after a decision that did not step
+-- aside: the way back that waited for it (Snap.AsideBack).
+function mod:AsideBack()
+    PE:RunOutOfCombat("ctrlLayout:asideBack", Snap.AsideBack)
+end
 
 ---------------------------------------------------------------------------
 -- 0.16.4: the snapshot (spec 2026-11-24-0.16.4-cleanup.md, 7). One tap writes to the debug

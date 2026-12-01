@@ -3667,6 +3667,9 @@ function Client:loadAddon()
     if self.opts.savedChar ~= nil then rawset(self.env, addonName .. "CharDB", self.opts.savedChar) end
     self:fire("ADDON_LOADED", addonName, false)
     self:fire("PLAYER_LOGIN")
+    -- c.beforeWorld(c) (set by a test's setup): runs between the two, for a world that changes
+    -- there (0.24.0: a Gamepad UI that reads off at PLAYER_LOGIN and on at PLAYER_ENTERING_WORLD).
+    if type(self.beforeWorld) == "function" then self.beforeWorld(self) end
     self:fire("PLAYER_ENTERING_WORLD", true, false)
     return PE
 end
@@ -4138,6 +4141,20 @@ end
 function Client:leaveCombat()
     self.world.inCombat = false
     self:fire("PLAYER_REGEN_ENABLED")
+end
+
+-- 0.24.0 (step aside): the game's Gamepad UI box changed to `style`
+-- (Enum.InputDeviceInterfaceType: 0 keyboard and mouse, 1 Gamepad). The box sets the setting
+-- InputDeviceInterfaceStyle (Blizzard_SettingsDefinitions_Shared/Gamepad.lua:276-286) and the
+-- game announces it at once (CVAR_UPDATE is a SynchronousEvent, ConsoleDocumentation.lua:174-183).
+-- C_InputInterfaceStyle.GetCurrentStyle reads world.gamepadUI, so it answers the new style from
+-- here on (on the device it may answer it a little later; the addon reads it a frame later).
+-- The game sends no event of its own for the change (InputInterfaceStyleDocumentation.lua).
+-- Whether the game reloads the UI then is not known: a test that wants that makes a new client.
+function Client:setStyle(style)
+    self.world.gamepadUI = style == 1
+    self.world.cvars.InputDeviceInterfaceStyle = tostring(style)
+    self:fire("CVAR_UPDATE", "InputDeviceInterfaceStyle", tostring(style))
 end
 
 -- 0.24.0: the restricted mode of a fight in an instance (on true, off false): every answer the
