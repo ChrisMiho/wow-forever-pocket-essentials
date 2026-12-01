@@ -1119,6 +1119,7 @@ ObjectiveTrackerFrame	-
 Off	-
 OffHand	-
 OffStatus	-
+OfflinePlayer	-
 Offset	-
 OffsetLines	-
 OffsetText	-
