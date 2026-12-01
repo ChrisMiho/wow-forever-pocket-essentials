@@ -1970,6 +1970,26 @@ test("chat 0.24: a pick with the box already open says so", function()
     check(picked[1]:find("^picked Say, box already open yes, A lent no"), picked[1])
 end)
 
+-- Final review (C4): a whisper pick's line says "a whisper" and never who it is for.
+test("chat 0.24: a whisper pick's line says a whisper and holds no name", function()
+    local c, PE = newChat()
+    PE:SetDebug(true)
+    c:whisperIn("Zelda", "hi")
+    openPicker(c, PE)
+    local chip = buttonLabelled(c, "Zelda")
+    check(chip ~= nil, "no whisper chip")
+    c:click(chip)
+    c:advance(0.2)
+    local picked = {}
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line:find("^picked") then picked[#picked + 1] = line end
+    end
+    eq(#picked, 1, table.concat(picked, " / "))
+    check(picked[1]:find("^picked a whisper, box already open no, A lent "), picked[1])
+    check(not picked[1]:find("Zelda", 1, true), "the line names who: " .. picked[1])
+    c:assertClean()
+end)
+
 -- 0.24.0 (item 16): the bar's room counts only when the list scrolls.
 local function shortWidth(touch, on, screenW, screenH, scale)
     local c, PE = newChat(function(c) c.world.group, c.world.guild = "party", "Pocket Guild" end)

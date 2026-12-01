@@ -3038,4 +3038,69 @@ test("marks 0.24: Turn all off with every mark showing gives the 0.23.0 bars bac
     end
 end)
 
+---------------------------------------------------------------------------
+-- Final review (C1, C2): a failed read or a refused widget says so, apart from a hidden value
+---------------------------------------------------------------------------
+
+test("totems: a failed or missing GetTotemInfo has its own line, once, cut; a hidden one still reads hidden", function()
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, function(x)
+        x.world.totems = { [1] = searing() }
+    end)
+    c:layoutTotems()
+    check(Slim:Start() == true, "Slim bars did not start")
+    local slots = marksOf(Slim).totems
+    eq(stOf(c, slots[1]).alpha, 1)
+    local long = "the stand-in's GetTotemInfo fails " .. string.rep("x", 200)
+    rawset(c.env, "GetTotemInfo", function() error(long, 0) end)
+    totemsAt(c, {})
+    totemsAt(c, {})
+    local failed = rowLines(c, "^totems: the totems could not be read: ")
+    eq(failed, 1, "the failure's line")
+    local line
+    for _, l in ipairs(lines(c)) do if l:find("^totems: the totems could not be read: ") then line = l end end
+    check(line and #line < 200 and line:sub(-3) == "...", "the error is not cut: " .. tostring(line))
+    eq(noted(c, "totems: hidden by the game"), 0, "a failure read as hidden")
+    eq(stOf(c, slots[1]).alpha, 1, "a slot changed on a failed read")
+    -- Missing: the same line (said once a session).
+    rawset(c.env, "GetTotemInfo", nil)
+    totemsAt(c, {})
+    eq(rowLines(c, "^totems: the totems could not be read: "), 1, "said again")
+    eq(noted(c, "totems: hidden by the game"), 0)
+    c:assertClean()
+    -- A missing call in a fresh session: its own words.
+    local c2, PE2, Slim2 = petClient("SHAMAN", { b24Totems = 1 }, function(x)
+        x.world.totems = { [1] = searing() }
+    end)
+    c2:layoutTotems()
+    rawset(c2.env, "GetTotemInfo", nil)
+    check(Slim2:Start() == true, "Slim bars did not start")
+    eq(noted(c2, "totems: the totems could not be read: the call is missing"), 1)
+    eq(noted(c2, "totems: hidden by the game"), 0)
+    c2:assertClean()
+end)
+
+test("pet power and druid mana: a refused strip says so once", function()
+    local c, PE, Slim = petClient("HUNTER", { b24PetPower = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local strip = marksOf(Slim).petPower
+    rawset(strip, "SetValue", function() error("refused by the test") end)
+    c.world.units.pet.power = 10
+    c:fire("UNIT_POWER_UPDATE", "pet", "FOCUS")
+    c:fire("UNIT_POWER_UPDATE", "pet", "FOCUS")
+    eq(noted(c, "pet power: the strip could not be shown"), 1)
+    c:assertClean()
+    local c2, PE2, Slim2 = targetClient("DRUID", { b24States = 1 }, function(x)
+        local p = x.world.units.player
+        p.mana, p.manaMax = 300, 500
+    end)
+    check(Slim2:Start() == true, "Slim bars did not start")
+    local mana = marksOf(Slim2).druidMana
+    rawset(mana, "SetMinMaxValues", function() error("refused by the test") end)
+    c2.world.units.player.powerToken = "ENERGY"
+    c2:fire("UNIT_DISPLAYPOWER", "player")
+    c2:fire("UNIT_POWER_UPDATE", "player", "MANA")
+    eq(noted(c2, "states: the druid mana could not be shown"), 1)
+    c2:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

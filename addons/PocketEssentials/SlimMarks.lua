@@ -556,8 +556,9 @@ local function ReadPetPower(colour)
     local okNow, now = Game(UnitPower, "pet")
     if not (okMax and okNow) or Nothing(most) or Nothing(now) then return end
     -- Straight into the widget, as the game gave them (they may be hidden values).
-    pcall(strip.SetMinMaxValues, strip, 0, most)
-    pcall(strip.SetValue, strip, now)
+    local okRange = pcall(strip.SetMinMaxValues, strip, 0, most)
+    local okValue = pcall(strip.SetValue, strip, now)
+    if not (okRange and okValue) then Once("pet power: the strip could not be shown") end
 end
 
 local function BeginPulse()
@@ -674,11 +675,28 @@ local function EmptySlot(slot)
     if slot.cd then pcall(slot.cd.Clear, slot.cd) end
 end
 
+-- A failed or missing GetTotemInfo, told apart from a hidden answer: its error once a session,
+-- cut (marked only once it is written).
+local TOTEM_ERROR_LEN = 120
+local totemFailSaid = false
+local function TotemsFailed(err)
+    if totemFailSaid or not PE.debugOn then return end
+    totemFailSaid = true
+    local text = err == nil and "the call is missing" or tostring(err)
+    if #text > TOTEM_ERROR_LEN then text = text:sub(1, TOTEM_ERROR_LEN) .. "..." end
+    Note("totems: the totems could not be read: " .. text)
+end
+
 local function ReadTotems()
-    local up, hidden = 0, false
+    local up, hidden, failed, err = 0, false, false, nil
     for i, slot in ipairs(totems.slots) do
         local ok, have, _, _, _, icon = Game(GetTotemInfo, i)
-        if not ok or IsSecret(have) then
+        if not ok then
+            -- Game answers a plain false for a missing call, and pcall's false and the error for
+            -- a raise. The slot is left as it was.
+            failed = true
+            if err == nil and type(GetTotemInfo) == "function" then err = have end
+        elseif IsSecret(have) then
             hidden = true -- the slot is left as it was
         elseif have == true then
             up = up + 1
@@ -701,8 +719,11 @@ local function ReadTotems()
             EmptySlot(slot)
         end
     end
+    if failed then TotemsFailed(err) end
     if hidden then
         Once("totems: hidden by the game")
+    elseif failed then
+        return -- the count is not known
     elseif totems.up ~= up then
         totems.up = up
         Note("totems: " .. up .. " up")
@@ -1665,8 +1686,9 @@ local function ReadDruidMana(form)
     local okNow, now = Game(UnitPower, "player", kind)
     if not (okMax and okNow) or Nothing(most) or Nothing(now) then return end
     -- Straight into the widget, as the game gave them (they may be hidden values).
-    pcall(strip.SetMinMaxValues, strip, 0, most)
-    pcall(strip.SetValue, strip, now)
+    local okRange = pcall(strip.SetMinMaxValues, strip, 0, most)
+    local okValue = pcall(strip.SetValue, strip, now)
+    if not (okRange and okValue) then Once("states: the druid mana could not be shown") end
 end
 
 local statesPart = {

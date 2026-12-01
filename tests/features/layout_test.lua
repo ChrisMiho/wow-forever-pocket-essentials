@@ -7466,4 +7466,32 @@ test("layout 0.24: switch-off names the remembered layout and the one set; the G
     eq(offLines(nil, false), {})
 end)
 
+-- Final review (C3): ours active, the remembered layout gone and no Gamepad preset to fall back
+-- on (the game's preset number points past its presets): nothing set, and the line says so, not
+-- "ours was not active". The switch-off of a login with the feature saved Off.
+test("layout 0.24: switch-off with ours active, nothing remembered found and no Gamepad preset says none found", function()
+    local c, PE = layoutClient({ saved("Mine", 2) }, 4)
+    PE:SetDebug(true)
+    switchOn(c, PE)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    local db = rawget(c.env, "PocketEssentialsDB")
+    db.enabled.ctrlLayout = false
+    local list = c.world.layouts.layouts
+    for i = #list, 1, -1 do if list[i].layoutName == "Mine" then table.remove(list, i) end end
+    local active
+    for i, l in ipairs(list) do if l.layoutName == NAME then active = 3 + i end end
+    check(active ~= nil, "ours is not in the list")
+    local c2 = T.new({ gamepadUI = true, saved = db, savedChar = charDB(c), setup = function(x)
+        x.world.layouts = { layouts = list, activeLayout = active }
+        rawset(x.env.Enum.EditModePresetLayouts, "Gamepad", 99)
+    end })
+    c2:advance(1)
+    local out = {}
+    for _, text in ipairs(logTexts(c2, "ctrlLayout")) do
+        if text:find("layout off:", 1, true) then out[#out + 1] = text end
+    end
+    eq(out, { 'layout off: remembered "Mine" (type 2, preset none), none found, no Gamepad preset, nothing set' })
+    eq(#c2:callsTo("C_EditMode.SetActiveLayout"), 0, "a layout was set")
+end)
+
 return { known = KNOWN_FAILURES }

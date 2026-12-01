@@ -3809,7 +3809,8 @@ local function SwitchOff(atLogin)
     -- 0.22.0 (row b22OwnLayout): either of ours active (Snap.OtherOursActive: no game call for a
     -- character that never had the row On).
     local target, fellBack
-    if (oursIndex and state.active == oursIndex) or Snap.OtherOursActive(state) then
+    local oursActive = (oursIndex and state.active == oursIndex) or Snap.OtherOursActive(state)
+    if oursActive then
         if aside then
             target = Snap.AsideTarget(state, prev)
         else
@@ -3839,7 +3840,8 @@ local function SwitchOff(atLogin)
         end
         PE:Debug("ctrlLayout", "layout off: remembered \"" .. tostring(prev.name or "none") .. "\" (type "
             .. tostring(prev.layoutType or "none") .. ", preset " .. tostring(prev.preset or "none") .. "), "
-            .. (not changed and not target and "ours was not active, nothing set"
+            .. (not oursActive and "ours was not active, nothing set"
+                or fellBack and not target and "none found, no Gamepad preset, nothing set"
                 or fellBack and "none found, Gamepad preset"
                 or ("set \"" .. tostring(setName or "none") .. "\"")))
     end
