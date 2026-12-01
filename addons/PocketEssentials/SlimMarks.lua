@@ -1776,6 +1776,13 @@ local CAST_SIZE = 12                                    -- the cast bar's height
 local CAST_TEXT_X = { off = 4, on = 4 + CAST_SIZE }     -- the cast text's left offset
 local SHIELD_ATLAS = "ui-castingbar-shield"
 local CAST_GREY = { r = 0.55, g = 0.55, b = 0.55, a = 1 } -- a cast that cannot be interrupted
+-- The cast text's width: SlimBars.lua's S.w - 10; with the row On two icon widths less, so the text
+-- ends before the shield (the shield's left edge is S.w - 12, the text starts at 17).
+local function CastTextWidth(on)
+    local w = PE.LayoutPlan.SLIM.w - 10
+    if on then w = w - CAST_SIZE * 2 end
+    return w
+end
 local cast = { icon = nil, shield = nil, bar = nil, text = nil, tex = nil, on = false, said = nil, gold = nil }
 
 -- The picture and notInterruptible of what the target casts now. kind: "cast", "channel" or nil
@@ -1870,11 +1877,13 @@ Marks["Part"]({
     on = function(view)
         cast.on, cast.said = true, nil
         cast.text:SetPoint("LEFT", cast.bar, "LEFT", CAST_TEXT_X.on, 0)
+        cast.text:SetWidth(CastTextWidth(true)) -- room for the icon and the shield
         if view.cast.shown then ShowCastLook(nil) end
     end,
     off = function()
         cast.on = false
         cast.text:SetPoint("LEFT", cast.bar, "LEFT", CAST_TEXT_X.off, 0)
+        cast.text:SetWidth(CastTextWidth(false))
         ClearCastLook()
     end,
     unitEvents = { target = { "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" } },
