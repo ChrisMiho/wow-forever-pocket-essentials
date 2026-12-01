@@ -787,6 +787,7 @@ GroupOfBar	-
 Grow	-
 Guard	-
 Guarded	-
+GuardsDown	-
 GuidedAfterLogin	-
 GuidedAtLogout	-
 GuidedFightEnd	-
@@ -2193,6 +2194,7 @@ graphicsQuality	-
 graphicsSpellDensity	-
 gsub	-
 guard	-
+guardsDown	-
 guided	-
 h	-
 halves	-

@@ -771,6 +771,9 @@ local function PlaceGuards()
             Once("no tap guard over " .. g.label .. ": its place cannot be read")
         end
     end
+    -- 0.24.0: a mark's own guard (the totems', over the game's totem buttons under the player
+    -- frame, which moves with it) is placed again with these.
+    MarksCall("Placed")
 end
 
 ---------------------------------------------------------------------------
@@ -1019,11 +1022,14 @@ StopNow = function(why, keepGame)
     if not keepGame then
         ShowGame() -- the game's frames back before ours go
         for _, guard in pairs(guards) do guard:Hide() end
+        MarksCall("GuardsDown") -- 0.24.0: a mark's own guard too (the totems')
     end
     if running then
         running = false
         Unregister()
-        MarksCall("Stop") -- 0.24.0: every mark's events dropped, its frames hidden
+        -- 0.24.0: every mark's events dropped, its frames hidden; with keepGame a mark's own
+        -- guard stays up with ours.
+        MarksCall("Stop", keepGame == true)
         if restMark then restMark:Hide() end
         restShown = false
         if cast then

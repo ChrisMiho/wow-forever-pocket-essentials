@@ -618,18 +618,38 @@ test("pet attack: the pulse plays only between start and stop; Off and Stop end 
     check(Slim:Start() == true, "Slim bars did not start")
     local pulse = marksOf(Slim).pulse
     local p = stOf(c, pulse)
-    local glow = p.parent
+    local glow = p.parent -- the edge's frame, whose see-through the animation moves
     local g = stOf(c, glow)
-    eq(g.color, { 1, 0.16, 0.16, 1 }, "the glow's red")
     eq(g.alpha, 0, "see-through while the pet does not attack")
     eq(p.looping, "BOUNCE")
     eq(#p.anims, 1)
     local a = stOf(c, p.anims[1])
     eq({ a.type, a.fromAlpha, a.toAlpha, a.duration }, { "Alpha", 0, 0.75, 0.5 })
-    -- Inside the pet bar, inside its line, above the strip.
+    -- A red edge 2 wide just inside the bar's 1-unit line: four textures, each in that ring, so
+    -- nothing lies over the inside of the bar (the name, the health); the strip is drawn over it.
     local bar = placeOf(c, petBar(Slim).frame)
-    sameRect(placeOf(c, glow), { bar[1] + 1, bar[2] + 1, bar[3] - 1, bar[4] - 1 }, "the glow's spot")
-    check(stOf(c, g.parent).level > stOf(c, marksOf(Slim).petPower).level, "the glow is under the strip")
+    sameRect(placeOf(c, glow), bar, "the edge's frame")
+    local ring = { bar[1] + 1, bar[2] + 1, bar[3] - 1, bar[4] - 1 }
+    local inner = { bar[1] + 3, bar[2] + 3, bar[3] - 3, bar[4] - 3 }
+    eq(#g.regions, 4, "the edge's textures")
+    local area = 0
+    for i, t in ipairs(g.regions) do
+        local ts = stOf(c, t)
+        eq(ts.color, { 1, 0.16, 0.16, 1 }, "edge " .. i .. ": red")
+        local r = placeOf(c, t)
+        within(r, ring, "edge " .. i)
+        close(math.min(r[3] - r[1], r[4] - r[2]), 2, "edge " .. i .. ": 2 wide")
+        -- No part of it inside the inner rectangle.
+        local overlapW = math.min(r[3], inner[3]) - math.max(r[1], inner[1])
+        local overlapH = math.min(r[4], inner[4]) - math.max(r[2], inner[2])
+        check(overlapW <= 1e-6 or overlapH <= 1e-6, "edge " .. i .. " lies over the inside of the bar")
+        area = area + (r[3] - r[1]) * (r[4] - r[2])
+    end
+    -- The four make the whole ring once (no gap, no overlap).
+    close(area, (ring[3] - ring[1]) * (ring[4] - ring[2]) - (inner[3] - inner[1]) * (inner[4] - inner[2]), "the ring's area")
+    -- Layers: the health fill, then the edge, then the power strip.
+    check(stOf(c, marksOf(Slim).petPower).level > g.level, "the edge lies over the power strip")
+    check(g.level > stOf(c, petBar(Slim).health).level, "the edge is under the health fill")
     eq(p.playing == true, false, "playing before the attack")
     c:fire("PET_ATTACK_START")
     eq(p.playing == true, true)
@@ -877,6 +897,91 @@ test("totems: every point of the game's totem buttons lies under the guard", fun
     totemsAt(c, some(4))
     check4(c, Slim, 4, "after the fight")
     c:assertClean()
+end)
+
+-- Every point of the game's TotemFrame and of each shown totem button under the totem guard or
+-- the player frame's guard (the buttons rise 2 into the player frame).
+local function totemsGuarded(c, Slim, what)
+    local g = uiRect(c, marksOf(Slim).totemGuard)
+    local player = uiRect(c, Slim.view.guards.player)
+    eq(marksOf(Slim).totemGuard:IsVisible(), true, what .. ": the guard shows")
+    covered(uiRect(c, c.env.TotemFrame), { g }, what .. ": TotemFrame")
+    for i, b in ipairs(c.totemButtons) do
+        if b:IsShown() then covered(uiRect(c, b), { g, player }, what .. ": button " .. i) end
+    end
+end
+
+-- Moves the game's player frame (as Edit Mode or a new Spell panel size does), straight in the
+-- stand-in's state: the addon itself never moves it.
+local function movePlayerFrame(c, dy)
+    local p = stOf(c, c.env.PlayerFrame).points[1]
+    p.y = p.y + dy
+end
+
+test("totems: the guard follows the player frame when the layout places the guards again", function()
+    local full = { [1] = searing(), [2] = stoneskin(), [3] = searing(), [4] = stoneskin() }
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, function(x) x.world.totems = full end)
+    c:layoutTotems()
+    check(Slim:Start() == true, "Slim bars did not start")
+    totemsGuarded(c, Slim, "at the start")
+    local before = uiRect(c, marksOf(Slim).totemGuard)
+    -- A new placement by the layout (an Edit Mode layout update, a new Spell panel size): the
+    -- layout calls Start again while the bars run.
+    movePlayerFrame(c, 60)
+    check(Slim:Start() == true, "Start while running")
+    local after = uiRect(c, marksOf(Slim).totemGuard)
+    close(after[2] - before[2], 60, "the guard moved up with the player frame")
+    totemsGuarded(c, Slim, "after the layout placed again")
+    -- The world loaded again: the slim bars' check out of a fight places it again too.
+    movePlayerFrame(c, -30)
+    c:fire("PLAYER_ENTERING_WORLD")
+    c:advance(0.1)
+    close(uiRect(c, marksOf(Slim).totemGuard)[2] - after[2], -30, "the guard after the world loaded")
+    totemsGuarded(c, Slim, "after the world loaded")
+    -- Row Off: placing the guards again does not bring the totem guard back.
+    setRow(PE, "b24Totems", false)
+    movePlayerFrame(c, 10)
+    Slim:Start()
+    eq(marksOf(Slim).totemGuard:IsShown(), false, "the guard came back while the row is Off")
+    c:assertClean()
+end)
+
+-- Makes the player's power bar raise when it is coloured, n times (as slimbars_test.lua).
+local function breakBars(c, Slim, n)
+    rawset(Slim.view.bars.player.power, "SetStatusBarColor", function() error("boom") end)
+    local kinds = { "RAGE", "ENERGY", "FOCUS", "RAGE" }
+    for i = 1, n do
+        c.world.units.player.powerToken = kinds[i]
+        c:fire("UNIT_DISPLAYPOWER", "player")
+    end
+end
+
+test("totems: after Slim bars' third error in a fight the guard stays up until the game's frames are back", function()
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, function(x) x.world.totems = { [1] = searing(), [2] = stoneskin() } end)
+    c:layoutTotems()
+    check(Slim:Start() == true, "Slim bars did not start")
+    local guard = marksOf(Slim).totemGuard
+    c:enterCombat()
+    breakBars(c, Slim, 3)
+    eq(noted(c, "slim bars: turned off after 3 errors"), 1)
+    eq(c._state(c.env.PlayerFrame).alpha, 0, "the game's frame is still invisible")
+    eq(Slim.view.guards.player:IsVisible(), true, "the player frame's guard")
+    eq(guard:IsVisible(), true, "the totem guard went while the totem buttons are invisible")
+    eq(marksOf(Slim).totems[1]:IsVisible(), false, "the totems still show")
+    eq(eventsHeld(c), 0, "the totems still hold events")
+    totemsGuarded(c, Slim, "in the fight")
+    -- The fight ends: the game's frames come back, and every guard goes.
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(c._state(c.env.PlayerFrame).alpha, 1)
+    eq(Slim.view.guards.player:IsShown(), false)
+    eq(guard:IsShown(), false, "the totem guard stayed after the game's frames came back")
+    -- The ordinary Stop (no error) takes it down at once.
+    local c2, PE2, Slim2 = petClient("SHAMAN", { b24Totems = 1 })
+    Slim2:Start()
+    Slim2:Stop()
+    eq(marksOf(Slim2).totemGuard:IsShown(), false)
+    c2:assertClean()
 end)
 
 test("totems: row Off hides the guard and holds no event", function()

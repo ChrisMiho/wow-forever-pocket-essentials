@@ -12,15 +12,20 @@ local ADDON_NAME, PE = ...
 --                                     that can use it; for any other class nothing is made
 --                          build(view)  makes its frames, once, the first time it starts
 --                          on(view)     shows it and reads the game's state
---                          off()        hides it and gives back what it changed on our bars
+--                          off(keepGuards)  hides it and gives back what it changed on our bars
+--                                     (keepGuards: leave its tap guard up, see Marks.Stop)
 --                          events     { event, ... } and unitEvents { [unit] = { event, ... } }:
 --                                     held only while the part is on
 --                          onEvent(event, ...)
+--                          placed()     optional: place its tap guard again (Marks.Placed)
+--                          guardsDown() optional: take its tap guard down (Marks.GuardsDown)
 --                        view is PE.SlimBars.view. Each part has its own listening frame.
 --   Marks.Start()        called by SlimBars.lua at the end of a start: every part whose row is
 --                        On and whose class fits is built (once) and switched on.
---   Marks.Stop()         called by SlimBars.lua when the bars stop: every part's events are
---                        dropped and off() runs.
+--   Marks.Stop(keepGuards)  called by SlimBars.lua when the bars stop: every part's events are
+--                        dropped and off() runs; keepGuards while the game's frames stay invisible.
+--   Marks.Placed()       called by SlimBars.lua each time it placed its tap guards.
+--   Marks.GuardsDown()   called by SlimBars.lua when it takes its tap guards down.
 --   Marks.Word(unit)     a word for the health number ("Dead", "Ghost", "Unconscious") or nil.
 --   Marks.Colour(unit, c)  the colour for the health fill, or c as it came.
 --
@@ -192,17 +197,18 @@ local function StartPart(part)
     part.on(view)
 end
 
-local function StopPart(part)
+-- keepGuards: the game's frames stay invisible for now (see Marks.Stop).
+local function StopPart(part, keepGuards)
     if not part.active then return end
     part.active = false
     Drop(part)
-    part.off()
+    part.off(keepGuards)
 end
 
 -- StartPart or StopPart through PE:Safe: an error in our own bookkeeping (making the frame,
 -- registering) goes to the error log and counts as one of the part's errors; the other parts go on.
-local function RunPart(fn, part)
-    if PE:Safe(KEY, fn, part) ~= true then Failed(part) end
+local function RunPart(fn, part, ...)
+    if PE:Safe(KEY, fn, part, ...) ~= true then Failed(part) end
 end
 
 ---------------------------------------------------------------------------
@@ -216,6 +222,8 @@ Marks["Part"] = function(def)
     part.build = Guarded(part, def.build)
     part.on = Guarded(part, def.on)
     part.off = Guarded(part, def.off)
+    part.placed = Guarded(part, def.placed)
+    part.guardsDown = Guarded(part, def.guardsDown)
     local onEvent = def.onEvent
     part.onEvent = Guarded(part, function(_, event, ...)
         if part.active and type(onEvent) == "function" then onEvent(event, ...) end
@@ -241,9 +249,28 @@ Marks["Start"] = function()
     for _, part in ipairs(parts) do RunPart(StartPart, part) end
 end
 
-Marks["Stop"] = function()
+-- keepGuards: Slim bars stopped after an error in a fight and the game's frames stay invisible
+-- until it ends (SlimBars.lua, StopNow with keepGame); a part's tap guard then stays up, and goes
+-- with Marks.GuardsDown.
+Marks["Stop"] = function(keepGuards)
     started = false
-    for _, part in ipairs(parts) do RunPart(StopPart, part) end
+    for _, part in ipairs(parts) do RunPart(StopPart, part, keepGuards == true) end
+end
+
+-- SlimBars.lua placed its tap guards again (out of a fight: a start, a new placement by the layout,
+-- the world loaded again): each part that is on and has a guard places its own again.
+Marks["Placed"] = function()
+    for _, part in ipairs(parts) do
+        if part.active and type(part.def.placed) == "function" then part.placed() end
+    end
+end
+
+-- SlimBars.lua took its tap guards down (the game's frames have their see-through back): each
+-- part built with a guard takes its own down, whether it is on or not.
+Marks["GuardsDown"] = function()
+    for _, part in ipairs(parts) do
+        if part.built and type(part.def.guardsDown) == "function" then part.guardsDown() end
+    end
 end
 
 -- The rows of the marks (spec items 2 to 12). Once a login, after the features have started: each
@@ -334,7 +361,7 @@ local format, concat = string.format, table.concat
 
 local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar" -- as SlimBars.lua's bars
 local GLOW = { 1, 0.16, 0.16 }       -- the attack pulse's red
-local PULSE = { to = 0.75, time = 0.5 }
+local PULSE = { to = 0.75, time = 0.5, edge = 2 }
 local FAINT = 0.25                   -- a totem slot with no totem
 local NORMAL = { 1, 0.82, 0 }        -- the tooltip's line colour (NORMAL_FONT_COLOR)
 local HAPPY = {
@@ -530,9 +557,10 @@ Marks["Part"]({
         local M, pet = MarksPlan(), view.bars.pet
         local frame = pet.frame
         local level = pet.health:GetFrameLevel()
-        -- The strip: inside the pet bar's bottom, above its 1-unit line, over the health fill.
+        -- The strip: inside the pet bar's bottom, above its 1-unit line, over the health fill and
+        -- over the pulse's edge.
         local strip = CreateFrame("StatusBar", nil, frame)
-        strip:SetFrameLevel(level + 1)
+        strip:SetFrameLevel(level + 2)
         strip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 1, 1)
         strip:SetSize(frame:GetWidth() - 2, M.petPower.h)
         strip:SetStatusBarTexture(BAR_TEXTURE)
@@ -541,14 +569,26 @@ Marks["Part"]({
         strip:SetMinMaxValues(0, 1)
         strip:SetValue(0)
         strip:Hide()
-        -- The pulse: a red glow over the bar inside its line, see-through 0 unless it plays.
+        -- The pulse: a red edge 2 units wide just inside the bar's 1-unit line (four textures,
+        -- nothing over the inside of the bar, where the name and the health are); its frame is
+        -- see-through 0 unless the animation plays.
         local glowFrame = CreateFrame("Frame", nil, frame)
-        glowFrame:SetFrameLevel(level + 2)
+        glowFrame:SetFrameLevel(level + 1)
         glowFrame:SetAllPoints(frame)
-        local glow = glowFrame:CreateTexture(nil, "OVERLAY")
-        glow:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
-        glow:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
-        glow:SetColorTexture(GLOW[1], GLOW[2], GLOW[3], 1)
+        local E, inset = PULSE.edge, 1
+        for _, side in ipairs({
+            { "TOPLEFT", inset, -inset, "TOPRIGHT", -inset, -inset, nil, E },
+            { "BOTTOMLEFT", inset, inset, "BOTTOMRIGHT", -inset, inset, nil, E },
+            { "TOPLEFT", inset, -inset - E, "BOTTOMLEFT", inset, inset + E, E, nil },
+            { "TOPRIGHT", -inset, -inset - E, "BOTTOMRIGHT", -inset, inset + E, E, nil },
+        }) do
+            local t = glowFrame:CreateTexture(nil, "OVERLAY")
+            t:SetPoint(side[1], frame, side[1], side[2], side[3])
+            t:SetPoint(side[4], frame, side[4], side[5], side[6])
+            if side[7] then t:SetWidth(side[7]) else t:SetHeight(side[8]) end
+            t:SetColorTexture(GLOW[1], GLOW[2], GLOW[3], 1)
+        end
+        local glow = glowFrame
         glow:SetAlpha(0)
         local pulse = glow:CreateAnimationGroup()
         local fade = pulse:CreateAnimation("Alpha")
@@ -749,10 +789,18 @@ Marks["Part"]({
         if totems.placed then totems.guard:Show() end
         TotemRowShown()
     end,
-    off = function()
+    off = function(keepGuards)
         totems.on = false
         totems.row:Hide()
-        totems.guard:Hide()
+        -- After an error in a fight the game's frames stay invisible until it ends, and so do its
+        -- totem buttons: the guard stays up with the four frames' guards (Marks.GuardsDown).
+        if not (keepGuards and totems.placed) then totems.guard:Hide() end
+    end,
+    placed = function()
+        PlaceTotemGuard()
+    end,
+    guardsDown = function()
+        if not totems.on then totems.guard:Hide() end
     end,
     events = { "PLAYER_TOTEM_UPDATE", "PLAYER_ENTERING_WORLD" },
     onEvent = function()
