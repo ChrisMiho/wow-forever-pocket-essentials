@@ -521,9 +521,10 @@ Plan.ARRANGE = {
     { key = "RB targeting picture", label = "RB targeting picture", kind = "live", twin = "LB targeting picture",
       pair = "LB targeting picture", rects = { "RB targeting picture" } },
     { key = "player bar", label = "Slim bars, you and pet", kind = "live", twin = "target bar", pair = "player bar", when = "slim",
-      rects = { "player bar", "pet bar", "pet boxes room", "resting mark" } },
+      rects = { "player bar", "pet bar", "pet boxes room", "pvp mark", "pet happiness", "druid mana", "resting mark" } },
     { key = "target bar", label = "Slim bars, target", kind = "live", twin = "player bar", pair = "player bar", when = "slim",
-      rects = { "target bar", "cast bar", "target of target bar", "target boxes room" } },
+      rects = { "target bar", "cast bar", "target of target bar", "target boxes room", "combo points", "quest boss mark",
+        "raid marker", "target pvp mark", "target debuffs" } },
     -- Both sub-menu buttons, their prompts and where both wheels open hang on one frame of
     -- the game's (PageUnit.BottomCenteredAnchor: Blizzard_GamepadActionBars/MainActionBarFrame.xml:94-135,
     -- FlyoutRadial.lua:218-220), which the layout already places: so one piece, and up and
@@ -939,6 +940,56 @@ function Plan.RestOn()
     return type(batch) == "table" and type(batch.On) == "function" and batch.On("b23Rest") == true
 end
 
+-- 0.24.0 (spec 2026-11-30-0.24.0-batch.md, items 2 to 12): the marks that went with the game's unit
+-- frames, drawn by SlimMarks.lua on our slim bars, each behind its own row (Batch.lua), Off by
+-- default. UI units; "past the inner end" is toward the screen's middle. On a table, not locals.
+--   gap        between a bar's end and a mark past it
+--   pvp        your PvP mark: past the player bar's inner end and the zzz's room (Plan.REST),
+--              centred on the bar
+--   targetPvp  the target's: past the target bar's outer end, level with the cast bar
+--   happy      the pet's happiness: past the pet bar's inner end, level with it
+--   combo      five points (size, step from one to the next): past the target bar's inner end,
+--              centred on the bar
+--   marker     past the target bar's outer end: the raid marker level with the target of target
+--              bar, the quest-boss mark centred on the target bar
+--   mana       a druid's mana in a form: under the player bar, as long as it
+--   debuffs    your debuffs on the target: from the target boxes room's bottom left, a second row
+--              above the first (one row while the game's buff timer bars stand on the Right, over
+--              that room: Plan.TimerSpots)
+--   totems     a shaman's totems, inside the pet row from the pet bar's left end
+--   petPower   inside the pet bar, along its bottom
+--   edge       the aggro and kind edges, drawn inside a bar (thick: a boss or a rare elite)
+--   totemGuard the tap guard over the game's totem buttons (SlimMarks.lua)
+-- Marks drawn inside a bar (totems, pet power, the edges, the cast bar's icon and shield) have no
+-- rectangle of their own.
+Plan.MARKS = {
+    gap = 4,
+    pvp = { w = 15, h = 15 },
+    targetPvp = { w = 12, h = 12, gap = 5 },
+    happy = { w = 17, h = 17 },
+    combo = { n = 5, size = 8, step = 10, gap = 5 },
+    marker = { size = 17, gap = 5 },
+    mana = { h = 4, gap = 2 },
+    debuffs = { size = 21, gap = 2, perRow = 6, rows = 2 },
+    totems = { n = 4, size = 17, gap = 2 },
+    petPower = { h = 3 },
+    edge = { thin = 2, thick = 3 },
+    totemGuard = { w = 160, h = 45 },
+}
+
+-- Whether a row of Batch.lua is On (false before Batch.lua is there).
+function Plan.MarkOn(key)
+    local batch = PE.Batch
+    return type(batch) == "table" and type(batch.On) == "function" and batch.On(key) == true
+end
+
+-- The rectangles of Plan.SlimRects that are there only while their row is On.
+Plan.OPTIONAL_SLIM = {
+    ["resting mark"] = true, ["pvp mark"] = true, ["target pvp mark"] = true, ["pet happiness"] = true,
+    ["combo points"] = true, ["raid marker"] = true, ["quest boss mark"] = true, ["druid mana"] = true,
+    ["target debuffs"] = true,
+}
+
 function Plan.SlimRects(v)
     local S = Plan.SLIM
     local l, r, b, t = S.x, S.x + S.w, S.y, S.y + S.h
@@ -953,9 +1004,40 @@ function Plan.SlimRects(v)
         ["pet boxes room"] = { -r, petBoxes, -l, petBoxes + S.boxes.h },
         ["target boxes room"] = { l, row, r - S.small.w - S.boxes.short, row + S.boxes.h },
     }
-    if Plan.RestOn() then
-        local R = Plan.REST
+    local R = Plan.REST
+    -- 0.24.0: the zzz's room is also the in-combat mark's (row b24States).
+    if Plan.RestOn() or Plan.MarkOn("b24States") then
         out["resting mark"] = { -l + R.gap, b, -l + R.gap + R.w, b + R.h }
+    end
+    -- 0.24.0: the marks, each only while its row is On (Plan.MARKS).
+    local M, mid, smallMid = Plan.MARKS, (b + t) / 2, row + S.small.h / 2
+    local function centred(left, w, h, y) return { left, y - h / 2, left + w, y + h / 2 } end
+    if Plan.MarkOn("b24PvP") then
+        out["pvp mark"] = centred(-l + R.gap + R.w + M.gap, M.pvp.w, M.pvp.h, mid)
+        local cast = out["cast bar"]
+        out["target pvp mark"] = centred(r + M.targetPvp.gap, M.targetPvp.w, M.targetPvp.h, (cast[2] + cast[4]) / 2)
+    end
+    if Plan.MarkOn("b24Happy") then
+        out["pet happiness"] = centred(-r + S.small.w + M.gap, M.happy.w, M.happy.h, smallMid)
+    end
+    if Plan.MarkOn("b24States") then
+        out["druid mana"] = { -r, b - M.mana.gap - M.mana.h, -l, b - M.mana.gap }
+    end
+    if Plan.MarkOn("b24Combo") then
+        local C = M.combo
+        local w = (C.n - 1) * C.step + C.size
+        out["combo points"] = centred(l - C.gap - w, w, C.size, mid)
+    end
+    if Plan.MarkOn("b24Marks") then
+        local K = M.marker
+        out["quest boss mark"] = centred(r + K.gap, K.size, K.size, mid)
+        out["raid marker"] = centred(r + K.gap, K.size, K.size, smallMid)
+    end
+    if Plan.MarkOn("b24Debuffs") then
+        local D, room = M.debuffs, out["target boxes room"]
+        local rows = (Plan.TimersActive(v) and Plan.TimersSide(v) == 1) and 1 or D.rows
+        out["target debuffs"] = { room[1], room[2], room[1] + D.perRow * D.size + (D.perRow - 1) * D.gap,
+            room[2] + rows * D.size + (rows - 1) * D.gap }
     end
     local lift = Plan.SlimLift(v) -- 0.22.0: the whole group, before the saved offsets
     if lift ~= 0 then
@@ -968,7 +1050,7 @@ function Plan.SlimRects(v)
                 local q = out[name]
                 if q then
                     q[1], q[2], q[3], q[4] = q[1] + dx, q[2] + dy, q[3] + dx, q[4] + dy
-                elseif name ~= "resting mark" then -- only the resting mark may be absent (row Off)
+                elseif not Plan.OPTIONAL_SLIM[name] then -- only a mark may be absent (its row Off)
                     error("Plan.SlimRects: no rectangle " .. name)
                 end
             end
@@ -1401,6 +1483,9 @@ function Plan.Rects(v)
     if o.slim == 1 then
         for _, name in ipairs({ "player", "pet", "target", "target of target", "target auras", "target cast bar" }) do r[name] = nil end
         for name, rect in pairs(Plan.SlimRects(v)) do r[name] = rect end
+        -- 0.24.0 (row b24Debuffs): your debuffs fill the room kept for the target's boxes, so it
+        -- is not listed twice. Plan.SlimRects keeps it (Plan.TimerSpots reads it).
+        if Plan.MarkOn("b24Debuffs") then r["target boxes room"] = nil end
         local tip = Plan.SLIM.tooltip
         r.tooltip = { W / 2 + tip.x - TOOLTIP.w, tip.y, W / 2 + tip.x, tip.y + TOOLTIP.h }
     end
@@ -4475,6 +4560,17 @@ do
         OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
             OnChange = function() PE.Batch.Changed(key) end }
     end
+    -- 0.24.0 (Batch.lua): fourteen more rows, under their own heading, with their own Turn all.
+    OPTIONS[#OPTIONS + 1] = { heading = PE.Batch.VERSION24, always = true }
+    OPTIONS[#OPTIONS + 1] = { label = "Everything in " .. PE.Batch.VERSION24, always = true, buttons = {
+        { label = "Turn all on", action = function() PE.Batch.SetAll(true, PE.Batch.ROWS24) mod:RefreshPanel() end },
+        { label = "Turn all off", action = function() PE.Batch.SetAll(false, PE.Batch.ROWS24) mod:RefreshPanel() end },
+    } }
+    for _, row in ipairs(PE.Batch.ROWS24) do
+        local key = row.key
+        OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
+            OnChange = function() PE.Batch.Changed(key) end }
+    end
 end
 -- 0.16.4, for the device test (spec 2026-11-24-0.16.4-cleanup.md, 6 and 7): a numbered mark
 -- in the debug log, and the snapshot (the block at the end of the file). `always`: the two
@@ -4556,6 +4652,7 @@ defaults.prev = false -- the 0.11.0 file's single layout to go back to; read onc
 for _, row in ipairs(PE.Batch.ROWS) do defaults[row.key] = 0 end
 defaults.b22BarsSide = 0
 for _, row in ipairs(PE.Batch.ROWS23) do defaults[row.key] = 0 end -- 0.23.0 rows, all Off
+for _, row in ipairs(PE.Batch.ROWS24) do defaults[row.key] = 0 end -- 0.24.0 rows, all Off
 -- (opts.prevs, 0.11.1's entries by character name, is only read: Migrate. Each
 -- character's entry now lives in its own saved file, PE.charDB.ctrlLayoutPrev.)
 

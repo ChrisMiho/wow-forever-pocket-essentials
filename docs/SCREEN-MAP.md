@@ -5,11 +5,11 @@ kept free. Read it before moving or adding a piece. **A change that moves, adds 
 piece updates this page in the same change** (the note beside `Plan.BASE_2` in
 `addons/PocketEssentials/ControllerLayout.lua` says the same).
 
-- Written 2026-11-27 for addon 0.22.0, updated 2026-11-30 for 0.23.0, built-in arrangement 2
-  (`Plan.ARRANGEMENT`). With every 0.22.0 and 0.23.0 row Off the tables are 0.21.0's. A piece or
-  spot marked "while its 0.22.0 row is On" (or 0.23.0) exists only then; every row is Off until
-  the player turns it on (Controller tab, the "0.22.0" and "0.23.0" headings) and none is
-  device-tested yet.
+- Written 2026-11-27 for addon 0.22.0, updated 2026-11-30 for 0.23.0 and 0.24.0, built-in
+  arrangement 2 (`Plan.ARRANGEMENT`). With every 0.22.0, 0.23.0 and 0.24.0 row Off the tables are
+  0.21.0's. A piece or spot marked "while its 0.22.0 row is On" (or 0.23.0, 0.24.0) exists only
+  then; every row is Off until the player turns it on (Controller tab, the "0.22.0", "0.23.0" and
+  "0.24.0" headings) and none is device-tested yet.
 - The numbers in "Pieces the plan places" are not typed by hand: they are what
   `PE.LayoutPlan.Rects(options)` returns under the offline harness (`tests/lib/fakeclient.lua`)
   with the owner's switches (Slim bars, Map look Square, Map buttons, hints, Spell panel size 100%,
@@ -137,6 +137,32 @@ panel size 110% and 120% (the chat tabs, about 24 to 32 tall over the chat, are 
 rectangles; TESTING 38 step 7 asks). With "Round and square pictures" On no piece
 moves; the face button pictures are round, the D-pad pictures square and no mark shows. The
 timers' spots (above) were rewritten in 0.23.0 and the PE button now stands under the hints box.
+
+Pieces that exist only **while a 0.24.0 row is On** (spec `2026-11-30-0.24.0-batch.md`, items 2
+to 12; none tested on a device). All are drawn by the addon on the slim bars (`SlimMarks.lua`), so
+they need Slim bars; each spot is `Plan.MARKS` and `Plan.SlimRects`, and each moves with its slim
+bar in Arrange ("Slim bars, you and pet" or "Slim bars, target"). The numbers are at 100% with
+every 0.24.0 row On; with "Large spell panels, whole" On they rise 9.6 at 120% with the bars.
+
+| Piece | Left | Top | Width | Height | Row |
+|---|---|---|---|---|---|
+| The zzz's room, now also the in-combat mark's (in a fight the swords show, the zzz hides) | 450.7 | 615 | 26 | 28 | "Resting zzz" or "In combat and other states" |
+| Your PvP mark, past the zzz's room, centred on your bar | 480.7 | 621.5 | 15 | 15 | "PvP flag" |
+| Pet happiness, past the pet bar's inner end, level with it | 306.7 | 595 | 17 | 17 | "Pet happiness" |
+| Druid mana in cat or bear form, 2 under your bar, as long as it | 166.7 | 645 | 280 | 4 | "In combat and other states" |
+| Combo points (five, 8 each, 10 apart), 5 past the target bar's inner end, centred on it | 865.7 | 625 | 48 | 8 | "Combo points" |
+| Quest-boss mark, 5 past the target bar's outer end, centred on it | 1203.7 | 620.5 | 17 | 17 | "Raid marker, quest boss, Dead" |
+| Raid marker, above it, level with the target of target bar | 1203.7 | 595 | 17 | 17 | the same |
+| The target's PvP mark, below them, level with the cast bar | 1203.7 | 645 | 12 | 12 | "PvP flag" |
+| Your debuffs on the target, from the target boxes room's bottom left: six of 21 a row, 2 apart, a second row above (one row while the game's buff timer bars stand on the Right, top 591, height 21) | 918.7 | 568 | 136 | 44 | "Your debuffs on the target"; `Plan.Rects` then lists them in place of the target boxes room |
+
+Drawn inside a bar, with no rectangle of their own: the aggro and kind edges (2 wide, 3 for a boss
+or a rare elite), the pet's power strip (3 along the pet bar's bottom), a shaman's four totems (17
+each, 2 apart, in the pet row from the pet bar's left end) and the cast bar's spell icon and
+shield. With every 0.22.0, 0.23.0 and 0.24.0 row On, at every Spell panel size, both map looks and
+both sides of the buff timer bars, no mark overlaps any piece (`layout_test.lua`, "marks 0.24").
+Arrange moves can still put one on another piece: a move of the player bar 40 right and 30 up at
+80% puts the PvP mark on the LB+LT prompt, and Arrange warns.
 
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).
 

@@ -436,7 +436,8 @@ Start	addons/PocketEssentials/Bags.lua	ours	local Start in Bags.lua
 Start	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Start (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Start (SlimBars.lua), looked up by this name through Snap.SlimCall
 Start	addons/PocketEssentials/FaceBars.lua	ours	Public.Start and Face["Start"] in FaceBars.lua
 Start	addons/PocketEssentials/Setup.lua	engine	never called: the string is a button label
-Start	addons/PocketEssentials/SlimBars.lua	ours	Slim["Start"] is defined here (SlimBars.lua)
+Start	addons/PocketEssentials/SlimBars.lua	ours	Slim["Start"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Start (SlimMarks.lua)
+Start	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Start"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
 Start	probe/PocketProbe/Errors.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Trials.lua	engine	never called: the string is a button label
@@ -450,7 +451,8 @@ Status	probe/PocketProbe/Watch.lua	ours	local Status in probe/PocketProbe/Watch.
 Stop	addons/PocketEssentials/Bags.lua	engine	AnimationGroup widget method on the addon's own animation groups
 Stop	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Stop (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Stop (SlimBars.lua), looked up by this name through Snap.SlimCall
 Stop	addons/PocketEssentials/FaceBars.lua	ours	Face["Stop"] is defined here (FaceBars.lua)
-Stop	addons/PocketEssentials/SlimBars.lua	ours	Slim["Stop"] is defined here (SlimBars.lua)
+Stop	addons/PocketEssentials/SlimBars.lua	ours	Slim["Stop"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Stop (SlimMarks.lua)
+Stop	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Stop"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
 Stop	addons/PocketEssentials/UI.lua	engine	AnimationGroup widget method on the addon's own animation groups
 Stop	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 Stop	probe/PocketProbe/Perf.lua	engine	never called: the string is a button label

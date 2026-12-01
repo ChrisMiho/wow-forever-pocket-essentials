@@ -1421,6 +1421,11 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         -- 0.23.0 (Batch.lua): the next heading and its rows, all Off
         "heading 0.23.0", "Everything in 0.23.0", "Entry in the game's options (reload)",
         "Spell wheels inside the screen (reload)", "Resting zzz",
+        -- 0.24.0 (Batch.lua): the next heading and its fourteen rows, all Off
+        "heading 0.24.0", "Everything in 0.24.0", "QuestieDB warning", "Combo points", "Pet happiness", "Aggro edge",
+        "Elite, rare and level colour", "PvP flag", "Raid marker, quest boss, Dead", "Cast bar icon and shield",
+        "Pet power and attacking", "Totems", "In combat and other states", "Your debuffs on the target",
+        "The game's bars above the map (reload)", "Step aside without the Gamepad UI",
         "Mark a test section", "Save a snapshot" })
     eq(list[1].key, "panelSize")
     local n = list[1].number
@@ -6976,6 +6981,249 @@ test("timers 0.23: the row Off still puts everything back", function()
     eq(Plan.Rects(o), Never.Rects(o))
     eq(Plan.Pieces(o), Never.Pieces(o))
     eq({ Plan.HubSpot(o) }, { Never.HubSpot(o) })
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.24.0 (spec 2026-11-30-0.24.0-batch.md, plan Task 0): the marks' spots. Every mark that is not
+-- drawn inside a bar has a rectangle in Plan.SlimRects while its row is On, and none while it is
+-- Off; the overlap check covers them all at once (the plan's Review Focus 1).
+---------------------------------------------------------------------------
+local M24 = {}
+
+-- At 100% with the built-in arrangement (slimbars_test.lua's RECTS), every 0.24.0 row On.
+M24.SPOTS = {
+    ["resting mark"] = { -232, 125, -206, 153 },
+    ["pvp mark"] = { -202, 131.5, -187, 146.5 },
+    ["pet happiness"] = { -376, 156, -359, 173 },
+    ["druid mana"] = { -516, 119, -236, 123 },
+    ["combo points"] = { 183, 135, 231, 143 },
+    ["quest boss mark"] = { 521, 130.5, 538, 147.5 },
+    ["raid marker"] = { 521, 156, 538, 173 },
+    ["target pvp mark"] = { 521, 111, 533, 123 },
+    ["target debuffs"] = { 236, 156, 372, 200 },
+}
+M24.LEFT = { "pvp mark", "pet happiness", "druid mana", "resting mark" }
+M24.RIGHT = { "combo points", "quest boss mark", "raid marker", "target pvp mark", "target debuffs" }
+M24.SLIM_23 = { "cast bar", "pet bar", "pet boxes room", "player bar", "target bar", "target boxes room", "target of target bar" }
+
+-- Every row of a list (ROWS, ROWS23, ROWS24) set to `value` in the saved options, as Batch.On reads them.
+function M24.set(PE, list, value)
+    for _, r in ipairs(PE.Batch[list]) do PE.db.options.ctrlLayout[r.key] = value end
+end
+
+-- One key per overlapping pair: the two names joined with " + ".
+function M24.pairs(rects, Plan)
+    local out = {}
+    for _, o in ipairs(Plan.Overlaps(rects)) do out[o.a .. " + " .. o.b] = true end
+    return out
+end
+
+-- The pairs of `on` that are not in `off`, as a sorted list.
+function M24.newPairs(on, off)
+    local out = {}
+    for k in pairs(on) do if not off[k] then out[#out + 1] = k end end
+    table.sort(out)
+    return out
+end
+
+function M24.inside(Plan, q)
+    local W, H = Plan.SCREEN.w, Plan.SCREEN.h
+    return q[1] >= -W / 2 - 1e-9 and q[3] <= W / 2 + 1e-9 and q[2] >= -1e-9 and q[4] <= H + 1e-9
+end
+
+function M24.names(r)
+    local out = {}
+    for name in pairs(r) do out[#out + 1] = name end
+    table.sort(out)
+    return out
+end
+
+-- A client with every 0.22.0 and 0.23.0 row On (Slim bars On in the options handed to the plan)
+-- and every 0.24.0 row set to `rows24`.
+function M24.client(rows24)
+    local rows = {}
+    local _, _, PE0 = T23.plan({})
+    for _, list in ipairs({ "ROWS", "ROWS23" }) do
+        for _, r in ipairs(PE0.Batch[list]) do rows[r.key] = 1 end
+    end
+    for _, r in ipairs(PE0.Batch.ROWS24) do rows[r.key] = rows24 end
+    return T23.plan(rows)
+end
+
+test("marks 0.24: rows Off, Plan.SlimRects and Plan.Rects are 0.23.0's", function()
+    local Plan, c, PE = T23.plan({})
+    local function each(fn)
+        for _, size in ipairs(T23.SIZES) do
+            for _, side in ipairs({ 0, 1 }) do
+                for _, look in ipairs({ 0, 1 }) do
+                    for _, moved in ipairs({ false, true }) do
+                        local o = TM.opts(size, side, { mapLook = look })
+                        if moved then o.charOffsets = { ["player bar"] = { x = 40, y = 30 }, ["target bar"] = { x = -20, y = 10 } } end
+                        fn(o, size .. "% side " .. side .. " look " .. look .. (moved and " moved" or ""))
+                    end
+                end
+            end
+        end
+    end
+    for _, rows in ipairs({ { b23Rest = 0, b22Timers = 0, b22Panels = 0 }, { b23Rest = 1, b22Timers = 1, b22Panels = 1 } }) do
+        for k, v in pairs(rows) do PE.db.options.ctrlLayout[k] = v end
+        local absent = {}
+        for _, r in ipairs(PE.Batch.ROWS24) do PE.db.options.ctrlLayout[r.key] = nil end
+        each(function(o, what) absent[what] = { Plan.SlimRects(o), Plan.Rects(o) } end)
+        M24.set(PE, "ROWS24", 0)
+        each(function(o, what)
+            eq(Plan.SlimRects(o), absent[what][1], what .. ": SlimRects")
+            eq(Plan.Rects(o), absent[what][2], what .. ": Rects")
+        end)
+        local want = {}
+        for i, n in ipairs(M24.SLIM_23) do want[i] = n end
+        if rows.b23Rest == 1 then table.insert(want, 5, "resting mark") end
+        eq(M24.names(Plan.SlimRects()), want, "the names with the 0.24.0 rows Off")
+    end
+    eq(Plan.SlimRects()["player bar"], { -516, 125, -236, 153 })
+    c:assertClean()
+end)
+
+test("marks 0.24: each mark's rectangle at its spot", function()
+    local Plan, c, PE = T23.plan({})
+    M24.set(PE, "ROWS24", 1)
+    local r = Plan.SlimRects()
+    for name, want in pairs(M24.SPOTS) do eq(r[name], want, name) end
+    -- The bars themselves are where they were.
+    eq(r["player bar"], { -516, 125, -236, 153 })
+    eq(r["target bar"], { 236, 125, 516, 153 })
+    eq(r["target boxes room"], { 236, 156, 376, 177 }, "the room is kept: the timers read it")
+    -- One row of debuffs while the game's timers are placed on the Right.
+    PE.db.options.ctrlLayout.b22Timers = 1
+    eq(Plan.SlimRects({ slim = 1, b22BarsSide = 1 })["target debuffs"], { 236, 156, 372, 177 })
+    eq(Plan.SlimRects({ slim = 1, b22BarsSide = 0 })["target debuffs"], { 236, 156, 372, 200 })
+    PE.db.options.ctrlLayout.b22Timers = 0
+    -- Plan.Rects lists the debuffs in place of the target boxes room.
+    local all = Plan.Rects({ slim = 1 })
+    eq(all["target boxes room"], nil, "the room is listed under the debuffs")
+    for name, want in pairs(M24.SPOTS) do eq(all[name], want, "Rects: " .. name) end
+    PE.db.options.ctrlLayout.b24Debuffs = 0
+    eq(Plan.Rects({ slim = 1 })["target boxes room"], { 236, 156, 376, 177 })
+    eq(Plan.Rects({ slim = 1 })["target debuffs"], nil)
+    PE.db.options.ctrlLayout.b24Debuffs = 1
+    -- Without Slim bars there is no mark at all.
+    for name in pairs(M24.SPOTS) do eq(Plan.Rects({ slim = 0 })[name], nil, "slim Off: " .. name) end
+    -- The numbers on Plan.MARKS, as the plan gives them.
+    local M = Plan.MARKS
+    eq({ M.gap, M.pvp, M.targetPvp, M.happy, M.combo, M.marker, M.mana, M.debuffs, M.totems, M.petPower, M.edge, M.totemGuard },
+        { 4, { w = 15, h = 15 }, { w = 12, h = 12, gap = 5 }, { w = 17, h = 17 }, { n = 5, size = 8, step = 10, gap = 5 },
+          { size = 17, gap = 5 }, { h = 4, gap = 2 }, { size = 21, gap = 2, perRow = 6, rows = 2 }, { n = 4, size = 17, gap = 2 },
+          { h = 3 }, { thin = 2, thick = 3 }, { w = 160, h = 45 } })
+    eq(M24.names(Plan.OPTIONAL_SLIM), { "combo points", "druid mana", "pet happiness", "pvp mark", "quest boss mark",
+        "raid marker", "resting mark", "target debuffs", "target pvp mark" })
+    eq(Plan.MarkOn("b24Combo"), true)
+    PE.db.options.ctrlLayout.b24Combo = 0
+    eq(Plan.MarkOn("b24Combo"), false)
+    -- Each side's marks move with its bar.
+    local left, right = {}, {}
+    for _, n in ipairs(Plan.ARRANGE_BY["player bar"].rects) do left[n] = true end
+    for _, n in ipairs(Plan.ARRANGE_BY["target bar"].rects) do right[n] = true end
+    for _, n in ipairs(M24.LEFT) do check(left[n], n .. " does not move with the player bar") end
+    for _, n in ipairs(M24.RIGHT) do check(right[n], n .. " does not move with the target bar") end
+    c:assertClean()
+end)
+
+test("marks 0.24: every row on, nothing new overlaps", function()
+    local Plan, c, PE = M24.client(1)
+    local checked = 0
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            for _, look in ipairs({ 0, 1 }) do
+                local what = size .. "% side " .. side .. " look " .. look
+                local o = TM.opts(size, side, { mapLook = look })
+                M24.set(PE, "ROWS24", 1)
+                local on = Plan.Rects(o)
+                M24.set(PE, "ROWS24", 0)
+                local off = Plan.Rects(o)
+                eq(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan)), {}, what .. ": new overlaps")
+                for name, q in pairs(on) do
+                    if not off[name] then
+                        check(M24.inside(Plan, q), what .. ": " .. name .. " is off the screen")
+                        checked = checked + 1
+                    end
+                end
+                for name in pairs(M24.SPOTS) do check(on[name] ~= nil, what .. ": no " .. name) end
+            end
+        end
+    end
+    check(checked >= 20 * 8, "too few new rectangles checked: " .. checked)
+    c:assertClean()
+end)
+
+test("marks 0.24: the marks move with their bar in Arrange", function()
+    local Plan, c, PE = M24.client(1)
+    local function offsets(r, names, bar)
+        local out = {}
+        for _, n in ipairs(names) do
+            local q, b = r[n], r[bar]
+            out[n] = { q[1] - b[1], q[2] - b[2], q[3] - b[1], q[4] - b[2] }
+        end
+        return out
+    end
+    for _, size in ipairs(T23.SIZES) do
+        M24.set(PE, "ROWS24", 1)
+        local base = Plan.Rects(TM.opts(size, 0))
+        -- A move of the player bar, with the target bar as its mirror (the way Arrange moves twins).
+        for _, move in ipairs({ { -20, 0 }, { 0, 10 } }) do
+            local what = size .. "% moved " .. move[1] .. "," .. move[2]
+            local o = TM.opts(size, 0)
+            o.charOffsets = { ["player bar"] = { x = move[1], y = move[2] }, ["target bar"] = { x = -move[1], y = move[2] } }
+            M24.set(PE, "ROWS24", 1)
+            local on = Plan.Rects(o)
+            for _, sideBar in ipairs({ { "player bar", M24.LEFT, 1 }, { "target bar", M24.RIGHT, -1 } }) do
+                local bar, names, sign = sideBar[1], sideBar[2], sideBar[3]
+                eq({ on[bar][1] - base[bar][1], on[bar][2] - base[bar][2] }, { sign * move[1], move[2] }, what .. ": the " .. bar .. " did not move")
+                eq(offsets(on, names, bar), offsets(base, names, bar), what .. ": a mark left the " .. bar)
+            end
+            M24.set(PE, "ROWS24", 0)
+            local off = Plan.Rects(o)
+            eq(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan)), {}, what .. ": new overlaps")
+        end
+    end
+    -- Moved far enough, the PvP mark reaches the LB + LT prompt, and the check says so (Arrange warns).
+    M24.set(PE, "ROWS24", 1)
+    local o = TM.opts(80, 0)
+    o.charOffsets = { ["player bar"] = { x = 40, y = 30 } }
+    check(M24.pairs(Plan.Rects(o), Plan)["LB+LT prompt + pvp mark"], "no overlap of the PvP mark with the LB + LT prompt")
+    c:assertClean()
+end)
+
+test("marks 0.24: with the timers on the right, the debuffs keep one row", function()
+    local Plan, c, PE = M24.client(1)
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            local o = TM.opts(size, side)
+            local r = Plan.Rects(o)
+            local d = r["target debuffs"]
+            eq(d[4] - d[2], side == 1 and 21 or 44, size .. "% side " .. side .. ": rows")
+            if side == 1 then
+                check(r["buff timer bars"][2] >= d[4], size .. "%: the buff timer bars are not over the debuffs")
+            end
+        end
+    end
+    -- The timers not placed (row Off): two rows on either side.
+    PE.db.options.ctrlLayout.b22Timers = 0
+    local d = Plan.Rects(TM.opts(100, 1))["target debuffs"]
+    eq(d[4] - d[2], 44)
+    c:assertClean()
+end)
+
+test("marks 0.24: the zzz's room is there with either b23Rest or b24States On", function()
+    local Plan, c, PE = T23.plan({})
+    for _, case in ipairs({ { 0, 0, false }, { 1, 0, true }, { 0, 1, true }, { 1, 1, true } }) do
+        PE.db.options.ctrlLayout.b23Rest, PE.db.options.ctrlLayout.b24States = case[1], case[2]
+        local q = Plan.SlimRects()["resting mark"]
+        local what = "b23Rest " .. case[1] .. " b24States " .. case[2]
+        if case[3] then eq(q, M24.SPOTS["resting mark"], what) else eq(q, nil, what) end
+        -- The zzz itself still follows b23Rest alone.
+        eq(Plan.RestOn(), case[1] == 1, what .. ": RestOn")
+    end
     c:assertClean()
 end)
 

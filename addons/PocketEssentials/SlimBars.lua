@@ -20,6 +20,11 @@ local ADDON_NAME, PE = ...
 --   PE.SlimBars:Status()  nil while fine or stopped; else why the bars are off.
 --   PE.SlimBars:SetNames(mode)  0.20.0: whole names (anything but 0) or first names (0) on
 --                         every bar that shows, at once.
+--   PE.SlimBars.Running() 0.24.0: whether the bars show now.
+--   PE.SlimBars.Redraw(key)  0.24.0: a shown bar reads its colour and health again.
+--
+-- 0.24.0: the marks (SlimMarks.lua) start at the end of a Start and stop with the bars; the
+-- health number and the health colour ask them first (Marks.Word, Marks.Colour).
 --
 -- It is part of Controller layout (error key "ctrlLayout") behind that feature's row
 -- "Slim bars", Off by default; ControllerLayout.lua calls this file only in a session
@@ -293,6 +298,16 @@ local function PlainNumber(v)
     return not IsSecret(v) and type(v) == "number"
 end
 
+-- 0.24.0: one of the marks' functions (SlimMarks.lua, which loads after this file), looked up at
+-- call time: true and its answers, or false when it is not there or raised. With every mark's
+-- row Off they answer at once and call nothing of the game's.
+local function MarksCall(name, ...)
+    local marks = PE.SlimMarks
+    local fn = type(marks) == "table" and marks[name] or nil
+    if type(fn) ~= "function" then return false end
+    return pcall(fn, ...)
+end
+
 -- True for a plain nil (a hidden value is never compared, not even with nil).
 local function Nothing(v)
     return not IsSecret(v) and v == nil
@@ -366,7 +381,14 @@ local function UpdateHealth(bar)
     if not (okMax and okNow) or Nothing(most) or Nothing(now) then return end
     local ok = Widget("StatusBar:SetMinMaxValues (health)", bar.health, "SetMinMaxValues", 0, most)
     ok = Widget("StatusBar:SetValue (health)", bar.health, "SetValue", now) and ok
-    if bar.value then ok = Widget("FontString:SetText (the health number)", bar.value, "SetText", now) and ok end
+    if bar.value then
+        ok = Widget("FontString:SetText (the health number)", bar.value, "SetText", now) and ok
+        -- 0.24.0 (rows b24Marks, b24States): "Dead", "Ghost" or "Unconscious" in place of the number.
+        local okWord, word = MarksCall("Word", unit)
+        if okWord and not IsSecret(word) and type(word) == "string" then
+            Widget("FontString:SetText (a word for the health number)", bar.value, "SetText", word)
+        end
+    end
     Mark(bar, "health", ok)
 end
 
@@ -501,6 +523,9 @@ local function UpdateColour(bar)
             if okTap and not IsSecret(tapped) and tapped == true then c = COLOUR.tapped end
         end
     end
+    -- 0.24.0 (rows b24Elite, b24States): a neutral monster's yellow, an offline player's grey.
+    local okColour, picked = MarksCall("Colour", bar.def.unit, c)
+    if okColour and not IsSecret(picked) and type(picked) == "table" then c = picked end
     if bar.colour ~= c then
         bar.colour = c
         if not bar.stopped.health then bar.health:SetStatusBarColor(c[1], c[2], c[3]) end
@@ -977,6 +1002,7 @@ StopNow = function(why, keepGame)
     if running then
         running = false
         Unregister()
+        MarksCall("Stop") -- 0.24.0: every mark's events dropped, its frames hidden
         if restMark then restMark:Hide() end
         restShown = false
         if cast then
@@ -1046,6 +1072,7 @@ local function StartNow(plan)
     holder:Show()
     RefreshAll()
     RefreshRest()
+    MarksCall("Start") -- 0.24.0: the marks whose row is On (SlimMarks.lua)
     -- Only now, with our bars showing, do the game's frames go.
     HideGame(false)
     PlaceGuards()
@@ -1114,6 +1141,22 @@ end
 
 Slim["Status"] = function()
     return status
+end
+
+-- 0.24.0: whether the bars show and follow the game's events now (SlimMarks.lua asks).
+Slim["Running"] = function()
+    return running
+end
+
+-- 0.24.0: a shown bar reads its colour and its health again (our own frames only), so a mark's row
+-- turned Off gives the colour and the number back at once. key: a bar's key ("target", "pet",
+-- "tot", "player"); also taken as Slim:Redraw(key).
+Slim["Redraw"] = function(a, b)
+    local key = (a == Slim) and b or a
+    local bar = running and type(key) == "string" and bars[key] or nil
+    if not (bar and bar.shown) then return end
+    UpdateColour(bar)
+    UpdateHealth(bar)
 end
 
 -- 0.20.0: the row "Names on the bars" was tapped (mode 0 First name, else Whole name). Every

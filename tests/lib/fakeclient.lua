@@ -209,7 +209,8 @@ function Client.new(opts)
         mounts = {},                 -- the mount journal: { { id =, name =, icon =, usable =, favourite =, collected = }, ... }
         mounted = nil,               -- the id of the mount the player is on, or nil
         resting = false,             -- IsResting()
-        group = "none",              -- "none" | "party" | "raid"
+        class = "WARRIOR",           -- UnitClassBase("player"): the class's file name; nil: no answer
+        group = "none",             -- "none" | "party" | "raid"
         channels = {},               -- { { id = 1, name = "General", disabled = false }, ... }
         guild = nil,                 -- guild name, or nil
         player = { map = nil, x = 0, y = 0, facing = 0 },   -- map nil: no position (loading screen)
@@ -2858,6 +2859,19 @@ function Client.new(opts)
         return Open("UnitCanAttack", u ~= nil and u.attackable == true)
     end)
     UnitFn("UnitIsTapDenied", function(unit) local u = world.units[unit] return u ~= nil and u.tapped == true end)
+    -- 0.24.0 (UnitDocumentation.lua:930-946): the class's file name and its number; nothing when
+    -- world.class is nil; hidden when a test says so (unitAnswerHidden, as identity restricted).
+    -- Logged in c.calls, so a test can see when the class is read.
+    if snap.global.UnitClassBase then
+        local CLASS_ID = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
+        Global("UnitClassBase", function(unit)
+            if world.unitCallFails.UnitClassBase then error("UnitClassBase failed", 2) end
+            local u = world.units[unit]
+            local file = (u and u.class) or (unit == "player" and world.class) or nil
+            if file == nil then return end
+            return Open("UnitClassBase", file), CLASS_ID[file] or 0
+        end, true)
+    end
     -- :828-852 and :870-894. Nothing while the unit casts nothing. isTradeskill (the sixth answer)
     -- is never hidden; the name, the text, the picture and the two times may be.
     UnitFn("UnitCastingInfo", function(unit)

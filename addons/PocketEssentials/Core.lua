@@ -211,6 +211,16 @@ function PE:Debug(key, text)
     DebugWrite(line)
 end
 
+-- 0.24.0: the 0.24.0 batch rows' line (Batch.Line24) is 214 characters with its fourteen rows,
+-- more than a debug line holds, so it has a limit of its own and is written whole. Only that line.
+local DEBUG_BATCH_LINE_MAX = 300
+local function DebugBatchLine(text)
+    if not PE.debugOn or not debugStore then return end
+    local line = DebugStamp() .. " core: " .. tostring(text)
+    if #line > DEBUG_BATCH_LINE_MAX then line = line:sub(1, DEBUG_BATCH_LINE_MAX) end
+    DebugWrite(line)
+end
+
 function PE:DebugCount()
     return debugStore and #debugStore.lines or 0
 end
@@ -293,6 +303,7 @@ local function DebugSessionStart()
     if PE.Batch then
         PE:Debug("core", PE.Batch.Line())
         PE:Debug("core", PE.Batch.Line23())
+        DebugBatchLine(PE.Batch.Line24())
     end
 end
 
@@ -324,6 +335,7 @@ function PE:SetDebug(on)
         if PE.Batch then
             PE:Debug("core", PE.Batch.Line())
             PE:Debug("core", PE.Batch.Line23())
+            DebugBatchLine(PE.Batch.Line24())
         end
     end
     self:RefreshSettings()

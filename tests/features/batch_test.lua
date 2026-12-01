@@ -123,7 +123,7 @@ end)
 test("batch: with the Debug log on, a login writes the batch line once, under core", function()
     local c, PE = T.new({ saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 }, options = { ctrlLayout = { b22Mount = 1 } } } })
     local lines = loginLines(c)
-    eq(#lines, 2)
+    eq(#lines, 3)
     check(lines[1]:match("^%d%d:%d%d:%d%d%.%d%d%d core: ") ~= nil, lines[1])
     check(lines[1]:find(PE.Batch.Line(), 1, true), "not the batch line: " .. lines[1])
     check(lines[2]:find(PE.Batch.Line23(), 1, true), "not the 0.23.0 line: " .. lines[2])
@@ -202,10 +202,10 @@ test("batch: the rows' line is written when the Debug log is switched on, not on
     eq(#loginLines(c), 0, "a line with the log off")
     PE:SetDebug(true)
     local lines = loginLines(c)
-    eq(#lines, 2)
+    eq(#lines, 3)
     check(lines[1]:find("batch: 0.22.0 rows: b22Empty=on b22Arrows=off", 1, true) ~= nil, lines[1])
     local all = rawget(c.env, "PocketEssentialsDB").debug.lines
-    check(all[#all - 2]:find("---- debug log switched on ----", 1, true) ~= nil, "not right after the header")
+    check(all[#all - 3]:find("---- debug log switched on ----", 1, true) ~= nil, "not right after the header")
 end)
 
 local KEYS23 = { "b23Options", "b23Wheels", "b23Rest" }
@@ -262,10 +262,92 @@ end)
 test("batch 0.23: the login writes both lines", function()
     local c, PE = T.new({ saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 }, options = { ctrlLayout = { b23Rest = 1 } } } })
     local lines = loginLines(c)
-    eq(#lines, 2)
+    eq(#lines, 3) -- 0.24.0: a third line, after these two
     check(lines[1]:find(PE.Batch.Line(), 1, true), lines[1])
     check(lines[2]:find("batch: 0.23.0 rows: b23Options=off b23Wheels=off b23Rest=on", 1, true), lines[2])
     eq(PE.Batch.Line23(), "batch: 0.23.0 rows: b23Options=off b23Wheels=off b23Rest=on")
+end)
+
+local KEYS24 = { "b24Questie", "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast",
+    "b24PetPower", "b24Totems", "b24States", "b24Debuffs", "b24BarsHigh", "b24StepAside" }
+local LABELS24 = { "QuestieDB warning", "Combo points", "Pet happiness", "Aggro edge", "Elite, rare and level colour",
+    "PvP flag", "Raid marker, quest boss, Dead", "Cast bar icon and shield", "Pet power and attacking", "Totems",
+    "In combat and other states", "Your debuffs on the target", "The game's bars above the map (reload)",
+    "Step aside without the Gamepad UI" }
+
+test("batch 0.24: the fourteen rows are Off on a fresh login, under a 0.24.0 heading after the 0.23.0 rows", function()
+    local c, PE = T.new({})
+    eq(PE.Batch.VERSION24, "0.24.0")
+    eq(#PE.Batch.ROWS24, 14)
+    for i, key in ipairs(KEYS24) do
+        eq(PE.Batch.ROWS24[i].key, key)
+        eq(PE.Batch.On(key), false, key)
+        eq(opts(PE)[key], 0, key)
+    end
+    PE:OpenSettings("controller")
+    c:advance(0.2)
+    local texts = settingsTexts(c)
+    local last = indexOf(texts, "Resting zzz")
+    check(last ~= nil, "no last 0.23.0 row")
+    local heading = indexOf(texts, "0.24.0")
+    check(heading and heading > last, "no 0.24.0 heading after the 0.23.0 rows: " .. table.concat(texts, " | "))
+    local everything = indexOf(texts, "Everything in 0.24.0")
+    check(everything and everything > heading, "no Everything in 0.24.0 row")
+    for _, label in ipairs(LABELS24) do
+        local at = indexOf(texts, label)
+        check(at ~= nil, "no row " .. label .. ": " .. table.concat(texts, " | "))
+        check(at > everything, "row " .. label .. " is out of order")
+        everything = at
+    end
+    c:assertClean()
+end)
+
+test("batch 0.24: Turn all on flips only the 0.24.0 rows", function()
+    local c, PE = T.new({})
+    PE:OpenSettings("controller")
+    c:advance(0.2)
+    local mod = PE:GetModule("ctrlLayout")
+    local row
+    for _, o in ipairs(mod.options) do if o.label == "Everything in 0.24.0" then row = o end end
+    check(row ~= nil, "no Everything in 0.24.0 row")
+    eq({ row.buttons[1].label, row.buttons[2].label }, { "Turn all on", "Turn all off" })
+    opts(PE).b23Rest = 1
+    PE:Safe("ctrlLayout", row.buttons[1].action, mod)
+    for _, key in ipairs(KEYS24) do eq(opts(PE)[key], 1, key) end
+    for _, key in ipairs(KEYS) do eq(opts(PE)[key], 0, key) end
+    eq({ opts(PE).b23Options, opts(PE).b23Wheels, opts(PE).b23Rest }, { 0, 0, 1 })
+    PE:Safe("ctrlLayout", row.buttons[2].action, mod)
+    for _, key in ipairs(KEYS24) do eq(opts(PE)[key], 0, key) end
+    eq({ opts(PE).b23Options, opts(PE).b23Wheels, opts(PE).b23Rest }, { 0, 0, 1 })
+    eq(#PE.errors, 0)
+end)
+
+test("batch 0.24: the login writes three lines", function()
+    local c, PE = T.new({ saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 } } })
+    local lines = loginLines(c)
+    eq(#lines, 3)
+    check(lines[1]:find(PE.Batch.Line(), 1, true), lines[1])
+    check(lines[2]:find(PE.Batch.Line23(), 1, true), lines[2])
+    local words = {}
+    for _, key in ipairs(KEYS24) do words[#words + 1] = key .. "=off" end
+    local want = "batch: 0.24.0 rows: " .. table.concat(words, " ")
+    eq(PE.Batch.Line24(), want)
+    check(lines[3]:find(want, 1, true), "not the whole 0.24.0 line: " .. lines[3])
+    check(lines[3]:sub(-#want) == want, "something after the 0.24.0 line: " .. lines[3])
+    c:assertClean()
+end)
+
+test("batch 0.24: only the game's bars above the map needs a reload", function()
+    local _, PE = T.new({})
+    local reload = {}
+    for _, r in ipairs(PE.Batch.ROWS24) do
+        check(r.reload == true or r.reload == false, r.key .. ": reload is not true or false")
+        if r.reload then reload[#reload + 1] = r.key end
+    end
+    eq(reload, { "b24BarsHigh" })
+    for i, r in ipairs(PE.Batch.ROWS24) do
+        eq(r.label .. (r.reload and " (reload)" or ""), LABELS24[i])
+    end
 end)
 
 return { known = KNOWN_FAILURES }

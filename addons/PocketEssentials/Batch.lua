@@ -38,6 +38,27 @@ Batch.ROWS23 = {
     { key = "b23Rest", label = "Resting zzz", reload = false },
 }
 
+-- 0.24.0 (spec 2026-11-30-0.24.0-batch.md): fourteen more rows, under their own heading, Off until
+-- tried on the device. The marks' rows (b24Combo to b24Debuffs) only draw on the slim bars
+-- (SlimMarks.lua).
+Batch.VERSION24 = "0.24.0"
+Batch.ROWS24 = {
+    { key = "b24Questie", label = "QuestieDB warning", reload = false },
+    { key = "b24Combo", label = "Combo points", reload = false },
+    { key = "b24Happy", label = "Pet happiness", reload = false },
+    { key = "b24Aggro", label = "Aggro edge", reload = false },
+    { key = "b24Elite", label = "Elite, rare and level colour", reload = false },
+    { key = "b24PvP", label = "PvP flag", reload = false },
+    { key = "b24Marks", label = "Raid marker, quest boss, Dead", reload = false },
+    { key = "b24Cast", label = "Cast bar icon and shield", reload = false },
+    { key = "b24PetPower", label = "Pet power and attacking", reload = false },
+    { key = "b24Totems", label = "Totems", reload = false },
+    { key = "b24States", label = "In combat and other states", reload = false },
+    { key = "b24Debuffs", label = "Your debuffs on the target", reload = false },
+    { key = "b24BarsHigh", label = "The game's bars above the map", reload = true },
+    { key = "b24StepAside", label = "Step aside without the Gamepad UI", reload = false },
+}
+
 local listeners = {} -- [key] = { fn, ... }
 
 local function Saved()
@@ -98,3 +119,7 @@ end
 function Batch.Line() return LineOf(Batch.VERSION, Batch.ROWS) end
 
 function Batch.Line23() return LineOf(Batch.VERSION23, Batch.ROWS23) end
+
+-- 214 characters with the fourteen rows, longer than a debug line: Core.lua writes it with a
+-- limit of its own (DebugBatchLine).
+function Batch.Line24() return LineOf(Batch.VERSION24, Batch.ROWS24) end

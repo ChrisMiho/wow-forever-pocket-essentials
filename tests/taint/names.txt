@@ -558,6 +558,7 @@ DEBUG_CAP	-
 DEFAULTS	-
 DashedBox	-
 DebuffFrame	-
+DebugBatchLine	-
 DebugCard	-
 DebugCompact	-
 DebugCount	-
@@ -591,6 +592,7 @@ DpadByDirection	-
 DpadGlyph	-
 DrawArrow	-
 DrawPortrait	-
+Drop	-
 DropCount	-
 DropFocus	-
 DropNote	-
@@ -667,6 +669,7 @@ FirstStop	-
 Fit	-
 FitLabel	-
 FitName	-
+Fits	-
 FlushCombatQueue	-
 FlushQuiet	-
 Fmt	-
@@ -773,6 +776,7 @@ GroupOf	-
 GroupOfBar	-
 Grow	-
 Guard	-
+Guarded	-
 GuidedAfterLogin	-
 GuidedAtLogout	-
 GuidedFightEnd	-
@@ -918,6 +922,7 @@ LeftInputPrompt	-
 LeftShoulderBackground	-
 Line	-
 Line23	-
+Line24	-
 LineHeight	-
 LineOf	-
 List	-
@@ -947,6 +952,7 @@ Login	-
 Loot	-
 LowerMapFrame	-
 MANA	-
+MARKS	-
 MESSAGE_MAX	-
 MainButton	-
 MainChatWindow	-
@@ -970,10 +976,12 @@ MapPortrait	-
 MapScale	-
 Mark	-
 MarkAll	-
+MarkOn	-
 MarkPart	-
 MarkSection	-
 MarkWhole	-
 MarkWritten	-
+MarksCall	-
 Measure	-
 MeasureCounters	-
 MeasureEnd	-
@@ -1161,6 +1169,7 @@ PanelLift	-
 PanelSize	-
 PanelsOn	-
 ParentOf	-
+Part	-
 Party	-
 PassDone	-
 PassOver	-
@@ -1305,6 +1314,7 @@ QuickState	-
 REST	-
 ROWS	-
 ROWS23	-
+ROWS24	-
 Raid	-
 RaiseTestError	-
 RangeIndicator	-
@@ -1344,6 +1354,7 @@ Rect	-
 RectAt	-
 RectText	-
 Rects	-
+Redraw	-
 RefreshAside	-
 RefreshCast	-
 RefreshChecked	-
@@ -1414,6 +1425,7 @@ Round3	-
 RoundButton	-
 Row	-
 RowName	-
+RowOn	-
 RowStops	-
 RowY	-
 RunAllSafe	-
@@ -1424,6 +1436,7 @@ RunOne	-
 RunOutOfCombat	-
 RunSweep	-
 RunTrial	-
+Running	-
 SLIM	-
 Safe	-
 SafeList	-
@@ -1607,6 +1620,7 @@ StartHold	-
 StartInSteps	-
 StartMeasure	-
 StartOver	-
+StartPart	-
 StartPass	-
 StartRecording	-
 StartRefusal	-
@@ -1630,6 +1644,7 @@ StopFace	-
 StopHold	-
 StopMeasure	-
 StopNow	-
+StopPart	-
 StopReason	-
 StopRecording	-
 StopTabFlash	-
@@ -1717,6 +1732,7 @@ Top	-
 TopAnchor	-
 TopCenteredAnchor	-
 Total	-
+Totems	-
 Touch	-
 Tracked	-
 Tracking	-
@@ -1770,6 +1786,7 @@ UsesTouch	-
 Utility	-
 VERSION	-
 VERSION23	-
+VERSION24	-
 ValidPin	-
 Value	-
 Values	-
@@ -1827,6 +1844,7 @@ WillPage	-
 WinOpts	-
 WindowCount	-
 WithCommas	-
+Word	-
 WorldMapFrame	-
 WriteCVar	-
 WriteHints	-
@@ -1910,6 +1928,20 @@ b22Wrote	-
 b23Options	-
 b23Rest	-
 b23Wheels	-
+b24Aggro	-
+b24BarsHigh	-
+b24Cast	-
+b24Combo	-
+b24Debuffs	-
+b24Elite	-
+b24Happy	-
+b24Marks	-
+b24PetPower	-
+b24PvP	-
+b24Questie	-
+b24States	-
+b24StepAside	-
+b24Totems	-
 back	-
 backing	-
 backingRects	-
@@ -1937,6 +1969,7 @@ bottom	-
 box	-
 buffIconsW	-
 buffs	-
+build	-
 button	-
 buttons	-
 bx	-
@@ -1956,6 +1989,7 @@ casts	-
 cd	-
 ceil	-
 center	-
+centred	-
 challenge	-
 change	-
 channel	-
@@ -2646,6 +2680,7 @@ ui	-
 undo	-
 undoSignals	-
 unit	-
+unitEvents	-
 unknown	-
 unnamed	-
 unpack	-

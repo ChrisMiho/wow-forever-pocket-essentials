@@ -32,5 +32,6 @@ ControllerLayout.lua
 MapLook.lua
 FaceBars.lua
 SlimBars.lua
+SlimMarks.lua
 Arrange.lua
 ErrorCatcher.lua

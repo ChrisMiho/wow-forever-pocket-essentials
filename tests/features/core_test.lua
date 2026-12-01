@@ -540,16 +540,17 @@ test("debug: while on, lines are stored in order as HH:MM:SS.mmm key: text", fun
     PE:Debug("probe", "first")
     PE:Debug("probe", "second")
     local lines = debugOf(c).lines
-    eq(#lines, 5)
-    eq(PE:DebugCount(), 5)
-    eq(debugOf(c).next, 6)
+    eq(#lines, 6)
+    eq(PE:DebugCount(), 6)
+    eq(debugOf(c).next, 7)
     check(lines[1]:find(LINE .. "core: %-%-%-%- debug log switched on %-%-%-%- "), "no header line: " .. lines[1])
     check(lines[1]:find("addon=0.0.0-test", 1, true), "the header does not give the addon version: " .. lines[1])
     check(lines[1]:find("features=none", 1, true), "the header does not list the features on: " .. lines[1])
     check(lines[2]:find(LINE .. "core: batch: 0%.22%.0 rows: "), "no batch rows line: " .. lines[2])
     check(lines[3]:find(LINE .. "core: batch: 0%.23%.0 rows: "), "no 0.23.0 batch rows line: " .. lines[3])
-    check(lines[4]:find(LINE .. "probe: first$"), "unexpected line: " .. lines[4])
-    check(lines[5]:find(LINE .. "probe: second$"), "unexpected line: " .. lines[5])
+    check(lines[4]:find(LINE .. "core: batch: 0%.24%.0 rows: .*b24StepAside=off$"), "no whole 0.24.0 batch rows line: " .. lines[4])
+    check(lines[5]:find(LINE .. "probe: first$"), "unexpected line: " .. lines[5])
+    check(lines[6]:find(LINE .. "probe: second$"), "unexpected line: " .. lines[6])
 end)
 
 -- Spec "Size": "each cut at 200 characters" (Core.lua DEBUG_LINE_MAX).
@@ -558,10 +559,10 @@ test("debug: a line is cut at 200 characters", function()
     PE:SetDebug(true)
     PE:Debug("probe", string.rep("x", 500))
     PE:Debug("probe", "short")
-    local lines = debugOf(c).lines -- the header and the two batch rows' lines first
-    eq(#lines[4], 200)
-    check(lines[4]:find(LINE .. "probe: x+$"), "the cut line lost its start: " .. lines[4]:sub(1, 40))
-    check(#lines[5] < 200, "a short line was padded")
+    local lines = debugOf(c).lines -- the header and the three batch rows' lines first
+    eq(#lines[5], 200)
+    check(lines[5]:find(LINE .. "probe: x+$"), "the cut line lost its start: " .. lines[5]:sub(1, 40))
+    check(#lines[6] < 200, "a short line was padded")
 end)
 
 -- 0.16.4 (spec 2026-11-24-0.16.4-cleanup.md, 8): 6,000 lines, a plain list oldest first. When
@@ -587,24 +588,24 @@ test("debug 0.16.4: the cap is 6,000 and the log is a plain list, next one past 
     PE:SetDebug(true)
     for i = 1, 5 do PE:Debug("probe", "line " .. i) end
     local store = debugOf(c)
-    eq(#store.lines, 8) -- the header and the two batch rows' lines, then the five
-    eq(store.next, 9)
+    eq(#store.lines, 9) -- the header and the three batch rows' lines, then the five
+    eq(store.next, 10)
 end)
 
 test("debug 0.16.4: when full, each session's start, the marks, the snapshots and the newest lines stay; the middle goes and the log says so", function()
     local lines = {}
-    -- CAP - 4: switching the log on writes three lines (the header and the two batch rows' lines).
-    for i = 1, CAP - 4 do lines[i] = stamped(i, "probe", "old " .. i) end
+    -- CAP - 5: switching the log on writes four lines (the header and the three batch rows' lines).
+    for i = 1, CAP - 5 do lines[i] = stamped(i, "probe", "old " .. i) end
     lines[1] = stamped(1, "core", SESSION .. " one")
     lines[500] = stamped(500, "mark", "==== section 1 ====")
     lines[700] = stamped(700, "snapshot", "==== snapshot 1 ====")
     lines[701] = stamped(701, "snapshot", "piece: map shown")
     lines[1000] = stamped(1000, "core", SESSION .. " two")
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 3 }
+    db.debug = { on = false, lines = lines, next = CAP - 4 }
     local c, PE = T.new({ saved = db })
-    eq(PE:DebugCount(), CAP - 4)
-    PE:SetDebug(true)                      -- lines CAP - 3 to CAP - 1: a session start of its own
+    eq(PE:DebugCount(), CAP - 5)
+    PE:SetDebug(true)                      -- lines CAP - 4 to CAP - 1: a session start of its own
     PE:Debug("probe", "the line that fills it")
     local store = debugOf(c)
     local got = store.lines
@@ -625,10 +626,11 @@ test("debug 0.16.4: when full, each session's start, the marks, the snapshots an
     -- The newest 3,000 lines are untouched and in order; the last is the newest.
     local n = #got
     check(got[n]:find("probe: the line that fills it", 1, true), "the newest line is not last: " .. got[n])
-    check(got[n - 1]:find("batch: 0.23.0 rows: ", 1, true), "the 0.23.0 batch rows' line before it is gone")
-    check(got[n - 2]:find("batch: 0.22.0 rows: ", 1, true), "the batch rows' line before it is gone")
-    check(got[n - 3]:find("debug log switched on", 1, true), "the line before it is gone")
-    for back = 4, TAIL - 1 do
+    check(got[n - 1]:find("batch: 0.24.0 rows: ", 1, true), "the 0.24.0 batch rows' line before it is gone")
+    check(got[n - 2]:find("batch: 0.23.0 rows: ", 1, true), "the 0.23.0 batch rows' line before it is gone")
+    check(got[n - 3]:find("batch: 0.22.0 rows: ", 1, true), "the batch rows' line before it is gone")
+    check(got[n - 4]:find("debug log switched on", 1, true), "the line before it is gone")
+    for back = 5, TAIL - 1 do
         local want = lines[CAP - back]
         if got[n - back] ~= want then error("the newest part is out of order " .. back .. " from the end: " .. tostring(got[n - back])) end
     end
@@ -641,10 +643,10 @@ end)
 
 test("debug 0.16.4: a second fill adds the earlier note's count to the new one", function()
     local lines = {}
-    for i = 1, CAP - 4 do lines[i] = stamped(i, "probe", "old " .. i) end -- three lines from switching on
+    for i = 1, CAP - 5 do lines[i] = stamped(i, "probe", "old " .. i) end -- four lines from switching on
     lines[1] = stamped(1, "core", SESSION)
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 3 }
+    db.debug = { on = false, lines = lines, next = CAP - 4 }
     local c, PE = T.new({ saved = db })
     PE:SetDebug(true)
     PE:Debug("probe", "fills it")
@@ -675,11 +677,11 @@ end)
 test("debug 0.16.4: with many sessions the oldest starts go too, and a note says so first", function()
     local lines = {}
     local per = 70 -- 43 sessions in the older half: more starts than its share holds
-    for i = 1, CAP - 4 do -- three lines from switching on
+    for i = 1, CAP - 5 do -- four lines from switching on
         lines[i] = (i % per == 1) and stamped(i, "core", SESSION .. " s" .. math.ceil(i / per)) or stamped(i, "probe", "old " .. i)
     end
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 3 }
+    db.debug = { on = false, lines = lines, next = CAP - 4 }
     local c, PE = T.new({ saved = db })
     PE:SetDebug(true)
     PE:Debug("probe", "fills it")
@@ -1063,7 +1065,7 @@ test("debug: the Debug log tab has the switch (off), the line count, Save and Em
     eq(debugOf(c).on, true)
     buttons, texts = pageOf(c, panel)
     check(buttons["On"] and not buttons["Off"], "the switch does not read On after the tap")
-    check(hasText(texts, "3 of 6,000 lines"), "the count was not redrawn after the switch") -- the header and the two batch rows' lines
+    check(hasText(texts, "4 of 6,000 lines"), "the count was not redrawn after the switch") -- the header and the three batch rows' lines
     c:click(buttons["On"])
     c:advance(0.1)
     eq(PE.debugOn, false)
@@ -1079,7 +1081,7 @@ test("debug: Save reloads once; Empty empties the log and the count, and leaves 
     PE:LogError("bags", "a recorded problem")
     local panel = debugPage(c, PE)
     local buttons, texts = pageOf(c, panel)
-    check(hasText(texts, "5 of 6,000 lines"), "the count is not the number of lines held")
+    check(hasText(texts, "6 of 6,000 lines"), "the count is not the number of lines held")
     local before = #c:callsTo("C_UI.Reload")
     c:click(buttons["Save"])
     eq(#c:callsTo("C_UI.Reload") - before, 1, "reloads from one tap")
@@ -1099,17 +1101,17 @@ test("debug: a logged line does not redraw the settings window; the count is fre
     local c, PE = T.new({})
     PE:SetDebug(true)
     local panel = debugPage(c, PE)
-    check(hasText(select(2, pageOf(c, panel)), "3 of 6,000 lines"), "unexpected count at first")
+    check(hasText(select(2, pageOf(c, panel)), "4 of 6,000 lines"), "unexpected count at first")
     local asked = 0
     local refresh = PE.RefreshSettings
     PE.RefreshSettings = function(...) asked = asked + 1 return refresh(...) end
     for i = 1, 20 do PE:Debug("probe", "line " .. i) end
     c:advance(1)
     eq(asked, 0, "PE:Debug asked for a redraw")
-    check(hasText(select(2, pageOf(c, panel)), "3 of 6,000 lines"), "the page was redrawn for a logged line")
+    check(hasText(select(2, pageOf(c, panel)), "4 of 6,000 lines"), "the page was redrawn for a logged line")
     PE:CloseSettings()
     panel = debugPage(c, PE)
-    check(hasText(select(2, pageOf(c, panel)), "23 of 6,000 lines"), "the count is stale after reopening the page")
+    check(hasText(select(2, pageOf(c, panel)), "24 of 6,000 lines"), "the count is stale after reopening the page")
 end)
 
 return { known = KNOWN_FAILURES }
