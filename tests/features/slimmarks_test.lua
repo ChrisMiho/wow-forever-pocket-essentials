@@ -1147,7 +1147,7 @@ local function comboBar(c, frame)
     end
 end
 
-test("combo: a rogue's five points fill from UnitPower, a hidden count goes in as it came", function()
+test("combo: a rogue's five points fill from GetComboPoints, a hidden count goes in as it came", function()
     local c, PE, Slim = targetClient("ROGUE", { b24Combo = 1 }, function(x) x.world.units.player.comboPoints = 0 end)
     check(Slim:Start() == true, "Slim bars did not start")
     local frame = marksOf(Slim).combo
@@ -1187,6 +1187,17 @@ test("combo: a rogue's five points fill from UnitPower, a hidden count goes in a
         eq(s.barValue, n, "points " .. n)
     end
     c:fire("UNIT_POWER_FREQUENT", "target", "COMBO_POINTS") -- not the player's
+    -- Read as the game's camelot combo frames read them, on their events.
+    local asked = c:callsTo("GetComboPoints")
+    check(#asked >= 6, "GetComboPoints was not asked")
+    for _, call in ipairs(asked) do eq({ call.args[1], call.args[2] }, { "player", "target" }) end
+    for i, ev in ipairs({ { "UNIT_POWER_UPDATE", "player", "COMBO_POINTS" }, { "UNIT_POWER_POINT_CHARGE", "player" },
+        { "UNIT_MAXPOWER", "player", "COMBO_POINTS" }, { "COMBO_TARGET_CHANGED" }, { "PLAYER_ENTERING_WORLD" } }) do
+        c.world.units.player.comboPoints = i - 1
+        c:fire(unpack(ev))
+        eq(s.barValue, i - 1, ev[1])
+    end
+    eq(frame:IsVisible(), true, "after PLAYER_ENTERING_WORLD")
     -- A new target: read again.
     c.world.units.player.comboPoints = 0
     setTarget(c, hostile({ name = "Gnoll" }))
@@ -1243,6 +1254,7 @@ test("combo: a warrior gets nothing made", function()
         eq(#markFrames(c), 0, class .. ": frames")
         eq(eventsHeld(c), 0, class .. ": events")
         eq(noted(c, "b24Combo: not for a " .. class .. ", nothing made"), 1, class)
+        eq(#c:callsTo("GetComboPoints"), 0, class .. ": GetComboPoints")
         eq(rowLines(c, "^combo:"), 0, class .. ": lines")
         c:assertClean()
     end
@@ -1441,6 +1453,20 @@ test("marks: the quest-boss mark and \"Dead\" in place of the number; Off gives 
     c.world.units.target.dead = true
     c:fire("UNIT_HEALTH", "target")
     eq(tostring(bar.value:GetText()), "Dead")
+    -- One line for the change, none for more health events, one for coming back.
+    eq(noted(c, "marks: quest boss yes, dead yes, marker none"), 1, "the line for the death")
+    c:fire("UNIT_HEALTH", "target")
+    c:fire("UNIT_HEALTH", "player")
+    eq(noted(c, "marks: quest boss yes, dead yes, marker none"), 1, "said again")
+    c.world.units.target.health = 40
+    c.world.units.target.dead = false
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "40")
+    eq(noted(c, "marks: quest boss yes, dead no, marker none"), 2, "the line for coming back")
+    c.world.units.target.health = 0
+    c.world.units.target.dead = true
+    c:fire("UNIT_HEALTH", "target")
+    eq(noted(c, "marks: quest boss yes, dead yes, marker none"), 2)
     -- A dead one targeted: the word at once, and the line.
     setTarget(c, hostile({ health = 0, dead = true }))
     eq(tostring(bar.value:GetText()), "Dead")
@@ -1478,7 +1504,8 @@ test("target marks: rows Off, nothing made and no game call of theirs", function
         c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
         eq(#markFrames(c), 0, class .. ": frames")
         eq(next(marksOf(Slim)), nil, class .. ": marks")
-        for _, name in ipairs({ "GetRaidTargetIndex", "C_PlayerInfo.GetContentDifficultyCreatureForPlayer", "UnitClassBase" }) do
+        for _, name in ipairs({ "GetRaidTargetIndex", "C_PlayerInfo.GetContentDifficultyCreatureForPlayer", "UnitClassBase",
+            "GetComboPoints" }) do
             eq(#c:callsTo(name), 0, class .. ": " .. name)
         end
         eq(targetBar(Slim).colour, ENEMY, class .. ": colour")

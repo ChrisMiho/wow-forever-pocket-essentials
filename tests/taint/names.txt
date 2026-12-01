@@ -1351,6 +1351,7 @@ ReadAllDim	-
 ReadApi	-
 ReadCVar	-
 ReadCombo	-
+ReadDead	-
 ReadDim	-
 ReadElite	-
 ReadEnums	-
@@ -1490,6 +1491,7 @@ SavedId	-
 SavedLoaded	-
 SavedTemplate	-
 Say	-
+SayMarks	-
 SayMissing	-
 Scale	-
 ScaleFactor	-

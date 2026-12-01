@@ -819,11 +819,15 @@ Marks["Part"]({
 --
 -- Where the facts come from (U/ = Blizzard_UnitFrame/, as above; camelot loads the Mainline files
 -- of U/, Blizzard_UnitFrame.toc:52, 63-64, 140-141):
---   * Combo points: UnitPower("player", 4) (DOC/UnitDocumentation.lua:2732, may be hidden; 4 is
---     Enum.PowerType.ComboPoints, DOC/PowerTypeConstantsDocumentation.lua:29), straight into our
---     StatusBar, on UNIT_POWER_FREQUENT (:4532) for "player" and PLAYER_TARGET_CHANGED (:3976), as
---     the game's combo frame does (U/Camelot/ComboFrame.lua:26-31). The red is the game's points'
---     (uf-roguecp-icon-red, U/Mainline/RogueComboPoint.xml:29).
+--   * Combo points: GetComboPoints("player", "target") (DOC/UnitDocumentation.lua:91-106, hidden
+--     while power is restricted; the points are kept on the target), straight into our StatusBar,
+--     as the game's camelot combo frames read them (U/Camelot/ComboFrame.lua:101,
+--     U/Camelot/TargetBoundComboPointBar.lua:22-24). The events are theirs: PLAYER_TARGET_CHANGED
+--     (:3976), PLAYER_ENTERING_WORLD (DOC/SystemDocumentation.lua:136), and for "player"
+--     UNIT_POWER_FREQUENT (:4532), UNIT_POWER_UPDATE (:4554), UNIT_POWER_POINT_CHARGE (:4543) and
+--     UNIT_MAXPOWER (:4409) (ComboFrame.lua:26-31); COMBO_TARGET_CHANGED (:3571), sent when the
+--     points move to a new target with the same count (TargetBoundComboPointBar.lua:6-8). The red
+--     is the game's points' (uf-roguecp-icon-red, U/Mainline/RogueComboPoint.xml:29).
 --   * Cat form is told by the power's kind: a druid whose UnitPowerType("player") (:2859) is
 --     ENERGY, read again on UNIT_DISPLAYPOWER (:4237). GetShapeshiftFormID is not in the generated
 --     documentation.
@@ -849,10 +853,10 @@ Marks["Part"]({
 --     on RAID_TARGET_UPDATE (DOC/EncounterInfoDocumentation.lua:84-86).
 --   * The quest boss: UnitIsQuestBoss (:2319) and the game's art (TargetFrame.xml:293,
 --     TargetFrame.lua:430-434).
---   * "Dead": UnitIsDeadOrGhost (:1931). SlimBars.lua asks Marks.Word at each health update.
+--   * "Dead": UnitIsDeadOrGhost (:1931). SlimBars.lua asks Marks.Word at each health update; the
+--     part hears UNIT_HEALTH (:4320) for "target" too, only to write its line when "dead" changes.
 ---------------------------------------------------------------------------
 
-local COMBO_POWER = 4                      -- Enum.PowerType.ComboPoints
 local COMBO_RED = { 0.93, 0.16, 0.12 }
 local COMBO_GROUND = { 0.22, 0.04, 0.03, 0.85 } -- a point not lit
 local COMBO_COVER = { 0, 0, 0, 0.9 }       -- the dark between the points, and their lines
@@ -948,7 +952,7 @@ end
 
 -- The count as the game gave it (it may be hidden), straight into the bar.
 local function ReadCombo()
-    local ok, n = Game(UnitPower, "player", COMBO_POWER)
+    local ok, n = Game(GetComboPoints, "player", "target")
     if not ok or Nothing(n) then return end
     if not pcall(combo.bar.SetValue, combo.bar, n) then Once("combo: the points could not be shown") end
 end
@@ -1014,12 +1018,15 @@ Marks["Part"]({
         combo.on = false
         combo.frame:Hide()
     end,
-    events = { "PLAYER_TARGET_CHANGED" },
-    unitEvents = { player = { "UNIT_POWER_FREQUENT", "UNIT_DISPLAYPOWER" } },
+    events = { "PLAYER_TARGET_CHANGED", "COMBO_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" },
+    unitEvents = { player = { "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_POWER_POINT_CHARGE", "UNIT_MAXPOWER",
+        "UNIT_DISPLAYPOWER" } },
     onEvent = function(event)
-        if event == "UNIT_DISPLAYPOWER" then ReadForm() end
+        if event == "UNIT_DISPLAYPOWER" or event == "PLAYER_ENTERING_WORLD" then ReadForm() end
         ReadCombo()
-        if event ~= "UNIT_POWER_FREQUENT" then ComboState() end
+        if event == "UNIT_DISPLAYPOWER" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_TARGET_CHANGED" then
+            ComboState()
+        end
     end,
 })
 
@@ -1166,7 +1173,7 @@ Marks["Part"]({
 -- The raid marker, the quest boss and "Dead" (row b24Marks)
 ---------------------------------------------------------------------------
 
-local marks = { raid = nil, raidTex = nil, quest = nil, on = false, said = nil }
+local marks = { raid = nil, raidTex = nil, quest = nil, on = false, said = nil, boss = false, dead = false, marker = "none" }
 
 -- "set" or "none". The index is hidden: only a plain nil is told apart; anything else goes to the
 -- texture as it came.
@@ -1186,6 +1193,16 @@ local function ReadMarker()
     return "none"
 end
 
+-- The line from what was read last; always: write it even when it is the same (a new target).
+local function SayMarks(always)
+    local line = "marks: quest boss " .. (marks.boss and "yes" or "no") .. ", dead " .. (marks.dead and "yes" or "no")
+        .. ", marker " .. marks.marker
+    if always or marks.said ~= line then
+        marks.said = line
+        Note(line)
+    end
+end
+
 local function ReadMarks(always)
     if not TargetThere() then
         marks.raid:Hide()
@@ -1193,16 +1210,21 @@ local function ReadMarks(always)
         marks.said = nil
         return
     end
-    local marker = ReadMarker()
-    local boss = PlainTrue(UnitIsQuestBoss, "target")
-    if boss then marks.quest:Show() else marks.quest:Hide() end
+    marks.marker = ReadMarker()
+    marks.boss = PlainTrue(UnitIsQuestBoss, "target")
+    if marks.boss then marks.quest:Show() else marks.quest:Hide() end
+    marks.dead = PlainTrue(UnitIsDeadOrGhost, "target")
+    SayMarks(always)
+end
+
+-- The target's health changed (it may have died, or come back): one line when "dead" changes.
+-- SlimBars.lua brings the word itself (Marks.Word at its own health update).
+local function ReadDead()
+    if marks.said == nil then return end -- no target read yet
     local dead = PlainTrue(UnitIsDeadOrGhost, "target")
-    local line = "marks: quest boss " .. (boss and "yes" or "no") .. ", dead " .. (dead and "yes" or "no")
-        .. ", marker " .. marker
-    if always or marks.said ~= line then
-        marks.said = line
-        Note(line)
-    end
+    if dead == marks.dead then return end
+    marks.dead = dead
+    SayMarks(false)
 end
 
 -- A 17 by 17 frame past the target bar's outer end, with one texture.
@@ -1243,7 +1265,9 @@ Marks["Part"]({
         Redraw()
     end,
     events = { "PLAYER_TARGET_CHANGED", "RAID_TARGET_UPDATE" },
+    unitEvents = { target = { "UNIT_HEALTH" } },
     onEvent = function(event)
+        if event == "UNIT_HEALTH" then return ReadDead() end
         ReadMarks(event == "PLAYER_TARGET_CHANGED")
     end,
 })

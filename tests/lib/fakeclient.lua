@@ -2965,12 +2965,17 @@ function Client.new(opts)
     UnitFn("UnitExists", function(unit) return Open("UnitExists", world.units[unit] ~= nil) end)
     UnitFn("UnitHealth", function(unit) local u = world.units[unit] return Hid(u and u.health or 0) end)
     UnitFn("UnitHealthMax", function(unit) local u = world.units[unit] return Hid(u and u.healthMax or 0) end)
-    -- 0.24.0: with powerType 4 (Enum.PowerType.ComboPoints) the unit's comboPoints.
-    UnitFn("UnitPower", function(unit, kind)
-        local u = world.units[unit]
-        if kind == 4 then return Hid(u and u.comboPoints or 0) end
-        return Hid(u and u.power or 0)
-    end)
+    UnitFn("UnitPower", function(unit) local u = world.units[unit] return Hid(u and u.power or 0) end)
+    -- 0.24.0 (UnitDocumentation.lua:91-106): the unit's comboPoints on `target`; 0 when that target
+    -- is not there. Hidden with world.unitSecret (power restricted). Logged in c.calls.
+    if snap.global.GetComboPoints then
+        Global("GetComboPoints", function(unit, target)
+            if world.unitCallFails.GetComboPoints then error("GetComboPoints failed", 2) end
+            local u = world.units[unit]
+            local n = (u and world.units[target]) and (u.comboPoints or 0) or 0
+            return Hid(n)
+        end, true)
+    end
     UnitFn("UnitPowerMax", function(unit) local u = world.units[unit] return Hid(u and u.powerMax or 0) end)
     -- :2859: the power's number and its token; nothing for a unit that is not there.
     UnitFn("UnitPowerType", function(unit)
