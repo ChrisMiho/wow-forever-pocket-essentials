@@ -426,7 +426,7 @@ local SPOT_FACE = { top = "main", left = "lt", right = "rt", both = "both" }
 -- up. Clear of the LB / RB targeting pictures (0.16.0: 155 up and higher), the timers, the
 -- map, the sub-menu buttons (169 up) and the frames (395); only the diamonds, hidden then,
 -- share the place, and the game's own "LB + LT" / "RB + RT" prompts (146 to 170 up, see
--- PROMPT) reach 9 into the top two.
+-- PROMPT) reach 9 into the top two. (The bars-high block, when it is wanted, is Plan.FULL_HIGH.)
 local FULL_SPOTS = {
     top = { x = -220, y = 121, s = 1 },
     left = { x = -220, y = 45, s = 1 },
@@ -839,7 +839,7 @@ Plan.BarSpots = BarSpots
 -- bottom centre. Every spell's wheel fits: a bar's centre needs about 98 up (see WHEELS).
 -- The spec's x of -104 and 112 (8 apart) put the right bars 8 into the game's tooltip with Slim
 -- bars Off at Spell panel sizes 110% and 120% (it reaches in to 207.7); the block is the width
--- between the chat's right edge (-215.7) and the tooltip's left (207.7), so it sits 6 and 10 in from them.
+-- between the chat's right edge (-215.7) and the tooltip's left (207.7), so it sits 1.7 in on each side (420 wide in a 423.3 gap).
 Plan.FULL_HIGH = {
     top = { x = -110, y = 385, s = 1 },
     left = { x = -110, y = 290, s = 1 },
@@ -3808,7 +3808,7 @@ local function SwitchOff(atLogin)
     local changed = false
     -- 0.22.0 (row b22OwnLayout): either of ours active (Snap.OtherOursActive: no game call for a
     -- character that never had the row On).
-    local target
+    local target, fellBack
     if (oursIndex and state.active == oursIndex) or Snap.OtherOursActive(state) then
         if aside then
             target = Snap.AsideTarget(state, prev)
@@ -3818,6 +3818,7 @@ local function SwitchOff(atLogin)
             else
                 target = FindSaved(state, prev.name, prev.layoutType)
             end
+            fellBack = target == nil
             target = target or GamepadPresetIndex(state)
         end
         if target then
@@ -3828,6 +3829,19 @@ local function SwitchOff(atLogin)
             end
             changed = true
         end
+    end
+    if PE.debugOn and not aside then
+        -- 0.24.0: what was remembered and what was set (read only; a nil field reads none).
+        local setName
+        if target then
+            local l = target <= state.numPresets and state.presets[target] or state.saved[target - state.numPresets]
+            setName = type(l) == "table" and (l.name or l.layoutName) or nil
+        end
+        PE:Debug("ctrlLayout", "layout off: remembered \"" .. tostring(prev.name or "none") .. "\" (type "
+            .. tostring(prev.layoutType or "none") .. ", preset " .. tostring(prev.preset or "none") .. "), "
+            .. (not changed and not target and "ours was not active, nothing set"
+                or fellBack and "none found, Gamepad preset"
+                or ("set \"" .. tostring(setName or "none") .. "\"")))
     end
     if aside then
         local char = CharDB()

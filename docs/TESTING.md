@@ -2770,7 +2770,8 @@ screenshot for each. If a check is wrong, say its number and what you saw.
     a second character too: it should get its own layout (again two
     reloads). If you change rows on the second character and go back to the
     first, the first one's login may ask for a reload and chat says the
-    layout was brought in line with the 0.22.0 rows: that is expected.
+    layout was brought in line with the rows ("The controller layout was brought in line with
+    the rows. Open the settings and tap Reload now to finish."): that is expected.
 16. **Large spell panels, whole.** Set **Spell panel size** to 110%, reload,
     then to 120%, reload. Look at the bottom edge: is any spell button cut
     off by the screen's edge? The panels rise a little, and the LB and RB
@@ -2796,8 +2797,8 @@ Section 41, if something misbehaves.
     takes two reloads, the same as turning it On.
     At the end tap **Turn all off** and reload. If row 9 was still On, the
     first login goes back to the shared layout, puts back in it what the rows
-    had written there, and asks for one more reload (chat may say the layout was brought in line
-    with the 0.22.0 rows): tap **Reload now**. After that second reload the
+    had written there, and asks for one more reload (chat may say "The controller layout was
+    brought in line with the rows. Open the settings and tap Reload now to finish."): tap **Reload now**. After that second reload the
     screen should be exactly what you had in 0.21.0. The layout named after
     the character stays in Edit Mode's list, unused; you may delete it there
     or leave it.
@@ -2828,7 +2829,8 @@ Things to look at while you are there:
   target menu go back to where they were at the next reload, and the PE
   button to the spot you had moved it to.
 - **A login that asks for a reload by itself**, with chat saying the
-  controller layout was brought in line with the 0.22.0 rows: the layout in
+  controller layout was brought in line with the rows (the line reads "The controller layout
+  was brought in line with the rows. Open the settings and tap Reload now to finish."): the layout in
   use was last written with other rows (changed on another character, in a
   fight just before a reload, or while Controller layout was Off). One
   reload settles it; the next login should not ask again. Say if it does.
@@ -2921,7 +2923,7 @@ wrong, say its number and what you saw.
      empty world all around the spell panels and just above them: a tap
      must cast nothing. Open a wheel again. Do the same at 120%. At 120%
      also hold LB or RB: the PE button must stay clear of the hints box,
-     and clear of the chat. Put the size back to what you use, move an inner
+     and clear of the chat itself (the chat's tabs: see step 7). Put the size back to what you use, move an inner
      spell panel a little in **Arrange the screen**, and tap around it
      again: still nothing cast.
 6. **Resting zzz.** Go into an inn or a city so the game shows you as

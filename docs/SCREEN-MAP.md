@@ -185,7 +185,7 @@ high at full scale; centres from the bottom centre, as rectangles (centre-origin
 | LT+RT | (102, 290) | -2 | 256 | 206 | 324 |
 
 The spec said -104 and 112; at Spell panel sizes 110% and 120% with Slim bars off the game's tooltip
-reaches in to 207.7, so the block sits 6 and 10 in. It fits between the chat's right edge (-215.7)
+reaches in to 207.7, so the block (edges -214 and 206) sits 1.7 in on each side, 420 wide in a 423.3 gap. It fits between the chat's right edge (-215.7)
 and the tooltip. Every spell's wheel fits (a centre at least 98 up); clear of every piece at sizes
 80% to 120%, both map looks, Slim bars on and off, the timers left and right (`layout_test.lua`, "bars high").
 

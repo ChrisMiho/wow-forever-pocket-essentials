@@ -342,7 +342,10 @@ end
 
 -- Returns true if the chat box was opened and pointed at the target, "set"
 -- if it was only pointed (Gamepad UI on, box closed), false if neither.
+-- 0.24.0: a second answer: true if the box was already open before this.
 local function OpenChatTo(chatType, target, slash)
+    -- 0.24.0: the second answer: was the box already open (its `ready`, read before anything).
+    local wasOpen = false
     local util = ChatFrameUtil
     if type(util) ~= "table" then
         if PE.debugOn then PE:Debug("chat", "chat box not opened: no ChatFrameUtil") end
@@ -358,6 +361,7 @@ local function OpenChatTo(chatType, target, slash)
         local box = choose()
         if CanAddress(box, chatType) then
             local ready = (box == active())
+            wasOpen = ready
             if not ready and PE:GamepadUI() then
                 -- Closed box, controller style: point it, do not open it.
                 -- No UpdateHeader either: the box redraws its header itself
@@ -369,7 +373,7 @@ local function OpenChatTo(chatType, target, slash)
                 end
                 box:SetChatType(chatType)
                 if PE.debugOn then PE:Debug("chat", "chat type set, box left closed (Gamepad UI)") end
-                return "set"
+                return "set", wasOpen
             end
             if not ready and box.chatFrame ~= nil then
                 -- Naming the chat frame keeps this out of any other window's
@@ -388,7 +392,7 @@ local function OpenChatTo(chatType, target, slash)
                 box:SetChatType(chatType)
                 box:UpdateHeader()
                 if PE.debugOn then PE:Debug("chat", "chat box opened") end
-                return true
+                return true, wasOpen
             end
             if PE.debugOn then PE:Debug("chat", "chat box not opened: it did not open") end
         elseif PE.debugOn then
@@ -495,16 +499,17 @@ end
 
 -- The window's sizes (S): the shared ones times the scale, the border as it
 -- is. A window that would be wider than the screen is made smaller to fit.
-local function ScaledMetrics()
+local function ScaledMetrics(withBar)
     M = UI:Metrics()
     local s = Scale() / 100
     local screenWidth = UIParent:GetWidth()
     if type(screenWidth) ~= "number" or screenWidth < 100 then screenWidth = 1024 end
     local width = (2 * M.pad + COLS * CHIP_WIDTH * M.button + (COLS - 1) * M.gap) * s
     -- A controller player with the arrows row On may get the scroll bar: its
-    -- room counts too, so the window with the bar still fits. A touch player's
+    -- room counts too, so the window with the bar still fits. 0.24.0: only when
+    -- the list scrolls (withBar, DoRefresh's second pass). A touch player's
     -- window fits as in 0.22.0 (its bar was never counted here).
-    if UI.ArrowsAlways() and not PE:UsesTouch() then width = width + (M.button * 0.75 + M.gap) * s end
+    if withBar and UI.ArrowsAlways() and not PE:UsesTouch() then width = width + (M.button * 0.75 + M.gap) * s end
     if width > screenWidth * 0.96 then s = s * screenWidth * 0.96 / width end
     S = S or {}
     S.scale = s
@@ -827,23 +832,35 @@ local function DoRefresh()
         PE:Debug("chat", "picker drawn: " .. #targets .. " targets, " .. #shown .. " whisper entries, " .. marked .. " marked")
     end
 
-    local gap, b = S.gap, S.border
-    local contentWidth = COLS * S.button * CHIP_WIDTH + (COLS - 1) * gap
-    local lineHeight = S.smallFontSize * 1.15
-    local head = lineHeight + gap * 0.4
-    local contentHeight = head + GridHeight(#targets) + gap * 1.5 + head
-        + (#shown > 0 and GridHeight(#shown + 1) or lineHeight)
-    local quick = QuickState(Live.fight)
-    Live.last = quick
-    if quick then contentHeight = contentHeight + QuickHeight(head) end
+    -- 0.24.0: measured without the arrows bar's room first; when the list scrolls and the
+    -- bar will show (controller player, row b22Arrows On), measured again with it, and that
+    -- pass's answer is used. A touch player's window and the row Off are measured once, as 0.23.0.
+    local gap, b, contentWidth, lineHeight, head, contentHeight, quick, chrome, maxHeight, scroll
+    for pass = 1, 2 do
+        gap, b = S.gap, S.border
+        contentWidth = COLS * S.button * CHIP_WIDTH + (COLS - 1) * gap
+        lineHeight = S.smallFontSize * 1.15
+        head = lineHeight + gap * 0.4
+        contentHeight = head + GridHeight(#targets) + gap * 1.5 + head
+            + (#shown > 0 and GridHeight(#shown + 1) or lineHeight)
+        quick = QuickState(Live.fight)
+        Live.last = quick
+        if quick then contentHeight = contentHeight + QuickHeight(head) end
 
-    -- As tall as the content. Only if that is taller than the screen allows
-    -- does the list scroll, with its bar beside the chips.
-    local chrome = b + S.button + gap + gap + S.pad
-    local screenHeight = UIParent:GetHeight()
-    if type(screenHeight) ~= "number" or screenHeight < 100 then screenHeight = 768 end
-    local maxHeight = screenHeight * 0.92
-    local scroll = chrome + contentHeight > maxHeight
+        -- As tall as the content. Only if that is taller than the screen allows
+        -- does the list scroll, with its bar beside the chips.
+        chrome = b + S.button + gap + gap + S.pad
+        local screenHeight = UIParent:GetHeight()
+        if type(screenHeight) ~= "number" or screenHeight < 100 then screenHeight = 768 end
+        maxHeight = screenHeight * 0.92
+        scroll = chrome + contentHeight > maxHeight
+        if pass == 1 and scroll and UI.ArrowsAlways() and not PE:UsesTouch() then
+            ScaledMetrics(true)
+            UpdateFonts()
+        else
+            break
+        end
+    end
     -- The scroll bar follows the window's own scale, like its chips.
     local barWidth = (scroll and (PE:UsesTouch() or UI.ArrowsAlways())) and (S.button * 0.75 + S.gap) or 0
     local viewHeight = scroll and max(maxHeight - chrome, S.button) or contentHeight
@@ -945,26 +962,34 @@ local function TargetClicked(btn)
         mod:Print("Not during a fight. Open chat the usual way, or try again afterwards.")
         return
     end
-    local opened
+    local opened, wasOpen, lent
     if entry then
         panel:Hide()
-        opened = OpenChatTo("WHISPER", entry.target or entry.name)
+        opened, wasOpen = OpenChatTo("WHISPER", entry.target or entry.name)
     elseif target then
         panel:Hide()
-        opened = OpenChatTo(target.chatType, target.target, target.slash)
+        opened, wasOpen = OpenChatTo(target.chatType, target.target, target.slash)
     else
         return
     end
+
     if opened == "set" then
         local name = entry and ("a whisper to " .. Escape(entry.name))
             or (type(target.label) == "string" and target.label or "that")
-        if TypeKeyArm(name) then
+        lent = TypeKeyArm(name)
+        if lent then
             mod:Print("Chat is set to " .. name .. ". Press A to type.")
         else
             mod:Print("Chat is set to " .. name .. ". Open chat to type your message.")
         end
     elseif not opened then
         mod:Print("The chat box could not be opened.")
+    end
+    if PE.debugOn then
+        -- 0.24.0: the chip's label only (never who a whisper is for).
+        local label = entry and "a whisper" or (type(target.label) == "string" and PE.Plain(target.label) or "that")
+        PE:Debug("chat", "picked " .. label .. ", box already open " .. (wasOpen and "yes" or "no")
+            .. ", A lent " .. (lent and "yes" or "no"))
     end
 end
 

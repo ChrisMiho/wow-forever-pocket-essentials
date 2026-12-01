@@ -7433,4 +7433,37 @@ test("bars high: the row counts from the reload", function()
     eq(Plan2.FullBarSpots().top, BH.A1.top)
 end)
 
+-- 0.24.0 (item 15): the Debug log's line at a switch-off with a remembered layout.
+test("layout 0.24: switch-off names the remembered layout and the one set; the Gamepad fallback; ours not active", function()
+    local function offLines(setupAfterOn, withDebug)
+        local c, PE = layoutClient({ saved("Mine", 2) }, 4)
+        if withDebug ~= false then PE:SetDebug(true) end
+        switchOn(c, PE)
+        if setupAfterOn then setupAfterOn(c) end
+        switchOff(c, PE)
+        local out = {}
+        for _, text in ipairs(logTexts(c, "ctrlLayout")) do
+            if text:find("layout off:", 1, true) then out[#out + 1] = text end
+        end
+        return out
+    end
+    eq(offLines(), { 'layout off: remembered "Mine" (type 2, preset none), set "Mine"' })
+    -- The remembered layout was deleted meanwhile: the Gamepad preset is used.
+    local gone = offLines(function(c)
+        local list = c.world.layouts.layouts
+        for i = #list, 1, -1 do if list[i].layoutName == "Mine" then table.remove(list, i) end end
+        for i, l in ipairs(c.world.layouts.layouts) do
+            if l.layoutName == NAME then c.world.layouts.activeLayout = 3 + i end
+        end
+    end)
+    eq(#gone, 1, table.concat(gone, " / "))
+    check(gone[1]:find('remembered "Mine" (type 2, preset none), none found, Gamepad preset', 1, true), gone[1])
+    -- Ours was not active (another layout picked in Edit Mode): nothing set.
+    local idle = offLines(function(c) c.world.layouts.activeLayout = 3 end)
+    eq(#idle, 1, table.concat(idle, " / "))
+    check(idle[1]:find('(type 2, preset none), ours was not active, nothing set', 1, true), idle[1])
+    -- The Debug log off: no line.
+    eq(offLines(nil, false), {})
+end)
+
 return { known = KNOWN_FAILURES }

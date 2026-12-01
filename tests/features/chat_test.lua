@@ -810,6 +810,7 @@ test("debug log: opening the picker and tapping Say writes the counts, the kind 
         "picker drawn: 2 targets, 0 whisper entries, 0 marked",
         "tapped: SAY",
         "chat box opened",
+        "picked Say, box already open no, A lent no",
     })
 end)
 
@@ -1932,6 +1933,99 @@ test("arrows 0.23: chat, touch player, row Off, 1280x800, Large 150, the window 
             .. w .. " wide, 0.22.0 made it 1199.36")
         c:assertClean("chat touch 1280 " .. tostring(arrows))
     end
+end)
+
+-- 0.24.0 (item 15): the Debug log's line for a pick.
+test("chat 0.24: a pick writes the line with the box closed and A lent; nothing with the Debug log off", function()
+    for _, debug in ipairs({ true, false }) do
+        local c = T.new({ on = { "chat" }, gamepadUI = true })
+        local PE = c.PE
+        if debug then PE:SetDebug(true) end
+        tapLabel(c, PE, "Say")
+        c:advance(0.2)
+        local picked = {}
+        for _, line in ipairs(debug and debugLines(c, "chat") or {}) do
+            if line:find("^picked") then picked[#picked + 1] = line end
+        end
+        if debug then
+            eq(picked, { "picked Say, box already open no, A lent yes" })
+        else
+            eq(#(rawget(c.env, "PocketEssentialsDB").debug.lines or {}), 0, "the log has lines with the Debug log off")
+        end
+    end
+end)
+
+test("chat 0.24: a pick with the box already open says so", function()
+    local c, PE = newChat()
+    PE:SetDebug(true)
+    openPicker(c, PE)
+    rawget(c.env, "ChatFrameUtil").OpenChat("") -- the box is open before the pick
+    c:click(buttonLabelled(c, "Say"))
+    c:advance(0.2)
+    local picked = {}
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line:find("^picked") then picked[#picked + 1] = line end
+    end
+    eq(#picked, 1)
+    check(picked[1]:find("^picked Say, box already open yes, A lent no"), picked[1])
+end)
+
+-- 0.24.0 (item 16): the bar's room counts only when the list scrolls.
+local function shortWidth(touch, on, screenW, screenH, scale)
+    local c, PE = newChat(function(c) c.world.group, c.world.guild = "party", "Pocket Guild" end)
+    PE:SetUISetting("touch", touch)
+    if on then PE.db.options.ctrlLayout.b22Arrows = 1 end
+    if screenW then rawget(c.env, "UIParent"):SetSize(screenW, screenH) end
+    PE:GetModule("chat").opts.scale = scale or 100
+    openPicker(c, PE)
+    return panelSize(c), panelOf(c).peNavArea.upButton:IsShown(), c
+end
+
+test("arrows 0.24: chat, controller player, row On, a short list: no room for the bar", function()
+    local wOff, shownOff = shortWidth(false, false, 800, 1200, 150)
+    local wOn, shownOn, c = shortWidth(false, true, 800, 1200, 150)
+    check(not shownOn and not shownOff, "a short list shows arrows")
+    near(wOn, wOff, "the short list's window counts room for a bar it does not show")
+    c:assertClean("chat short on")
+end)
+
+test("arrows 0.24: chat, controller player, row On, a long list: the bar's room counted, no chip under it", function()
+    local c, PE, p = longChat(true)
+    local area = panelOf(c).peNavArea
+    check(area.upButton:IsShown(), "no arrows on a long list")
+    check(area.viewWidth <= area:GetWidth() + 0.01, "no room kept for the bar")
+    local barLeft = c._rect(area.upButton)
+    for _, b in ipairs(p.buttons) do
+        if b.peChatTarget or b.peChatEntry then
+            local _, right = c._rect(b)
+            check(right <= barLeft + 0.01, "a chip lies under the bar: " .. T.labelOf(b))
+        end
+    end
+    -- The window with its bar still fits a narrow screen.
+    local c2, PE2 = newChat(function(c)
+        c.world.group, c.world.guild = "raid", "Pocket Guild"
+        local list = {}
+        for i = 1, 10 do list[i] = { id = i, name = "Channel " .. i } end
+        c.world.channels = list
+    end)
+    PE2:SetUISetting("touch", false)
+    PE2.db.options.ctrlLayout.b22Arrows = 1
+    for _, n in ipairs({ "Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Hal", "Ivy", "Kim", "Lou" }) do c2:whisperIn(n, "hi") end
+    rawget(c2.env, "UIParent"):SetSize(900, 400)
+    PE2:GetModule("chat").opts.scale = 150
+    openPicker(c2, PE2)
+    check(panelSize(c2) <= 900 + 0.01, "the window with its bar is wider than the screen")
+end)
+
+test("arrows 0.24: a touch player's window and the row Off are 0.23.0's", function()
+    -- A touch player's short list: the row changes nothing, and the width is 0.23.0's.
+    local a = shortWidth(true, false, 1280, 800, 150)
+    local b = shortWidth(true, true, 1280, 800, 150)
+    near(a, b, "the row changed a touch player's window")
+    -- The controller player, row Off, long list: the bar is not shown and no room is kept for it.
+    local c = longChat(false)
+    check(not panelOf(c).peNavArea.upButton:IsShown(), "arrows with the row Off")
+    c:assertClean("chat arrows off 0.24")
 end)
 
 test("arrows 0.23: chat, controller player, row Off, as 0.21.0", function()
