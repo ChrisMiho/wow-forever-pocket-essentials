@@ -122,6 +122,40 @@ test("marks: every row Off, SlimMarks makes no frame, holds no event and makes n
     c:assertClean()
 end)
 
+-- Final review 2 (A3): with every mark row Off and no part ever built, the bars' updates do not
+-- go into the marks at all (no PE:Safe call, so nothing more in the probe's perf recording).
+test("marks: every row Off, the bars' updates make no protected call into the marks", function()
+    local function intoMarks(rows)
+        local c, PE, Slim, Marks = new({ saved = saved(rows) })
+        local names = {}
+        for _, n in ipairs({ "Word", "Colour", "Cast", "Placed", "SwordsShown" }) do names[Marks[n]] = n end
+        local into = 0
+        local safe = PE.Safe
+        PE.Safe = function(self, key, fn, ...)
+            if names[fn] then into = into + 1 end
+            return safe(self, key, fn, ...)
+        end
+        check(Slim:Start() == true, "Slim bars did not start")
+        c.world.units.target = kobold()
+        c:fire("PLAYER_TARGET_CHANGED")
+        c:fire("UNIT_HEALTH", "target")
+        c.world.units.target.cast = { text = "Fireball", startMs = 1000, endMs = 4000 }
+        c:fire("UNIT_SPELLCAST_START", "target")
+        c.world.units.target.cast = nil
+        c:fire("UNIT_SPELLCAST_STOP", "target")
+        c.world.resting = true
+        c:fire("PLAYER_UPDATE_RESTING")
+        c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+        c:advance(1)
+        Slim:Stop()
+        PE.Safe = safe
+        c:assertClean()
+        return into
+    end
+    eq(intoMarks({ b23Rest = 1 }), 0, "calls into the marks with every mark row Off")
+    check(intoMarks({ b23Rest = 1, b24Marks = 1 }) > 0, "no call into the marks with a mark row On")
+end)
+
 test("marks: a row On with Slim bars Off makes nothing and says so once", function()
     local c, PE, Slim, Marks = new()
     local p = testPart(Marks)
@@ -281,7 +315,9 @@ local function loggedError(PE, text)
 end
 
 test("marks: an error in a mark's function is in the error log, under Controller layout", function()
-    local c, PE, Slim, Marks = new()
+    -- A mark row On (the combo points; a warrior gets no part): the marks are not idle, so the
+    -- bars call into them (with every mark row Off and no part built they are skipped).
+    local c, PE, Slim, Marks = new({ saved = saved({ b24Combo = 1 }) })
     check(Slim:Start() == true, "Slim bars did not start")
     local realWord, realColour = Marks.Word, Marks.Colour
     Marks.Word = function() error("a broken word") end
@@ -372,6 +408,27 @@ test("marks: no line at login with every row Off, with the Debug log off, or wit
     eq(noted(c3, "b24Combo: Slim bars is off, the game's own frame shows it"), 0)
     c:assertClean()
     c3:assertClean()
+end)
+
+-- Final review 2 (A1): the login check looks at the rows first. With every mark row Off it asks
+-- nothing of the layout (whose blocked check reads the Gamepad UI style): Slim bars saved On
+-- makes the same game reads as Slim bars saved Off, as in 0.23.0.
+test("marks: every mark row Off, Slim bars saved On without the layout reads no more at login than Slim bars Off", function()
+    local function styleReads(slim, gamepadUI)
+        local n = 0
+        local c = T.new({ gamepadUI = gamepadUI, saved = loginSaved({}, { slim = slim }), setup = function(x)
+            local ns = x.env.C_InputInterfaceStyle
+            local real = ns.GetCurrentStyle
+            ns.GetCurrentStyle = function(...) n = n + 1 return real(...) end
+        end })
+        c:advance(2)
+        c:assertClean()
+        return n
+    end
+    for _, gp in ipairs({ true, false }) do
+        local off, on = styleReads(0, gp), styleReads(1, gp)
+        eq(on, off, "style reads with Slim bars saved On, Gamepad UI " .. tostring(gp))
+    end
 end)
 
 ---------------------------------------------------------------------------

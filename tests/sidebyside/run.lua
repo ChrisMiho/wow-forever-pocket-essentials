@@ -2,64 +2,113 @@
 -- and what each did, compared. Used for "with every row Off, 0.24.0 is 0.23.0"
 -- (docs/superpowers/specs/2026-11-30-0.24.0-batch.md, "How it is built and tested", 2).
 --
---   luajit tests/sidebyside/run.lua <repo root> --old=<addon dir> --new=<addon dir> [QuestieDB dir]
+--   luajit tests/sidebyside/run.lua <repo root> --old=<addon dir> --new=<addon dir>
+--       [--label=<name>] [--only=<text in a scenario's name>] [--verbose] [--dump] [QuestieDB dir]
 --
--- scripts/rows-off-diff.sh unpacks the old copy from git and runs this. Each scenario starts a
--- fresh stand-in client (tests/lib/fakeclient.lua of <repo root>) with the same saved file: every
--- 0.22.0, 0.23.0 and 0.24.0 row Off, the Debug log on. For each copy it records:
+-- scripts/rows-off-diff.sh unpacks the old copy from git and runs this, once without QuestieDB
+-- and once with it. Each scenario (the first five below, the rest in extra.lua) is played in four
+-- setups: the Debug log on and off, a touch player and a controller player ("I play with",
+-- ui.touch). Each play starts a fresh stand-in client (tests/lib/fakeclient.lua of <repo root>)
+-- with the same saved file: every 0.22.0, 0.23.0 and 0.24.0 row Off unless the scenario says.
+-- For each copy it records:
 --   calls    c.calls, in order, with their arguments (frames by name, or by kind and file)
+--   reads    every game function and C_ function the addon called, in order, with its arguments
 --   frames   how many frames each addon file made, by type
 --   events   the events the addon's own frames hold at the end, with their units
 --   chat     the chat lines
 --   debug    the debug lines without their time stamps
 --   rects    Plan.Rects at Spell panel sizes 80 to 120, both map looks, both timer sides
--- The two must match, apart from the debug lines that are allowed to differ (ALLOWED below) and
--- the addon version in the session header.
+--   screen   every frame and region the addon made: its state, place and whether it shows
+--   saved    both saved files, field by field (not the debug lines, not the version)
+-- The two must match, apart from:
+--   - the debug lines of ALLOWED below (the 0.24.0 rows' own login line, and the two lines of
+--     item 15, which only read), each matched by its whole text;
+--   - the addon version in a session header line (addon=...);
+--   - a 0.24.0 row saved Off (0, the default) counts as not saved: a 0.23.0 saved file gets
+--     the new rows written as Off;
+--   - a scenario's `differs` sections (the Controller tab, which draws the 0.24.0 rows' switches).
 --
--- Prints "Rows Off: same as <label> in N scenarios" and exits 0, or the first differences of
--- each scenario and exits 1. Exits 2 when a scenario did not set up what it says.
+-- Prints "Rows Off: same as <label> in N scenarios (M plays)" and exits 0, or the first
+-- differences of each scenario and exits 1. Exits 2 when a scenario did not set up what it says.
 
-local root, oldDir, newDir, qdbDir, label, verbose
+local root, oldDir, newDir, qdbDir, label, verbose, dump, only
 for i = 1, #arg do
     local a = arg[i]
-    if a == "--verbose" then verbose = true end
     local old = a:match("^%-%-old=(.+)$")
     local new = a:match("^%-%-new=(.+)$")
     local lab = a:match("^%-%-label=(.+)$")
+    local one = a:match("^%-%-only=(.+)$")
     if old then oldDir = old
     elseif new then newDir = new
     elseif lab then label = lab
-    elseif a == "--verbose" then -- read above
+    elseif one then only = one
+    elseif a == "--verbose" then verbose = true
+    elseif a == "--dump" then dump = true
     elseif not root then root = a
     elseif not qdbDir then qdbDir = a end
 end
 if not (root and oldDir and newDir) then
-    io.stderr:write("usage: luajit tests/sidebyside/run.lua <repo root> --old=<addon dir> --new=<addon dir> [--label=<name>] [QuestieDB dir]\n")
+    io.stderr:write("usage: luajit tests/sidebyside/run.lua <repo root> --old=<addon dir> --new=<addon dir> [--label=<name>] [--only=<text>] [--verbose] [--dump] [QuestieDB dir]\n")
     os.exit(2)
 end
 label = label or oldDir
 
 local Client = dofile(root .. "/tests/lib/fakeclient.lua")
 
--- Debug lines that may differ (after the time stamp): the 0.24.0 rows' own login line, and the two
--- lines of item 15, which only read (spec item 15).
-local ALLOWED = {
-    "^core: batch: 0%.24%.0 rows:",
-    "^chat: picked ",
-    "^ctrlLayout: layout off: remembered",
+-- The four setups each scenario is played in.
+local SETUPS = {
+    { name = "Debug on, touch", debug = true, touch = true },
+    { name = "Debug on, controller", debug = true, touch = false },
+    { name = "Debug off, touch", debug = false, touch = true },
+    { name = "Debug off, controller", debug = false, touch = false },
 }
 
+-- Debug lines that may differ (after the time stamp), each matched by its whole text.
+local function yesNo(s) return s == "yes" or s == "no" end
+local ALLOWED = {
+    -- The 0.24.0 rows' login line (Batch.Line24): every row "=on" or "=off".
+    function(text)
+        local rows = text:match("^core: batch: 0%.24%.0 rows: (.+)$")
+        if not rows then return false end
+        for part in (rows .. " "):gmatch("(%S*) ") do
+            if not part:match("^b24%w+=on$") and not part:match("^b24%w+=off$") then return false end
+        end
+        return true
+    end,
+    -- Item 15: a chip picked in the chat window (Chat.lua), the label only.
+    function(text)
+        local label, open, lent = text:match("^chat: picked (.+), box already open (%a+), A lent (%a+)$")
+        return label ~= nil and yesNo(open) and yesNo(lent)
+    end,
+    -- Item 15: what Controller layout's switch-off remembered and set (ControllerLayout.lua).
+    function(text)
+        local ending = text:match("^ctrlLayout: layout off: remembered \".*\" %(type %S+, preset %S+%), (.+)$")
+        if not ending then return false end
+        return ending == "ours was not active, nothing set" or ending == "none found, Gamepad preset"
+            or ending == "none found, no Gamepad preset, nothing set" or ending:match("^set \".*\"$") ~= nil
+    end,
+}
+
+-- A session header (Core.lua DebugHeader, at login or when the Debug log is switched on): the
+-- addon's version is masked there only.
+local function header(text)
+    return text:find("^core: %-%-%-%- session %-%-%-%- ") or text:find("^core: %-%-%-%- debug log switched on %-%-%-%- ")
+end
+
 ---------------------------------------------------------------------------
--- The saved file: every batch row Off, the Debug log on
+-- The saved file: every batch row Off
 ---------------------------------------------------------------------------
 
 -- The rows' keys, read from the new copy's Batch.lua (it lists every row of every batch).
-local ROW_KEYS = {}
+local ROW_KEYS, ROW_LIST = {}, {}
 do
     local c = Client.new({ root = root, addonDir = newDir, saved = { setup = "skipped" } })
     local PE = c:loadAddon()
     for _, list in ipairs({ "ROWS", "ROWS23", "ROWS24" }) do
-        for _, r in ipairs(type(PE.Batch) == "table" and PE.Batch[list] or {}) do ROW_KEYS[#ROW_KEYS + 1] = r.key end
+        for _, r in ipairs(type(PE.Batch) == "table" and PE.Batch[list] or {}) do
+            ROW_KEYS[#ROW_KEYS + 1] = r.key
+            ROW_LIST[r.key] = list
+        end
     end
     c:destroy()
     if #ROW_KEYS == 0 then
@@ -68,12 +117,30 @@ do
     end
 end
 
-local function savedFile(extra)
+-- extra.ctrl: the Controller layout options to save (over every row Off), or "ALL_OLD_ON" for
+-- every 0.22.0 and 0.23.0 row On (b22BarsSide is a side, kept at 0) with Slim bars.
+-- extra.noB24: no 0.24.0 key at all, as a 0.23.0 saved file. extra.controller: a controller
+-- player in every setup. extra.setupState, extra.enabled, extra.options: as saved.
+local function savedFile(extra, setup)
+    extra = extra or {}
     local ctrl = {}
     for _, key in ipairs(ROW_KEYS) do ctrl[key] = 0 end
-    for k, v in pairs(extra and extra.ctrl or {}) do ctrl[k] = v end
-    local file = { setup = "skipped", debug = { on = true, lines = {}, next = 1 }, options = { ctrlLayout = ctrl } }
-    if extra and extra.enabled then file.enabled = extra.enabled end
+    if extra.ctrl == "ALL_OLD_ON" then
+        for _, key in ipairs(ROW_KEYS) do
+            if ROW_LIST[key] ~= "ROWS24" and key ~= "b22BarsSide" then ctrl[key] = 1 end
+        end
+        ctrl.slim = 1
+    else
+        for k, v in pairs(extra.ctrl or {}) do ctrl[k] = v end
+    end
+    if extra.noB24 then
+        for k in pairs(ctrl) do if k:match("^b24") then ctrl[k] = nil end end
+    end
+    local file = { setup = extra.setupState or "skipped", debug = { on = setup.debug, lines = {}, next = 1 },
+        options = { ctrlLayout = ctrl } }
+    if extra.enabled then file.enabled = extra.enabled end
+    if not setup.touch or extra.controller then file.ui = { touch = false } end
+    for k, v in pairs(extra.options or {}) do file.options[k] = v end
     return file
 end
 
@@ -146,8 +213,9 @@ local function playAround(c)
     styleChanged(c)
 end
 
--- Each scenario: opts for Client.new (gamepadUI, setup) and the saved file's extra parts, then
--- run(c, PE), which returns nil or the reason the scenario did not set up what it says.
+-- Each scenario: opts for Client.new (gamepadUI, setup), the saved file's extra parts (savedFile),
+-- then run(c, PE), which returns nil or the reason the scenario did not set up what it says.
+-- differs = { section = true, ... }: sections not compared, with why (the rest still are).
 local SCENARIOS = {
     {
         name = "a fresh login, Controller layout Off",
@@ -213,6 +281,19 @@ local SCENARIOS = {
     },
 }
 
+do
+    local more = dofile(root .. "/tests/sidebyside/extra.lua")
+    for _, s in ipairs(more({ kobold = kobold, layoutWorld = layoutWorld, playAround = playAround,
+        buttonLabelled = buttonLabelled, walk = walk, styleChanged = styleChanged })) do
+        SCENARIOS[#SCENARIOS + 1] = s
+    end
+    if only then
+        local keep = {}
+        for _, s in ipairs(SCENARIOS) do if s.name:find(only, 1, true) then keep[#keep + 1] = s end end
+        SCENARIOS = keep
+    end
+end
+
 ---------------------------------------------------------------------------
 -- What a run did
 ---------------------------------------------------------------------------
@@ -241,12 +322,62 @@ local function describe(c, v, depth)
 end
 
 local function allowed(text)
-    for _, p in ipairs(ALLOWED) do if text:find(p) then return true end end
+    for _, fn in ipairs(ALLOWED) do if fn(text) then return true end end
     return false
 end
 
+-- A 0.24.0 row saved Off: the same as no such field (the new copy writes the new rows' defaults).
+local NEW_ROW_OFF = {}
+for _, key in ipairs(ROW_KEYS) do
+    if ROW_LIST[key] == "ROWS24" then NEW_ROW_OFF["PocketEssentialsDB.options.ctrlLayout." .. key .. "=0.0000"] = true end
+end
+
+local SKIP_STATE = { frame = true, children = true, regions = true, anims = true, hooks = true }
+
 local function record(c, PE)
-    local out = { calls = {}, frames = {}, events = {}, chat = {}, debug = {}, rects = {} }
+    local out = { calls = {}, reads = {}, frames = {}, events = {}, chat = {}, debug = {}, rects = {}, screen = {}, saved = {} }
+    for _, r in ipairs(c.reads) do out.reads[#out.reads + 1] = r end
+    local function dumpWidget(w)
+        local st = c._state(w)
+        local parts = {}
+        for _, k in ipairs(sortedKeys(st)) do
+            if not SKIP_STATE[k] then
+                local v = st[k]
+                if k == "scripts" or k == "events" then v = sortedKeys(v) end
+                parts[#parts + 1] = tostring(k) .. "=" .. describe(c, v, 1)
+            end
+        end
+        local ok, l, b, r, t = pcall(c._rect, w)
+        local shows, vis = pcall(function() return w:IsVisible() end)
+        parts[#parts + 1] = "rect=" .. (ok and describe(c, { l, b, r, t }) or "?") .. " visible=" .. tostring(shows and vis)
+        return table.concat(parts, " ")
+    end
+    for _, w in ipairs(c._allFrames()) do
+        local st = c._state(w)
+        if st.addonFile then
+            out.screen[#out.screen + 1] = st.addonFile .. " " .. dumpWidget(w)
+            for _, r in ipairs(st.regions) do out.screen[#out.screen + 1] = "  region " .. dumpWidget(r) end
+        end
+    end
+    local function dumpSaved(name)
+        local t = rawget(c.env, name)
+        if type(t) ~= "table" then return end
+        local function rec(prefix, v, depth)
+            if type(v) ~= "table" or depth > 6 then
+                local line = prefix .. "=" .. describe(c, v)
+                if not NEW_ROW_OFF[line] then out.saved[#out.saved + 1] = line end
+                return
+            end
+            for _, k in ipairs(sortedKeys(v)) do
+                if not (prefix == name .. ".debug" and (k == "lines" or k == "next")) and not (prefix == name and k == "version") then
+                    rec(prefix .. "." .. tostring(k), v[k], depth + 1)
+                end
+            end
+        end
+        rec(name, t, 0)
+    end
+    dumpSaved("PocketEssentialsDB")
+    dumpSaved("PocketEssentialsCharDB")
     for _, call in ipairs(c.calls) do
         local args = {}
         for i = 1, (call.args and call.args.n) or #(call.args or {}) do args[#args + 1] = describe(c, call.args[i]) end
@@ -270,7 +401,7 @@ local function record(c, PE)
     local db = rawget(c.env, "PocketEssentialsDB")
     for _, line in ipairs(type(db) == "table" and type(db.debug) == "table" and db.debug.lines or {}) do
         local text = line:gsub("^%d%d:%d%d:%d%d%.%d%d%d ", "")
-        text = text:gsub("addon=%S+", "addon=?")
+        if header(text) then text = text:gsub("addon=%S+", "addon=?") end
         if not allowed(text) then out.debug[#out.debug + 1] = text end
     end
     local Plan = PE.LayoutPlan
@@ -297,21 +428,55 @@ local function record(c, PE)
     return out
 end
 
-local function play(dir, scenario)
-    local c = Client.new({ root = root, addonDir = dir, saved = savedFile(scenario.saved), gamepadUI = scenario.gamepadUI,
+-- Every game function (a global the stand-in client gives that plain Lua does not have) and
+-- every C_ function, logged with its arguments as the addon calls it. Clocks are left out.
+local NOISE = { GetTime = true, date = true, time = true, issecretvalue = true, debugprofilestop = true, GetTimePreciseSec = true }
+
+local function logReads(c)
+    c.reads = {}
+    local env = c.env
+    local function logged(name, fn)
+        return function(...)
+            local n = select("#", ...)
+            local args = { ... }
+            local s = {}
+            for i = 1, n do s[#s + 1] = describe(c, args[i]) end
+            c.reads[#c.reads + 1] = name .. "(" .. table.concat(s, ", ") .. ")"
+            return fn(...)
+        end
+    end
+    for k, v in pairs(env) do
+        if type(k) == "string" and type(v) == "function" and _G[k] == nil and not NOISE[k] then
+            rawset(env, k, logged(k, v))
+        elseif type(k) == "string" and type(v) == "table" and k:match("^C_") and not c._isWidget(v) then
+            for fk, fv in pairs(v) do
+                if type(fv) == "function" then rawset(v, fk, logged(k .. "." .. fk, fv)) end
+            end
+        end
+    end
+end
+
+local SECTIONS = { "calls", "reads", "frames", "events", "chat", "debug", "rects", "screen", "saved", "problems" }
+
+local function play(dir, scenario, setup)
+    local c = Client.new({ root = root, addonDir = dir, saved = savedFile(scenario.saved, setup), gamepadUI = scenario.gamepadUI,
         questieDB = qdbDir, shareQuestieDB = true })
     if scenario.setup then scenario.setup(c) end
+    logReads(c)
     local PE = c:loadAddon()
     c:advance(0.1)
     local bad = scenario.run(c, PE)
     local out = record(c, PE)
     out.problems = c:problems()
+    if dump and dir == newDir then
+        local db = rawget(c.env, "PocketEssentialsDB")
+        for _, l in ipairs(db.debug.lines) do print("DEBUG " .. l) end
+        for _, l in ipairs(c.chat) do print("CHAT " .. tostring(l)) end
+    end
     c:destroy()
     if verbose then
         local sizes = {}
-        for _, section in ipairs({ "calls", "frames", "events", "chat", "debug", "rects", "problems" }) do
-            sizes[#sizes + 1] = section .. " " .. #out[section]
-        end
+        for _, section in ipairs(SECTIONS) do sizes[#sizes + 1] = section .. " " .. #out[section] end
         print("  " .. dir .. ": " .. table.concat(sizes, ", "))
     end
     return out, bad
@@ -321,44 +486,72 @@ end
 -- Compare
 ---------------------------------------------------------------------------
 
-local SECTIONS = { "calls", "frames", "events", "chat", "debug", "rects", "problems" }
 local SHOW = 3 -- differences shown per section
 
-local function compare(a, b)
+-- LuaJIT may hash the same string two ways (by what its string table held when the string was
+-- made), so a pairs() loop over a table of names can visit them in another order in each copy
+-- (UI.lua's fonts are made that way). Calls to one function in a row are compared sorted; what
+-- was called, how often and next to what still has to match.
+local ORDER_FREE = { calls = true, reads = true }
+
+local function steady(list)
+    local out, i = {}, 1
+    while i <= #list do
+        local name = list[i]:match("^([^(]*)%(") or list[i]
+        local j = i
+        while j < #list and (list[j + 1]:match("^([^(]*)%(") or list[j + 1]) == name do j = j + 1 end
+        local run = {}
+        for k = i, j do run[#run + 1] = list[k] end
+        table.sort(run)
+        for _, v in ipairs(run) do out[#out + 1] = v end
+        i = j + 1
+    end
+    return out
+end
+
+local function compare(a, b, skip)
     local out = {}
     for _, section in ipairs(SECTIONS) do
-        local x, y = a[section], b[section]
-        local shown = 0
-        for i = 1, math.max(#x, #y) do
-            if x[i] ~= y[i] then
-                if shown == 0 then
-                    out[#out + 1] = string.format("  %s: %d in %s, %d in this copy; first at %d:", section, #x, label, #y, i)
+        if not (skip and skip[section]) then
+            local x, y = a[section], b[section]
+            if ORDER_FREE[section] then x, y = steady(x), steady(y) end
+            local shown = 0
+            for i = 1, math.max(#x, #y) do
+                if x[i] ~= y[i] then
+                    if shown == 0 then
+                        out[#out + 1] = string.format("  %s: %d in %s, %d in this copy; first at %d:", section, #x, label, #y, i)
+                    end
+                    if shown < SHOW then
+                        out[#out + 1] = "    " .. label .. ": " .. tostring(x[i])
+                        out[#out + 1] = "    this copy: " .. tostring(y[i])
+                    end
+                    shown = shown + 1
                 end
-                if shown < SHOW then
-                    out[#out + 1] = "    " .. label .. ": " .. tostring(x[i])
-                    out[#out + 1] = "    this copy: " .. tostring(y[i])
-                end
-                shown = shown + 1
             end
         end
     end
     return out
 end
 
-local failed, setupFailed = 0, false
+local failed, setupFailed, plays = 0, false, 0
 for i, scenario in ipairs(SCENARIOS) do
-    local old, badOld = play(oldDir, scenario)
-    local new, badNew = play(newDir, scenario)
-    if badOld or badNew then
-        print(string.format("scenario %d (%s) did not set up: %s", i, scenario.name, tostring(badOld or badNew)))
-        setupFailed = true
+    local differs = false
+    for _, setup in ipairs(SETUPS) do
+        local old, badOld = play(oldDir, scenario, setup)
+        local new, badNew = play(newDir, scenario, setup)
+        plays = plays + 1
+        if badOld or badNew then
+            print(string.format("scenario %d (%s; %s) did not set up: %s", i, scenario.name, setup.name, tostring(badOld or badNew)))
+            setupFailed = true
+        end
+        local diff = compare(old, new, scenario.differs)
+        if #diff > 0 then
+            differs = true
+            print(string.format("scenario %d (%s; %s) differs:", i, scenario.name, setup.name))
+            for _, line in ipairs(diff) do print(line) end
+        end
     end
-    local diff = compare(old, new)
-    if #diff > 0 then
-        failed = failed + 1
-        print(string.format("scenario %d (%s) differs:", i, scenario.name))
-        for _, line in ipairs(diff) do print(line) end
-    end
+    if differs then failed = failed + 1 end
 end
 
 if setupFailed then os.exit(2) end
@@ -366,4 +559,4 @@ if failed > 0 then
     print(string.format("Rows Off: %d of %d scenarios differ from %s", failed, #SCENARIOS, label))
     os.exit(1)
 end
-print(string.format("Rows Off: same as %s in %d scenarios", label, #SCENARIOS))
+print(string.format("Rows Off: same as %s in %d scenarios (%d plays)", label, #SCENARIOS, plays))

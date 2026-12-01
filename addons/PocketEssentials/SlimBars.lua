@@ -308,11 +308,19 @@ end
 -- 0.24.0: one of the marks' functions (SlimMarks.lua, which loads after this file), looked up at
 -- call time: true and its answers, or false when it is not there or raised. It runs through
 -- PE:Safe, so an error goes to the error log (the Errors page) under Controller layout, never
--- silently. With every mark's row Off they answer at once and call nothing of the game's.
+-- silently. With every mark's row Off they answer at once and call nothing of the game's; while
+-- the marks are idle (Marks.Idle: every mark row Off, no part built) the per-update calls are
+-- not made at all, and false comes back as for a mark that is not there. Start, Stop and
+-- GuardsDown always go through: they keep the marks' own state.
+local MARKS_ALWAYS = { Start = true, Stop = true, GuardsDown = true }
 local function MarksCall(name, ...)
     local marks = PE.SlimMarks
     local fn = type(marks) == "table" and marks[name] or nil
     if type(fn) ~= "function" then return false end
+    if not MARKS_ALWAYS[name] then
+        local idle = marks["Idle"]
+        if type(idle) == "function" and idle() == true then return false end
+    end
     return PE:Safe(KEY, fn, ...)
 end
 

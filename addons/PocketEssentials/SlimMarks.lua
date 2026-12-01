@@ -276,12 +276,27 @@ end
 
 -- The rows of the marks (spec items 2 to 12). Once a login, after the features have started: each
 -- of them that is On while Slim bars is not running and will not start this session says so (a
--- row that does nothing says why). Reads the saved rows and the switches only; no game call. When
+-- row that does nothing says why). Reads the saved rows first and stops there when every mark
+-- row is Off; with one On it asks the layout's state too (its blocked check reads the Gamepad UI
+-- style, one game read). When
 -- Slim bars is to start but has not yet (a fight, a placement still to come), the slim bars' own
 -- lines say why, and the row's line comes with its first change.
 local MARK_ROWS = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
     "b24Totems", "b24States", "b24Debuffs" }
 Marks.ROWS = MARK_ROWS
+
+-- True while every mark row is Off and no part was built this session: SlimBars.lua then skips
+-- its per-update calls into the marks (they would answer at once). Reads the saved rows and the
+-- parts only; no game call.
+Marks["Idle"] = function()
+    for _, part in ipairs(parts) do
+        if part.built or part.active then return false end
+    end
+    for _, row in ipairs(MARK_ROWS) do
+        if RowOn(row) then return false end
+    end
+    return true
+end
 
 local function SlimComing()
     local slim = PE.SlimBars
@@ -294,7 +309,14 @@ end
 
 if type(PE.OnLogin) == "function" then
     PE:OnLogin(function()
-        if not PE.debugOn or started or SlimComing() then return end
+        if not PE.debugOn or started then return end
+        -- The rows first: with every mark row Off nothing more is asked (SlimComing asks the
+        -- layout's state, and its blocked check reads the Gamepad UI style).
+        local any = false
+        for _, row in ipairs(MARK_ROWS) do
+            if RowOn(row) then any = true break end
+        end
+        if not any or SlimComing() then return end
         for _, row in ipairs(MARK_ROWS) do
             if RowOn(row) then Once(row .. ": Slim bars is off, the game's own frame shows it") end
         end
