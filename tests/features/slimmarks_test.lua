@@ -2672,8 +2672,13 @@ test("debuffs: hidden fields go in as they came; a refused read shows none and s
     eq(lastCd(c, f).method, "Clear", "a sweep left from before")
     eq(tostring(countOf(c, f):GetText()), "", "a count left from before")
     eq(noted(c, "debuffs: hidden by the game"), 1)
+    -- The game's own error, once a session for each call (an API mismatch is not the restriction).
+    eq(rowLines(c, "^debuffs: the time could not be read: .*Secret values are only allowed"), 1, "the time's error")
+    eq(rowLines(c, "^debuffs: the count could not be read: .*Secret values are only allowed"), 1, "the count's error")
     aurasAre(c, c.world.units.target.auras)
     eq(noted(c, "debuffs: hidden by the game"), 1, "said twice")
+    eq(rowLines(c, "^debuffs: the time could not be read:"), 1, "the time's error said twice")
+    eq(rowLines(c, "^debuffs: the count could not be read:"), 1, "the count's error said twice")
     -- The whole aura hidden: nothing can be read, none.
     c.world.auraWhole = true
     aurasAre(c, c.world.units.target.auras)
@@ -2691,6 +2696,8 @@ test("debuffs: hidden fields go in as they came; a refused read shows none and s
     c:enterCombat()
     aurasAre(c, c.world.units.target.auras)
     eq(noted(c, "debuffs: hidden by the game"), 3, "the next fight")
+    eq(rowLines(c, "^debuffs: the auras could not be read: .*GetAuraDataByIndex failed"), 1, "the read's error, once a session")
+    eq(rowLines(c, "^debuffs: the auras could not be read:"), 1, "the read's error said again")
     -- Readable again.
     c.world.unitCallFails.GetAuraDataByIndex = nil
     aurasAre(c, c.world.units.target.auras)
@@ -2698,6 +2705,34 @@ test("debuffs: hidden fields go in as they came; a refused read shows none and s
     c:leaveCombat()
     eq(#c.secretShown, 0, "SetShown given a secret")
     eq(rowLines(c, "turned off after"), 0)
+    c:assertClean()
+end)
+
+test("debuffs: a time the Cooldown refuses: pictures and counts still show, the sweep is cleared, said once", function()
+    local c, PE, Slim = debuffClient()
+    setTarget(c, hostile({ auras = { bite(1, { count = 2 }), bite(2, { count = 5 }) } }))
+    eq(rowLines(c, "could not be read"), 0, "an error line with every call answered")
+    c.world.durationObjectRefused = true
+    aurasAre(c, c.world.units.target.auras)
+    eq(shownDebuffs(Slim), 2)
+    for i, f in ipairs(debuffButtons(Slim)) do
+        eq(stOf(c, iconOf(c, f)).texture, 132100 + i, "button " .. i .. ": its picture")
+        local calls = cdCallsOf(c, cooldownOf(c, f))
+        eq(calls[#calls - 1].method, "SetCooldownFromDurationObject", "button " .. i .. ": the time was not given")
+        eq(calls[#calls].method, "Clear", "button " .. i .. ": the sweep was not cleared")
+        eq(cooldownOf(c, f):IsShown(), false, "button " .. i .. ": a sweep shows")
+    end
+    eq(tostring(countOf(c, debuffButtons(Slim)[1]):GetText()), "2")
+    eq(tostring(countOf(c, debuffButtons(Slim)[2]):GetText()), "5")
+    eq(rowLines(c, "^debuffs: the time was refused: "), 1)
+    aurasAre(c, c.world.units.target.auras)
+    eq(rowLines(c, "^debuffs: the time was refused: "), 1, "said twice")
+    eq(noted(c, "debuffs: hidden by the game"), 0, "a widget's refusal is not the game hiding the auras")
+    -- Taken again: the sweep is back.
+    c.world.durationObjectRefused = false
+    aurasAre(c, c.world.units.target.auras)
+    eq(cooldownOf(c, debuffButtons(Slim)[1]):IsShown(), true)
+    eq(#c.secretShown, 0)
     c:assertClean()
 end)
 
@@ -2905,7 +2940,22 @@ test("marks 0.24: Turn all off with every mark showing gives the 0.23.0 bars bac
         if class == "HUNTER" then eq(m.happy:IsVisible(), true, class .. ": happiness") end
         if class == "SHAMAN" then eq(m.totems[1]:IsVisible(), true, class .. ": totems") end
         if class == "DRUID" then eq(m.druidMana:IsVisible(), true, class .. ": druid mana") end
-        check(barsLook(c, Slim).target.colour ~= barsLook(c0, Slim0).target.colour, class .. ": the marks changed nothing")
+        -- The leftovers Turn all off must take away are there first (compared by value), and the
+        -- client that never had a row On shows 0.23.0's look.
+        local on, old = barsLook(c, Slim), barsLook(c0, Slim0)
+        eq(on.target.colour, { 1, 1, 0 }, class .. ": the neutral yellow")
+        eq(old.target.colour, ENEMY, class .. ": 0.23.0's red")
+        eq(on.target.number, "Dead", class .. ": the word")
+        eq(old.target.number, "0", class .. ": 0.23.0's number")
+        eq(on.target.level, { 1.00, 0.10, 0.10, 1 }, class .. ": the level's colour")
+        eq(old.target.level, WHITE, class .. ": 0.23.0's level colour")
+        eq(on.cast.fill, { 0.55, 0.55, 0.55, 1 }, class .. ": the grey cast bar")
+        eq(old.cast.fill, CAST_GOLD, class .. ": 0.23.0's gold")
+        eq(on.cast.x, 16, class .. ": the cast text after the icon")
+        eq(old.cast.x, 4, class .. ": 0.23.0's cast text")
+        check(on.player.strip > old.player.strip, class .. ": the player's strip is not lifted over the edge")
+        eq(on.rest, false, class .. ": the zzz under the swords")
+        eq(old.rest, true, class .. ": 0.23.0's zzz")
         PE.Batch.SetAll(false, PE.Batch.ROWS24)
         for _, key in ipairs(MARK_ROWS) do eq(PE.Batch.On(key), false, class .. ": " .. key) end
         local function same(what)

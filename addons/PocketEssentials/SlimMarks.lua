@@ -2011,6 +2011,18 @@ local function DebuffButton(i)
     return b
 end
 
+-- One of the game's aura calls raised (or is missing): its error once a session for each call,
+-- shortened, so a call the game does not take this way is told apart from the restriction.
+local DEBUFF_ERROR_LEN = 120
+local readSaid = {} -- [what] = true: said this session
+local function DebuffReadFailed(what, err)
+    if readSaid[what] or not PE.debugOn then return end -- marked only once it is written
+    readSaid[what] = true
+    local text = err == nil and "the call is missing" or tostring(err)
+    if #text > DEBUFF_ERROR_LEN then text = text:sub(1, DEBUFF_ERROR_LEN) .. "..." end
+    Note("debuffs: " .. what .. " could not be read: " .. text)
+end
+
 local function ClearTime(b)
     if b.cd then DebuffSaid("clearing the time", pcall(b.cd.Clear, b.cd)) end
 end
@@ -2025,6 +2037,7 @@ local function FillDebuff(b, aura)
         local ok, object = Game(C_UnitAuras.GetAuraDuration, "target", id)
         if not ok then
             answered = false
+            DebuffReadFailed("the time", object)
         elseif not Nothing(object) then
             timed = DebuffSaid("the time", pcall(b.cd.SetCooldownFromDurationObject, b.cd, object))
         end
@@ -2033,7 +2046,12 @@ local function FillDebuff(b, aura)
     local text = ""
     if not Nothing(id) then
         local ok, n = Game(C_UnitAuras.GetAuraApplicationDisplayCount, "target", id)
-        if not ok then answered = false elseif not Nothing(n) then text = n end
+        if not ok then
+            answered = false
+            DebuffReadFailed("the count", n)
+        elseif not Nothing(n) then
+            text = n
+        end
     end
     if not DebuffSaid("the count", pcall(b.count.SetText, b.count, text)) then b.count:SetText("") end
     b.frame:Show()
@@ -2051,6 +2069,7 @@ local function ReadDebuffs()
             local ok, aura = pcall(get, "target", i, DEBUFF_FILTER)
             if not ok then
                 hidden = true -- refused: none from here on
+                DebuffReadFailed("the auras", aura)
                 break
             end
             if Nothing(aura) then break end
