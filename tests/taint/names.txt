@@ -1828,6 +1828,7 @@ TopCenteredAnchor	-
 Total	-
 TotemRowShown	-
 Totems	-
+TotemsFailed	-
 Touch	-
 Tracked	-
 Tracking	-
@@ -2305,6 +2306,7 @@ hyperlink	-
 i	-
 icon	-
 id	-
+idle	-
 impossible	-
 inPress	-
 index	-
