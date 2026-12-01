@@ -604,6 +604,7 @@ Drop	-
 DropCount	-
 DropFocus	-
 DropNote	-
+DropStrip	-
 EditModeManagerFrame	-
 EditModeOpen	-
 EditModePresetLayoutManager	-
@@ -936,6 +937,7 @@ LeftCenteredAnchor	-
 LeftClassAction	-
 LeftInputPrompt	-
 LeftShoulderBackground	-
+LiftStrip	-
 Line	-
 Line23	-
 Line24	-

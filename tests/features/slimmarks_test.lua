@@ -1324,6 +1324,49 @@ test("elite: gold for elite, silver for rare, thicker for a boss and a rare elit
     c:assertClean()
 end)
 
+local function overlaps(a, b)
+    return math.min(a[3], b[3]) - math.max(a[1], b[1]) > 1e-6 and math.min(a[4], b[4]) - math.max(a[2], b[2]) > 1e-6
+end
+
+test("elite: the target's power strip draws above the edge; Off gives the strip its own level back", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local bar = targetBar(Slim)
+    local strip, health, edge = stOf(c, bar.power), stOf(c, bar.health), marksOf(Slim).kind
+    local own = 0
+    local function stripOverEdge(what)
+        local e = stOf(c, edge)
+        check(strip.level > e.level, what .. ": the strip (" .. strip.level .. ") is not above the edge (" .. e.level .. ")")
+        check(e.level > health.level, what .. ": the edge is under the health fill")
+        -- Every edge texture that lies over the strip is on a frame below the strip's level.
+        local s, over = placeOf(c, bar.power), 0
+        for i, t in ipairs(e.regions) do
+            if overlaps(placeOf(c, t), s) then
+                over = over + 1
+                check(stOf(c, stOf(c, t).parent).level < strip.level, what .. ": edge " .. i .. " is drawn over the strip")
+            end
+        end
+        check(over >= 1, what .. ": no edge side crosses the strip (the check has nothing to check)")
+    end
+    for _, kind in ipairs({ { classification = "elite" }, { classification = "rare" }, { classification = "elite", boss = true } }) do
+        setTarget(c, hostile(kind))
+        eq(edge:IsVisible(), true, tostring(kind.classification))
+        stripOverEdge(tostring(kind.classification) .. (kind.boss and " boss" or ""))
+    end
+    -- Off: the strip's own level (as with the row never On); On again: above the edge again.
+    local c0, _, Slim0 = targetClient("WARRIOR")
+    Slim0:Start()
+    own = stOf(c0, targetBar(Slim0).power).level
+    setRow(PE, "b24Elite", false)
+    eq(strip.level, own, "the strip's level after Off")
+    setRow(PE, "b24Elite", true)
+    setTarget(c, hostile({ classification = "rareelite" }))
+    stripOverEdge("On again")
+    Slim:Stop()
+    eq(strip.level, own, "the strip's level after Stop")
+    c:assertClean()
+end)
+
 test("elite: the level takes the difficulty colour for an enemy and gold for a friend", function()
     local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1 })
     check(Slim:Start() == true, "Slim bars did not start")

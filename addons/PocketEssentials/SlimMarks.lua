@@ -1034,7 +1034,7 @@ Marks["Part"]({
 -- The target's kind and level (row b24Elite): the edge, the level's colour, neutral yellow
 ---------------------------------------------------------------------------
 
-local elite = { edge = nil, sides = {}, level = nil, on = false, look = nil, said = nil, colours = {} }
+local elite = { edge = nil, sides = {}, level = nil, bar = nil, on = false, look = nil, said = nil, colours = {} }
 
 -- UnitReaction: the number when plain, and its word.
 local function Reaction()
@@ -1136,28 +1136,59 @@ local function NeutralColour(unit, c)
     return picked
 end
 
+-- On every slim bar the power strip draws above any edge drawn inside the bar (as the pet's power
+-- strip draws above the attack pulse): while an edge part is on, the bar's power fill (SlimBars.lua,
+-- our own StatusBar) is lifted one level over that edge's frame, and it gets its own level back
+-- when the last edge part on that bar goes off. key: the part ("elite"). Nothing changes while
+-- every edge row is Off.
+local lifted = {} -- [bar] = { level = the strip's own level, by = { [key] = true } }
+
+local function LiftStrip(bar, key, edge)
+    local strip = bar and bar.power
+    if not strip then return end
+    local lift = lifted[bar]
+    if not lift then
+        lift = { level = strip:GetFrameLevel(), by = {} }
+        lifted[bar] = lift
+    end
+    lift.by[key] = true
+    local want = edge:GetFrameLevel() + 1
+    if strip:GetFrameLevel() < want then strip:SetFrameLevel(want) end
+end
+
+local function DropStrip(bar, key)
+    local lift = bar and lifted[bar]
+    if not lift then return end
+    lift.by[key] = nil
+    if next(lift.by) ~= nil then return end
+    lifted[bar] = nil
+    bar.power:SetFrameLevel(lift.level)
+end
+
 Marks["Part"]({
     row = "b24Elite",
     build = function(view)
         local target = view.bars.target
         -- Inside the target bar, one level over its health fill (the level and the name sit 4 or
-        -- more in from its ends, past the thickest edge).
+        -- more in from its ends, past the thickest edge); the power strip is lifted over it.
         local edge = CreateFrame("Frame", nil, target.frame)
         edge:SetAllPoints(target.frame)
         edge:SetFrameLevel(target.health:GetFrameLevel() + 1)
         local sides = {}
         for i = 1, 4 do sides[i] = edge:CreateTexture(nil, "OVERLAY") end
         edge:Hide()
-        elite.edge, elite.sides, elite.level = edge, sides, target.level
+        elite.edge, elite.sides, elite.level, elite.bar = edge, sides, target.level, target
         view.marks.kind = edge
     end,
     on = function()
         elite.on, elite.said = true, nil
+        LiftStrip(elite.bar, "elite", elite.edge)
         ReadElite(true)
         Redraw()
     end,
     off = function()
         elite.on = false
+        DropStrip(elite.bar, "elite")
         elite.edge:Hide()
         elite.level:SetTextColor(LEVEL_FONT[1], LEVEL_FONT[2], LEVEL_FONT[3])
         Redraw()
