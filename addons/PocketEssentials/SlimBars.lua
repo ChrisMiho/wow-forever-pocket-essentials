@@ -747,6 +747,9 @@ end
 
 -- 0.24.0: the power colours, read by SlimMarks.lua for the pet's power strip. Read only.
 Slim["POWER"] = POWER
+-- 0.24.0: the health colours, read by SlimMarks.lua (a neutral monster's yellow takes the place of
+-- COLOUR.enemy, Marks.Colour). Read only.
+Slim["COLOUR"] = COLOUR
 
 -- The tap guards: each on the rectangle read from its game frame, in UIParent's units.
 -- Out of a fight only (the game may hide a frame's place in a fight).

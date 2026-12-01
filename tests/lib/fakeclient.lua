@@ -73,7 +73,7 @@ local M_SCRIPT_REGION = list([[Show Hide SetShown IsShown IsVisible GetWidth Get
     GetBottom GetLeft GetRight EnableMouse EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
     SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints]])
 local M_REGION = list("GetAlpha SetAlpha GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
-local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures")
+local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures SetSpriteSheetCell")
 local M_LINE = list("SetColorTexture SetTexture SetStartPoint SetEndPoint SetThickness")
 local M_FONT_INSTANCE = list("SetFont GetFont SetFontObject SetTextColor SetShadowColor SetShadowOffset SetJustifyH SetJustifyV")
 local M_FONTSTRING = list("SetText GetText SetWordWrap SetMaxLines GetStringHeight GetUnboundedStringWidth SetRotation")
@@ -691,6 +691,19 @@ function Client.new(opts)
         local st = St(self)
         st.atlas, st.texture, st.color = atlas, nil, nil
         st.atlasWrap = { wrapH, wrapV }
+    end
+    -- 0.24.0, SimpleTextureBaseAPIDocumentation.lua:565-578: (cell, numRows, numColumns, cellWidth,
+    -- cellHeight). The cell may be a secret value (AllowedWhenTainted); kept as it came in
+    -- st.spriteCell, the grid in st.spriteGrid. A cell that stands for nothing (plain or hidden)
+    -- raises, as the engine refuses a missing number.
+    function METHODS:SetSpriteSheetCell(cell, rows, columns)
+        local real = cell
+        if cell ~= nil and world.secrets[cell] then real = c.secretValue[cell] end
+        if type(real) ~= "number" then error("SetSpriteSheetCell(): cell expected", 2) end
+        CheckNumber(rows, "SetSpriteSheetCell()")
+        CheckNumber(columns, "SetSpriteSheetCell()")
+        local st = St(self)
+        st.spriteCell, st.spriteGrid = cell, { rows, columns }
     end
     -- SimpleTextureAPIDocumentation.lua:10-18, 51-58 and the count: the masks a texture carries.
     function METHODS:AddMaskTexture(mask)
@@ -2952,7 +2965,12 @@ function Client.new(opts)
     UnitFn("UnitExists", function(unit) return Open("UnitExists", world.units[unit] ~= nil) end)
     UnitFn("UnitHealth", function(unit) local u = world.units[unit] return Hid(u and u.health or 0) end)
     UnitFn("UnitHealthMax", function(unit) local u = world.units[unit] return Hid(u and u.healthMax or 0) end)
-    UnitFn("UnitPower", function(unit) local u = world.units[unit] return Hid(u and u.power or 0) end)
+    -- 0.24.0: with powerType 4 (Enum.PowerType.ComboPoints) the unit's comboPoints.
+    UnitFn("UnitPower", function(unit, kind)
+        local u = world.units[unit]
+        if kind == 4 then return Hid(u and u.comboPoints or 0) end
+        return Hid(u and u.power or 0)
+    end)
     UnitFn("UnitPowerMax", function(unit) local u = world.units[unit] return Hid(u and u.powerMax or 0) end)
     -- :2859: the power's number and its token; nothing for a unit that is not there.
     UnitFn("UnitPowerType", function(unit)
@@ -2967,6 +2985,64 @@ function Client.new(opts)
         return Open("UnitCanAttack", u ~= nil and u.attackable == true)
     end)
     UnitFn("UnitIsTapDenied", function(unit) local u = world.units[unit] return u ~= nil and u.tapped == true end)
+    -- 0.24.0, the target bar's marks (UnitDocumentation.lua:966, 1824, 1931, 2319, 2983, 3034;
+    -- PlayerInfoDocumentation.lua:64; RaidMarkersDocumentation.lua:55-68), from the unit's
+    -- classification ("normal" when not given), boss, dead, questBoss, reaction (UnitReaction's
+    -- answer toward the player; nil: none), selection ({ r, g, b }; else red, yellow or green by
+    -- the reaction), difficulty (0-4; 2 when not given) and raidMarker (an index, always given back
+    -- as a secret value; nil: a plain nil). world.raidMarkerHiddenNil: a target with no marker
+    -- gives a secret that stands for nothing. Each is documented as never hidden except the marker.
+    local function Unit(name, fn)
+        if snap.global[name] then UnitFn(name, fn) end
+    end
+    Unit("UnitClassification", function(unit)
+        local u = world.units[unit]
+        return Open("UnitClassification", u and u.classification or "normal")
+    end)
+    Unit("UnitIsBossMob", function(unit) local u = world.units[unit] return Open("UnitIsBossMob", u ~= nil and u.boss == true) end)
+    Unit("UnitIsDeadOrGhost", function(unit) local u = world.units[unit] return Open("UnitIsDeadOrGhost", u ~= nil and u.dead == true) end)
+    Unit("UnitIsQuestBoss", function(unit) local u = world.units[unit] return Open("UnitIsQuestBoss", u ~= nil and u.questBoss == true) end)
+    Unit("UnitReaction", function(unit)
+        local u = world.units[unit]
+        if not u or u.reaction == nil then return nil end
+        return Open("UnitReaction", u.reaction)
+    end)
+    Unit("UnitSelectionColor", function(unit)
+        local u = world.units[unit]
+        local col = u and u.selection
+        if not col then
+            local r = u and u.reaction or 4
+            col = (r < 4 and { 1, 0, 0 }) or (r == 4 and { 1, 1, 0 }) or { 0, 1, 0 }
+        end
+        return Open("UnitSelectionColor", col[1]), Open("UnitSelectionColor", col[2]), Open("UnitSelectionColor", col[3]), 1
+    end)
+    if snap.global.GetRaidTargetIndex then
+        Global("GetRaidTargetIndex", function(unit)
+            if world.unitCallFails.GetRaidTargetIndex then error("GetRaidTargetIndex failed", 2) end
+            local u = world.units[unit]
+            local index = u and u.raidMarker
+            if index == nil then
+                if world.raidMarkerHiddenNil then return c:secret(nil) end
+                return nil
+            end
+            return c:secret(index)
+        end, true)
+    end
+    Namespace("C_PlayerInfo", {
+        GetContentDifficultyCreatureForPlayer = function(unit)
+            local u = world.units[unit]
+            return u and u.difficulty or 2
+        end,
+    }, { GetContentDifficultyCreatureForPlayer = true })
+    -- Blizzard_FrameXMLBase/Constants.lua:195-203 (the colours only).
+    if snap.global.QuestDifficultyColors then
+        rawset(env, "QuestDifficultyColors", {
+            impossible = { r = 1.00, g = 0.10, b = 0.10 }, verydifficult = { r = 1.00, g = 0.50, b = 0.25 },
+            difficult = { r = 1.00, g = 0.82, b = 0.00 }, standard = { r = 0.25, g = 0.75, b = 0.25 },
+            trivial = { r = 0.50, g = 0.50, b = 0.50 }, header = { r = 0.70, g = 0.70, b = 0.70 },
+            disabled = { r = 0.498, g = 0.498, b = 0.498 },
+        })
+    end
     -- 0.24.0 (UnitDocumentation.lua:930-946): the class's file name and its number; nothing when
     -- world.class is nil; hidden when a test says so (unitAnswerHidden, as identity restricted).
     -- Logged in c.calls, so a test can see when the class is read.

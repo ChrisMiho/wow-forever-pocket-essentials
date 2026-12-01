@@ -498,6 +498,7 @@ Colour	-
 Combat	-
 CombatRestricted	-
 CombinedProblem	-
+ComboState	-
 Compact	-
 ComputeFactor	-
 Conclude	-
@@ -563,6 +564,7 @@ D	-
 DEBUG_CAP	-
 DEFAULTS	-
 DashedBox	-
+Dead	-
 DebuffFrame	-
 DebugBatchLine	-
 DebugCard	-
@@ -740,6 +742,7 @@ GetBuildInfo	-
 GetChecked	-
 GetContainerItemInfo	-
 GetContainerNumSlots	-
+GetContentDifficultyCreatureForPlayer	-
 GetCooldownDuration	-
 GetCurrentStyle	-
 GetEffectiveAlpha	-
@@ -989,6 +992,7 @@ MapPortrait	-
 MapScale	-
 Mark	-
 MarkAll	-
+MarkFrame	-
 MarkOn	-
 MarkPart	-
 MarkSection	-
@@ -1073,6 +1077,7 @@ Nearest	-
 NearestInDirection	-
 NearestMiniPin	-
 NeedsSwitch	-
+NeutralColour	-
 NewButton	-
 NewCooldown	-
 NewListDrawer	-
@@ -1226,6 +1231,7 @@ Placement	-
 Plain	-
 PlainMoney	-
 PlainNumber	-
+PlainTrue	-
 Plan	-
 PlanCells	-
 PlaySound	-
@@ -1339,15 +1345,23 @@ RangeIndicator	-
 Ranged	-
 RawStack	-
 Reach	-
+Reaction	-
 ReadActive	-
 ReadAllDim	-
 ReadApi	-
 ReadCVar	-
+ReadCombo	-
 ReadDim	-
+ReadElite	-
 ReadEnums	-
+ReadForm	-
 ReadGrid	-
 ReadHappiness	-
 ReadHints	-
+ReadKind	-
+ReadLevelColour	-
+ReadMarker	-
+ReadMarks	-
 ReadName	-
 ReadOurs	-
 ReadPetPower	-
@@ -1543,6 +1557,7 @@ SetQuestBlobOutsideAlpha	-
 SetQuestBlobRingAlpha	-
 SetQuestBlobRingScalar	-
 SetScrollChild	-
+SetSpriteSheetCell	-
 SetSquare	-
 SetStatusBarTexture	-
 SetSuperTrackedQuestID	-
@@ -1716,8 +1731,12 @@ TallyNote	-
 Tap	-
 Target	-
 TargetAuras	-
+TargetBar	-
 TargetButton	-
+TargetColour	-
 TargetFrame	-
+TargetThere	-
+TargetWord	-
 TemplateBase	-
 Text	-
 TextHeight	-
@@ -2044,6 +2063,7 @@ coinText	-
 color	-
 combat	-
 combinedBags	-
+combo	-
 command	-
 concat	-
 container	-
@@ -2092,6 +2112,7 @@ default	-
 defaults	-
 desc	-
 details	-
+difficult	-
 dim	-
 dimOn	-
 dirKey	-
@@ -2117,6 +2138,7 @@ dy	-
 e	-
 each	-
 edge	-
+elite	-
 empty	-
 enabled	-
 encounter	-
@@ -2226,6 +2248,7 @@ hyperlink	-
 i	-
 icon	-
 id	-
+impossible	-
 inPress	-
 index	-
 infight	-
@@ -2490,9 +2513,12 @@ r3	-
 rad	-
 raid	-
 raidGraphicsOutlineMode	-
+raidTex	-
 ran	-
 rangeIn	-
 ranged	-
+rare	-
+rareelite	-
 rate	-
 rawequal	-
 rawget	-
@@ -2532,6 +2558,7 @@ results	-
 rh	-
 ring	-
 risky	-
+rogue	-
 rotateMinimap	-
 round	-
 row	-
@@ -2588,7 +2615,9 @@ showEmptyBars	-
 showTab	-
 shown	-
 side	-
+sides	-
 signals	-
+silver	-
 situations	-
 size	-
 skip	-
@@ -2625,6 +2654,7 @@ stack	-
 stackCount	-
 stance	-
 stanceBar	-
+standard	-
 start	-
 startBig	-
 startTime	-
@@ -2706,6 +2736,7 @@ trial	-
 trials	-
 trigger	-
 triggerEnd	-
+trivial	-
 tsort	-
 turn	-
 turnin	-
@@ -2735,6 +2766,7 @@ values	-
 vendor	-
 vendors	-
 version	-
+verydifficult	-
 view	-
 viewHeight	-
 viewWidth	-
@@ -2757,6 +2789,7 @@ wipe	-
 word	-
 words	-
 world	-
+worldboss	-
 x	-
 xlarge	-
 xpcall	-

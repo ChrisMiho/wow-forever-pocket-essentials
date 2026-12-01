@@ -302,14 +302,16 @@ end
 
 -- Answer at once, with no game call, while their rows are Off. The marks that use them fill
 -- them in (rows b24Marks and b24States for the word, b24Elite and b24States for the colour).
+local TargetWord, TargetColour -- the target bar's marks, below
+
 Marks["Word"] = function(unit)
     if not (RowOn("b24Marks") or RowOn("b24States")) then return nil end
-    return nil
+    return TargetWord(unit)
 end
 
 Marks["Colour"] = function(unit, c)
     if not (RowOn("b24Elite") or RowOn("b24States")) then return c end
-    return c
+    return TargetColour(unit, c)
 end
 
 ---------------------------------------------------------------------------
@@ -809,3 +811,450 @@ Marks["Part"]({
         TotemRowShown()
     end,
 })
+
+---------------------------------------------------------------------------
+-- The target bar's marks (spec items 2, 5 and 7): the combo points past its inner end, the edge
+-- for the target's kind inside it, its level's colour, a neutral monster's yellow, and past its
+-- outer end the raid marker and the quest-boss mark; "Dead" in place of its health number.
+--
+-- Where the facts come from (U/ = Blizzard_UnitFrame/, as above; camelot loads the Mainline files
+-- of U/, Blizzard_UnitFrame.toc:52, 63-64, 140-141):
+--   * Combo points: UnitPower("player", 4) (DOC/UnitDocumentation.lua:2732, may be hidden; 4 is
+--     Enum.PowerType.ComboPoints, DOC/PowerTypeConstantsDocumentation.lua:29), straight into our
+--     StatusBar, on UNIT_POWER_FREQUENT (:4532) for "player" and PLAYER_TARGET_CHANGED (:3976), as
+--     the game's combo frame does (U/Camelot/ComboFrame.lua:26-31). The red is the game's points'
+--     (uf-roguecp-icon-red, U/Mainline/RogueComboPoint.xml:29).
+--   * Cat form is told by the power's kind: a druid whose UnitPowerType("player") (:2859) is
+--     ENERGY, read again on UNIT_DISPLAYPOWER (:4237). GetShapeshiftFormID is not in the generated
+--     documentation.
+--   * The kind: UnitClassification (:966, "elite", "rare", "rareelite", "worldboss", ...) and
+--     UnitIsBossMob (:1824), on UNIT_CLASSIFICATION_CHANGED (:4161). The game picks gold for an
+--     elite, silver for a rare or rare elite, gold with wings for a boss
+--     (U/Camelot/TargetFrameUtils.lua:1-19). The wings need room outside the bar that the plan does
+--     not have: a thicker edge stands for them (Plan.MARKS.edge).
+--   * The level's colour: for a target the player can attack (UnitCanAttack, as SlimBars.lua),
+--     C_PlayerInfo.GetContentDifficultyCreatureForPlayer (DOC/PlayerInfoDocumentation.lua:64-77,
+--     Enum.RelativeContentDifficulty, DOC/QuestConstantsDocumentation.lua:130-142) mapped to a name
+--     as Blizzard_FrameXMLUtil/Mainline/DifficultyUtil.lua:1-15 does, and that name read from the
+--     game's table QuestDifficultyColors (Blizzard_FrameXMLBase/Constants.lua:195-203). Otherwise
+--     gold, (1, 0.82, 0) (U/Mainline/TargetFrame.lua:297-307). Also on UNIT_LEVEL (:4353) and
+--     UNIT_FACTION (:4259), as the game's frame (TargetFrame.lua:100-106), and on PLAYER_LEVEL_UP
+--     (:3832): the difficulty is the target's level against the player's.
+--   * Neutral: UnitReaction("target", "player") (:2983) 4 is neutral; the game colours the
+--     target's name panel with UnitSelectionColor (:3034), grey when tapped (TargetFrame.lua:328-339).
+--   * The raid marker: GetRaidTargetIndex (DOC/RaidMarkersDocumentation.lua:55-68, always a hidden
+--     value; nothing when the target has none) straight into SetSpriteSheetCell(index, 4, 4)
+--     (DOC/SimpleTextureBaseAPIDocumentation.lua:565-578, takes a hidden cell) on the game's
+--     UI-RaidTargetingIcons, as U/Mainline/TargetFrame.lua:681-695 and TargetFrame.xml:282;
+--     on RAID_TARGET_UPDATE (DOC/EncounterInfoDocumentation.lua:84-86).
+--   * The quest boss: UnitIsQuestBoss (:2319) and the game's art (TargetFrame.xml:293,
+--     TargetFrame.lua:430-434).
+--   * "Dead": UnitIsDeadOrGhost (:1931). SlimBars.lua asks Marks.Word at each health update.
+---------------------------------------------------------------------------
+
+local COMBO_POWER = 4                      -- Enum.PowerType.ComboPoints
+local COMBO_RED = { 0.93, 0.16, 0.12 }
+local COMBO_GROUND = { 0.22, 0.04, 0.03, 0.85 } -- a point not lit
+local COMBO_COVER = { 0, 0, 0, 0.9 }       -- the dark between the points, and their lines
+local KIND = { gold = { 0.89, 0.73, 0.23 }, silver = { 0.79, 0.80, 0.82 } }
+local LEVEL_GOLD = { 1, 0.82, 0 }          -- a target the player cannot attack
+local LEVEL_FONT = { 1, 1, 1 }             -- the level's own colour (GameFontHighlight)
+-- DifficultyUtil.lua:1-15: Enum.RelativeContentDifficulty to the name in QuestDifficultyColors;
+-- any other answer is "difficult".
+local DIFFICULTY = { [0] = "trivial", [1] = "standard", [2] = "difficult", [3] = "verydifficult", [4] = "impossible" }
+local DIFFICULTY_ELSE = "difficult"
+-- Constants.lua:196-200, for when the game's table cannot be read.
+local DIFFICULTY_RGB = {
+    impossible = { 1.00, 0.10, 0.10 }, verydifficult = { 1.00, 0.50, 0.25 }, difficult = { 1.00, 0.82, 0.00 },
+    standard = { 0.25, 0.75, 0.25 }, trivial = { 0.50, 0.50, 0.50 },
+}
+local NEUTRAL = 4                          -- UnitReaction's answer for a neutral unit
+local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+local RAID_GRID = 4                        -- the sheet's rows and columns (TargetFrame.lua:690-691)
+local QUEST_BOSS_ATLAS = "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Quest"
+local DEAD_WORD = "Dead"
+
+local function TargetBar()
+    local view = View()
+    return view and view.bars and view.bars.target or nil
+end
+
+-- A plain true from one of the game's unit questions (a hidden answer counts as no).
+local function PlainTrue(fn, ...)
+    local ok, answer = Game(fn, ...)
+    return ok and not IsSecret(answer) and answer == true
+end
+
+local function TargetThere()
+    return PlainTrue(UnitExists, "target")
+end
+
+local function Redraw()
+    local slim = Bars()
+    if type(slim) == "table" and type(slim["Redraw"]) == "function" then slim["Redraw"]("target") end
+end
+
+-- The four sides of an edge E units wide just inside a bar's 1-unit line.
+local function PlaceEdge(sides, frame, E)
+    local inset = 1
+    for i, s in ipairs({
+        { "TOPLEFT", inset, -inset, "TOPRIGHT", -inset, -inset, nil, E },
+        { "BOTTOMLEFT", inset, inset, "BOTTOMRIGHT", -inset, inset, nil, E },
+        { "TOPLEFT", inset, -inset - E, "BOTTOMLEFT", inset, inset + E, E, nil },
+        { "TOPRIGHT", -inset, -inset - E, "BOTTOMRIGHT", -inset, inset + E, E, nil },
+    }) do
+        local t = sides[i]
+        t:ClearAllPoints()
+        t:SetPoint(s[1], frame, s[1], s[2], s[3])
+        t:SetPoint(s[4], frame, s[4], s[5], s[6])
+        if s[7] then t:SetWidth(s[7]) else t:SetHeight(s[8]) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Combo points (row b24Combo): a rogue, or a druid in cat form
+---------------------------------------------------------------------------
+
+local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil }
+
+-- "rogue", "cat form" or nil (a druid in another form).
+local function ReadForm()
+    if Class() == "ROGUE" then
+        combo.form = "rogue"
+        return
+    end
+    local ok, _, token = Game(UnitPowerType, "player")
+    combo.form = (ok and not IsSecret(token) and token == "ENERGY") and "cat form" or nil
+end
+
+-- The points show while the target bar does (they are its child) and the form fits.
+local function ComboState()
+    if not combo.on then return end
+    if combo.form then combo.frame:Show() else combo.frame:Hide() end
+    local target = TargetBar()
+    local state
+    if not (target and target.shown == true) then
+        state = "hidden (no target)"
+    elseif not combo.form then
+        state = "hidden (not in cat form)"
+    else
+        state = "shown for " .. combo.form
+    end
+    if combo.said ~= state then
+        combo.said = state
+        Note("combo: " .. state)
+    end
+end
+
+-- The count as the game gave it (it may be hidden), straight into the bar.
+local function ReadCombo()
+    local ok, n = Game(UnitPower, "player", COMBO_POWER)
+    if not ok or Nothing(n) then return end
+    if not pcall(combo.bar.SetValue, combo.bar, n) then Once("combo: the points could not be shown") end
+end
+
+Marks["Part"]({
+    row = "b24Combo",
+    classes = { ROGUE = true, DRUID = true },
+    build = function(view)
+        local C, target = MarksPlan().combo, view.bars.target
+        local w = (C.n - 1) * C.step + C.size
+        -- Past the target bar's inner end, centred on it (Plan.SlimRects, "combo points").
+        local frame = CreateFrame("Frame", nil, target.frame)
+        frame:SetSize(w, C.size)
+        frame:SetPoint("RIGHT", target.frame, "LEFT", -C.gap, 0)
+        frame:Hide()
+        local bar = CreateFrame("StatusBar", nil, frame)
+        bar:SetAllPoints(frame)
+        bar:SetStatusBarTexture(BAR_TEXTURE)
+        bar:SetStatusBarColor(COMBO_RED[1], COMBO_RED[2], COMBO_RED[3])
+        bar:SetMinMaxValues(0, C.n)
+        bar:SetValue(0)
+        local ground = bar:CreateTexture(nil, "BACKGROUND")
+        ground:SetAllPoints(bar)
+        ground:SetColorTexture(COMBO_GROUND[1], COMBO_GROUND[2], COMBO_GROUND[3], COMBO_GROUND[4])
+        -- The drawing over the bar: five points with a dark line round each, and dark covers over
+        -- the gaps between them, so one fill (which takes a hidden count) reads as points.
+        local drawing = CreateFrame("Frame", nil, frame)
+        drawing:SetAllPoints(frame)
+        drawing:SetFrameLevel(bar:GetFrameLevel() + 1)
+        local k = COMBO_COVER
+        for i = 1, C.n do
+            local pip = CreateFrame("Frame", nil, drawing)
+            pip:SetSize(C.size, C.size)
+            pip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * C.step, 0)
+            for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+                { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+                local line = pip:CreateTexture(nil, "ARTWORK")
+                line:SetPoint(side[1], pip, side[1], 0, 0)
+                line:SetPoint(side[2], pip, side[2], 0, 0)
+                if side[3] then line:SetWidth(side[3]) else line:SetHeight(side[4]) end
+                line:SetColorTexture(k[1], k[2], k[3], k[4])
+            end
+            if i < C.n then
+                local cover = drawing:CreateTexture(nil, "ARTWORK")
+                cover:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * C.step + C.size, 0)
+                cover:SetSize(C.step - C.size, C.size)
+                cover:SetColorTexture(k[1], k[2], k[3], k[4])
+            end
+        end
+        -- The target bar is ours: the line follows it at once when it shows or hides.
+        target.frame:HookScript("OnShow", PE:Wrap(KEY, ComboState))
+        target.frame:HookScript("OnHide", PE:Wrap(KEY, ComboState))
+        combo.frame, combo.bar = frame, bar
+        view.marks.combo = frame
+    end,
+    on = function()
+        combo.on, combo.said = true, nil
+        ReadForm()
+        ReadCombo()
+        ComboState()
+    end,
+    off = function()
+        combo.on = false
+        combo.frame:Hide()
+    end,
+    events = { "PLAYER_TARGET_CHANGED" },
+    unitEvents = { player = { "UNIT_POWER_FREQUENT", "UNIT_DISPLAYPOWER" } },
+    onEvent = function(event)
+        if event == "UNIT_DISPLAYPOWER" then ReadForm() end
+        ReadCombo()
+        if event ~= "UNIT_POWER_FREQUENT" then ComboState() end
+    end,
+})
+
+---------------------------------------------------------------------------
+-- The target's kind and level (row b24Elite): the edge, the level's colour, neutral yellow
+---------------------------------------------------------------------------
+
+local elite = { edge = nil, sides = {}, level = nil, on = false, look = nil, said = nil, colours = {} }
+
+-- UnitReaction: the number when plain, and its word.
+local function Reaction()
+    local ok, r = Game(UnitReaction, "target", "player")
+    if not ok or not PlainNumber(r) then return nil, "unknown" end
+    if r < NEUTRAL then return r, "hostile" elseif r == NEUTRAL then return r, "neutral" end
+    return r, "friendly"
+end
+
+-- The edge for the target's kind; gives the word for the log.
+local function ReadKind()
+    local ok, cls = Game(UnitClassification, "target")
+    local kind = (ok and not IsSecret(cls) and type(cls) == "string") and cls or nil
+    local boss = PlainTrue(UnitIsBossMob, "target")
+    local E = MarksPlan().edge
+    local colour, width
+    if boss or kind == "worldboss" then
+        colour, width = KIND.gold, E.thick
+    elseif kind == "rareelite" then
+        colour, width = KIND.silver, E.thick
+    elseif kind == "elite" then
+        colour, width = KIND.gold, E.thin
+    elseif kind == "rare" then
+        colour, width = KIND.silver, E.thin
+    end
+    if colour then
+        local look = width .. (colour == KIND.gold and " gold" or " silver")
+        if elite.look ~= look then
+            elite.look = look
+            PlaceEdge(elite.sides, elite.edge:GetParent(), width)
+            for _, t in ipairs(elite.sides) do t:SetColorTexture(colour[1], colour[2], colour[3], 1) end
+        end
+        elite.edge:Show()
+    else
+        elite.edge:Hide()
+    end
+    local word = kind or "unknown"
+    if boss and kind ~= "worldboss" then word = word .. " (boss)" end
+    return word
+end
+
+-- The level's colour; gives its name for the log.
+local function ReadLevelColour()
+    local name, c
+    local ok, attack = Game(UnitCanAttack, "player", "target")
+    if ok and IsSecret(attack) then
+        name, c = "hidden", LEVEL_FONT
+    elseif ok and attack == true then
+        local okD, d
+        if type(C_PlayerInfo) == "table" then okD, d = Game(C_PlayerInfo.GetContentDifficultyCreatureForPlayer, "target") end
+        name = (okD and PlainNumber(d) and DIFFICULTY[d]) or DIFFICULTY_ELSE
+        local t = type(QuestDifficultyColors) == "table" and QuestDifficultyColors[name] or nil
+        if type(t) == "table" and PlainNumber(t.r) and PlainNumber(t.g) and PlainNumber(t.b) then
+            c = { t.r, t.g, t.b }
+        else
+            c = DIFFICULTY_RGB[name]
+        end
+    else
+        name, c = "gold", LEVEL_GOLD
+    end
+    elite.level:SetTextColor(c[1], c[2], c[3])
+    return name
+end
+
+-- always: write the line even when it is the same (a new target).
+local function ReadElite(always)
+    if not TargetThere() then
+        elite.edge:Hide()
+        elite.said = nil
+        return
+    end
+    local kind = ReadKind()
+    local level = ReadLevelColour()
+    local _, reaction = Reaction()
+    local line = "elite: " .. kind .. ", level colour " .. level .. ", " .. reaction
+    if always or elite.said ~= line then
+        elite.said = line
+        Note(line)
+    end
+end
+
+-- A neutral monster's bar: the game's selection colour in place of our enemy red (a tapped grey
+-- stays grey: SlimBars.lua gives it before this is asked). The same table for the same colour.
+local function NeutralColour(unit, c)
+    if unit ~= "target" or not elite.on then return c end
+    local slim = Bars()
+    local enemy = type(slim) == "table" and type(slim["COLOUR"]) == "table" and slim["COLOUR"].enemy or nil
+    if enemy == nil or c ~= enemy then return c end
+    local r = Reaction()
+    if r ~= NEUTRAL then return c end
+    local ok, red, green, blue = Game(UnitSelectionColor, "target")
+    if not (ok and PlainNumber(red) and PlainNumber(green) and PlainNumber(blue)) then return c end
+    local key = format("%.3f %.3f %.3f", red, green, blue)
+    local picked = elite.colours[key]
+    if not picked then
+        picked = { red, green, blue }
+        elite.colours[key] = picked
+    end
+    return picked
+end
+
+Marks["Part"]({
+    row = "b24Elite",
+    build = function(view)
+        local target = view.bars.target
+        -- Inside the target bar, one level over its health fill (the level and the name sit 4 or
+        -- more in from its ends, past the thickest edge).
+        local edge = CreateFrame("Frame", nil, target.frame)
+        edge:SetAllPoints(target.frame)
+        edge:SetFrameLevel(target.health:GetFrameLevel() + 1)
+        local sides = {}
+        for i = 1, 4 do sides[i] = edge:CreateTexture(nil, "OVERLAY") end
+        edge:Hide()
+        elite.edge, elite.sides, elite.level = edge, sides, target.level
+        view.marks.kind = edge
+    end,
+    on = function()
+        elite.on, elite.said = true, nil
+        ReadElite(true)
+        Redraw()
+    end,
+    off = function()
+        elite.on = false
+        elite.edge:Hide()
+        elite.level:SetTextColor(LEVEL_FONT[1], LEVEL_FONT[2], LEVEL_FONT[3])
+        Redraw()
+    end,
+    events = { "PLAYER_TARGET_CHANGED", "PLAYER_LEVEL_UP" },
+    unitEvents = { target = { "UNIT_CLASSIFICATION_CHANGED", "UNIT_LEVEL", "UNIT_FACTION" } },
+    onEvent = function(event)
+        ReadElite(event == "PLAYER_TARGET_CHANGED")
+    end,
+})
+
+---------------------------------------------------------------------------
+-- The raid marker, the quest boss and "Dead" (row b24Marks)
+---------------------------------------------------------------------------
+
+local marks = { raid = nil, raidTex = nil, quest = nil, on = false, said = nil }
+
+-- "set" or "none". The index is hidden: only a plain nil is told apart; anything else goes to the
+-- texture as it came.
+local function ReadMarker()
+    local ok, index = Game(GetRaidTargetIndex, "target")
+    if not ok or Nothing(index) then
+        marks.raid:Hide()
+        return "none"
+    end
+    local drawn, err = pcall(marks.raidTex.SetSpriteSheetCell, marks.raidTex, index, RAID_GRID, RAID_GRID)
+    if drawn then
+        marks.raid:Show()
+        return "set"
+    end
+    marks.raid:Hide()
+    Once("marks: the raid marker could not be drawn: " .. tostring(err))
+    return "none"
+end
+
+local function ReadMarks(always)
+    if not TargetThere() then
+        marks.raid:Hide()
+        marks.quest:Hide()
+        marks.said = nil
+        return
+    end
+    local marker = ReadMarker()
+    local boss = PlainTrue(UnitIsQuestBoss, "target")
+    if boss then marks.quest:Show() else marks.quest:Hide() end
+    local dead = PlainTrue(UnitIsDeadOrGhost, "target")
+    local line = "marks: quest boss " .. (boss and "yes" or "no") .. ", dead " .. (dead and "yes" or "no")
+        .. ", marker " .. marker
+    if always or marks.said ~= line then
+        marks.said = line
+        Note(line)
+    end
+end
+
+-- A 17 by 17 frame past the target bar's outer end, with one texture.
+local function MarkFrame(target, point, y)
+    local K = MarksPlan().marker
+    local f = CreateFrame("Frame", nil, target.frame)
+    f:SetSize(K.size, K.size)
+    f:SetPoint("LEFT", target.frame, point, K.gap, y)
+    local tex = f:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints(f)
+    f:Hide()
+    return f, tex
+end
+
+Marks["Part"]({
+    row = "b24Marks",
+    build = function(view)
+        local target = view.bars.target
+        local S = PE.LayoutPlan.SLIM
+        -- Plan.SlimRects: the raid marker level with the target of target bar, the quest-boss mark
+        -- centred on the target bar.
+        local raid, raidTex = MarkFrame(target, "TOPRIGHT", S.small.gap + S.small.h / 2)
+        raidTex:SetTexture(RAID_ICONS)
+        local quest, questTex = MarkFrame(target, "RIGHT", 0)
+        questTex:SetAtlas(QUEST_BOSS_ATLAS)
+        marks.raid, marks.raidTex, marks.quest = raid, raidTex, quest
+        view.marks.raid, view.marks.questBoss = raid, quest
+    end,
+    on = function()
+        marks.on, marks.said = true, nil
+        ReadMarks(true)
+        Redraw()
+    end,
+    off = function()
+        marks.on = false
+        marks.raid:Hide()
+        marks.quest:Hide()
+        Redraw()
+    end,
+    events = { "PLAYER_TARGET_CHANGED", "RAID_TARGET_UPDATE" },
+    onEvent = function(event)
+        ReadMarks(event == "PLAYER_TARGET_CHANGED")
+    end,
+})
+
+-- "Dead" for a dead target while the row is on (a hidden answer counts as alive).
+TargetWord = function(unit)
+    if unit ~= "target" or not marks.on then return nil end
+    if PlainTrue(UnitIsDeadOrGhost, "target") then return DEAD_WORD end
+    return nil
+end
+
+TargetColour = function(unit, c)
+    return NeutralColour(unit, c)
+end

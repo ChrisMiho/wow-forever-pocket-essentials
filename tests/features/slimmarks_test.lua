@@ -1107,4 +1107,467 @@ test("pet row: On, Off, On leaves no pulse, no strip and no guard behind", funct
     end
 end)
 
+---------------------------------------------------------------------------
+-- The target bar's marks (Task 3): combo points (b24Combo), kind and level (b24Elite), raid
+-- marker, quest boss and "Dead" (b24Marks)
+---------------------------------------------------------------------------
+
+local TARGET_ROWS = { b24Combo = 1, b24Elite = 1, b24Marks = 1 }
+local ENEMY, TAPPED = { 0.80, 0.15, 0.15 }, { 0.50, 0.50, 0.50 }
+local GOLD, SILVER = { 0.89, 0.73, 0.23, 1 }, { 0.79, 0.80, 0.82, 1 }
+
+-- A client for a class (the player's power kind: MANA for a druid in caster form), Slim bars not
+-- started yet.
+local function targetClient(class, rows, more)
+    return new({ saved = saved(rows or {}), setup = function(x)
+        x.world.class = class
+        if class == "ROGUE" then x.world.units.player.powerToken = "ENERGY" end
+        if more then more(x) end
+    end })
+end
+
+local function setTarget(c, u)
+    c.world.units.target = u
+    c:fire("PLAYER_TARGET_CHANGED")
+end
+
+local function hostile(o)
+    local u = kobold()
+    u.reaction = 2
+    for k, v in pairs(o or {}) do u[k] = v end
+    return u
+end
+
+local function targetBar(Slim) return Slim.view.bars.target end
+
+-- The combo points' StatusBar (the one StatusBar child of the combo frame).
+local function comboBar(c, frame)
+    for _, child in ipairs(stOf(c, frame).children) do
+        if stOf(c, child).type == "StatusBar" then return child end
+    end
+end
+
+test("combo: a rogue's five points fill from UnitPower, a hidden count goes in as it came", function()
+    local c, PE, Slim = targetClient("ROGUE", { b24Combo = 1 }, function(x) x.world.units.player.comboPoints = 0 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local frame = marksOf(Slim).combo
+    check(frame ~= nil, "no combo frame")
+    eq(frame:IsVisible(), false, "shown with no target")
+    eq(noted(c, "combo: hidden (no target)"), 1)
+    setTarget(c, hostile())
+    eq(frame:IsVisible(), true, "hidden with a target")
+    eq(noted(c, "combo: shown for rogue"), 1)
+    -- On its rectangle: 48 by 8, past the target bar's inner end.
+    sameRect(placeOf(c, frame), PE.LayoutPlan.SlimRects()["combo points"], "the combo points")
+    local bar = comboBar(c, frame)
+    local s = stOf(c, bar)
+    eq({ s.barMin, s.barMax, s.barValue }, { 0, 5, 0 })
+    eq(s.barColor, { 0.93, 0.16, 0.12, 1 }, "red")
+    sameRect(placeOf(c, bar), placeOf(c, frame), "the bar")
+    -- The drawing: five 8 by 8 points 10 apart, dark covers over the four 2-unit gaps, over the bar.
+    local f = placeOf(c, frame)
+    local drawing
+    for _, child in ipairs(stOf(c, frame).children) do if child ~= bar then drawing = child end end
+    check(stOf(c, drawing).level > s.level, "the drawing is under the bar")
+    local pips = stOf(c, drawing).children
+    eq(#pips, 5, "points")
+    for i, pip in ipairs(pips) do
+        sameRect(placeOf(c, pip), { f[1] + (i - 1) * 10, f[2], f[1] + (i - 1) * 10 + 8, f[4] }, "point " .. i)
+    end
+    local covers = stOf(c, drawing).regions
+    eq(#covers, 4, "covers")
+    for i, cover in ipairs(covers) do
+        sameRect(placeOf(c, cover), { f[1] + (i - 1) * 10 + 8, f[2], f[1] + i * 10, f[4] }, "cover " .. i)
+        eq(stOf(c, cover).color[4] >= 0.85, true, "cover " .. i .. " is dark")
+    end
+    -- Each change of the points, straight in.
+    for n = 1, 5 do
+        c.world.units.player.comboPoints = n
+        c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+        eq(s.barValue, n, "points " .. n)
+    end
+    c:fire("UNIT_POWER_FREQUENT", "target", "COMBO_POINTS") -- not the player's
+    -- A new target: read again.
+    c.world.units.player.comboPoints = 0
+    setTarget(c, hostile({ name = "Gnoll" }))
+    eq(s.barValue, 0, "after a new target")
+    -- Hidden: the very same value.
+    c.world.unitSecret = true
+    c.world.units.player.comboPoints = 3
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    check(c.world.secrets[s.barValue], "the count is not the game's hidden one")
+    eq(c.secretValue[s.barValue], 3)
+    c.world.unitSecret = false
+    -- No target: hidden, said once.
+    setTarget(c, nil)
+    eq(frame:IsVisible(), false, "shown with no target")
+    eq(noted(c, "combo: hidden (no target)"), 2)
+    eq(noted(c, "combo: shown for rogue"), 1, "said again")
+    eq(addOnUpdates(c), 0, "an OnUpdate")
+    c:assertClean()
+end)
+
+test("combo: a druid shows them only with energy (cat form), and hides them on the change back", function()
+    local c, PE, Slim = targetClient("DRUID", { b24Combo = 1 }, function(x) x.world.units.player.comboPoints = 2 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local frame = marksOf(Slim).combo
+    setTarget(c, hostile())
+    eq(frame:IsVisible(), false, "shown in caster form")
+    eq(noted(c, "combo: hidden (not in cat form)"), 1)
+    -- Cat form: the power is energy.
+    c.world.units.player.powerToken = "ENERGY"
+    c:fire("UNIT_DISPLAYPOWER", "player")
+    eq(frame:IsVisible(), true, "hidden in cat form")
+    eq(noted(c, "combo: shown for cat form"), 1)
+    eq(stOf(c, comboBar(c, frame)).barValue, 2)
+    -- Bear form: rage.
+    c.world.units.player.powerToken = "RAGE"
+    c:fire("UNIT_DISPLAYPOWER", "player")
+    eq(frame:IsVisible(), false, "shown in bear form")
+    eq(noted(c, "combo: hidden (not in cat form)"), 2)
+    -- A hidden kind counts as not cat form.
+    c.world.units.player.powerToken = "ENERGY"
+    c.world.unitAnswerHidden.UnitPowerType = true
+    c:fire("UNIT_DISPLAYPOWER", "player")
+    eq(frame:IsVisible(), false, "shown for a hidden kind")
+    c:assertClean()
+end)
+
+test("combo: a warrior gets nothing made", function()
+    for _, class in ipairs({ "WARRIOR", "MAGE", "HUNTER" }) do
+        local c, PE, Slim = targetClient(class, { b24Combo = 1 })
+        check(Slim:Start() == true, class .. ": Slim bars did not start")
+        setTarget(c, hostile())
+        c:fire("UNIT_POWER_FREQUENT", "player", "RAGE")
+        eq(marksOf(Slim).combo, nil, class)
+        eq(#markFrames(c), 0, class .. ": frames")
+        eq(eventsHeld(c), 0, class .. ": events")
+        eq(noted(c, "b24Combo: not for a " .. class .. ", nothing made"), 1, class)
+        eq(rowLines(c, "^combo:"), 0, class .. ": lines")
+        c:assertClean()
+    end
+end)
+
+-- The edge's four textures: each inside the bar's 1-unit line, w wide, in colour; together the
+-- whole ring once.
+local function edgeIs(c, Slim, w, colour, what)
+    local edge = marksOf(Slim).kind
+    eq(edge:IsVisible(), true, what .. ": the edge shows")
+    local bar = placeOf(c, targetBar(Slim).frame)
+    sameRect(placeOf(c, edge), bar, what .. ": the edge's frame")
+    local ring = { bar[1] + 1, bar[2] + 1, bar[3] - 1, bar[4] - 1 }
+    local inner = { bar[1] + 1 + w, bar[2] + 1 + w, bar[3] - 1 - w, bar[4] - 1 - w }
+    local area = 0
+    local regions = stOf(c, edge).regions
+    eq(#regions, 4, what .. ": textures")
+    for i, t in ipairs(regions) do
+        eq(stOf(c, t).color, colour, what .. " " .. i .. ": colour")
+        local r = placeOf(c, t)
+        within(r, ring, what .. " " .. i)
+        close(math.min(r[3] - r[1], r[4] - r[2]), w, what .. " " .. i .. ": width")
+        area = area + (r[3] - r[1]) * (r[4] - r[2])
+    end
+    close(area, (ring[3] - ring[1]) * (ring[4] - ring[2]) - (inner[3] - inner[1]) * (inner[4] - inner[2]), what .. ": the ring")
+    check(stOf(c, edge).level > stOf(c, targetBar(Slim).health).level, what .. ": under the health fill")
+end
+
+test("elite: gold for elite, silver for rare, thicker for a boss and a rare elite, drawn inside the target bar", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local edge = marksOf(Slim).kind
+    check(edge ~= nil, "no edge")
+    setTarget(c, hostile())
+    eq(edge:IsVisible(), false, "an edge for a normal monster")
+    eq(noted(c, "elite: normal, level colour difficult, hostile"), 1)
+    setTarget(c, hostile({ classification = "elite" }))
+    edgeIs(c, Slim, 2, GOLD, "elite")
+    eq(noted(c, "elite: elite, level colour difficult, hostile"), 1)
+    setTarget(c, hostile({ classification = "rare" }))
+    edgeIs(c, Slim, 2, SILVER, "rare")
+    setTarget(c, hostile({ classification = "rareelite" }))
+    edgeIs(c, Slim, 3, SILVER, "rare elite")
+    setTarget(c, hostile({ classification = "worldboss" }))
+    edgeIs(c, Slim, 3, GOLD, "world boss")
+    setTarget(c, hostile({ classification = "elite", boss = true }))
+    edgeIs(c, Slim, 3, GOLD, "boss")
+    eq(noted(c, "elite: elite (boss), level colour difficult, hostile"), 1)
+    setTarget(c, hostile({ classification = "rareelite", boss = true }))
+    edgeIs(c, Slim, 3, GOLD, "rare elite boss (the boss wins, as the game's)")
+    -- A change of kind while targeted.
+    c.world.units.target.classification = "normal"
+    c.world.units.target.boss = nil
+    c:fire("UNIT_CLASSIFICATION_CHANGED", "target")
+    eq(edge:IsVisible(), false, "the edge after the change")
+    -- A hidden kind: no edge.
+    c.world.unitAnswerHidden.UnitClassification = true
+    c.world.unitAnswerHidden.UnitIsBossMob = true
+    setTarget(c, hostile({ classification = "elite", boss = true }))
+    eq(edge:IsVisible(), false, "an edge for a hidden kind")
+    eq(noted(c, "elite: unknown, level colour difficult, hostile"), 1)
+    c.world.unitAnswerHidden = {}
+    -- No target: no line.
+    local n = rowLines(c, "^elite:")
+    setTarget(c, nil)
+    eq(rowLines(c, "^elite:"), n, "a line for no target")
+    c:assertClean()
+end)
+
+test("elite: the level takes the difficulty colour for an enemy and gold for a friend", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local level = stOf(c, targetBar(Slim).level)
+    local want = {
+        [0] = { "trivial", { 0.50, 0.50, 0.50, 1 } }, [1] = { "standard", { 0.25, 0.75, 0.25, 1 } },
+        [2] = { "difficult", { 1.00, 0.82, 0.00, 1 } }, [3] = { "verydifficult", { 1.00, 0.50, 0.25, 1 } },
+        [4] = { "impossible", { 1.00, 0.10, 0.10, 1 } }, [9] = { "difficult", { 1.00, 0.82, 0.00, 1 } },
+    }
+    for d, w in pairs(want) do
+        setTarget(c, hostile({ difficulty = d }))
+        eq(level.textColor, w[2], "difficulty " .. d)
+        eq(noted(c, "elite: normal, level colour " .. w[1] .. ", hostile") >= 1, true, "the line for " .. d)
+    end
+    eq(#c:callsTo("C_PlayerInfo.GetContentDifficultyCreatureForPlayer") >= 6, true)
+    eq(c:callsTo("C_PlayerInfo.GetContentDifficultyCreatureForPlayer")[1].args[1], "target")
+    -- A friend (cannot be attacked): gold, and no difficulty asked.
+    local asked = #c:callsTo("C_PlayerInfo.GetContentDifficultyCreatureForPlayer")
+    setTarget(c, { name = "Guard", level = 30, health = 500, healthMax = 500, reaction = 5, difficulty = 4 })
+    eq(level.textColor, { 1, 0.82, 0, 1 }, "a friend")
+    eq(noted(c, "elite: normal, level colour gold, friendly"), 1)
+    eq(#c:callsTo("C_PlayerInfo.GetContentDifficultyCreatureForPlayer"), asked, "asked for a friend")
+    -- The level changes while targeted.
+    setTarget(c, hostile({ difficulty = 1 }))
+    c.world.units.target.difficulty = 3
+    c:fire("UNIT_LEVEL", "target")
+    eq(level.textColor, { 1.00, 0.50, 0.25, 1 }, "after UNIT_LEVEL")
+    c.world.units.target.difficulty = 2
+    c:fire("PLAYER_LEVEL_UP", 11)
+    eq(level.textColor, { 1.00, 0.82, 0.00, 1 }, "after PLAYER_LEVEL_UP")
+    -- Off: the font's own colour.
+    setRow(PE, "b24Elite", false)
+    eq(level.textColor, { 1, 1, 1, 1 }, "Off")
+    c:fire("UNIT_LEVEL", "target")
+    eq(level.textColor, { 1, 1, 1, 1 }, "after Off")
+    c:assertClean()
+end)
+
+test("elite: a neutral monster's bar is yellow; a tapped one stays grey; Off gives the red back", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local bar = targetBar(Slim)
+    setTarget(c, hostile())
+    eq(bar.colour, ENEMY, "a hostile monster")
+    setTarget(c, hostile({ reaction = 4 }))
+    eq(bar.colour, { 1, 1, 0 }, "a neutral monster")
+    eq(stOf(c, bar.health).barColor, { 1, 1, 0, 1 }, "the fill")
+    eq(noted(c, "elite: normal, level colour difficult, neutral"), 1)
+    -- The same table each time: not coloured again.
+    local was = bar.colour
+    c:fire("UNIT_FACTION", "target")
+    check(bar.colour == was, "a new table for the same colour")
+    -- Tapped: grey stays.
+    setTarget(c, hostile({ reaction = 4, tapped = true }))
+    eq(bar.colour, TAPPED, "a tapped neutral monster")
+    -- A neutral one that cannot be attacked keeps the friend's green.
+    setTarget(c, { name = "Critter", level = 1, health = 5, healthMax = 5, reaction = 4 })
+    eq(bar.colour, { 0.10, 0.65, 0.20 }, "a neutral critter")
+    -- A hidden selection colour: the red stays.
+    setTarget(c, hostile({ reaction = 4 }))
+    c.world.unitAnswerHidden.UnitSelectionColor = true
+    c:fire("UNIT_FACTION", "target")
+    eq(bar.colour, ENEMY, "a hidden selection colour")
+    c.world.unitAnswerHidden = {}
+    c:fire("UNIT_FACTION", "target")
+    eq(bar.colour, { 1, 1, 0 })
+    -- Off: red at once.
+    setRow(PE, "b24Elite", false)
+    eq(bar.colour, ENEMY, "Off")
+    eq(stOf(c, bar.health).barColor, { 0.80, 0.15, 0.15, 1 }, "the fill after Off")
+    c:fire("UNIT_FACTION", "target")
+    eq(bar.colour, ENEMY, "after Off")
+    -- The other row that asks for a colour (b24States) On: still no yellow from this row.
+    setRow(PE, "b24States", true)
+    c:fire("UNIT_FACTION", "target")
+    eq(bar.colour, ENEMY, "with b24States On")
+    c:assertClean()
+end)
+
+test("marks: the raid marker is set from a secret index and hidden for a plain nil; nothing compared", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local raid = marksOf(Slim).raid
+    check(raid ~= nil, "no raid marker")
+    local tex = stOf(c, raid).regions[1]
+    local t = stOf(c, tex)
+    eq(t.texture, "Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    setTarget(c, hostile())
+    eq(raid:IsVisible(), false, "a marker for none")
+    eq(noted(c, "marks: quest boss no, dead no, marker none"), 1)
+    setTarget(c, hostile({ raidMarker = 8 }))
+    eq(raid:IsVisible(), true, "no marker for a skull")
+    check(c.world.secrets[t.spriteCell], "the cell is not the game's hidden value")
+    eq(c.secretValue[t.spriteCell], 8)
+    eq(t.spriteGrid, { 4, 4 })
+    eq(noted(c, "marks: quest boss no, dead no, marker set"), 1)
+    eq(c:callsTo("GetRaidTargetIndex")[1].args[1], "target")
+    -- Marked or cleared while targeted.
+    c.world.units.target.raidMarker = 1
+    c:fire("RAID_TARGET_UPDATE")
+    eq(c.secretValue[t.spriteCell], 1)
+    c.world.units.target.raidMarker = nil
+    c:fire("RAID_TARGET_UPDATE")
+    eq(raid:IsVisible(), false, "a marker after it was cleared")
+    eq(noted(c, "marks: quest boss no, dead no, marker none"), 2)
+    -- A hidden "nothing": the texture refuses it, the mark hides and the log says so once.
+    c.world.raidMarkerHiddenNil = true
+    c:fire("RAID_TARGET_UPDATE")
+    c:fire("RAID_TARGET_UPDATE")
+    eq(raid:IsVisible(), false, "a marker for a hidden nothing")
+    eq(rowLines(c, "^marks: the raid marker could not be drawn"), 1)
+    c:assertClean()
+end)
+
+test("marks: the quest-boss mark and \"Dead\" in place of the number; Off gives the number back", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local quest = marksOf(Slim).questBoss
+    eq(stOf(c, stOf(c, quest).regions[1]).atlas, "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Quest")
+    local bar = targetBar(Slim)
+    setTarget(c, hostile({ questBoss = true }))
+    eq(quest:IsVisible(), true, "no quest-boss mark")
+    eq(tostring(bar.value:GetText()), "80")
+    eq(noted(c, "marks: quest boss yes, dead no, marker none"), 1)
+    -- Dies while targeted: the game's health event brings the word.
+    c.world.units.target.health = 0
+    c.world.units.target.dead = true
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "Dead")
+    -- A dead one targeted: the word at once, and the line.
+    setTarget(c, hostile({ health = 0, dead = true }))
+    eq(tostring(bar.value:GetText()), "Dead")
+    eq(quest:IsVisible(), false, "a quest-boss mark for a plain monster")
+    eq(noted(c, "marks: quest boss no, dead yes, marker none"), 1)
+    -- A hidden answer counts as alive (the number shows).
+    c.world.unitAnswerHidden.UnitIsDeadOrGhost = true
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "0")
+    c.world.unitAnswerHidden = {}
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "Dead")
+    -- Not for the player's own bar.
+    c.world.units.player.dead = true
+    c:fire("UNIT_HEALTH", "player")
+    eq(tostring(Slim.view.bars.player.value:GetText()), "100")
+    -- Off: the number at once.
+    setRow(PE, "b24Marks", false)
+    eq(tostring(bar.value:GetText()), "0", "Off")
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "0", "after Off")
+    -- The other row that asks for a word (b24States) On: still no "Dead" from this row.
+    setRow(PE, "b24States", true)
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "0", "with b24States On")
+    c:assertClean()
+end)
+
+test("target marks: rows Off, nothing made and no game call of theirs", function()
+    for _, class in ipairs({ "ROGUE", "DRUID", "WARRIOR" }) do
+        local c, PE, Slim = targetClient(class)
+        check(Slim:Start() == true, class .. ": Slim bars did not start")
+        setTarget(c, hostile({ classification = "elite", reaction = 4, raidMarker = 3, questBoss = true, dead = true }))
+        c:fire("RAID_TARGET_UPDATE")
+        c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+        eq(#markFrames(c), 0, class .. ": frames")
+        eq(next(marksOf(Slim)), nil, class .. ": marks")
+        for _, name in ipairs({ "GetRaidTargetIndex", "C_PlayerInfo.GetContentDifficultyCreatureForPlayer", "UnitClassBase" }) do
+            eq(#c:callsTo(name), 0, class .. ": " .. name)
+        end
+        eq(targetBar(Slim).colour, ENEMY, class .. ": colour")
+        eq(tostring(targetBar(Slim).value:GetText()), "80", class .. ": the number")
+        eq(stOf(c, targetBar(Slim).level).textColor, nil, class .. ": the level's colour was set")
+        eq(rowLines(c, "^combo:") + rowLines(c, "^elite:") + rowLines(c, "^marks:"), 0, class .. ": lines")
+        c:assertClean()
+    end
+end)
+
+test("target marks: each lies on its rectangle and moves with the target bar in Arrange", function()
+    local c, PE, Slim, A = arrangeClient("ROGUE", TARGET_ROWS)
+    check(Slim.Running(), "Slim bars did not start")
+    c.world.units.target = hostile({ classification = "elite", raidMarker = 8, questBoss = true })
+    c:fire("PLAYER_TARGET_CHANGED")
+    local Plan = PE.LayoutPlan
+    local m = marksOf(Slim)
+    local rects = Plan.SlimRects()
+    sameRect(placeOf(c, m.combo), rects["combo points"], "combo points")
+    sameRect(placeOf(c, m.raid), rects["raid marker"], "raid marker")
+    sameRect(placeOf(c, m.questBoss), rects["quest boss mark"], "quest boss mark")
+    local bar = placeOf(c, targetBar(Slim).frame)
+    within(placeOf(c, m.kind), bar, "the edge")
+    for _, t in ipairs(stOf(c, m.kind).regions) do within(placeOf(c, t), bar, "an edge side") end
+    for _, key in ipairs({ "combo", "raid", "questBoss" }) do eq(m[key]:IsVisible(), true, key .. " shows") end
+    local was = {}
+    for _, key in ipairs({ "combo", "raid", "questBoss", "kind" }) do was[key] = placeOf(c, m[key]) end
+    eq(A:ToggleStep(), 10)
+    eq(A:Step("target bar", 1, 0), true)
+    eq(A:Step("target bar", 0, 1), true)
+    local now = placeOf(c, targetBar(Slim).frame)
+    sameRect(now, { bar[1] + 10, bar[2] + 10, bar[3] + 10, bar[4] + 10 }, "the target bar moved")
+    for key, r in pairs(was) do
+        sameRect(placeOf(c, m[key]), { r[1] + 10, r[2] + 10, r[3] + 10, r[4] + 10 }, key .. " moved")
+    end
+    c:assertClean()
+end)
+
+test("target marks: On, Off, On leaves no edge, colour, word or mark behind", function()
+    local c, PE, Slim = targetClient("ROGUE", TARGET_ROWS, function(x) x.world.units.player.comboPoints = 4 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    setTarget(c, hostile({ classification = "worldboss", reaction = 4, raidMarker = 8, questBoss = true, dead = true,
+        health = 0, difficulty = 4 }))
+    local m, bar = marksOf(Slim), targetBar(Slim)
+    local level = stOf(c, bar.level)
+    local function allShow(what)
+        for _, key in ipairs({ "combo", "raid", "questBoss", "kind" }) do eq(m[key]:IsVisible(), true, what .. ": " .. key) end
+        eq(bar.colour, { 1, 1, 0 }, what .. ": yellow")
+        eq(level.textColor, { 1.00, 0.10, 0.10, 1 }, what .. ": the level")
+        eq(tostring(bar.value:GetText()), "Dead", what .. ": the word")
+    end
+    local function nothingShows(what)
+        eq(eventsHeld(c), 0, what .. ": events")
+        for _, rec in ipairs(markFrames(c)) do
+            if rec.parent ~= nil then check(not rec.frame:IsVisible(), what .. ": a mark's frame still shows") end
+        end
+        eq(bar.colour, ENEMY, what .. ": the red")
+        eq(stOf(c, bar.health).barColor, { 0.80, 0.15, 0.15, 1 }, what .. ": the fill")
+        eq(level.textColor, { 1, 1, 1, 1 }, what .. ": the level")
+        eq(tostring(bar.value:GetText()), "0", what .. ": the number")
+        c:fire("UNIT_HEALTH", "target")
+        c:fire("UNIT_FACTION", "target")
+        eq(tostring(bar.value:GetText()), "0", what .. ": the number after an update")
+        eq(bar.colour, ENEMY, what .. ": the red after an update")
+    end
+    allShow("On")
+    local frames = #markFrames(c)
+    for row in pairs(TARGET_ROWS) do setRow(PE, row, false) end
+    nothingShows("Off")
+    for row in pairs(TARGET_ROWS) do setRow(PE, row, true) end
+    eq(#markFrames(c), frames, "made again")
+    allShow("On again")
+    for row in pairs(TARGET_ROWS) do setRow(PE, row, false) end
+    nothingShows("Off again")
+    -- Each row alone: On, Off.
+    for row in pairs(TARGET_ROWS) do
+        setRow(PE, row, true)
+        setRow(PE, row, false)
+        nothingShows(row .. " alone")
+    end
+    -- With the rows On, a Stop of the bars leaves nothing on the bar's own parts either.
+    for row in pairs(TARGET_ROWS) do setRow(PE, row, true) end
+    Slim:Stop()
+    eq(level.textColor, { 1, 1, 1, 1 }, "Stop: the level")
+    for _, rec in ipairs(markFrames(c)) do
+        if rec.parent ~= nil then check(not rec.frame:IsVisible(), "Stop: a mark's frame still shows") end
+    end
+    eq(eventsHeld(c), 0, "Stop: events")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }
