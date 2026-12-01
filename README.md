@@ -125,6 +125,7 @@ Say which device you play on and at what resolution.
 ```bash
 scripts/check.sh      # LuaJIT syntax check plus a comment-wording check
 scripts/test.sh       # offline tests: API check, QuestieDB, feature rules, smoke test
+scripts/check-questiedb-latest.sh  # newest QuestieDB release vs the pinned one; tests it if newer
 scripts/audit-api.sh  # full check of game names against Blizzard's source (~45 s)
 scripts/build.sh      # dist/wow-forever-pocket-essentials.zip (GitHub bundle)
                       # dist/PocketEssentials-<version>.zip (CurseForge, addon only)

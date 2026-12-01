@@ -8,13 +8,12 @@
 #
 # This file holds the only copy of the pinned version and checksum.
 #
-# We use the "-Forever" zip. QuestieDB ships its data file under two names (the
-# _Forever and _Camelot TOCs, byte-identical), because the game calls itself
-# "Camelot" internally; build.sh decides which TOC(s) to keep.
+# We use the "-Forever" zip. Since 1.1.7 QuestieDB ships only QuestieDB_Forever.toc
+# (older releases also shipped a byte-identical _Camelot TOC).
 set -euo pipefail
 
-QUESTIEDB_VERSION="1.1.1"
-QUESTIEDB_SHA256="2527118d861e497fa40bdb6d061883bf09649d5f96e09de6885f578aefbb5e59"
+QUESTIEDB_VERSION="1.1.7"
+QUESTIEDB_SHA256="516ae36419d5ac7c9876b8775233babd11a7039e984b711d3afacaddad04e171"
 
 cd "$(dirname "$0")/.."
 

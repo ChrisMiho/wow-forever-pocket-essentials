@@ -1,4 +1,4 @@
-# Expected counts from scripts/test.sh for QuestieDB 1.1.1 (Forever).
+# Expected counts from scripts/test.sh for QuestieDB 1.1.7 (Forever).
 # Update these only on purpose: after a QuestieDB update or a QuestData.lua
 # change whose effect on the counts is understood.
 #
@@ -11,15 +11,15 @@
 #
 # Unprefixed keys: Alliance Warrior. horde_ keys: Horde Shaman (QuestieDB applies
 # some corrections by faction and class while loading).
-quests=5914
-with_pins=5673
-inlog_with_pins=4917
-complete_with_pins=5644
-inlog_pins=132071
-complete_pins=6496
-horde_quests=5914
-horde_with_pins=5673
-horde_inlog_with_pins=4917
-horde_complete_with_pins=5644
-horde_inlog_pins=132089
-horde_complete_pins=6496
+quests=6087
+with_pins=5950
+inlog_with_pins=5156
+complete_with_pins=5931
+inlog_pins=132573
+complete_pins=6824
+horde_quests=6087
+horde_with_pins=5950
+horde_inlog_with_pins=5156
+horde_complete_with_pins=5931
+horde_inlog_pins=132589
+horde_complete_pins=6823

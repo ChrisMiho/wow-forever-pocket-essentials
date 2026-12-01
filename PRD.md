@@ -119,7 +119,7 @@ Chatting is hard on a handheld because targets are too small to tap.
 - Versioning: semantic versioning (MAJOR.MINOR.PATCH), starting at 0.0.1.
   The version lives in `PocketEssentials.toc` and `CHANGELOG.md` and must match.
 - CurseForge: PocketEssentials alone, QuestieDB as a required dependency
-  (project 1696795). GitHub zip: both folders, QuestieDB pinned at 1.1.1.
+  (project 1696795). GitHub zip: both folders, QuestieDB pinned at 1.1.7. From the first CurseForge release on, the GitHub zip stops bundling QuestieDB (a step of the CurseForge launch: `build.sh` stops bundling it, the README install steps say to download both, and this line changes).
 
 ## Status
 
@@ -306,7 +306,7 @@ until its step in the test plan passes.
 | Chat from round button (named "Big chat buttons" until 0.8.1) | Picker with one big button per channel plus the last six whisperers; badge on the round button for unanswered whispers. With the Gamepad UI on (0.0.9) a tap sets where the chat goes and the player opens chat with the game's own button; with it off the tap opens the chat box | Say and Guild through "Press A to type" worked on the device (0.0.9); a whisper is untried. 0.1.0 adds the on-screen "Press A to type" prompt and "Chat text size" (the game's own setting); the size changed on all chat windows in the 0.1.0 log, the prompt is untested. Since 0.4.0 "Chat text size" is one stepper (Smaller, the size, Bigger; 12 to 34) shown whether the feature is on or off: untested |
 | Menu background (0.4.0) | Its own switch. A plain dark panel of ours behind the game's pop-up menus while they are open; made for the menu on a quest in the quest log, which the game draws with no background. The menu itself is not touched | Did not show on the quest menu on the device (0.8.0); waiting on a debug log |
 | Setup guide (0.4.0, options in it since 0.5.0) | A window of screens (Welcome, Quest icons, Quest arrow, Menu background, Bags, Vendors, Chat, the round button and Move on screen, All set) that explains each feature and carries its switch and, under the switch, its options, both the same as in the settings and drawn by the same code. Opens by itself once per account, a moment after the first loading screen, until Finish or Skip is pressed; never in a fight. Reopened from the settings' bottom row ("Setup guide") or `/pe setup`. Touch and d-pad / A / B | Untested |
-| QuestieDB | Official Questie data addon, Forever build 1.1.1, shipped unmodified. Only the two quest features need it | Untested |
+| QuestieDB | Official Questie data addon, Forever build 1.1.7 (pinned in `scripts/fetch-questiedb.sh`; `scripts/check-questiedb-latest.sh` says when a newer one exists and whether the offline tests pass on it), shipped unmodified. Only the two quest features need it | Untested |
 | Move on screen (0.2.0 as "Move things"; renamed 0.8.0) | A small panel, opened from the settings' bottom row, from "Move the arrow" in Quest arrow or from "Move the round button", that nudges the quest arrow, the "Press A to type" text and the round button with Up / Down / Left / Right buttons (press = 2 pixels, hold = repeat and speed up), by touch or d-pad / A / B. Saved as an offset from each piece's starting spot; Reset puts the picked piece back to the starting spot. The old position buttons are gone (0.8.0). Does not use the game's Edit Mode | Untested |
 | `scripts/build.sh` | Downloads QuestieDB (pinned checksum), checks the addon's file list, writes `dist/wow-forever-pocket-essentials.zip` (GitHub bundle) and `dist/PocketEssentials-<version>.zip` (CurseForge, addon only) | Runs on the Mac |
 
@@ -795,6 +795,7 @@ quests not yet picked up.
 - `scripts/check.sh` — LuaJIT syntax check plus a comment-wording check
 - `scripts/test.sh` — runs the offline tests in `tests/`
 - `scripts/audit-api.sh` — full check of the game names the addon uses against Blizzard's source; rewrites `tests/api/*.txt`
+- `scripts/check-questiedb-latest.sh` — asks GitHub for the newest QuestieDB release and, if it is newer than the pin, runs the offline tests against it (changes no files)
 - `scripts/fetch-questiedb.sh` — downloads the pinned QuestieDB release
 - `scripts/make_art.py` — generates the artwork
 - `tests/` — off-device tests; none of it is packaged into the addon zips

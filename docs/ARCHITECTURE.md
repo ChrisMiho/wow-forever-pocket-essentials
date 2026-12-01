@@ -423,7 +423,7 @@ mount, not what they answer indoors or on a flight path.
 | Whether the engine resets the minimap haze values when the world loads, and whether setting them again (alphas 0, ring scalars 0) on login, loading screens and zone changes hides it (0.0.1 did not hide it on the device) | Quest icons | The blue haze still shows on the minimap; no error |
 | Whether our own TGA art (`Icons/arrow`, `circle`) loads and faces the right way on this client | Round button, whisper badge, quest arrow | A green square instead of the round button or arrow; text still works |
 | Hiding the world-map haze by making its frame transparent | Quest icons | Haze stays visible on the world map. An alternative is noted in the file |
-| `C_EncodingUtil` decode functions behave as QuestieDB expects; which of QuestieDB's two identical data files the client loads | QuestieDB itself | QuestieDB fails to load; quest features stay off and say why |
+| `C_EncodingUtil` decode functions behave as QuestieDB expects | QuestieDB itself | QuestieDB fails to load; quest features stay off and say why |
 | `CanMerchantRepair`, `GetRepairAllCost`, `RepairAllItems`, `InRepairMode`, `SpellIsTargeting` (used by Blizzard's own vendor code but absent from the generated documentation, so their restrictions are unknown) | Repair, sell junk | Repair row shows "PROBLEM", or the game shows its own "blocked" message once |
 | `debugstack(start, count1, count2)` taking line counts (only `debugstack()` / `debugstack(level)` appear in Blizzard's source) | Blocked-action report | The report names the blocked function but not our file and line |
 | Whether `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` reach addon frames and carry the addon's name first (documented, untested here) | Blocked-action report | Nothing is reported; the game's own message and pop-up still appear |
@@ -545,21 +545,27 @@ removes a row from the table above: those are still unconfirmed.
   The addon has not used Edit Mode since 0.3.0 (the Layout helper was
   removed); only the restriction probe still tries a layout switch.
 - QuestieDB has an official Forever build:
-  <https://github.com/Questie/QuestieDB/releases>. Version 1.1.1 is the
-  version we ship (Forever zip SHA-256
-  `2527118d861e497fa40bdb6d061883bf09649d5f96e09de6885f578aefbb5e59`), pinned
+  <https://github.com/Questie/QuestieDB/releases>. Version 1.1.7 (released
+  2026-11-28) is the version we ship (Forever zip SHA-256
+  `516ae36419d5ac7c9876b8775233babd11a7039e984b711d3afacaddad04e171`), pinned
   in `scripts/fetch-questiedb.sh` with a checksum. It is data only (no icons), includes
   nine translations chosen by client language, and stores its data inside
   its `.toc` files, so its folder must be named exactly `QuestieDB`.
-- QuestieDB 1.1.1 is 37 MB unpacked. Most of that is one large data file
-  shipped twice under two names, `QuestieDB_Forever.toc` and
-  `QuestieDB_Camelot.toc`, still byte-identical in 1.1.1. The game loads only
-  one, so we keep both. 1.1.1 is a data-only update: its `src/*.lua` files
-  are byte-identical to 1.1.0.
-- QuestieDB 1.1.1 provides interface ("contract") version 4; our code asks
-  for 4. It holds 5,914 quests. The offline harness (`scripts/test.sh`, not the
+- QuestieDB 1.1.7 ships only `QuestieDB_Forever.toc`. The byte-identical
+  `QuestieDB_Camelot.toc` of 1.1.1 is gone (about 18 MB less), so `build.sh` no
+  longer chooses between the two.
+- QuestieDB 1.1.7 provides interface ("contract") version 5 and accepts addons
+  written for versions 1 to 5; our code asks for 4, so it needed no change. New in
+  it: pet food data (format 5, additive; we do not read it), and "greatly reduce
+  spawn location density for many NPCs", so quest icons may show fewer spots.
+  It holds 6,087 quests. The offline harness (`scripts/test.sh`, not the
   device) runs all of them through our quest-data code without an error;
-  5,673 get at least one pin and 241 get none (no location data).
+  5,950 get at least one pin and 137 get none (no location data). Counts on
+  1.1.1 were 5,914 quests and 5,673 with pins; the baseline is
+  `tests/questiedb/baseline.txt`.
+- `scripts/check-questiedb-latest.sh` compares the pin with GitHub's newest
+  release and, if they differ, runs `scripts/test.sh` against the newest zip
+  (`PE_QUESTIEDB_ZIP`), without checksum and without changing files.
 - QuestieDB's licence: the Questie team permits copying under GPL-3.0 terms
   but cannot speak for all past contributors. This repo ships their release
   unmodified with licence files intact. Re-read `LICENSE.md` inside the
@@ -582,7 +588,6 @@ removes a row from the table above: those are still unconfirmed.
 - Everything under "Unverified API" above.
 - Whether any of version 0.0.2 works on the device (0.0.1's first quest test:
   see PRD.md "Status").
-- Which of the two QuestieDB data files the client loads.
 - Whether quests under a collapsed header in the quest log are still seen
   (if not, their icons vanish while collapsed).
 - How long QuestieDB takes to load on the handheld.

@@ -60,7 +60,7 @@ Rules checked on 2026-11-20 against CurseForge's "Moderation Policies" and "Proj
 14. Game flavor: `Forever`. Game version: `1.60.1`.
 15. Release type: `Release`.
 16. Changelog: paste the top section of `CHANGELOG.md`.
-17. Relations: add **QuestieDB** (project ID `1696795`, slug `questiedb`) as **Required Dependency**. The TOC says OptionalDeps because the addon runs without it, but the quest features, the main reason to install, need it, so CurseForge should install it automatically.
+17. Relations: add **QuestieDB** (project ID `1696795`, slug `questiedb`) as **Required Dependency**. (QuestieDB 1.1.7 is bundled in the GitHub zip for now. From the first CurseForge release on, the GitHub zip stops bundling it too: `build.sh` stops adding it, and the README install steps say to download both.) The TOC says OptionalDeps because the addon runs without it, but the quest features, the main reason to install, need it, so CurseForge should install it automatically.
 18. Submit. CurseForge reviews every new project by hand, which can take a few days. If a moderator asks for changes, they say which field; ask Claude to rework it.
 
 ## 4. Screenshots for the gallery (from the device)

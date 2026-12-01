@@ -11,20 +11,7 @@
 # When probe/PocketProbe is there it also builds dist/PocketProbe.zip: the
 # restriction probe, a separate addon for testing (docs/TESTING.md). It holds
 # the PocketProbe folder alone and is never part of the two zips above.
-#
-# QuestieDB ships its 18 MB data file twice under two names, because the game
-# calls itself "Camelot" internally and it is not confirmed which name the
-# client looks for. Both are kept by default. Once in-game testing shows which
-# one loads, drop the other:
-#     QUESTIEDB_TOC=Forever scripts/build.sh    (or Camelot)
 set -euo pipefail
-
-QUESTIEDB_TOC="${QUESTIEDB_TOC:-both}"
-
-case "$QUESTIEDB_TOC" in
-    both|Forever|Camelot) ;;
-    *) echo "error: QUESTIEDB_TOC must be both, Forever or Camelot" >&2; exit 1 ;;
-esac
 
 cd "$(dirname "$0")/.."
 
@@ -83,11 +70,6 @@ if [ -e "$stage/PocketProbe" ] || [ -n "$(find "$stage" -iname '*PocketProbe*' -
     echo "error: restriction probe files ended up in the bundle" >&2
     exit 1
 fi
-
-case "$QUESTIEDB_TOC" in
-    Forever) rm "$stage/QuestieDB/QuestieDB_Camelot.toc" ;;
-    Camelot) rm "$stage/QuestieDB/QuestieDB_Forever.toc" ;;
-esac
 
 # Every addon folder needs a .toc named after the folder (optionally with a
 # _Flavor suffix), or the game ignores it.

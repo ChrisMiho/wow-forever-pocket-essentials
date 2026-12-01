@@ -14,6 +14,9 @@
 #
 #     scripts/test.sh                       # test addons/PocketEssentials/QuestData.lua
 #     scripts/test.sh path/to/QuestData.lua # test another copy of it
+#     PE_QUESTIEDB_ZIP=path/to/QuestieDB-X-Forever.zip scripts/test.sh
+#                                           # test against another QuestieDB zip instead of the pinned one
+#                                           # (scripts/check-questiedb-latest.sh uses this)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -60,7 +63,12 @@ probe_tests() {
 # abort before the handling below runs. Exit code 2 means the download failed
 # (offline): skip. Anything else (such as 3, a checksum mismatch) is a real problem.
 fetch_status=0
-qdb_zip="$(scripts/fetch-questiedb.sh)" || fetch_status=$?
+if [ -n "${PE_QUESTIEDB_ZIP:-}" ]; then
+    qdb_zip="$PE_QUESTIEDB_ZIP"
+    [ -f "$qdb_zip" ] || { echo "FAIL: PE_QUESTIEDB_ZIP=$qdb_zip does not exist" >&2; exit 1; }
+else
+    qdb_zip="$(scripts/fetch-questiedb.sh)" || fetch_status=$?
+fi
 if [ "$fetch_status" -eq 2 ] && [ "${PE_TEST_STRICT:-}" = "1" ]; then
     echo "FAIL: could not download QuestieDB and PE_TEST_STRICT=1" >&2
     exit 1
