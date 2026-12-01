@@ -2329,4 +2329,49 @@ test("wheels: the log at each placement says where the bars are, where they were
     eq(AW.lines(c2), {})
 end)
 
+-- 0.24.0 (plan Task 0): the marks' rectangles move with the slim bars, and a move that puts a mark
+-- on another piece is warned about as any other overlap (layout_test.lua "marks 0.24" lists them).
+local A24 = {}
+function A24.client(more, panelSize)
+    local rows = {}
+    for _, key in ipairs({ "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
+        "b24Totems", "b24States", "b24Debuffs" }) do rows[key] = 1 end
+    for k, v in pairs(more or {}) do rows[k] = v end
+    local c, PE, A = client({ slim = 1, more = rows, panelSize = panelSize })
+    check(PE.SlimBars.view.bars.player.shown, "the slim bars did not start")
+    eq(A:ToggleStep(), 10)
+    return c, PE, A
+end
+function A24.has(list, x)
+    for _, v in ipairs(list) do if v == x then return true end end
+    return false
+end
+
+test("arrange 0.24: a mark moved onto another piece is warned about", function()
+    -- Your bar 20 in (its twin too): the PvP mark on the LB + LT prompt.
+    local c, PE, A = A24.client()
+    eq(A:OverlapsOf("player bar").rects, {}, "an overlap at the built-in spot")
+    eq(A:Step("player bar", 1, 0), true)
+    eq(A:Step("player bar", 1, 0), true)
+    local over = A:OverlapsOf("player bar")
+    check(A24.has(over.rects, "LB+LT prompt"), "no warning for the PvP mark: " .. T.show(over))
+    check(A24.has(over.names, "Spell wheels and their buttons"), "not named: " .. T.show(over.names))
+    c:assertClean()
+    -- The target bar 20 in at 120% with the bars lifted: the combo points on the RB + RT prompt.
+    local c2, PE2, A2 = A24.client({ b22Panels = 1 }, 120)
+    eq(A2:Step("target bar", -1, 0), true)
+    eq(A2:Step("target bar", -1, 0), true)
+    check(A24.has(A2:OverlapsOf("target bar").rects, "RB+RT prompt"), "no warning for the combo points: " .. T.show(A2:OverlapsOf("target bar")))
+    c2:assertClean()
+    -- The buff timer bars on the Right and the target bar 10 up: the debuffs under the bars. With
+    -- the debuffs Off the same move only reaches the target boxes room, which is not warned about.
+    local c3, PE3, A3 = A24.client({ b22Timers = 1, b22BarsSide = 1 })
+    eq(A3:Step("target bar", 0, 1), true)
+    check(A24.has(A3:OverlapsOf("target bar").rects, "buff timer bars"), "no warning for the debuffs: " .. T.show(A3:OverlapsOf("target bar")))
+    local total = A3:OverlapsOf("target bar").total
+    PE3.db.options.ctrlLayout.b24Debuffs = 0
+    eq(A3:OverlapsOf("target bar").total, total - 1, "the debuffs' overlap is not the one more warned about")
+    c3:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

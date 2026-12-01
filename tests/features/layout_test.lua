@@ -7156,6 +7156,45 @@ test("marks 0.24: every row on, nothing new overlaps", function()
     c:assertClean()
 end)
 
+-- The Arrange moves: each bar alone ("Twins: free") and both as twins ("Twins: mirrored", the
+-- default: Arrange.lua:28, 396-401, 487), out, in (toward the middle) and up.
+M24.MOVES = {
+    { name = "player bar out", player = { -20, 0 } },
+    { name = "player bar in", player = { 20, 0 } },
+    { name = "player bar up", player = { 0, 10 } },
+    { name = "target bar out", target = { 20, 0 } },
+    { name = "target bar in", target = { -20, 0 } },
+    { name = "target bar up", target = { 0, 10 } },
+    { name = "twins out", player = { -20, 0 }, target = { 20, 0 } },
+    { name = "twins in", player = { 20, 0 }, target = { -20, 0 } },
+    { name = "twins up", player = { 0, 10 }, target = { 0, 10 } },
+}
+-- Every overlap a mark may make after such a move, and when; any other is a failure. was: the
+-- pair under its 0.23.0 name, there with the rows Off (the debuffs fill the target boxes room).
+M24.KNOWN = {
+    { pair = "LB+LT prompt + pvp mark", -- more than 13 in: the mark's right end passes the prompt's
+      when = function(m) return m.player ~= nil and m.player[1] > 0 end },
+    { pair = "RB+RT prompt + combo points", -- more than 9 in, only where the bars are lifted 9.6
+      when = function(m, size, panels) return m.target ~= nil and m.target[1] < 0 and size == 120 and panels == 1 end },
+    { pair = "buff timer bars + target debuffs", was = "buff timer bars + target boxes room",
+      when = function(m, size, panels, side) return m.target ~= nil and m.target[2] > 0 and side == 1 end },
+}
+
+function M24.charOffsets(m)
+    local out = {}
+    if m.player then out["player bar"] = { x = m.player[1], y = m.player[2] } end
+    if m.target then out["target bar"] = { x = m.target[1], y = m.target[2] } end
+    return out
+end
+
+-- What Arrange leaves out of its warning (Arrange.lua IsRoom: the rooms kept for boxes).
+function M24.warned(pair)
+    for name in pair:gmatch("[^+]+") do
+        if name:gsub("^%s+", ""):gsub("%s+$", ""):sub(-5) == " room" then return false end
+    end
+    return true
+end
+
 test("marks 0.24: the marks move with their bar in Arrange", function()
     local Plan, c, PE = M24.client(1)
     local function offsets(r, names, bar)
@@ -7166,31 +7205,66 @@ test("marks 0.24: the marks move with their bar in Arrange", function()
         end
         return out
     end
-    for _, size in ipairs(T23.SIZES) do
-        M24.set(PE, "ROWS24", 1)
-        local base = Plan.Rects(TM.opts(size, 0))
-        -- A move of the player bar, with the target bar as its mirror (the way Arrange moves twins).
-        for _, move in ipairs({ { -20, 0 }, { 0, 10 } }) do
-            local what = size .. "% moved " .. move[1] .. "," .. move[2]
-            local o = TM.opts(size, 0)
-            o.charOffsets = { ["player bar"] = { x = move[1], y = move[2] }, ["target bar"] = { x = -move[1], y = move[2] } }
-            M24.set(PE, "ROWS24", 1)
-            local on = Plan.Rects(o)
-            for _, sideBar in ipairs({ { "player bar", M24.LEFT, 1 }, { "target bar", M24.RIGHT, -1 } }) do
-                local bar, names, sign = sideBar[1], sideBar[2], sideBar[3]
-                eq({ on[bar][1] - base[bar][1], on[bar][2] - base[bar][2] }, { sign * move[1], move[2] }, what .. ": the " .. bar .. " did not move")
-                eq(offsets(on, names, bar), offsets(base, names, bar), what .. ": a mark left the " .. bar)
+    local seen = {}
+    for _, panels in ipairs({ 0, 1 }) do
+        PE.db.options.ctrlLayout.b22Panels = panels
+        for _, size in ipairs(T23.SIZES) do
+            for _, look in ipairs({ 0, 1 }) do
+                for _, side in ipairs({ 0, 1 }) do
+                    M24.set(PE, "ROWS24", 1)
+                    local base = Plan.Rects(TM.opts(size, side, { mapLook = look }))
+                    for _, m in ipairs(M24.MOVES) do
+                        local what = m.name .. " at " .. size .. "% look " .. look .. " side " .. side .. " panels " .. panels
+                        local o = TM.opts(size, side, { mapLook = look })
+                        o.charOffsets = M24.charOffsets(m)
+                        M24.set(PE, "ROWS24", 1)
+                        local on = Plan.Rects(o)
+                        for _, sideBar in ipairs({ { "player bar", M24.LEFT, m.player }, { "target bar", M24.RIGHT, m.target } }) do
+                            local bar, names, move = sideBar[1], sideBar[2], sideBar[3] or { 0, 0 }
+                            eq({ on[bar][1] - base[bar][1], on[bar][2] - base[bar][2] }, move, what .. ": the " .. bar)
+                            eq(offsets(on, names, bar), offsets(base, names, bar), what .. ": a mark left the " .. bar)
+                        end
+                        M24.set(PE, "ROWS24", 0)
+                        local off = Plan.Rects(o)
+                        local offPairs = M24.pairs(off, Plan)
+                        local want = {}
+                        for _, k in ipairs(M24.KNOWN) do
+                            if k.when(m, size, panels, side) then
+                                want[#want + 1] = k.pair
+                                seen[k.pair] = true
+                                if k.was then check(offPairs[k.was], what .. ": no " .. k.was .. " with the rows Off") end
+                                check(M24.warned(k.pair), k.pair .. ": Arrange would not warn")
+                            end
+                        end
+                        table.sort(want)
+                        eq(M24.newPairs(M24.pairs(on, Plan), offPairs), want, what .. ": the new overlaps")
+                    end
+                end
             end
-            M24.set(PE, "ROWS24", 0)
-            local off = Plan.Rects(o)
-            eq(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan)), {}, what .. ": new overlaps")
         end
     end
-    -- Moved far enough, the PvP mark reaches the LB + LT prompt, and the check says so (Arrange warns).
-    M24.set(PE, "ROWS24", 1)
-    local o = TM.opts(80, 0)
-    o.charOffsets = { ["player bar"] = { x = 40, y = 30 } }
-    check(M24.pairs(Plan.Rects(o), Plan)["LB+LT prompt + pvp mark"], "no overlap of the PvP mark with the LB + LT prompt")
+    for _, k in ipairs(M24.KNOWN) do check(seen[k.pair], k.pair .. " never came") end
+    -- How far in is enough: the PvP mark at more than 13 (at every size), the combo points at more
+    -- than 9 (at 120% with "Large spell panels, whole" On, where the bars are lifted).
+    local function newWith(size, panels, offsetsBy, side)
+        PE.db.options.ctrlLayout.b22Panels = panels
+        local o = TM.opts(size, side or 0)
+        o.charOffsets = offsetsBy
+        M24.set(PE, "ROWS24", 1)
+        local on = M24.pairs(Plan.Rects(o), Plan)
+        M24.set(PE, "ROWS24", 0)
+        return M24.newPairs(on, M24.pairs(Plan.Rects(o), Plan))
+    end
+    for _, size in ipairs(T23.SIZES) do
+        eq(newWith(size, 0, { ["player bar"] = { x = 13, y = 0 } }), {}, size .. "%: 13 in")
+        eq(newWith(size, 0, { ["player bar"] = { x = 14, y = 0 } }), { "LB+LT prompt + pvp mark" }, size .. "%: 14 in")
+    end
+    eq(newWith(120, 1, { ["target bar"] = { x = -9, y = 0 } }), {}, "120% lifted: 9 in")
+    eq(newWith(120, 1, { ["target bar"] = { x = -10, y = 0 } }), { "RB+RT prompt + combo points" }, "120% lifted: 10 in")
+    eq(newWith(110, 1, { ["target bar"] = { x = -20, y = 0 } }), {}, "110% lifted: 20 in")
+    -- And the debuffs under the buff timer bars on the Right at more than 4 up.
+    eq(newWith(100, 0, { ["target bar"] = { x = 0, y = 4 } }, 1), {}, "4 up")
+    eq(newWith(100, 0, { ["target bar"] = { x = 0, y = 5 } }, 1), { "buff timer bars + target debuffs" }, "5 up")
     c:assertClean()
 end)
 

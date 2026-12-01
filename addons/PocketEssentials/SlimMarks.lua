@@ -30,8 +30,11 @@ local ADDON_NAME, PE = ...
 --   * Nothing is made while a row is Off: no frame, no event, no game call. A part's frames are
 --     built the first time its row is On with Slim bars running, and its events are registered
 --     only while it is on. The class is read only when a part for some classes is to start.
---   * Every handler runs through PE:Wrap; the third error in one part stops that part for the
---     session (the other parts go on).
+--   * Every handler runs through PE:Wrap, and our own start and stop of a part through PE:Safe;
+--     the third error in one part stops that part for the session (the other parts go on).
+--     SlimBars.lua calls Start, Stop, Word and Colour through PE:Safe too, so every error lands
+--     in the error log.
+--   * A mark row saved On in a session where Slim bars does not start says so once at login.
 --
 -- Debug lines go under "ctrlLayout" (the marks are part of Controller layout), only while the
 -- Debug log is on.
@@ -196,6 +199,12 @@ local function StopPart(part)
     part.off()
 end
 
+-- StartPart or StopPart through PE:Safe: an error in our own bookkeeping (making the frame,
+-- registering) goes to the error log and counts as one of the part's errors; the other parts go on.
+local function RunPart(fn, part)
+    if PE:Safe(KEY, fn, part) ~= true then Failed(part) end
+end
+
 ---------------------------------------------------------------------------
 -- The public functions, set by string key (as in SlimBars.lua: "Start" and "Stop" are also
 -- names of the game's own)
@@ -220,21 +229,48 @@ Marks["Part"] = function(def)
                 if on then Once(def.row .. ": Slim bars is off, the game's own frame shows it") end
                 return
             end
-            if on then StartPart(part) else StopPart(part) end
+            RunPart(on and StartPart or StopPart, part)
         end)
     end
-    if started then StartPart(part) end
+    if started then RunPart(StartPart, part) end
     return true
 end
 
 Marks["Start"] = function()
     started = true
-    for _, part in ipairs(parts) do StartPart(part) end
+    for _, part in ipairs(parts) do RunPart(StartPart, part) end
 end
 
 Marks["Stop"] = function()
     started = false
-    for _, part in ipairs(parts) do StopPart(part) end
+    for _, part in ipairs(parts) do RunPart(StopPart, part) end
+end
+
+-- The rows of the marks (spec items 2 to 12). Once a login, after the features have started: each
+-- of them that is On while Slim bars is not running and will not start this session says so (a
+-- row that does nothing says why). Reads the saved rows and the switches only; no game call. When
+-- Slim bars is to start but has not yet (a fight, a placement still to come), the slim bars' own
+-- lines say why, and the row's line comes with its first change.
+local MARK_ROWS = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
+    "b24Totems", "b24States", "b24Debuffs" }
+Marks.ROWS = MARK_ROWS
+
+local function SlimComing()
+    local slim = PE.SlimBars
+    local running = type(slim) == "table" and type(slim["Running"]) == "function" and slim["Running"]() == true
+    if running then return true end
+    local layout = PE.ControllerLayout
+    local opts = type(layout) == "table" and layout.opts or nil
+    return type(opts) == "table" and opts.slim == 1 and PE:GetModuleState("ctrlLayout") == "on"
+end
+
+if type(PE.OnLogin) == "function" then
+    PE:OnLogin(function()
+        if not PE.debugOn or started or SlimComing() then return end
+        for _, row in ipairs(MARK_ROWS) do
+            if RowOn(row) then Once(row .. ": Slim bars is off, the game's own frame shows it") end
+        end
+    end)
 end
 
 -- Answer at once, with no game call, while their rows are Off. The marks that use them fill

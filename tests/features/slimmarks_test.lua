@@ -271,4 +271,107 @@ test("marks: Word and Colour make no game call while their rows are Off", functi
     c:assertClean()
 end)
 
+-- The error log's entries under Controller layout whose text holds `text` (the Errors page lists
+-- PE.errors).
+local function loggedError(PE, text)
+    for _, e in ipairs(PE.errors) do
+        if e.module == "ctrlLayout" and tostring(e.msg):find(text, 1, true) then return e end
+    end
+    return nil
+end
+
+test("marks: an error in a mark's function is in the error log, under Controller layout", function()
+    local c, PE, Slim, Marks = new()
+    check(Slim:Start() == true, "Slim bars did not start")
+    local realWord, realColour = Marks.Word, Marks.Colour
+    Marks.Word = function() error("a broken word") end
+    Marks.Colour = function() error("a broken colour") end
+    c.world.units.target = kobold()
+    c:fire("PLAYER_TARGET_CHANGED")
+    check(loggedError(PE, "a broken word"), "the word's error is not in the error log")
+    check(loggedError(PE, "a broken colour"), "the colour's error is not in the error log")
+    -- The bar still shows the number and its colour.
+    local bar = Slim.view.bars.target
+    eq(tostring(bar.value:GetText()), "80")
+    eq(bar.colour, { 0.80, 0.15, 0.15 })
+    Marks.Word, Marks.Colour = realWord, realColour
+    -- Start and Stop too.
+    local realStart = Marks.Start
+    Marks.Start = function() error("a broken start") end
+    Slim:Stop()
+    check(Slim:Start() == true, "Slim bars did not start with a broken Start of the marks")
+    check(loggedError(PE, "a broken start"), "the start's error is not in the error log")
+    Marks.Start = realStart
+end)
+
+test("marks: an error while a part is started (its frame, its events) is logged and counted", function()
+    local c, PE, Slim, Marks = new()
+    local p = testPart(Marks)
+    local other = testPart(Marks, { row = "b24Happy" })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local realCreate = rawget(c.env, "CreateFrame")
+    rawset(c.env, "CreateFrame", function() error("no frame today") end)
+    setRow(PE, "b24Combo", true)
+    rawset(c.env, "CreateFrame", realCreate)
+    check(loggedError(PE, "no frame today"), "the error is not in the error log")
+    eq({ p.built, p.on }, { 0, 0 })
+    -- The other part is not held up, and the first one starts at its next On.
+    setRow(PE, "b24Happy", true)
+    eq({ other.built, other.on }, { 1, 1 })
+    setRow(PE, "b24Combo", false)
+    setRow(PE, "b24Combo", true)
+    eq({ p.built, p.on }, { 1, 1 })
+end)
+
+-- (Saved files with the Debug log on at login.)
+local function loginSaved(rows, extra)
+    local file = saved(rows)
+    file.debug = { on = true, lines = {}, next = 1 }
+    for k, v in pairs(extra or {}) do file.options.ctrlLayout[k] = v end
+    return file
+end
+
+test("marks: a mark row saved On in a session without Slim bars says so once at login", function()
+    local c, PE = T.new({ saved = loginSaved({ b24Combo = 1, b24Debuffs = 1, b24Questie = 1, b24BarsHigh = 1 }) })
+    eq(noted(c, "b24Combo: Slim bars is off, the game's own frame shows it"), 1)
+    eq(noted(c, "b24Debuffs: Slim bars is off, the game's own frame shows it"), 1)
+    -- Not for the rows that are not marks, nor for the marks' rows that are Off.
+    for _, l in ipairs(lines(c)) do
+        check(not l:find("^b24Questie") and not l:find("^b24BarsHigh") and not l:find("^b24Happy"), "a line: " .. l)
+    end
+    -- After the login lines.
+    local all = rawget(c.env, "PocketEssentialsDB").debug.lines
+    local batch, mark
+    for i, l in ipairs(all) do
+        if l:find("core: batch: 0.24.0 rows:", 1, true) then batch = i end
+        if l:find("b24Combo: Slim bars is off", 1, true) then mark = i end
+    end
+    check(batch and mark and mark > batch, "not after the login lines")
+    -- Once: a change of the row says nothing more.
+    PE.Batch.Changed("b24Combo")
+    eq(noted(c, "b24Combo: Slim bars is off, the game's own frame shows it"), 1)
+    c:assertClean()
+end)
+
+test("marks: no line at login with every row Off, with the Debug log off, or with Slim bars on", function()
+    local c = T.new({ saved = loginSaved({}) })
+    for _, l in ipairs(lines(c)) do check(not l:find("Slim bars is off", 1, true), "a line: " .. l) end
+    local c2 = T.new({ saved = saved({ b24Combo = 1 }) })
+    eq(rawget(c2.env, "PocketEssentialsDB").debug.lines, {}, "lines with the Debug log off")
+    -- The layout on with Slim bars at login: the marks start with the bars, no line.
+    local c3, PE3 = T.new({ gamepadUI = true, saved = (function()
+        local f = loginSaved({ b24Combo = 1 }, { slim = 1 })
+        f.enabled = { ctrlLayout = true }
+        return f
+    end)(), setup = function(x)
+        x:addUnitFrames()
+        x.world.layouts = { layouts = {}, activeLayout = 3 }
+    end })
+    c3:advance(1)
+    eq(PE3.SlimBars.Running(), true, "Slim bars did not start")
+    eq(noted(c3, "b24Combo: Slim bars is off, the game's own frame shows it"), 0)
+    c:assertClean()
+    c3:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

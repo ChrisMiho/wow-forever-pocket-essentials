@@ -1434,6 +1434,7 @@ RunDisabled	-
 RunFightTests	-
 RunOne	-
 RunOutOfCombat	-
+RunPart	-
 RunSweep	-
 RunTrial	-
 Running	-
@@ -1587,6 +1588,7 @@ Skip	-
 SlashCommand	-
 SlimBars	-
 SlimCall	-
+SlimComing	-
 SlimLift	-
 SlimRects	-
 SlotOf	-
@@ -1620,7 +1622,6 @@ StartHold	-
 StartInSteps	-
 StartMeasure	-
 StartOver	-
-StartPart	-
 StartPass	-
 StartRecording	-
 StartRefusal	-
@@ -1644,7 +1645,6 @@ StopFace	-
 StopHold	-
 StopMeasure	-
 StopNow	-
-StopPart	-
 StopReason	-
 StopRecording	-
 StopTabFlash	-

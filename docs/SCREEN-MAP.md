@@ -161,8 +161,15 @@ or a rare elite), the pet's power strip (3 along the pet bar's bottom), a shaman
 each, 2 apart, in the pet row from the pet bar's left end) and the cast bar's spell icon and
 shield. With every 0.22.0, 0.23.0 and 0.24.0 row On, at every Spell panel size, both map looks and
 both sides of the buff timer bars, no mark overlaps any piece (`layout_test.lua`, "marks 0.24").
-Arrange moves can still put one on another piece: a move of the player bar 40 right and 30 up at
-80% puts the PvP mark on the LB+LT prompt, and Arrange warns.
+Small Arrange moves can put a mark on another piece, and Arrange warns each time
+(`layout_test.lua` "marks 0.24: the marks move with their bar in Arrange" lists every case):
+- the player bar moved in toward the middle by more than 13 (14 is enough, at every Spell panel
+  size, alone or with its twin): the PvP mark on the LB+LT prompt;
+- the target bar moved in by more than 9, at 120% with "Large spell panels, whole" On (the bars
+  lifted 9.6): the combo points on the RB+RT prompt;
+- with the buff timer bars on the Right, the target bar moved up by more than 4: your debuffs under
+  the bars (the same move reached the target boxes room in 0.23.0, which is not warned about).
+A move of 20 outward, or 10 up with the buff timer bars on the Left, puts no mark on anything.
 
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).
 

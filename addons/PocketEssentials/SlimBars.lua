@@ -299,13 +299,14 @@ local function PlainNumber(v)
 end
 
 -- 0.24.0: one of the marks' functions (SlimMarks.lua, which loads after this file), looked up at
--- call time: true and its answers, or false when it is not there or raised. With every mark's
--- row Off they answer at once and call nothing of the game's.
+-- call time: true and its answers, or false when it is not there or raised. It runs through
+-- PE:Safe, so an error goes to the error log (the Errors page) under Controller layout, never
+-- silently. With every mark's row Off they answer at once and call nothing of the game's.
 local function MarksCall(name, ...)
     local marks = PE.SlimMarks
     local fn = type(marks) == "table" and marks[name] or nil
     if type(fn) ~= "function" then return false end
-    return pcall(fn, ...)
+    return PE:Safe(KEY, fn, ...)
 end
 
 -- True for a plain nil (a hidden value is never compared, not even with nil).
