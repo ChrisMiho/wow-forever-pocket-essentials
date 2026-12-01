@@ -832,8 +832,33 @@ local function BarSpots(v, asOff)
 end
 Plan.BarSpots = BarSpots
 
+-- 0.24.0 (row b24BarsHigh, spec item 13, "A1"; counts from the next reload, as the wheels row
+-- does, so a session never mixes the two sets of spots): with our pictures off, the game's four
+-- full-size bars go in a 2 by 2 block just above the map instead: main and RT up, LT and LT+RT
+-- under them, 4 apart across (each bar is 208 wide), at full scale. Centres from the screen's
+-- bottom centre. Every spell's wheel fits: a bar's centre needs about 98 up (see WHEELS).
+-- The spec's x of -104 and 112 (8 apart) put the right bars 8 into the game's tooltip with Slim
+-- bars Off at Spell panel sizes 110% and 120% (it reaches in to 207.7); the block is the width
+-- between the chat's right edge (-215.7) and the tooltip's left (207.7), so it sits 6 and 10 in from them.
+Plan.FULL_HIGH = {
+    top = { x = -110, y = 385, s = 1 },
+    left = { x = -110, y = 290, s = 1 },
+    right = { x = 102, y = 385, s = 1 },
+    both = { x = 102, y = 290, s = 1 },
+}
+-- Whether the row is On, as it was at the login (set once by the module's OnLoad; nil before).
+Plan.barsHighAtLogin = nil
+function Plan.BarsHighOn()
+    return Plan.barsHighAtLogin == true
+end
+
 -- The same for when our pictures are off (see FULL_SPOTS).
 function Plan.FullBarSpots()
+    if Plan.BarsHighOn() then
+        local spots = DeepCopy(Plan.FULL_HIGH)
+        spots.bottom = DeepCopy(FULL_SPOTS.bottom)
+        return spots
+    end
     return DeepCopy(FULL_SPOTS)
 end
 
@@ -1547,9 +1572,10 @@ Plan.WHEEL_PRESSED = 2
 -- For every button of every real bar at Spell panel size v, the rectangle { l, b, r, t } its
 -- wheel's choices take (from the screen's bottom centre), with the button pressed or not; each
 -- carries its name. offsetScale: how the button's offset counts (the bar's scale or 1; the
--- device has not shown which); nil: the bar's scale.
-function Plan.WheelChoices(v, offsetScale)
-    local out, spots = {}, BarSpots(v)
+-- device has not shown which); nil: the bar's scale. spots: the bars' spots (nil: BarSpots(v)).
+function Plan.WheelChoices(v, offsetScale, spots)
+    local out = {}
+    spots = spots or BarSpots(v) -- 0.24.0: or the spots given (Plan.FullBarSpots())
     local reach, pressed = Plan.WHEEL_REACH, Plan.WHEEL_PRESSED
     for _, spot in ipairs({ "top", "left", "right", "both" }) do
         local s = spots[spot]
@@ -3145,6 +3171,9 @@ local function PlaceNow()
         local f = frames[b.spot]
         if not Remember(f) or not Movable(f) then
             if PE.debugOn then PE:Debug("ctrlLayout", "bars not placed: a bar frame cannot be read or moved") end
+            if PE.debugOn and Plan.BarsHighOn() then
+                PE:Debug("ctrlLayout", "bars high: not placed (a bar frame cannot be read or moved)")
+            end
             return
         end
     end
@@ -3168,6 +3197,11 @@ local function PlaceNow()
             Put(frames[b.spot], spot.x, spot.y, spot.s)
         end
         if PE.debugOn then PE:Debug("ctrlLayout", "bars at full size: the spell pictures are off") end
+        if PE.debugOn and Plan.BarsHighOn() then PE:Debug("ctrlLayout", "bars high: placed at A1") end
+    elseif Plan.BarsHighOn() and PE.debugOn and not Snap.barsHighLogged then
+        -- 0.24.0 (row b24BarsHigh): once a session; our pictures show, so the bars keep BarSpots.
+        Snap.barsHighLogged = true
+        PE:Debug("ctrlLayout", "bars high: not placed (the spell pictures are on)")
     end
     Snap.ArrangeCall("Placed") -- 0.18.0: our own panels and bars follow a move made this session
     if not FaceStatus() then Snap.WheelsLog(spots) end -- 0.23.0: the bars are at the row's spot
@@ -4742,6 +4776,8 @@ mod = PE:RegisterModule({
         -- 0.23.0 (row b23Wheels): read once; the row counts from the next reload.
         local batch = PE.Batch
         Plan.wheelsAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b23Wheels") == true
+        -- 0.24.0 (row b24BarsHigh): the same, read once.
+        Plan.barsHighAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b24BarsHigh") == true
         if type(self.opts) ~= "table" then return end
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.OwnStart() -- 0.22.0 (row b22OwnLayout): before anything reads the options

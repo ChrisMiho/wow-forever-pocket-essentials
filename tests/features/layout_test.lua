@@ -7301,4 +7301,136 @@ test("marks 0.24: the zzz's room is there with either b23Rest or b24States On", 
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.24.0 (spec 2026-11-30-0.24.0-batch.md, item 13; row b24BarsHigh, "A1"): with our spell
+-- pictures off, the game's four full-size bars go in a 2 by 2 block just above the map.
+---------------------------------------------------------------------------
+local BH = {}
+function BH.saved(on) return { options = { ctrlLayout = { b24BarsHigh = on and 1 or 0 } } } end
+function BH.plan(on)
+    local c, PE = T.new({ saved = BH.saved(on) })
+    return PE.LayoutPlan, c, PE
+end
+BH.A1 = { top = { x = -110, y = 385, s = 1 }, left = { x = -110, y = 290, s = 1 },
+    right = { x = 102, y = 385, s = 1 }, both = { x = 102, y = 290, s = 1 } }
+BH.off = function(c) c.world.noCooldownFrames = true end
+
+test("bars high: row Off, the full-size spots are 0.23.0's", function()
+    local Plan = BH.plan(false)
+    eq(Plan.BarsHighOn(), false)
+    local full = Plan.FullBarSpots()
+    eq(full.top, { x = -220, y = 121, s = 1 })
+    eq(full.left, { x = -220, y = 45, s = 1 })
+    eq(full.right, { x = 220, y = 121, s = 1 })
+    eq(full.both, { x = 220, y = 45, s = 1 })
+    eq(full.bottom, Plan.BarSpots().bottom)
+end)
+
+test("bars high: row On, the four bars at A1, scale 1, the bottom anchor unchanged, placed through Put", function()
+    local c, PE = layoutClient({}, 3, { saved = BH.saved(true), setup = BH.off })
+    local Plan = PE.LayoutPlan
+    eq(Plan.BarsHighOn(), true)
+    local full = Plan.FullBarSpots()
+    for k, want in pairs(BH.A1) do eq(full[k], want, k) end
+    eq(full.bottom, Plan.BarSpots().bottom, "the bottom anchor")
+    switchOn(c, PE)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    check(PE.FaceBars:Status() ~= nil, "our pictures should be off")
+    checkFull(c, PE, "bars high")
+    local f = barFrames(c)
+    for k, want in pairs(BH.A1) do placedAt(c, f[k], want, "A1 " .. k) end
+end)
+
+test("bars high: row On, A1 is clear of every piece with Slim bars On and Off, at every panel size, both map looks, timers on either side", function()
+    local Plan, _, PE = BH.plan(true)
+    for _, timers in ipairs({ 0, 1 }) do
+        PE.db.options.ctrlLayout.b22Timers = timers
+        for _, side in ipairs({ 0, 1 }) do
+            for _, size in ipairs(Plan.PANEL_SIZES) do
+                for _, look in ipairs({ 0, 1 }) do
+                    for _, slim in ipairs({ 0, 1 }) do
+                        local what = "A1, timers " .. timers .. " side " .. side .. ", " .. size .. "%, look " .. look .. ", slim " .. slim
+                        local r = Plan.Rects({ panelSize = size, mapLook = look, slim = slim, b22BarsSide = side })
+                        local full = Plan.FullBarSpots()
+                        for _, spot in ipairs({ "top", "left", "right", "both" }) do
+                            local b = full[spot]
+                            local box = { b.x - 104, b.y - 34, b.x + 104, b.y + 34 }
+                            for name, o in pairs(r) do
+                                if not name:find("diamond") then
+                                    check(not overlapArea(box, o), what .. ": the " .. spot .. " bar overlaps " .. name)
+                                end
+                            end
+                            for other, o in pairs(full) do
+                                if other ~= spot and other ~= "bottom" then
+                                    check(math.abs(o.x - b.x) >= 208 or math.abs(o.y - b.y) >= 68, what .. ": " .. spot .. " overlaps " .. other)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+test("bars high: row On, every wheel's choices inside the screen", function()
+    local Plan = BH.plan(true)
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        local list = Plan.WheelChoices(size, 1, Plan.FullBarSpots())
+        eq(#list, 32)
+        for _, r in ipairs(list) do WH.inside(r, size .. "%, " .. tostring(r.name)) end
+    end
+    for _, spot in ipairs({ "top", "left", "right", "both" }) do
+        check(Plan.FullBarSpots()[spot].y >= 98, spot .. " needs a centre 98 up")
+    end
+    -- No third argument: BarSpots, as before.
+    eq(Plan.WheelChoices(100, 1), Plan.WheelChoices(100, 1, Plan.BarSpots(100)))
+end)
+
+test("bars high: row On with our pictures showing, BarSpots unchanged and the log says not placed", function()
+    local c, PE = layoutClient({}, 3, { saved = BH.saved(true) })
+    PE:SetDebug(true)
+    local Plan = PE.LayoutPlan
+    local off = BH.plan(false)
+    eq(Plan.BarSpots(), off.BarSpots())
+    switchOn(c, PE)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    eq(PE.FaceBars:Status(), nil)
+    near(frameState(c, barFrames(c).left).scale, 0.6, "under the pictures")
+    local n = 0
+    for _, l in ipairs(logTexts(c, "ctrlLayout")) do
+        if l == "bars high: not placed (the spell pictures are on)" then n = n + 1 end
+        check(l ~= "bars high: placed at A1", "placed at A1 with our pictures showing")
+    end
+    eq(n, 1, "the line once a session")
+end)
+
+test("bars high: the log says placed at A1, and nothing while the row is Off", function()
+    local c, PE = layoutClient({}, 3, { saved = BH.saved(true), setup = BH.off })
+    PE:SetDebug(true)
+    switchOn(c, PE)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    local seen = false
+    for _, l in ipairs(logTexts(c, "ctrlLayout")) do if l == "bars high: placed at A1" then seen = true end end
+    check(seen, "no 'bars high: placed at A1' line")
+    local c2, PE2 = layoutClient({}, 3, { saved = BH.saved(false), setup = BH.off })
+    PE2:SetDebug(true)
+    switchOn(c2, PE2)
+    PE2:GetModule("ctrlLayout"):CancelReload()
+    for _, l in ipairs(logTexts(c2, "ctrlLayout")) do check(not l:find("bars high", 1, true), "a bars high line with the row Off: " .. l) end
+end)
+
+test("bars high: the row counts from the reload", function()
+    local Plan, _, PE = BH.plan(false)
+    PE.db.options.ctrlLayout.b24BarsHigh = 1
+    PE.Batch.Changed("b24BarsHigh")
+    eq(Plan.BarsHighOn(), false)
+    eq(Plan.FullBarSpots().top, { x = -220, y = 121, s = 1 })
+    local Plan2, _, PE2 = BH.plan(true)
+    PE2.db.options.ctrlLayout.b24BarsHigh = 0
+    PE2.Batch.Changed("b24BarsHigh")
+    eq(Plan2.BarsHighOn(), true)
+    eq(Plan2.FullBarSpots().top, BH.A1.top)
+end)
+
 return { known = KNOWN_FAILURES }

@@ -173,6 +173,22 @@ A move of 20 outward, or 10 up with the buff timer bars on the Left, puts no mar
 
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).
 
+**A1, the game's bars above the map** (0.24.0, row "The game's bars above the map", counts from the next
+reload; `Plan.FULL_HIGH`, used only while our spell pictures are off). Each bar is 208 wide and 68
+high at full scale; centres from the bottom centre, as rectangles (centre-origin x, up from the bottom):
+
+| Bar | Centre | Left | Bottom | Right | Top |
+|---|---|---|---|---|---|
+| Main | (-110, 385) | -214 | 351 | -6 | 419 |
+| LT | (-110, 290) | -214 | 256 | -6 | 324 |
+| RT | (102, 385) | -2 | 351 | 206 | 419 |
+| LT+RT | (102, 290) | -2 | 256 | 206 | 324 |
+
+The spec said -104 and 112; at Spell panel sizes 110% and 120% with Slim bars off the game's tooltip
+reaches in to 207.7, so the block sits 6 and 10 in. It fits between the chat's right edge (-215.7)
+and the tooltip. Every spell's wheel fits (a centre at least 98 up); clear of every piece at sizes
+80% to 120%, both map looks, Slim bars on and off, the timers left and right (`layout_test.lua`, "bars high").
+
 ## The addon's pieces outside the plan
 
 | Piece | Where | Moved with |
