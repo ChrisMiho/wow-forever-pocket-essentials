@@ -22,6 +22,7 @@ local ADDON_NAME, PE = ...
 --                         every bar that shows, at once.
 --   PE.SlimBars.Running() 0.24.0: whether the bars show now.
 --   PE.SlimBars.Redraw(key)  0.24.0: a shown bar reads its colour and health again.
+--   PE.SlimBars.Rest()    0.24.0: the zzz reads its state again (the in-combat swords came or went).
 --   PE.SlimBars.RectOf(frame)  0.24.0: a frame's rectangle in UIParent's units, or nil.
 --   PE.SlimBars.POWER     0.24.0: the power colours by the game's token (read only).
 --
@@ -219,6 +220,9 @@ local bars = {}           -- [key] = { def, frame, health, power, name, level, v
 local cast                -- { frame, bar, text, shown, since, onUpdate }
 local restMark            -- 0.23.0: the "zzz" beside the player bar (a font string of ours)
 local restShown = false    -- whether the mark shows now
+-- The mark's state as its debug line says it (0.24.0: the swords may hide it in a fight).
+local REST_SHOWN, REST_NO, REST_FIGHT = "shown (resting yes)", "hidden (resting no)", "hidden (in a fight)"
+local restSaid = REST_NO
 local guards = {}         -- [key] = the plain frame of ours over that game frame
 local guardPlaced = {}    -- [key] = true once that guard has a place (its game frame's place could be read)
 local gameAlpha = {}      -- [game frame] = its see-through as read before the first change
@@ -893,17 +897,31 @@ local function MakeRestMark()
     Slim.view.rest = restMark
 end
 
+-- 0.24.0 (row b24States): the in-combat swords (SlimMarks.lua) share the zzz's spot and win in a
+-- fight: while Marks.SwordsShown() is true the zzz hides, and SlimMarks.lua calls Slim.Rest when
+-- the swords come or go. With that row Off the swords never show and this is 0.23.0's mark: one
+-- line per change of resting.
 local function RefreshRest()
     local resting = false
     if running and RestOn() then
         local ok, answer = Game("IsResting")
         resting = ok and not IsSecret(answer) and answer == true
     end
-    if resting == restShown then return end
-    restShown = resting
-    if resting and not restMark then MakeRestMark() end
-    if resting then restMark:Show() elseif restMark then restMark:Hide() end
-    Note("rest: zzz " .. (resting and "shown (resting yes)" or "hidden (resting no)"))
+    local fight = false
+    if resting then
+        local ok, shown = MarksCall("SwordsShown")
+        fight = ok and shown == true
+    end
+    local show = resting and not fight
+    local said = show and REST_SHOWN or (resting and REST_FIGHT or REST_NO)
+    if said == restSaid then return end
+    restSaid = said
+    if show ~= restShown then
+        restShown = show
+        if show and not restMark then MakeRestMark() end
+        if show then restMark:Show() elseif restMark then restMark:Hide() end
+    end
+    Note("rest: zzz " .. said)
 end
 
 -- Each bar to its rectangle of the plan; one line per bar in the debug log.
@@ -1034,7 +1052,7 @@ StopNow = function(why, keepGame)
         -- guard stays up with ours.
         MarksCall("Stop", keepGame == true)
         if restMark then restMark:Hide() end
-        restShown = false
+        restShown, restSaid = false, REST_NO
         if cast then
             cast.shown = false
             cast.bar:SetScript("OnUpdate", nil)
@@ -1187,6 +1205,12 @@ Slim["Redraw"] = function(a, b)
     if not (bar and bar.shown) then return end
     UpdateColour(bar)
     UpdateHealth(bar)
+end
+
+-- 0.24.0 (row b24States): the in-combat swords came or went (SlimMarks.lua); the zzz reads its
+-- state again (our own font string only, so this also runs in a fight). Nothing while stopped.
+Slim["Rest"] = function()
+    if running then RefreshRest() end
 end
 
 -- 0.20.0: the row "Names on the bars" was tapped (mode 0 First name, else Whole name). Every

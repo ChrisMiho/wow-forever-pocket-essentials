@@ -72,12 +72,12 @@ local M_OBJECT = list("GetParent IsForbidden")
 local M_SCRIPT_REGION = list([[Show Hide SetShown IsShown IsVisible GetWidth GetHeight GetCenter GetTop
     GetBottom GetLeft GetRight EnableMouse EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
     SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints]])
-local M_REGION = list("GetAlpha SetAlpha GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
+local M_REGION = list("GetAlpha SetAlpha SetAlphaFromBoolean GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
 local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures SetSpriteSheetCell")
 local M_LINE = list("SetColorTexture SetTexture SetStartPoint SetEndPoint SetThickness")
 local M_FONT_INSTANCE = list("SetFont GetFont SetFontObject SetTextColor SetShadowColor SetShadowOffset SetJustifyH SetJustifyV")
 local M_FONTSTRING = list("SetText GetText SetWordWrap SetMaxLines GetStringHeight GetUnboundedStringWidth SetRotation")
-local M_FRAME = list([[GetAlpha SetAlpha GetScale SetScale GetEffectiveScale CreateTexture CreateMaskTexture CreateFontString CreateLine
+local M_FRAME = list([[GetAlpha SetAlpha SetAlphaFromBoolean GetScale SetScale GetEffectiveScale CreateTexture CreateMaskTexture CreateFontString CreateLine
     CreateAnimationGroup RegisterEvent UnregisterEvent UnregisterAllEvents IsEventRegistered SetFrameStrata
     GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetHitRectInsets Raise RegisterUnitEvent]])
 local M_BUTTON = list("RegisterForClicks IsEnabled SetText GetText GetAttribute")
@@ -534,7 +534,11 @@ function Client.new(opts)
     local function CountShow(self) local st = St(self) st.showCalls = (st.showCalls or 0) + 1 end
     function METHODS:Show() CountShow(self) SetShownState(self, true) end
     function METHODS:Hide() CountShow(self) SetShownState(self, false) end
-    function METHODS:SetShown(v) CountShow(self) SetShownState(self, v) end
+    -- SimpleScriptRegionAPIDocumentation.lua:725: SetShown refuses a secret value from an addon.
+    function METHODS:SetShown(v)
+        if v ~= nil and world.secrets[v] then error("SetShown(): a secret value is not allowed", 2) end
+        CountShow(self) SetShownState(self, v)
+    end
     function METHODS:IsShown() return St(self).shown end
     function METHODS:IsVisible() return IsVisible(self) end
     function METHODS:GetWidth()
@@ -658,6 +662,22 @@ function Client.new(opts)
     function METHODS:SetAlpha(a)
         CheckNumber(a, "SetAlpha()")
         St(self).alpha = max(0, min(1, a))
+    end
+    -- 0.24.0, SimpleRegionAPIDocumentation.lua:134-145, SimpleFrameAPIDocumentation.lua:1145-1156:
+    -- (value, alphaIfTrue, alphaIfFalse); takes a secret value from an addon (AllowedWhenTainted).
+    -- Kept in st.alphaBool = { value = as it came, secret = whether it was secret }; the alpha is
+    -- what it stands for (1 or alphaIfTrue, 0 or alphaIfFalse). A value that is not a boolean
+    -- (plain or hidden) raises, as the argument is not nilable. world.alphaBoolRefused: it raises.
+    function METHODS:SetAlphaFromBoolean(value, ifTrue, ifFalse)
+        if world.alphaBoolRefused then error("SetAlphaFromBoolean(): refused", 2) end
+        local secret = value ~= nil and world.secrets[value] == true
+        local real = value
+        if secret then real = c.secretValue[value] end
+        if type(real) ~= "boolean" then error("SetAlphaFromBoolean(): boolean expected", 2) end
+        local st = St(self)
+        st.alphaBool = { value = value, secret = secret }
+        st.alphaBoolCalls = (st.alphaBoolCalls or 0) + 1
+        st.alpha = real and (ifTrue or 1) or (ifFalse or 0)
     end
     function METHODS:GetScale() return St(self).scale end
     function METHODS:SetScale(s)
@@ -2239,6 +2259,8 @@ function Client.new(opts)
         EditModeStatusTrackingBarSystemIndices = { StatusTrackingBar1 = 1, StatusTrackingBar2 = 2 },
         -- RestrictedActionsConstantsDocumentation.lua
         AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4, Chat = 5 },
+        -- 0.24.0: PowerTypeConstantsDocumentation.lua:18-30 (the first five).
+        PowerType = { Mana = 0, Rage = 1, Focus = 2, Energy = 3, ComboPoints = 4 },
     }
     rawset(env, "Enum", Gated("Enum", Enum))
 
@@ -2965,7 +2987,13 @@ function Client.new(opts)
     UnitFn("UnitExists", function(unit) return Open("UnitExists", world.units[unit] ~= nil) end)
     UnitFn("UnitHealth", function(unit) local u = world.units[unit] return Hid(u and u.health or 0) end)
     UnitFn("UnitHealthMax", function(unit) local u = world.units[unit] return Hid(u and u.healthMax or 0) end)
-    UnitFn("UnitPower", function(unit) local u = world.units[unit] return Hid(u and u.power or 0) end)
+    -- 0.24.0: with a power type of 0 (Enum.PowerType.Mana) the unit's `mana` when it has one (a
+    -- druid in a form: UnitDocumentation.lua:2732-2747, the second argument).
+    UnitFn("UnitPower", function(unit, kind)
+        local u = world.units[unit]
+        if kind == 0 and u and u.mana ~= nil then return Hid(u.mana) end
+        return Hid(u and u.power or 0)
+    end)
     -- 0.24.0 (UnitDocumentation.lua:91-106): the unit's comboPoints on `target`; 0 when that target
     -- is not there. Hidden with world.unitSecret (power restricted). Logged in c.calls.
     if snap.global.GetComboPoints then
@@ -2976,7 +3004,11 @@ function Client.new(opts)
             return Hid(n)
         end, true)
     end
-    UnitFn("UnitPowerMax", function(unit) local u = world.units[unit] return Hid(u and u.powerMax or 0) end)
+    UnitFn("UnitPowerMax", function(unit, kind)
+        local u = world.units[unit]
+        if kind == 0 and u and u.manaMax ~= nil then return Hid(u.manaMax) end
+        return Hid(u and u.powerMax or 0)
+    end)
     -- :2859: the power's number and its token; nothing for a unit that is not there.
     UnitFn("UnitPowerType", function(unit)
         local u = world.units[unit]
@@ -3005,7 +3037,71 @@ function Client.new(opts)
         return Open("UnitClassification", u and u.classification or "normal")
     end)
     Unit("UnitIsBossMob", function(unit) local u = world.units[unit] return Open("UnitIsBossMob", u ~= nil and u.boss == true) end)
-    Unit("UnitIsDeadOrGhost", function(unit) local u = world.units[unit] return Open("UnitIsDeadOrGhost", u ~= nil and u.dead == true) end)
+    Unit("UnitIsDeadOrGhost", function(unit)
+        local u = world.units[unit]
+        return Open("UnitIsDeadOrGhost", u ~= nil and (u.dead == true or u.ghost == true))
+    end)
+    -- 0.24.0, the small states and the PvP mark (UnitDocumentation.lua:1207, 1855, 1916, 2008,
+    -- 2225, 2241, 2271, 2395, 3279; ThreatDocumentation.lua:10), from the unit's player (true for a
+    -- player; "player" always is one), offline, dead, ghost (UnitIsDead is false for a ghost, as
+    -- the game's), unconscious, pvp, ffa, faction ("Alliance" for the player when not given; nil:
+    -- "Neutral") and threat (0-3, nil: none). world.threatSecret: UnitThreatSituation's answer is
+    -- secret (threat restricted); world.identitySecret: UnitIsPVP's is (identity restricted).
+    -- Each other answer is documented as never hidden (unitAnswerHidden makes it secret).
+    -- UnitThreatSituation, UnitIsPVP and GetThreatStatusColor are logged in c.calls.
+    Unit("UnitIsPlayer", function(unit)
+        local u = world.units[unit]
+        return Open("UnitIsPlayer", u ~= nil and (unit == "player" or u.player == true))
+    end)
+    Unit("UnitIsConnected", function(unit)
+        local u = world.units[unit]
+        return Open("UnitIsConnected", u ~= nil and u.offline ~= true)
+    end)
+    Unit("UnitIsDead", function(unit)
+        local u = world.units[unit]
+        return Open("UnitIsDead", u ~= nil and u.dead == true and u.ghost ~= true)
+    end)
+    Unit("UnitIsGhost", function(unit) local u = world.units[unit] return Open("UnitIsGhost", u ~= nil and u.ghost == true) end)
+    Unit("UnitIsUnconscious", function(unit)
+        local u = world.units[unit]
+        return Open("UnitIsUnconscious", u ~= nil and u.unconscious == true)
+    end)
+    Unit("UnitIsPVPFreeForAll", function(unit) local u = world.units[unit] return Open("UnitIsPVPFreeForAll", u ~= nil and u.ffa == true) end)
+    Unit("UnitFactionGroup", function(unit)
+        local u = world.units[unit]
+        if not u then return nil end
+        local tag = u.faction or (unit == "player" and "Alliance") or "Neutral"
+        return Open("UnitFactionGroup", tag), tag
+    end)
+    if snap.global.UnitIsPVP then
+        Global("UnitIsPVP", function(unit)
+            if world.unitCallFails.UnitIsPVP then error("UnitIsPVP failed", 2) end
+            local u = world.units[unit]
+            local v = u ~= nil and u.pvp == true
+            if world.identitySecret then return c:secret(v) end
+            return v
+        end, true)
+    end
+    if snap.global.UnitThreatSituation then
+        Global("UnitThreatSituation", function(unit)
+            if world.unitCallFails.UnitThreatSituation then error("UnitThreatSituation failed", 2) end
+            local u = world.units[unit]
+            local v = u and u.threat
+            if world.threatSecret then return c:secret(v) end
+            return v
+        end, true)
+    end
+    -- The game's colours for the four states (the threat indicator's, as the game gives them); a
+    -- secret argument raises (SecretArguments "AllowedWhenUntainted": not from an addon).
+    if snap.global.GetThreatStatusColor then
+        local THREAT = { [0] = { 0.69, 0.69, 0.69 }, { 1, 1, 0.47 }, { 1, 0.6, 0 }, { 1, 0, 0 } }
+        Global("GetThreatStatusColor", function(status)
+            if status ~= nil and world.secrets[status] then error("GetThreatStatusColor(): a secret value is not allowed", 2) end
+            local col = THREAT[status]
+            if not col then error("GetThreatStatusColor(): status 0-3 expected", 2) end
+            return col[1], col[2], col[3]
+        end, true)
+    end
     Unit("UnitIsQuestBoss", function(unit) local u = world.units[unit] return Open("UnitIsQuestBoss", u ~= nil and u.questBoss == true) end)
     Unit("UnitReaction", function(unit)
         local u = world.units[unit]

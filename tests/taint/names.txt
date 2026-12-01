@@ -780,6 +780,7 @@ GetUnboundedStringWidth	-
 GetWatchedQuests	-
 GetZonePVPInfo	-
 GetZoom	-
+Ghost	-
 GiveMask	-
 Go	-
 Gold	-
@@ -984,6 +985,7 @@ MakePicture	-
 MakePin	-
 MakeRestMark	-
 MakeTab	-
+ManaKind	-
 Map	-
 MapBox	-
 MapLevel	-
@@ -1316,6 +1318,7 @@ PutBackSettings	-
 PutBackValue	-
 PutIt	-
 PvPMatch	-
+PvpMark	-
 Px	-
 Quest	-
 QuestBlobPinTemplate	-
@@ -1349,12 +1352,14 @@ RawStack	-
 Reach	-
 Reaction	-
 ReadActive	-
+ReadAggro	-
 ReadAllDim	-
 ReadApi	-
 ReadCVar	-
 ReadCombo	-
 ReadDead	-
 ReadDim	-
+ReadDruidMana	-
 ReadElite	-
 ReadEnums	-
 ReadForm	-
@@ -1371,9 +1376,11 @@ ReadPetPower	-
 ReadPixels	-
 ReadPoints	-
 ReadPosition	-
+ReadPvp	-
 ReadSetting	-
 ReadState	-
 ReadTags	-
+ReadTargetState	-
 ReadTotems	-
 Ready	-
 RealBarRects	-
@@ -1436,6 +1443,8 @@ RescaleMapPins	-
 ResetCovered	-
 ResetDebugSession	-
 ResolvePendingCVar	-
+Rest	-
+RestAgain	-
 RestOn	-
 Restore	-
 RestoreBars	-
@@ -1495,6 +1504,7 @@ SavedTemplate	-
 Say	-
 SayMarks	-
 SayMissing	-
+SayPvp	-
 Scale	-
 ScaleFactor	-
 Scaled	-
@@ -1525,6 +1535,7 @@ SellStop	-
 SendBox	-
 SessionAverageTime	-
 SessionSize	-
+SetAlphaFromBoolean	-
 SetAnchor	-
 SetAnchorsAlpha	-
 SetArrowPin	-
@@ -1535,6 +1546,7 @@ SetBarShown	-
 SetBoxShown	-
 SetClampedToScreen	-
 SetColorTexture	-
+SetCombat	-
 SetContentHeight	-
 SetCooldownFromDurationObject	-
 SetCooldownFromExpirationTime	-
@@ -1673,6 +1685,8 @@ StartWatch	-
 StartWords	-
 Started	-
 State	-
+StatesColour	-
+StatesWord	-
 StatusBar	-
 StatusTrackingBar	-
 StatusTrackingBar1	-
@@ -1713,6 +1727,7 @@ SwingTimerMainHandFrame	-
 SwitchHandler	-
 SwitchOff	-
 SwitchOn	-
+SwordsShown	-
 SyncBars	-
 SyncBinding	-
 SyncButton	-
@@ -1739,6 +1754,7 @@ TargetBar	-
 TargetButton	-
 TargetColour	-
 TargetFrame	-
+TargetState	-
 TargetThere	-
 TargetWord	-
 TemplateBase	-
@@ -1799,6 +1815,7 @@ UIScale	-
 UISpecialFrames	-
 UI_BAG_SORTING_01	-
 Unchain	-
+Unconscious	-
 UndoCurrent	-
 UnfadeMain	-
 UnitCanAttack	-
@@ -1923,6 +1940,7 @@ add	-
 added	-
 addon	-
 after	-
+aggro	-
 alive	-
 all	-
 alliance	-
@@ -2174,6 +2192,7 @@ finishedBy	-
 first	-
 five	-
 flag	-
+flagged	-
 floor	-
 fn	-
 focus	-
@@ -2206,6 +2225,7 @@ get	-
 getIDs	-
 getInfo	-
 geterrorhandler	-
+ghost	-
 global	-
 glow	-
 glowFrame	-
@@ -2384,6 +2404,7 @@ object_mono	-
 objectives	-
 off	-
 offHand	-
+offline	-
 offset	-
 offsets	-
 offsetsWritten	-
@@ -2709,6 +2730,7 @@ template	-
 tex	-
 texture	-
 that	-
+thin	-
 thumb	-
 tick	-
 tile	-
@@ -2751,6 +2773,7 @@ tx	-
 ty	-
 type	-
 ui	-
+unconscious	-
 undo	-
 undoSignals	-
 unit	-

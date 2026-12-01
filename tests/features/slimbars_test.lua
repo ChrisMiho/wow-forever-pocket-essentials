@@ -1588,4 +1588,36 @@ test("rest: Slim bars Off, nothing registered even with the row On", function()
     c:assertClean()
 end)
 
+test("rest: with b24States Off the zzz is exactly 0.23.0's", function()
+    local c, PE, Slim = started({ saved = restSaved(true) })
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
+    local mark = restText(Slim)
+    eq(mark:IsShown(), true)
+    -- A fight changes nothing for the zzz while the swords' row is Off.
+    c:enterCombat()
+    eq(mark:IsShown(), true, "the zzz in a fight")
+    c:fire("PLAYER_UPDATE_RESTING")
+    eq(mark:IsShown(), true, "the zzz in a fight after the event")
+    c:leaveCombat()
+    eq(mark:IsShown(), true, "the zzz after the fight")
+    c.world.resting = false
+    c:fire("PLAYER_UPDATE_RESTING")
+    eq(mark:IsShown(), false)
+    -- The rest lines are 0.23.0's: one per change of resting, nothing for the fight.
+    local rest = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ ctrlLayout: slim bars: (rest: .*)$")
+        if text then rest[#rest + 1] = text end
+    end
+    eq(rest, { "rest: zzz shown (resting yes)", "rest: zzz hidden (resting no)" })
+    eq(notedLike(c, "in a fight%)$"), 0)
+    -- Slim["Rest"] reads it again and changes nothing when nothing changed.
+    check(type(Slim.Rest) == "function", "no Slim.Rest")
+    Slim.Rest()
+    eq(#rest, 2)
+    eq(notedLike(c, "^rest:"), 2)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

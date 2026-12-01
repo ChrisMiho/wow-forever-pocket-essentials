@@ -28,6 +28,7 @@ local ADDON_NAME, PE = ...
 --   Marks.GuardsDown()   called by SlimBars.lua when it takes its tap guards down.
 --   Marks.Word(unit)     a word for the health number ("Dead", "Ghost", "Unconscious") or nil.
 --   Marks.Colour(unit, c)  the colour for the health fill, or c as it came.
+--   Marks.SwordsShown()  whether the in-combat swords show now (SlimBars.lua hides the zzz then).
 --
 -- The rules (spec, "How it is built and tested", 4 to 6):
 --   * Only while Slim bars run. With Slim bars off the game's own frames show all of this; a row
@@ -302,7 +303,7 @@ end
 
 -- Answer at once, with no game call, while their rows are Off. The marks that use them fill
 -- them in (rows b24Marks and b24States for the word, b24Elite and b24States for the colour).
-local TargetWord, TargetColour -- the target bar's marks, below
+local TargetWord, TargetColour -- the target bar's marks, at the end of this file
 
 Marks["Word"] = function(unit)
     if not (RowOn("b24Marks") or RowOn("b24States")) then return nil end
@@ -1303,13 +1304,442 @@ Marks["Part"]({
     end,
 })
 
--- "Dead" for a dead target while the row is on (a hidden answer counts as alive).
+
+---------------------------------------------------------------------------
+-- Aggro, PvP and the small combat states (spec items 4, 6 and 11): the aggro edge inside your bar
+-- and your pet's, your PvP mark past your bar's inner end and the target's past the target bar's
+-- outer end, the in-combat swords on the zzz's spot, "Unconscious", "Ghost" and "Dead" for the
+-- target with the game's tints and an offline friend's grey, and a druid's mana under your bar in
+-- cat or bear form.
+--
+-- Where the facts come from (U/ = Blizzard_UnitFrame/, as above):
+--   * Aggro: UnitThreatSituation(unit) (DOC/UnitDocumentation.lua:3279-3293: 0 to 3 or nothing;
+--     hidden while threat is restricted) on UNIT_THREAT_SITUATION_UPDATE (:4902), as the game's
+--     threat indicator reads it (U/Mainline/UnitFrame.lua:982-1009: shown for a status over 0, in
+--     GetThreatStatusColor(status)). GetThreatStatusColor (DOC/ThreatDocumentation.lua:10-25) does
+--     not take a hidden value from an addon (SecretArguments "AllowedWhenUntainted"): a hidden
+--     status gets no edge and no colour call. UNIT_PET (:4451): a new pet is read again. The edge
+--     is drawn inside the bar (Plan.MARKS.edge), and the bar's power strip is lifted over it
+--     (LiftStrip). The game also hides its indicator when IsThreatWarningEnabled() is false and
+--     for a dead unit (UnitFrame.lua:1003); the spec does not ask for either here.
+--   * PvP: as the game's camelot frames decide it (U/Shared/UnitFrameUtil.lua:56-110):
+--     UnitIsPVPFreeForAll (DOC/UnitDocumentation.lua:2241) gives the free-for-all art; else a
+--     faction of "Alliance" or "Horde" from UnitFactionGroup (:1207) and UnitIsPVP (:2225, hidden
+--     while the unit's identity is restricted) give the faction's small circle. The art is camelot's
+--     (U/Camelot/UnitFramePvPIndicatorStyle.lua:4-8). UnitIsPVP's answer goes straight into
+--     SetAlphaFromBoolean (DOC/SimpleRegionAPIDocumentation.lua:134-145, takes a hidden value from
+--     an addon), never into SetShown (which does not) or a test: the mark's frame stays shown while
+--     the row is on and its alpha follows the flag. The target's only while UnitIsPlayer (:2271) is
+--     a plain true. Events: PLAYER_PVP_FLAG_CHANGED (DOC/PvpInfoDocumentation.lua:1386, held by the
+--     game's player frame, U/Mainline/PlayerFrame.lua:73, 201-207), UNIT_FACTION (:4259) for the
+--     player and the target (PlayerFrame.lua:54, 125-128; U/Mainline/TargetFrame.lua:104) and
+--     PLAYER_TARGET_CHANGED (:3976).
+--   * In combat: PLAYER_REGEN_DISABLED and _ENABLED (:3887, :3893), as the game's player frame
+--     (PlayerFrame.lua:58-59), with its art UI-HUD-UnitFrame-Player-CombatIcon
+--     (U/Mainline/PlayerFrame.xml:360). It takes the zzz's spot (Plan.REST): the game shows one or
+--     the other, the fight first (PlayerFrame.lua:487-519); SlimBars.lua asks Marks.SwordsShown.
+--   * The target's states: UnitIsUnconscious (:2395), UnitIsGhost (:2008), UnitIsDead (:1916),
+--     UnitIsConnected (:1855), UnitIsPlayer (:2271), on UNIT_CONNECTION (:4185), UNIT_HEALTH
+--     (:4320) and PLAYER_TARGET_CHANGED. What the game's target frame does, copied here:
+--     "Unconscious" in place of "Dead" when UnitIsUnconscious, both only while connected
+--     (TargetFrame.lua:472-486); a player target's portrait tinted (0.35, 0.35, 0.35) when
+--     UnitIsDead, else (0.2, 0.2, 0.75) when UnitIsGhost (TargetFrame.lua:750-767, the same for
+--     the target's target :944-959); an offline unit's health bar grey (0.5, 0.5, 0.5)
+--     (U/Mainline/UnitFrame.lua:825-828). Our bar has no portrait: the tint goes on its health
+--     fill. The game's low-health red on the portrait (TargetFrame.lua:598-622, 758-759) needs
+--     the health's share, which may be hidden, and is not done.
+--   * Druid mana: a druid whose UnitPowerType("player") (:2859) is a plain token other than MANA
+--     is in cat or bear form (GetShapeshiftFormID is not in the generated documentation);
+--     UnitPower and UnitPowerMax with Enum.PowerType.Mana (:2732-2747, 2801;
+--     DOC/PowerTypeConstantsDocumentation.lua:18-25), straight into our StatusBar (they may be
+--     hidden), on UNIT_POWER_UPDATE (:4554), UNIT_MAXPOWER (:4409) and UNIT_DISPLAYPOWER (:4237).
+---------------------------------------------------------------------------
+
+local AGGRO_UNITS = { "player", "pet" }
+local PVP_ATLAS = { Alliance = "UI-HUD-UnitFrame-SmallCircle-Alliance", Horde = "UI-HUD-UnitFrame-SmallCircle-Horde" }
+local PVP_FFA = "UI-HUD-UnitFrame-Player-PVP-FFAIcon"
+local SWORDS = { atlas = "UI-HUD-UnitFrame-Player-CombatIcon", size = 20 } -- drawn square in the zzz's room
+local OFFLINE_GREY = { 0.5, 0.5, 0.5 }    -- UnitFrame.lua:827
+local DEAD_TINT = { 0.35, 0.35, 0.35 }    -- TargetFrame.lua:755
+local GHOST_TINT = { 0.2, 0.2, 0.75 }     -- TargetFrame.lua:757
+local STATE_WORD = { unconscious = "Unconscious", ghost = "Ghost", dead = DEAD_WORD }
+local MANA_GROUND = { 0, 0, 0, 0.6 }       -- as the bars' ground (SlimBars.lua)
+
+---------------------------------------------------------------------------
+-- The aggro edge (row b24Aggro): your bar and your pet's
+---------------------------------------------------------------------------
+
+local aggro = { edges = {}, sides = {}, bars = {}, said = {} }
+
+-- The edge follows a plain 1, 2 or 3; a plain 0 or nothing hides it; a hidden one hides it too and
+-- is said once a session. One line per change of the plain number (nothing reads as 0).
+local function ReadAggro(unit)
+    local edge = aggro.edges[unit]
+    local ok, status = Game(UnitThreatSituation, unit)
+    if ok and IsSecret(status) then
+        edge:Hide()
+        aggro.said[unit] = nil
+        Once("aggro: hidden by the game")
+        return
+    end
+    local level = (ok and PlainNumber(status) and (status == 1 or status == 2 or status == 3)) and status or 0
+    local shown = false
+    if level > 0 then
+        local okC, r, g, b = Game(GetThreatStatusColor, level)
+        if okC and PlainNumber(r) and PlainNumber(g) and PlainNumber(b) then
+            for _, t in ipairs(aggro.sides[unit]) do t:SetColorTexture(r, g, b, 1) end
+            shown = true
+        end
+    end
+    if shown then edge:Show() else edge:Hide() end
+    if aggro.said[unit] ~= level then
+        aggro.said[unit] = level
+        Note("aggro: " .. unit .. " " .. level)
+    end
+end
+
+Marks["Part"]({
+    row = "b24Aggro",
+    build = function(view)
+        local E = MarksPlan().edge
+        local list = {}
+        for _, unit in ipairs(AGGRO_UNITS) do
+            local bar = view.bars[unit]
+            -- Inside the bar, one level over its health fill (as the target's kind edge).
+            local edge = CreateFrame("Frame", nil, bar.frame)
+            edge:SetAllPoints(bar.frame)
+            edge:SetFrameLevel(bar.health:GetFrameLevel() + 1)
+            local sides = {}
+            for i = 1, 4 do sides[i] = edge:CreateTexture(nil, "OVERLAY") end
+            PlaceEdge(sides, bar.frame, E.thin)
+            edge:Hide()
+            aggro.edges[unit], aggro.sides[unit], aggro.bars[unit] = edge, sides, bar
+            list[unit] = edge
+        end
+        view.marks.aggro = list
+    end,
+    on = function()
+        -- The power strip over the player's edge (the pet bar's own strip, b24PetPower, is
+        -- already over its health fill and this edge).
+        LiftStrip(aggro.bars.player, "aggro", aggro.edges.player)
+        for _, unit in ipairs(AGGRO_UNITS) do
+            aggro.said[unit] = 0 -- no line for "0" at the start
+            ReadAggro(unit)
+        end
+    end,
+    off = function()
+        DropStrip(aggro.bars.player, "aggro")
+        for _, unit in ipairs(AGGRO_UNITS) do aggro.edges[unit]:Hide() end
+    end,
+    unitEvents = { player = { "UNIT_THREAT_SITUATION_UPDATE", "UNIT_PET" }, pet = { "UNIT_THREAT_SITUATION_UPDATE" } },
+    onEvent = function(event, unit)
+        if IsSecret(unit) then return end
+        if event == "UNIT_PET" then
+            ReadAggro("pet")
+        elseif unit == "player" or unit == "pet" then
+            ReadAggro(unit)
+        end
+    end,
+})
+
+---------------------------------------------------------------------------
+-- The PvP mark (row b24PvP): yours, and a player target's
+---------------------------------------------------------------------------
+
+local pvp = { marks = {}, said = {} }
+
+local function SayPvp(unit, word)
+    if pvp.said[unit] == word then return end
+    pvp.said[unit] = word
+    Note("pvp: " .. unit .. " " .. word)
+end
+
+local function ReadPvp(unit)
+    local m = pvp.marks[unit]
+    if unit == "target" then
+        if not TargetThere() then
+            m.frame:Hide()
+            pvp.said.target = nil
+            return
+        end
+        if not PlainTrue(UnitIsPlayer, "target") then
+            m.frame:Hide()
+            return SayPvp(unit, "not")
+        end
+        m.frame:Show()
+    end
+    local tex = m.tex
+    if PlainTrue(UnitIsPVPFreeForAll, unit) then
+        tex:SetAtlas(PVP_FFA)
+        tex:SetAlpha(1)
+        return SayPvp(unit, "flagged")
+    end
+    local okF, faction = Game(UnitFactionGroup, unit)
+    local atlas = (okF and not IsSecret(faction) and type(faction) == "string") and PVP_ATLAS[faction] or nil
+    if not atlas then
+        tex:SetAlpha(0)
+        return SayPvp(unit, "not")
+    end
+    tex:SetAtlas(atlas)
+    local ok, flagged = Game(UnitIsPVP, unit)
+    if not ok or Nothing(flagged) then
+        tex:SetAlpha(0)
+        return SayPvp(unit, "not")
+    end
+    -- The flag as the game gave it (it may be hidden) straight into the alpha; nothing here tests
+    -- it. A refusal leaves the mark as it was.
+    local hidden = IsSecret(flagged)
+    local set, err = pcall(tex.SetAlphaFromBoolean, tex, flagged)
+    if not set then Once("pvp: the mark could not take the flag (it stays as it was): " .. tostring(err)) end
+    if hidden then return SayPvp(unit, "hidden by the game") end
+    SayPvp(unit, flagged == true and "flagged" or "not")
+end
+
+-- A frame of w by h with one texture on it, its left side `x` past `bar`'s right end, `y` above
+-- its middle.
+local function PvpMark(bar, w, h, x, y)
+    local f = CreateFrame("Frame", nil, bar.frame)
+    f:SetSize(w, h)
+    f:SetPoint("LEFT", bar.frame, "RIGHT", x, y)
+    local tex = f:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints(f)
+    f:Hide()
+    return { frame = f, tex = tex }
+end
+
+Marks["Part"]({
+    row = "b24PvP",
+    build = function(view)
+        local M, R, S = MarksPlan(), PE.LayoutPlan.REST, PE.LayoutPlan.SLIM
+        -- Plan.SlimRects: yours past the zzz's room, centred on your bar; the target's past the
+        -- target bar's outer end, level with the cast bar (the cast bar's middle is this far under
+        -- the target bar's).
+        local mine = PvpMark(view.bars.player, M.pvp.w, M.pvp.h, R.gap + R.w + M.gap, 0)
+        local theirs = PvpMark(view.bars.target, M.targetPvp.w, M.targetPvp.h, M.targetPvp.gap,
+            -(S.h / 2 + S.cast.gap + S.cast.h / 2))
+        pvp.marks.player, pvp.marks.target = mine, theirs
+        view.marks.pvp, view.marks.targetPvp = mine.frame, theirs.frame
+    end,
+    on = function()
+        pvp.said = {}
+        pvp.marks.player.frame:Show()
+        ReadPvp("player")
+        ReadPvp("target")
+    end,
+    off = function()
+        pvp.marks.player.frame:Hide()
+        pvp.marks.target.frame:Hide()
+    end,
+    events = { "PLAYER_PVP_FLAG_CHANGED", "PLAYER_TARGET_CHANGED" },
+    unitEvents = { player = { "UNIT_FACTION" }, target = { "UNIT_FACTION" } },
+    onEvent = function(event, unit)
+        if event == "PLAYER_PVP_FLAG_CHANGED" then
+            ReadPvp("player")
+        elseif event == "PLAYER_TARGET_CHANGED" then
+            ReadPvp("target")
+        elseif not IsSecret(unit) and (unit == "player" or unit == "target") then
+            ReadPvp(unit)
+        end
+    end,
+})
+
+---------------------------------------------------------------------------
+-- The small combat states (row b24States): the swords, the target's states, a druid's mana
+---------------------------------------------------------------------------
+
+local states = { on = false, swords = nil, swordsShown = false, target = nil, mana = nil, manaShown = false }
+
+local function RestAgain()
+    local slim = Bars()
+    if type(slim) == "table" and type(slim["Rest"]) == "function" then slim["Rest"]() end
+end
+
+-- The swords show in a fight; the zzz on the same spot reads its state again.
+local function SetCombat(fight)
+    if states.swordsShown == fight then return end
+    states.swordsShown = fight
+    if fight then states.swords:Show() else states.swords:Hide() end
+    Note("states: combat " .. (fight and "on" or "off"))
+    RestAgain()
+end
+
+-- "offline" (a player), "unconscious", "ghost" or "dead" (a player), or nil. A hidden answer
+-- counts as no.
+local function TargetState()
+    if not TargetThere() then return nil end
+    local player = PlainTrue(UnitIsPlayer, "target")
+    if player then
+        local ok, connected = Game(UnitIsConnected, "target")
+        if ok and not IsSecret(connected) and connected == false then return "offline" end
+    end
+    if PlainTrue(UnitIsUnconscious, "target") then return "unconscious" end
+    if not player then return nil end
+    if PlainTrue(UnitIsGhost, "target") then return "ghost" end
+    if PlainTrue(UnitIsDead, "target") then return "dead" end
+    return nil
+end
+
+-- The word for the target's health number, read now; nil while the row is off.
+local function StatesWord()
+    if not states.on then return nil end
+    return STATE_WORD[TargetState()]
+end
+
+-- The tint for the target's health fill, read now, or nil: an offline friend's grey (a target the
+-- player can attack keeps its red), a dead or ghost player's tint.
+local function StatesColour(c)
+    if not states.on then return nil end
+    local state = TargetState()
+    if state == "offline" then
+        local slim = Bars()
+        local friend = type(slim) == "table" and type(slim["COLOUR"]) == "table" and slim["COLOUR"].friend or nil
+        return (friend ~= nil and c == friend) and OFFLINE_GREY or nil
+    end
+    if state == "dead" then return DEAD_TINT end
+    if state == "ghost" then return GHOST_TINT end
+    return nil
+end
+
+-- One line when the target's state changes; the bar reads its colour and number again then
+-- (always: a new target, a new connection).
+local function ReadTargetState(always)
+    local state = TargetState()
+    local changed = state ~= states.target
+    if changed then
+        states.target = state
+        if state then Note("states: target " .. state) end
+    end
+    if changed or always then Redraw() end
+end
+
+local function ManaKind()
+    local ok, kind = pcall(function() return Enum.PowerType.Mana end)
+    return (ok and PlainNumber(kind)) and kind or 0 -- PowerTypeConstantsDocumentation.lua:25
+end
+
+-- form: read the form too (at the start, a new kind of power).
+local function ReadDruidMana(form)
+    local strip = states.mana
+    if not strip then return end
+    if form then
+        local ok, _, token = Game(UnitPowerType, "player")
+        local inForm = ok and not IsSecret(token) and type(token) == "string" and token ~= "MANA"
+        if inForm ~= states.manaShown then
+            states.manaShown = inForm
+            if inForm then strip:Show() else strip:Hide() end
+            Note("states: druid mana " .. (inForm and "shown" or "hidden"))
+        end
+    end
+    if not states.manaShown then return end
+    local kind = ManaKind()
+    local okMax, most = Game(UnitPowerMax, "player", kind)
+    local okNow, now = Game(UnitPower, "player", kind)
+    if not (okMax and okNow) or Nothing(most) or Nothing(now) then return end
+    -- Straight into the widget, as the game gave them (they may be hidden values).
+    pcall(strip.SetMinMaxValues, strip, 0, most)
+    pcall(strip.SetValue, strip, now)
+end
+
+local statesPart = {
+    row = "b24States",
+    build = function(view)
+        local player = view.bars.player
+        local R, M = PE.LayoutPlan.REST, MarksPlan()
+        -- The swords on the zzz's room (Plan.SlimRects, "resting mark").
+        local swords = CreateFrame("Frame", nil, player.frame)
+        swords:SetSize(R.w, R.h)
+        swords:SetPoint("LEFT", player.frame, "RIGHT", R.gap, 0)
+        local tex = swords:CreateTexture(nil, "ARTWORK")
+        tex:SetSize(SWORDS.size, SWORDS.size)
+        tex:SetPoint("CENTER", swords, "CENTER", 0, 0)
+        tex:SetAtlas(SWORDS.atlas)
+        swords:Hide()
+        states.swords = swords
+        view.marks.swords = swords
+        -- A druid's mana strip under your bar ("druid mana"), and its events; nothing for the
+        -- other classes.
+        if Class() == "DRUID" then
+            local strip = CreateFrame("StatusBar", nil, player.frame)
+            strip:SetPoint("TOPLEFT", player.frame, "BOTTOMLEFT", 0, -M.mana.gap)
+            strip:SetSize(player.frame:GetWidth(), M.mana.h)
+            strip:SetStatusBarTexture(BAR_TEXTURE)
+            local c = Bars()["POWER"].MANA
+            strip:SetStatusBarColor(c[1], c[2], c[3])
+            strip:SetMinMaxValues(0, 1)
+            strip:SetValue(0)
+            local ground = strip:CreateTexture(nil, "BACKGROUND")
+            ground:SetAllPoints(strip)
+            ground:SetColorTexture(MANA_GROUND[1], MANA_GROUND[2], MANA_GROUND[3], MANA_GROUND[4])
+            strip:Hide()
+            states.mana = strip
+            view.marks.druidMana = strip
+            states.unitEventsFor.player = { "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }
+        end
+    end,
+    on = function()
+        states.on, states.target = true, nil
+        SetCombat(PE:InCombat())
+        states.manaShown = false
+        if states.mana then states.mana:Hide() end
+        ReadDruidMana(true)
+        ReadTargetState(true)
+    end,
+    off = function()
+        states.on = false
+        states.target = nil
+        states.swords:Hide()
+        local hadSwords = states.swordsShown
+        states.swordsShown = false
+        if hadSwords then RestAgain() end
+        states.manaShown = false
+        if states.mana then states.mana:Hide() end
+        Redraw()
+    end,
+    events = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" },
+    onEvent = function(event, unit, token)
+        if event == "PLAYER_REGEN_DISABLED" then
+            SetCombat(true)
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            SetCombat(false)
+        elseif event == "PLAYER_TARGET_CHANGED" or event == "UNIT_CONNECTION" then
+            ReadTargetState(true)
+        elseif event == "UNIT_HEALTH" then
+            ReadTargetState(false)
+        elseif event == "UNIT_DISPLAYPOWER" then
+            ReadDruidMana(true)
+        elseif IsSecret(token) or token == nil or token == "MANA" then
+            ReadDruidMana(false) -- UNIT_POWER_UPDATE, UNIT_MAXPOWER of the mana (not the energy's ticks)
+        end
+    end,
+}
+-- The target's events for every class; the player's power events are added by build for a druid
+-- (the part registers its unit events after build).
+states.unitEventsFor = { target = { "UNIT_CONNECTION", "UNIT_HEALTH" } }
+statesPart.unitEvents = states.unitEventsFor
+Marks["Part"](statesPart)
+
+-- 0.24.0 (row b24States): whether the swords show now (SlimBars.lua hides the zzz then).
+Marks["SwordsShown"] = function()
+    return states.swordsShown == true
+end
+
+---------------------------------------------------------------------------
+-- The word and the colour for a bar (SlimBars.lua asks; Marks.Word and Marks.Colour above check
+-- the rows first). One word per bar: the states' (row b24States) before "Dead" (row b24Marks), so
+-- a player ghost reads "Ghost" with both rows on. One colour: the states' tint or grey before a
+-- neutral monster's yellow (row b24Elite).
+---------------------------------------------------------------------------
+
 TargetWord = function(unit)
-    if unit ~= "target" or not marks.on then return nil end
-    if PlainTrue(UnitIsDeadOrGhost, "target") then return DEAD_WORD end
+    if unit ~= "target" then return nil end
+    local word = StatesWord()
+    if word then return word end
+    -- "Dead" for a dead target while b24Marks is on (a hidden answer counts as alive).
+    if marks.on and PlainTrue(UnitIsDeadOrGhost, "target") then return DEAD_WORD end
     return nil
 end
 
 TargetColour = function(unit, c)
-    return NeutralColour(unit, c)
+    if unit ~= "target" then return c end
+    return StatesColour(c) or NeutralColour(unit, c)
 end

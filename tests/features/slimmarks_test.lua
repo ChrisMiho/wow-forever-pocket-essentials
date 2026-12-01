@@ -1025,13 +1025,14 @@ test("totems: row Off hides the guard and holds no event", function()
 end)
 
 -- The layout on with Slim bars and Arrange (as arrange_test.lua's client), for a class.
-local function arrangeClient(class, rows)
+local function arrangeClient(class, rows, more)
     local ctrl = { arrange = 1, slim = 1, arrangeBase = 2 }
     for k, v in pairs(rows) do ctrl[k] = v end
     local c, PE = T.new({ gamepadUI = true, saved = { options = { ctrlLayout = ctrl } }, setup = function(x)
         x.world.layouts = { layouts = {}, activeLayout = 3 }
         x:addUnitFrames()
         classWorld(x, class)
+        if more then more(x) end
     end })
     PE:SetDebug(true)
     PE:SetModuleEnabled("ctrlLayout", true)
@@ -1638,6 +1639,593 @@ test("target marks: On, Off, On leaves no edge, colour, word or mark behind", fu
     end
     eq(eventsHeld(c), 0, "Stop: events")
     c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- Aggro, PvP and the small combat states (Task 4): the aggro edge on your bar and your pet's
+-- (b24Aggro), the PvP mark (b24PvP), the swords, the target's states and a druid's mana (b24States)
+---------------------------------------------------------------------------
+
+local STATE_ROWS = { b24Aggro = 1, b24PvP = 1, b24States = 1 }
+-- The stand-in's GetThreatStatusColor (the colour a shown edge must carry).
+local THREAT_COLOUR = { [1] = { 1, 1, 0.47, 1 }, [2] = { 1, 0.6, 0, 1 }, [3] = { 1, 0, 0, 1 } }
+local FRIEND = { 0.10, 0.65, 0.20 }
+local OFFLINE, DEAD_TINT, GHOST_TINT = { 0.5, 0.5, 0.5 }, { 0.35, 0.35, 0.35 }, { 0.2, 0.2, 0.75 }
+local ALLIANCE = "UI-HUD-UnitFrame-SmallCircle-Alliance"
+local HORDE = "UI-HUD-UnitFrame-SmallCircle-Horde"
+local FFA = "UI-HUD-UnitFrame-Player-PVP-FFAIcon"
+local SWORDS = "UI-HUD-UnitFrame-Player-CombatIcon"
+
+-- A player target (friendly unless o.attackable).
+local function otherPlayer(o)
+    local u = { name = "Ana", level = 10, health = 90, healthMax = 100, power = 20, powerMax = 100, powerToken = "MANA",
+        player = true, faction = "Alliance" }
+    for k, v in pairs(o or {}) do u[k] = v end
+    return u
+end
+
+local function threat(c, unit, v)
+    c.world.units[unit].threat = v
+    c:fire("UNIT_THREAT_SITUATION_UPDATE", unit)
+end
+
+-- The aggro edge on a bar ("player" or "pet"): hidden for status nil or 0; else four sides 2 wide
+-- just inside the bar's line, in the game's colour for the status.
+local function aggroIs(c, Slim, key, status, what)
+    local edge = marksOf(Slim).aggro[key]
+    check(edge ~= nil, what .. ": no edge")
+    if not status or status == 0 then
+        eq(edge:IsShown(), false, what .. ": an edge")
+        return
+    end
+    eq(edge:IsShown(), true, what .. ": no edge")
+    local bar = placeOf(c, Slim.view.bars[key].frame)
+    sameRect(placeOf(c, edge), bar, what .. ": the edge's frame")
+    local ring = { bar[1] + 1, bar[2] + 1, bar[3] - 1, bar[4] - 1 }
+    local regions = stOf(c, edge).regions
+    eq(#regions, 4, what .. ": sides")
+    for i, t in ipairs(regions) do
+        eq(stOf(c, t).color, THREAT_COLOUR[status], what .. " " .. i .. ": colour")
+        local r = placeOf(c, t)
+        within(r, ring, what .. " " .. i)
+        close(math.min(r[3] - r[1], r[4] - r[2]), 2, what .. " " .. i .. ": width")
+    end
+    check(stOf(c, edge).level > stOf(c, Slim.view.bars[key].health).level, what .. ": under the health fill")
+end
+
+test("aggro: the edge follows UNIT_THREAT_SITUATION_UPDATE for you and your pet, in the game's colours", function()
+    local c, PE, Slim = petClient("HUNTER", { b24Aggro = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local m = marksOf(Slim)
+    check(type(m.aggro) == "table", "no aggro edges")
+    aggroIs(c, Slim, "player", nil, "at the start")
+    aggroIs(c, Slim, "pet", nil, "the pet at the start")
+    eq(rowLines(c, "^aggro:"), 0, "a line with no change")
+    threat(c, "player", 1)
+    aggroIs(c, Slim, "player", 1, "yellow")
+    eq(noted(c, "aggro: player 1"), 1)
+    threat(c, "player", 3)
+    aggroIs(c, Slim, "player", 3, "red")
+    eq(noted(c, "aggro: player 3"), 1)
+    threat(c, "player", 3)
+    eq(noted(c, "aggro: player 3"), 1, "said again with no change")
+    aggroIs(c, Slim, "pet", nil, "the pet's with the player's change")
+    threat(c, "pet", 2)
+    aggroIs(c, Slim, "pet", 2, "the pet's orange")
+    aggroIs(c, Slim, "player", 3, "the player's with the pet's change")
+    eq(noted(c, "aggro: pet 2"), 1)
+    -- Every colour asked for with a plain 1 to 3.
+    for _, call in ipairs(c:callsTo("GetThreatStatusColor")) do
+        local v = call.args[1]
+        check(not c.world.secrets[v] and (v == 1 or v == 2 or v == 3), "GetThreatStatusColor asked with " .. tostring(v))
+    end
+    -- The player's power strip draws above the edge.
+    local bar = Slim.view.bars.player
+    check(stOf(c, bar.power).level > stOf(c, m.aggro.player).level, "the power strip is under the edge")
+    -- 0 and nothing: no edge.
+    threat(c, "player", 0)
+    aggroIs(c, Slim, "player", 0, "0")
+    eq(noted(c, "aggro: player 0"), 1)
+    threat(c, "player", nil)
+    aggroIs(c, Slim, "player", nil, "nil")
+    eq(noted(c, "aggro: player 0"), 1, "nothing reads as 0")
+    -- A new pet: read again.
+    threat(c, "pet", 3)
+    c.world.units.pet = wolf()
+    c:fire("UNIT_PET", "player")
+    aggroIs(c, Slim, "pet", nil, "a new pet")
+    eq(noted(c, "aggro: pet 0"), 1)
+    -- No pet: the edge goes with the pet bar.
+    threat(c, "pet", 3)
+    c.world.units.pet = nil
+    c:fire("UNIT_PET", "player")
+    eq(m.aggro.pet:IsVisible(), false, "an edge with no pet")
+    -- Off: no edge, the strip's own level, no event.
+    local c0, _, Slim0 = petClient("HUNTER")
+    Slim0:Start()
+    local own = stOf(c0, Slim0.view.bars.player.power).level
+    threat(c, "player", 2)
+    setRow(PE, "b24Aggro", false)
+    eq(m.aggro.player:IsShown(), false, "Off: the player's edge")
+    eq(m.aggro.pet:IsShown(), false, "Off: the pet's edge")
+    eq(stOf(c, bar.power).level, own, "Off: the strip's level")
+    eq(eventsHeld(c), 0, "Off: events")
+    c:assertClean()
+end)
+
+test("aggro: a secret threat value: no edge, no colour call, one line a session", function()
+    local c, PE, Slim = petClient("HUNTER", { b24Aggro = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    threat(c, "player", 2)
+    aggroIs(c, Slim, "player", 2, "plain")
+    local asked = #c:callsTo("GetThreatStatusColor")
+    c.world.threatSecret = true
+    threat(c, "player", 3)
+    aggroIs(c, Slim, "player", nil, "secret")
+    threat(c, "pet", 3)
+    aggroIs(c, Slim, "pet", nil, "the pet's secret")
+    threat(c, "player", nil) -- a hidden nothing
+    aggroIs(c, Slim, "player", nil, "a hidden nothing")
+    eq(#c:callsTo("GetThreatStatusColor"), asked, "a colour was asked for a secret")
+    eq(noted(c, "aggro: hidden by the game"), 1)
+    -- Plain again: the edge and its line.
+    c.world.threatSecret = false
+    threat(c, "player", 2)
+    aggroIs(c, Slim, "player", 2, "plain again")
+    eq(noted(c, "aggro: player 2"), 2, "the line when it is plain again")
+    c.world.threatSecret = true
+    threat(c, "player", 1)
+    eq(noted(c, "aggro: hidden by the game"), 1, "said again")
+    c:assertClean()
+end)
+
+test("pvp: your flag through SetAlphaFromBoolean with a secret value; the free-for-all art; nothing compared", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24PvP = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local mark = marksOf(Slim).pvp
+    check(mark ~= nil, "no PvP mark")
+    local tex = stOf(c, mark).regions[1]
+    local t = stOf(c, tex)
+    eq(mark:IsShown(), true, "the frame stays shown")
+    eq(t.atlas, ALLIANCE)
+    eq(t.alpha, 0, "not flagged")
+    eq(t.alphaBool and t.alphaBool.value, false)
+    eq(noted(c, "pvp: player not"), 1)
+    local shows = stOf(c, mark).showCalls
+    c.world.units.player.pvp = true
+    c:fire("PLAYER_PVP_FLAG_CHANGED", true)
+    eq(t.alpha, 1, "flagged")
+    eq(noted(c, "pvp: player flagged"), 1)
+    -- Secret: straight into SetAlphaFromBoolean, the very same value; the frame is not touched.
+    c.world.identitySecret = true
+    c:fire("PLAYER_PVP_FLAG_CHANGED", true)
+    eq(t.alphaBool.secret, true, "the value given is not the game's secret one")
+    eq(c.secretValue[t.alphaBool.value], true)
+    eq(t.alpha, 1)
+    eq(noted(c, "pvp: player hidden by the game"), 1)
+    c.world.units.player.pvp = false
+    c:fire("UNIT_FACTION", "player")
+    eq(t.alpha, 0, "a secret false")
+    eq(c.secretValue[t.alphaBool.value], false)
+    eq(noted(c, "pvp: player hidden by the game"), 1, "said again with no change")
+    eq(stOf(c, mark).showCalls, shows, "the frame was shown or hidden for a flag")
+    eq(mark:IsShown(), true)
+    c.world.identitySecret = false
+    -- Free-for-all: its own art, whatever the flag.
+    c.world.units.player.ffa = true
+    c:fire("UNIT_FACTION", "player")
+    eq(t.atlas, FFA)
+    eq(t.alpha, 1, "free-for-all")
+    eq(noted(c, "pvp: player flagged"), 2)
+    -- The other faction; a faction with no circle (no mark).
+    c.world.units.player.ffa = nil
+    c.world.units.player.faction = "Horde"
+    c.world.units.player.pvp = true
+    c:fire("UNIT_FACTION", "player")
+    eq(t.atlas, HORDE)
+    eq(t.alpha, 1, "Horde, flagged")
+    c.world.units.player.faction = "Neutral"
+    c:fire("UNIT_FACTION", "player")
+    eq(t.alpha, 0, "Neutral")
+    eq(noted(c, "pvp: player not"), 2)
+    -- The widget refuses: the mark stays as it was, and the log says so once.
+    c.world.units.player.faction = "Alliance"
+    c.world.alphaBoolRefused = true
+    c:fire("UNIT_FACTION", "player")
+    c:fire("UNIT_FACTION", "player")
+    eq(t.alpha, 0, "a refusal changed the mark")
+    eq(rowLines(c, "^pvp: the mark could not take the flag"), 1)
+    c.world.alphaBoolRefused = false
+    -- Off: the mark goes, no event.
+    setRow(PE, "b24PvP", false)
+    eq(mark:IsShown(), false, "Off")
+    eq(eventsHeld(c), 0, "Off: events")
+    c:assertClean()
+end)
+
+test("pvp: a flagged player target gets the mark; a monster target does not", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24PvP = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local mark = marksOf(Slim).targetPvp
+    check(mark ~= nil, "no target PvP mark")
+    local t = stOf(c, stOf(c, mark).regions[1])
+    eq(mark:IsVisible(), false, "a mark with no target")
+    setTarget(c, otherPlayer({ faction = "Horde", pvp = true, attackable = true }))
+    eq(mark:IsVisible(), true, "no mark for a flagged player")
+    eq(t.atlas, HORDE)
+    eq(t.alpha, 1)
+    eq(noted(c, "pvp: target flagged"), 1)
+    setTarget(c, hostile({ pvp = true, faction = "Horde" }))
+    eq(mark:IsVisible(), false, "a mark for a monster")
+    eq(noted(c, "pvp: target not"), 1)
+    setTarget(c, otherPlayer())
+    eq(mark:IsVisible(), true, "the mark's frame for a player")
+    eq(t.atlas, ALLIANCE)
+    eq(t.alpha, 0, "not flagged")
+    c.world.units.target.pvp = true
+    c:fire("UNIT_FACTION", "target")
+    eq(t.alpha, 1, "flagged after UNIT_FACTION")
+    c.world.units.target.ffa = true
+    c:fire("UNIT_FACTION", "target")
+    eq(t.atlas, FFA)
+    -- A secret flag for the target: the same way as yours.
+    c.world.units.target.ffa = nil
+    c.world.identitySecret = true
+    c:fire("UNIT_FACTION", "target")
+    eq(t.alphaBool.secret, true)
+    eq(noted(c, "pvp: target hidden by the game"), 1)
+    c.world.identitySecret = false
+    -- A hidden answer to "is it a player" counts as no.
+    c.world.unitAnswerHidden.UnitIsPlayer = true
+    c:fire("PLAYER_TARGET_CHANGED")
+    eq(mark:IsVisible(), false, "a mark when UnitIsPlayer is hidden")
+    c.world.unitAnswerHidden = {}
+    setTarget(c, nil)
+    eq(mark:IsVisible(), false, "a mark with no target")
+    c:assertClean()
+end)
+
+test("states: in combat the swords show on the zzz's spot and the zzz hides; after the fight the zzz is back", function()
+    local c, PE, Slim, Marks = new({ saved = saved({ b23Rest = 1, b24States = 1 }), setup = function(x) x.world.resting = true end })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local swords, zzz = marksOf(Slim).swords, Slim.view.rest
+    check(swords ~= nil and zzz ~= nil, "no swords or no zzz")
+    eq(stOf(c, stOf(c, swords).regions[1]).atlas, SWORDS)
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "out of a fight")
+    eq(Marks.SwordsShown(), false)
+    c:enterCombat()
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { true, false }, "in a fight")
+    eq(Marks.SwordsShown(), true)
+    eq(noted(c, "states: combat on"), 1)
+    eq(noted(c, "slim bars: rest: zzz hidden (in a fight)"), 1)
+    c:leaveCombat()
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "after the fight")
+    eq(Marks.SwordsShown(), false)
+    eq(noted(c, "states: combat off"), 1)
+    eq(noted(c, "slim bars: rest: zzz shown (resting yes)"), 2)
+    -- Not resting: the swords alone, and no zzz line.
+    c.world.resting = false
+    c:fire("PLAYER_UPDATE_RESTING")
+    local restLines = rowLines(c, "^slim bars: rest:")
+    c:enterCombat()
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { true, false }, "a fight, not resting")
+    eq(rowLines(c, "^slim bars: rest:"), restLines, "a zzz line in a fight while not resting")
+    -- Resting starts in the fight: the zzz waits.
+    c.world.resting = true
+    c:fire("PLAYER_UPDATE_RESTING")
+    eq(zzz:IsVisible(), false, "the zzz in a fight")
+    eq(noted(c, "slim bars: rest: zzz hidden (in a fight)"), 2)
+    -- The row turned Off in the fight: the swords go and the zzz is back at once.
+    setRow(PE, "b24States", false)
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "Off in a fight")
+    eq(Marks.SwordsShown(), false)
+    -- On again in the fight: the swords at once.
+    setRow(PE, "b24States", true)
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { true, false }, "On in a fight")
+    c:leaveCombat()
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "after the second fight")
+    -- The zzz row Off: the swords still come and go.
+    setRow(PE, "b23Rest", false)
+    c:enterCombat()
+    eq(swords:IsVisible(), true, "the swords without the zzz row")
+    c:leaveCombat()
+    eq(swords:IsVisible(), false)
+    c:assertClean()
+end)
+
+test("states: Unconscious, Ghost, Dead and an offline grey target, each back to normal at Off", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24States = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local bar = targetBar(Slim)
+    local function shows(text, colour, what)
+        eq(tostring(bar.value:GetText()), text, what .. ": the number or word")
+        eq(bar.colour, colour, what .. ": the colour")
+        local f = stOf(c, bar.health).barColor
+        eq({ f[1], f[2], f[3] }, colour, what .. ": the fill")
+    end
+    setTarget(c, otherPlayer())
+    shows("90", FRIEND, "a living player")
+    eq(rowLines(c, "^states: target"), 0, "a line for a living player")
+    setTarget(c, otherPlayer({ health = 0, unconscious = true }))
+    shows("Unconscious", FRIEND, "unconscious")
+    eq(noted(c, "states: target unconscious"), 1)
+    setTarget(c, otherPlayer({ health = 0, ghost = true }))
+    shows("Ghost", GHOST_TINT, "a ghost")
+    eq(noted(c, "states: target ghost"), 1)
+    setTarget(c, otherPlayer({ health = 0, dead = true, attackable = true }))
+    shows("Dead", DEAD_TINT, "a dead enemy player")
+    eq(noted(c, "states: target dead"), 1)
+    setTarget(c, otherPlayer({ offline = true }))
+    shows("90", OFFLINE, "offline")
+    eq(noted(c, "states: target offline"), 1)
+    -- Back online: UNIT_CONNECTION brings the colour back.
+    c.world.units.target.offline = nil
+    c:fire("UNIT_CONNECTION", "target", true)
+    shows("90", FRIEND, "online again")
+    -- An offline enemy player keeps the red.
+    setTarget(c, otherPlayer({ offline = true, attackable = true }))
+    shows("90", ENEMY, "an offline enemy")
+    -- A monster: no "Dead" and no tint from this row (b24Marks says "Dead" for it).
+    setTarget(c, hostile({ health = 0, dead = true }))
+    shows("0", ENEMY, "a dead monster")
+    -- A player dies while targeted: the word and the tint at once, one line.
+    setTarget(c, otherPlayer())
+    c.world.units.target.health = 0
+    c.world.units.target.dead = true
+    c:fire("UNIT_HEALTH", "target")
+    shows("Dead", DEAD_TINT, "died while targeted")
+    eq(noted(c, "states: target dead"), 2)
+    c:fire("UNIT_HEALTH", "target")
+    eq(noted(c, "states: target dead"), 2, "said again")
+    -- Released: a ghost.
+    c.world.units.target.dead = nil
+    c.world.units.target.ghost = true
+    c:fire("UNIT_HEALTH", "target")
+    shows("Ghost", GHOST_TINT, "released")
+    -- Hidden answers count as no.
+    c.world.unitAnswerHidden.UnitIsGhost = true
+    c.world.unitAnswerHidden.UnitIsDeadOrGhost = true
+    c:fire("UNIT_CONNECTION", "target", true)
+    shows("0", FRIEND, "hidden answers")
+    c.world.unitAnswerHidden = {}
+    -- With b24Marks On too: one word, and the states first (a ghost reads "Ghost", a dead monster "Dead").
+    setRow(PE, "b24Marks", true)
+    c:fire("UNIT_CONNECTION", "target", true)
+    shows("Ghost", GHOST_TINT, "with b24Marks")
+    setTarget(c, hostile({ health = 0, dead = true }))
+    shows("Dead", ENEMY, "a dead monster with b24Marks")
+    setRow(PE, "b24Marks", false)
+    -- Off: the number and the colour back at once.
+    for _, u in ipairs({ otherPlayer({ health = 0, unconscious = true }), otherPlayer({ health = 0, ghost = true }),
+        otherPlayer({ health = 0, dead = true }), otherPlayer({ offline = true }) }) do
+        setRow(PE, "b24States", true)
+        setTarget(c, u)
+        check(bar.value:GetText() ~= tostring(u.health) or bar.colour ~= FRIEND, "nothing shows for " .. tostring(u.health))
+        setRow(PE, "b24States", false)
+        shows(tostring(u.health), FRIEND, "Off")
+        c:fire("UNIT_HEALTH", "target")
+        shows(tostring(u.health), FRIEND, "Off, after an update")
+    end
+    c:assertClean()
+end)
+
+test("states: a druid's mana strip shows in cat and bear form, hides in caster form; a mage gets nothing made", function()
+    local c, PE, Slim = targetClient("DRUID", { b24States = 1 }, function(x)
+        local p = x.world.units.player
+        p.mana, p.manaMax = 300, 500
+    end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local strip = marksOf(Slim).druidMana
+    check(strip ~= nil, "no druid mana strip")
+    local s = stOf(c, strip)
+    eq(s.type, "StatusBar")
+    eq(s.barColor, { 0.20, 0.40, 1.00, 1 }, "the mana colour")
+    eq(strip:IsShown(), false, "caster form")
+    eq(rowLines(c, "^states: druid mana"), 0, "a line in caster form")
+    local p = c.world.units.player
+    for _, form in ipairs({ "ENERGY", "RAGE" }) do
+        p.powerToken = form
+        c:fire("UNIT_DISPLAYPOWER", "player")
+        eq(strip:IsVisible(), true, form)
+        eq({ s.barMin, s.barMax, s.barValue }, { 0, 500, 300 }, form .. ": fed")
+    end
+    eq(noted(c, "states: druid mana shown"), 1, "said for each form")
+    p.mana = 250
+    c:fire("UNIT_POWER_UPDATE", "player", "MANA")
+    eq(s.barValue, 250, "after an update")
+    p.manaMax = 600
+    c:fire("UNIT_MAXPOWER", "player", "MANA")
+    eq(s.barMax, 600, "a new most")
+    -- Hidden values: straight into the widget, the very same value.
+    c.world.unitSecret = true
+    p.mana = 260
+    c:fire("UNIT_POWER_UPDATE", "player", "MANA")
+    check(c.world.secrets[s.barValue], "the value is not the game's hidden one")
+    eq(c.secretValue[s.barValue], 260)
+    c.world.unitSecret = false
+    -- Caster form: hidden, and a hidden form counts as caster form.
+    p.powerToken = "MANA"
+    c:fire("UNIT_DISPLAYPOWER", "player")
+    eq(strip:IsShown(), false, "back in caster form")
+    eq(noted(c, "states: druid mana hidden"), 1)
+    p.powerToken = "ENERGY"
+    c.world.unitAnswerHidden.UnitPowerType = true
+    c:fire("UNIT_DISPLAYPOWER", "player")
+    eq(strip:IsShown(), false, "a hidden form")
+    c.world.unitAnswerHidden = {}
+    c:fire("UNIT_DISPLAYPOWER", "player")
+    eq(strip:IsShown(), true, "cat form again")
+    -- Off: hidden at once.
+    setRow(PE, "b24States", false)
+    eq(strip:IsShown(), false, "Off")
+    c:assertClean()
+    -- A mage (and a warrior): no strip made, no power event held.
+    for _, class in ipairs({ "MAGE", "WARRIOR" }) do
+        local c2, _, Slim2 = targetClient(class, { b24States = 1 }, function(x) x.world.units.player.powerToken = "RAGE" end)
+        check(Slim2:Start() == true, class .. ": Slim bars did not start")
+        eq(marksOf(Slim2).druidMana, nil, class .. ": a strip")
+        local _, names = eventsHeld(c2)
+        check(not names.UNIT_POWER_UPDATE and not names.UNIT_DISPLAYPOWER, class .. ": a power event is held")
+        c2:fire("UNIT_DISPLAYPOWER", "player")
+        for _, rec in ipairs(markFrames(c2)) do check(rec.type ~= "StatusBar", class .. ": a StatusBar was made") end
+        c2:assertClean()
+    end
+end)
+
+test("states: each mark lies on its rectangle and moves with its bar", function()
+    local c, PE, Slim, A = arrangeClient("DRUID", STATE_ROWS, function(x)
+        x.world.units.pet = wolf()
+        x.world.units.player.powerToken = "ENERGY"
+        x.world.units.player.threat = 3
+        x.world.units.pet.threat = 1
+        x.world.units.player.pvp = true
+    end)
+    check(Slim.Running(), "Slim bars did not start")
+    c.world.units.target = otherPlayer({ pvp = true })
+    c:fire("PLAYER_TARGET_CHANGED")
+    local Plan = PE.LayoutPlan
+    local m = marksOf(Slim)
+    local rects = Plan.SlimRects()
+    sameRect(placeOf(c, m.swords), rects["resting mark"], "the swords")
+    sameRect(placeOf(c, m.pvp), rects["pvp mark"], "your PvP mark")
+    sameRect(placeOf(c, m.targetPvp), rects["target pvp mark"], "the target's PvP mark")
+    sameRect(placeOf(c, m.druidMana), rects["druid mana"], "the druid mana")
+    for _, key in ipairs({ "pvp", "targetPvp", "druidMana" }) do eq(m[key]:IsVisible(), true, key .. " shows") end
+    for _, key in ipairs({ "player", "pet" }) do
+        local bar = placeOf(c, Slim.view.bars[key].frame)
+        eq(m.aggro[key]:IsVisible(), true, key .. "'s edge shows")
+        within(placeOf(c, m.aggro[key]), bar, key .. "'s edge")
+        for _, t in ipairs(stOf(c, m.aggro[key]).regions) do within(placeOf(c, t), bar, key .. "'s edge side") end
+    end
+    local was = {}
+    for _, key in ipairs({ "swords", "pvp", "targetPvp", "druidMana" }) do was[key] = placeOf(c, m[key]) end
+    was.playerEdge, was.petEdge = placeOf(c, m.aggro.player), placeOf(c, m.aggro.pet)
+    local playerWas, targetWas = placeOf(c, Slim.view.bars.player.frame), placeOf(c, targetBar(Slim).frame)
+    -- Each bar moved on its own (the other is moved back), so each mark must follow its own bar.
+    eq(A:ToggleStep(), 10)
+    eq(A:Step("player bar", -1, 0), true)
+    eq(A:Step("player bar", 0, 1), true)
+    local playerNow = placeOf(c, Slim.view.bars.player.frame)
+    local dx, dy = playerNow[1] - playerWas[1], playerNow[2] - playerWas[2]
+    check(math.abs(dx) > 1 and math.abs(dy) > 1, "the player bar did not move")
+    local function moved(r, x, y) return { r[1] + x, r[2] + y, r[3] + x, r[4] + y } end
+    for _, key in ipairs({ "swords", "pvp", "druidMana" }) do sameRect(placeOf(c, m[key]), moved(was[key], dx, dy), key .. " moved") end
+    sameRect(placeOf(c, m.aggro.player), moved(was.playerEdge, dx, dy), "the player's edge moved")
+    sameRect(placeOf(c, m.aggro.pet), moved(was.petEdge, dx, dy), "the pet's edge moved")
+    local targetNow = placeOf(c, targetBar(Slim).frame)
+    sameRect(placeOf(c, m.targetPvp), moved(was.targetPvp, targetNow[1] - targetWas[1], targetNow[2] - targetWas[2]),
+        "the target's PvP mark followed the target bar")
+    targetWas, was.targetPvp = targetNow, placeOf(c, m.targetPvp)
+    eq(A:Step("target bar", 1, 0), true)
+    eq(A:Step("target bar", 0, 1), true)
+    targetNow = placeOf(c, targetBar(Slim).frame)
+    check(math.abs(targetNow[1] - targetWas[1]) > 1, "the target bar did not move")
+    sameRect(placeOf(c, m.targetPvp), moved(was.targetPvp, targetNow[1] - targetWas[1], targetNow[2] - targetWas[2]),
+        "the target's PvP mark moved")
+    -- Still on the plan's rectangles after the moves.
+    rects = Plan.SlimRects()
+    sameRect(placeOf(c, m.swords), rects["resting mark"], "the swords after the move")
+    sameRect(placeOf(c, m.targetPvp), rects["target pvp mark"], "the target's PvP mark after the move")
+    c:assertClean()
+end)
+
+test("states: On, Off, On leaves no swords, word, colour, strip or edge behind", function()
+    local rows = { b23Rest = 1 }
+    for k, v in pairs(STATE_ROWS) do rows[k] = v end
+    local c, PE, Slim, Marks = targetClient("DRUID", rows, function(x)
+        x.world.resting = true
+        x.world.units.pet = wolf()
+        local p = x.world.units.player
+        p.powerToken, p.mana, p.manaMax, p.threat, p.pvp = "ENERGY", 200, 400, 3, true
+        x.world.units.pet.threat = 2
+    end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    setTarget(c, otherPlayer({ health = 0, ghost = true, pvp = true }))
+    c:enterCombat()
+    local m, bar, zzz = marksOf(Slim), targetBar(Slim), Slim.view.rest
+    local c0, _, Slim0 = targetClient("DRUID")
+    Slim0:Start()
+    local own = stOf(c0, Slim0.view.bars.player.power).level
+    local function allShow(what)
+        for _, key in ipairs({ "swords", "pvp", "targetPvp", "druidMana" }) do eq(m[key]:IsVisible(), true, what .. ": " .. key) end
+        eq(m.aggro.player:IsVisible(), true, what .. ": the player's edge")
+        eq(m.aggro.pet:IsVisible(), true, what .. ": the pet's edge")
+        eq(zzz:IsVisible(), false, what .. ": the zzz in a fight")
+        eq(Marks.SwordsShown(), true, what .. ": SwordsShown")
+        eq(tostring(bar.value:GetText()), "Ghost", what .. ": the word")
+        eq(bar.colour, GHOST_TINT, what .. ": the tint")
+    end
+    local function nothingShows(what)
+        eq(eventsHeld(c), 0, what .. ": events")
+        for _, rec in ipairs(markFrames(c)) do
+            if rec.parent ~= nil then check(not rec.frame:IsVisible(), what .. ": a mark's frame still shows") end
+        end
+        eq(Marks.SwordsShown(), false, what .. ": SwordsShown")
+        eq(zzz:IsVisible(), true, what .. ": the zzz is not back")
+        eq(tostring(bar.value:GetText()), "0", what .. ": the number")
+        eq(bar.colour, FRIEND, what .. ": the colour")
+        eq(stOf(c, Slim.view.bars.player.power).level, own, what .. ": the strip's level")
+        c:fire("UNIT_HEALTH", "target")
+        c:fire("UNIT_CONNECTION", "target", true)
+        eq(tostring(bar.value:GetText()), "0", what .. ": the number after an update")
+        eq(bar.colour, FRIEND, what .. ": the colour after an update")
+    end
+    allShow("On")
+    local frames = #markFrames(c)
+    for row in pairs(STATE_ROWS) do setRow(PE, row, false) end
+    nothingShows("Off")
+    for row in pairs(STATE_ROWS) do setRow(PE, row, true) end
+    eq(#markFrames(c), frames, "made again")
+    allShow("On again")
+    for row in pairs(STATE_ROWS) do setRow(PE, row, false) end
+    nothingShows("Off again")
+    for row in pairs(STATE_ROWS) do
+        setRow(PE, row, true)
+        setRow(PE, row, false)
+        nothingShows(row .. " alone")
+    end
+    -- The fight ends with the rows Off: nothing comes back.
+    c:leaveCombat()
+    eq(Marks.SwordsShown(), false, "after the fight")
+    -- With the rows On, a Stop of the bars leaves nothing behind either.
+    for row in pairs(STATE_ROWS) do setRow(PE, row, true) end
+    c:enterCombat()
+    Slim:Stop() -- in a fight: waits for its end
+    c:leaveCombat()
+    eq(Slim.Running(), false, "Slim bars still run")
+    for _, rec in ipairs(markFrames(c)) do
+        if rec.parent ~= nil then check(not rec.frame:IsVisible(), "Stop: a mark's frame still shows") end
+    end
+    eq(Marks.SwordsShown(), false, "Stop: SwordsShown")
+    eq(stOf(c, Slim.view.bars.player.power).level, own, "Stop: the strip's level")
+    eq(eventsHeld(c), 0, "Stop: events")
+    c:assertClean()
+end)
+
+test("states: rows Off, nothing made and no game call of theirs", function()
+    for _, class in ipairs({ "DRUID", "HUNTER", "WARRIOR" }) do
+        local c, PE, Slim = petClient(class, { b23Rest = 1 }, function(x)
+            x.world.resting = true
+            x.world.units.player.threat, x.world.units.player.pvp = 3, true
+        end)
+        check(Slim:Start() == true, class .. ": Slim bars did not start")
+        setTarget(c, otherPlayer({ health = 0, ghost = true, pvp = true, offline = true }))
+        c:enterCombat()
+        c:fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+        c:fire("PLAYER_PVP_FLAG_CHANGED", true)
+        c:fire("UNIT_CONNECTION", "target", false)
+        eq(#markFrames(c), 0, class .. ": frames")
+        eq(next(marksOf(Slim)), nil, class .. ": marks")
+        for _, name in ipairs({ "UnitThreatSituation", "GetThreatStatusColor", "UnitIsPVP", "UnitClassBase" }) do
+            eq(#c:callsTo(name), 0, class .. ": " .. name)
+        end
+        eq(Slim.view.rest:IsVisible(), true, class .. ": the zzz in a fight")
+        eq(tostring(targetBar(Slim).value:GetText()), "0", class .. ": the number")
+        eq(targetBar(Slim).colour, FRIEND, class .. ": the colour")
+        eq(rowLines(c, "^aggro:") + rowLines(c, "^pvp:") + rowLines(c, "^states:"), 0, class .. ": lines")
+        c:leaveCombat()
+        c:assertClean()
+    end
 end)
 
 return { known = KNOWN_FAILURES }
