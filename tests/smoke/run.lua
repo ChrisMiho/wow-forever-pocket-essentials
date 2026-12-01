@@ -11,7 +11,7 @@
 -- Passing here means "passes offline": it proves the code runs against our
 -- stand-in, not that the game accepts what it does.
 --
--- Prints one line on pass: "Smoke: 6 scenarios, 0 errors". Exit 1 and FAIL
+-- Prints one line on pass: "Smoke: 7 scenarios, 0 errors". Exit 1 and FAIL
 -- lines otherwise.
 
 local root, qdbDir, addonDir
@@ -989,13 +989,96 @@ scenarios[#scenarios + 1] = { name = "6 zip contents", run = function()
     end
 end }
 
+-- 0.24.0: every mark row of the slim bars On (SlimMarks.lua), a hunter with a pet, a target with
+-- your debuffs and a cast, a fight (part of it with the game's answers hidden), then Controller
+-- layout switched Off: nothing of ours may keep an event or an OnUpdate.
+local MARK_ROWS_24 = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
+    "b24Totems", "b24States", "b24Debuffs" }
+scenarios[#scenarios + 1] = { name = "7 every 0.24.0 mark row On, Slim bars On, a fight, then Controller layout Off", run = function()
+    local ctrl = { slim = 1, arrange = 1, arrangeBase = 2, b23Rest = 1 }
+    for _, key in ipairs(MARK_ROWS_24) do ctrl[key] = 1 end
+    local c = newClient({ gamepadUI = true, saved = { setup = "skipped", options = { ctrlLayout = ctrl } } })
+    setupWorld(c)
+    local w = c.world
+    w.layouts = { layouts = {}, activeLayout = 3 }
+    c:addUnitFrames()
+    w.class = "HUNTER"
+    w.units.pet = { name = "Wolf", level = 10, health = 50, healthMax = 100, power = 40, powerMax = 100, powerToken = "FOCUS",
+        threat = 1 }
+    w.petHappiness, w.petFood = { 3, 125, 1 }, { "Meat" }
+    w.units.player.threat, w.units.player.pvp, w.resting = 3, true, true
+    local PE = c:loadAddon()
+    c:assertClean("loading")
+    PE:SetModuleEnabled("ctrlLayout", true)
+    c:advance(0.1)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    c:advance(0.1)
+    check(PE.SlimBars["Running"](), "Slim bars did not start")
+    for _, key in ipairs(MARK_ROWS_24) do check(PE.Batch.On(key), key .. " is not On") end
+    w.units.target = { name = "Ogre", level = 12, health = 300, healthMax = 400, power = 0, powerMax = 0, attackable = true,
+        reaction = 2, classification = "elite", raidMarker = 8, questBoss = true,
+        auras = { { icon = 132100, id = 701, duration = 15, start = 1000, count = 2 }, { icon = 132101, id = 702, duration = 9 } },
+        cast = { text = "Smash", startMs = c.now * 1000, endMs = c.now * 1000 + 3000, notInterruptible = true } }
+    c:fire("PLAYER_TARGET_CHANGED")
+    c:fire("UNIT_SPELLCAST_START", "target", "Cast-3-0", 133)
+    c:enterCombat()
+    c:fire("UNIT_AURA", "target", {})
+    c:fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+    c:fire("PET_ATTACK_START")
+    c:advance(1)
+    c:restrict(true)
+    c:fire("UNIT_AURA", "target", {})
+    c:fire("UNIT_HEALTH", "target")
+    c:fire("RAID_TARGET_UPDATE")
+    c:fire("UNIT_THREAT_SITUATION_UPDATE", "pet")
+    c:advance(1)
+    c:restrict(false)
+    c:fire("PET_ATTACK_STOP")
+    w.units.target.cast = nil
+    c:fire("UNIT_SPELLCAST_STOP", "target", "Cast-3-0", 133)
+    c:leaveCombat()
+    c:advance(0.5)
+    check(#c.secretShown == 0, "SetShown was given a secret value")
+    local marks = PE.SlimBars.view.marks
+    check(#(marks.debuffs or {}) == 2 and marks.debuffs[1]:IsVisible(), "your two debuffs on the target do not show")
+    for _, key in ipairs({ "happy", "petPower", "kind", "raid", "castIcon", "swords", "pvp" }) do
+        check(marks[key] ~= nil, "the mark " .. key .. " was not made")
+    end
+    c:assertClean("a fight with every mark row On")
+    -- Controller layout Off: the slim bars and every mark go.
+    PE:SetModuleEnabled("ctrlLayout", false)
+    c:advance(1)
+    check(not PE.SlimBars["Running"](), "Slim bars still run with Controller layout Off")
+    local coreFrame
+    for _, rec in ipairs(addonFrames(c)) do
+        if rec.addonFile == "Core.lua" then coreFrame = coreFrame or rec end
+    end
+    for _, rec in ipairs(addonFrames(c)) do
+        if rec.scripts.OnUpdate then
+            check(not rec.frame:IsVisible(), "a visible frame made by " .. rec.addonFile .. " still has an OnUpdate")
+            check(HIDDEN_ONUPDATE_OK[rec.addonFile], "a hidden frame made by " .. rec.addonFile
+                .. " still has an OnUpdate (not in HIDDEN_ONUPDATE_OK)")
+        end
+        for event in pairs(rec.events) do
+            check(rec == coreFrame and CORE_EVENTS[event], "with Controller layout Off, a frame made by " .. rec.addonFile
+                .. " still has " .. event)
+        end
+    end
+    local updates, timers = c.stats.addonOnUpdate, c.stats.addonTimers
+    c:advance(5)
+    check(c.stats.addonOnUpdate == updates, (c.stats.addonOnUpdate - updates) .. " OnUpdate calls of ours with Controller layout Off")
+    check(c.stats.addonTimers == timers, (c.stats.addonTimers - timers) .. " timers of ours with Controller layout Off")
+    c:assertClean("Controller layout Off")
+    collectMissing(c)
+end }
+
 ---------------------------------------------------------------------------
 -- Run
 ---------------------------------------------------------------------------
 
 -- Scenario 4 switches off what scenario 2 switched on, on the same client, so
 -- it runs straight after 2; every other scenario has a client of its own.
-local RUN_ORDER = { 1, 2, 4, 3, 5, 6 }
+local RUN_ORDER = { 1, 2, 4, 3, 5, 7, 6 }
 local failures, known, ran, skipped = {}, {}, 0, 0
 for _, index in ipairs(RUN_ORDER) do
     local s = scenarios[index]

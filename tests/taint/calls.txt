@@ -97,6 +97,7 @@ GetAtlas	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method on a 
 GetAtlas	probe/PocketProbe/Perf.lua	engine	Texture widget method on the probe's own texture
 GetAtlas	probe/PocketProbe/Trials.lua	engine	Texture widget method on a game button's ButtonIcon.NormalTexture and on the probe's own texture (read only)
 GetAttribute	addons/PocketEssentials/FaceBars.lua	engine	widget method (SimpleFrameAPIDocumentation.lua:290), called on the game's targeting-bar buttons to read "type" and "unit"; the buttons' mixins have no Lua GetAttribute (the only Lua one is a debug tool's, Blizzard_DebugTools/Blizzard_TableInspectorAttributeDataProvider.lua:121); it only reads
+GetAuraDuration	addons/PocketEssentials/SlimMarks.lua	engine	C_UnitAuras.GetAuraDuration (UnitAuraDocumentation.lua:286), a C_ function, for your debuffs on the target; Blizzard's Lua GetAuraDuration is an aura button's own method (Blizzard_AuraContainer/Blizzard_AuraButton.lua:121), never reached from here
 GetAuraDuration	probe/PocketProbe/Trials.lua	engine	C_UnitAuras.GetAuraDuration, looked up by name through AuraCall
 GetAuraGroupFrame	probe/PocketProbe/Trials.lua	clean	Blizzard_CustomAuraContainer.lua:335 (through the template's secure delegate) returns auraGroup:GetFrameProvider():GetOwnedFrame(index) (self.ownedFrames[index]); no write
 GetAuraGroupFrameCount	probe/PocketProbe/Trials.lua	clean	Blizzard_CustomAuraContainer.lua:348 (through the template's secure delegate) returns the frame provider's GetOwnedFrameCount(); no write

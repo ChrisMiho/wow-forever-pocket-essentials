@@ -2507,4 +2507,426 @@ test("cast: On, Off, On during a cast leaves gold and no shield", function()
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- Your debuffs on the target (Task 6, b24Debuffs), and every mark row together
+---------------------------------------------------------------------------
+
+local DEBUFF_SIZE, DEBUFF_STEP = 21, 23
+local DEBUFF_FILTER = "HARMFUL|PLAYER"
+
+-- One of your debuffs (the stand-in's aura table, see world.units in fakeclient.lua).
+local function bite(n, o)
+    local a = { icon = 132100 + n, id = 700 + n, duration = 12 + n, start = 1000, count = 1 }
+    for k, v in pairs(o or {}) do a[k] = v end
+    return a
+end
+local function bites(n)
+    local out = {}
+    for i = 1, n do out[i] = bite(i) end
+    return out
+end
+local function aurasAre(c, list)
+    c.world.units.target.auras = list
+    c:fire("UNIT_AURA", "target", { isFullUpdate = true })
+end
+local function debuffButtons(Slim) return marksOf(Slim).debuffs or {} end
+local function shownDebuffs(Slim)
+    local n = 0
+    for _, f in ipairs(debuffButtons(Slim)) do if f:IsVisible() then n = n + 1 end end
+    return n
+end
+-- The count: the one FontString on the button or on a frame of its own.
+local function countOf(c, f)
+    for _, r in ipairs(stOf(c, f).regions) do
+        if stOf(c, r).type == "FontString" then return r end
+    end
+    for _, ch in ipairs(stOf(c, f).children) do
+        local found = countOf(c, ch)
+        if found then return found end
+    end
+end
+local function lastCd(c, f)
+    local calls = cdCallsOf(c, cooldownOf(c, f))
+    return calls[#calls]
+end
+local function auraReads(c) return c:callsTo("C_UnitAuras.GetAuraDataByIndex") end
+
+-- A started warrior with the rows given and b24Debuffs.
+local function debuffClient(rows, more)
+    local all = { b24Debuffs = 1 }
+    for k, v in pairs(rows or {}) do all[k] = v end
+    local c, PE, Slim, Marks = targetClient("WARRIOR", all, more)
+    check(Slim:Start() == true, "Slim bars did not start")
+    return c, PE, Slim, Marks
+end
+
+test("debuffs: your three debuffs in one row with their sweep and count; a fourth adds a button", function()
+    local c, PE, Slim = debuffClient()
+    setTarget(c, hostile({ auras = { bite(1), bite(2, { count = 3 }), bite(9, { other = true }), bite(8, { helpful = true }),
+        bite(3) } }))
+    local buttons = debuffButtons(Slim)
+    eq(#buttons, 3, "buttons made")
+    eq(shownDebuffs(Slim), 3)
+    local room = PE.LayoutPlan.SlimRects()["target debuffs"]
+    local first = placeOf(c, buttons[1])
+    sameRect(first, { room[1], room[2], room[1] + DEBUFF_SIZE, room[2] + DEBUFF_SIZE }, "the first button")
+    for i, f in ipairs(buttons) do
+        local r = placeOf(c, f)
+        sameRect(r, { first[1] + (i - 1) * DEBUFF_STEP, first[2], first[1] + (i - 1) * DEBUFF_STEP + DEBUFF_SIZE, first[4] },
+            "button " .. i)
+        local cd = cooldownOf(c, f)
+        check(cd ~= nil, "button " .. i .. ": no Cooldown")
+        eq(stOf(c, cd).hideNumbers, true, "button " .. i .. ": its countdown numbers")
+        eq(cd:IsShown(), true, "button " .. i .. ": no sweep")
+        within(placeOf(c, countOf(c, f)), r, "button " .. i .. ": its count")
+    end
+    -- Your three in the game's order, the others' debuff and the buff left out by the filter.
+    eq(stOf(c, iconOf(c, buttons[1])).texture, 132101)
+    eq(stOf(c, iconOf(c, buttons[2])).texture, 132102)
+    eq(stOf(c, iconOf(c, buttons[3])).texture, 132103)
+    eq(lastCd(c, buttons[2]).method, "SetCooldownFromDurationObject")
+    eq(lastCd(c, buttons[2]).args[1], { duration = 14, start = 1000 }, "the aura's duration object")
+    eq(c:callsTo("C_UnitAuras.GetAuraDuration")[2].args[2], 702, "asked by the aura's instance ID")
+    eq(tostring(countOf(c, buttons[1]):GetText()), "", "a count of 1")
+    eq(tostring(countOf(c, buttons[2]):GetText()), "3")
+    local reads = auraReads(c)
+    eq(#reads, 4, "read up to the first nothing")
+    for i, call in ipairs(reads) do eq({ call.args[1], call.args[2], call.args[3] }, { "target", i, DEBUFF_FILTER }) end
+    eq(noted(c, "debuffs: 3 shown"), 1)
+    for _, call in ipairs(c.cdCalls) do check(call.method ~= "SetCooldown", "SetCooldown was called") end
+    for _, rec in ipairs(markFrames(c)) do check(rec.mouse ~= true, "a debuff frame takes a tap") end
+    eq(addOnUpdates(c), 0, "an OnUpdate of ours")
+    -- A fourth: one more button.
+    aurasAre(c, bites(4))
+    eq(#debuffButtons(Slim), 4)
+    eq(shownDebuffs(Slim), 4)
+    eq(noted(c, "debuffs: 4 shown"), 1)
+    -- One left: the others hide, none is made again; the same list says nothing new.
+    aurasAre(c, bites(1))
+    eq(#debuffButtons(Slim), 4)
+    eq(shownDebuffs(Slim), 1)
+    aurasAre(c, bites(1))
+    eq(noted(c, "debuffs: 1 shown"), 1)
+    -- No target: none.
+    setTarget(c, nil)
+    eq(shownDebuffs(Slim), 0)
+    eq(noted(c, "debuffs: 0 shown"), 2, "at the start (no target yet) and now")
+    c:assertClean()
+end)
+
+test("debuffs: seven start a second row above; twelve at most; with the timers on the right six at most", function()
+    local c, PE, Slim = debuffClient()
+    setTarget(c, hostile({ auras = bites(7) }))
+    local buttons = debuffButtons(Slim)
+    eq(#buttons, 7)
+    local one, seven = placeOf(c, buttons[1]), placeOf(c, buttons[7])
+    sameRect(seven, { one[1], one[2] + DEBUFF_STEP, one[3], one[4] + DEBUFF_STEP }, "the seventh, above the first")
+    aurasAre(c, bites(15))
+    eq(#debuffButtons(Slim), 12, "buttons made")
+    eq(shownDebuffs(Slim), 12)
+    local most = 0
+    for _, call in ipairs(auraReads(c)) do if call.args[2] > most then most = call.args[2] end end
+    eq(most, 12, "read past the twelfth")
+    eq(noted(c, "debuffs: 12 shown"), 1)
+    c:assertClean()
+    -- The game's buff timer bars on the Right stand where the second row would: one row.
+    local c2, PE2, Slim2 = debuffClient({ b22Timers = 1, b22BarsSide = 1, slim = 1 })
+    setTarget(c2, hostile({ auras = bites(9) }))
+    eq(#debuffButtons(Slim2), 6, "timers on the right: buttons made")
+    eq(shownDebuffs(Slim2), 6)
+    local rect = PE2.LayoutPlan.SlimRects(PE2.ControllerLayout.opts)["target debuffs"]
+    close(rect[4] - rect[2], DEBUFF_SIZE, "the plan's one row")
+    eq(noted(c2, "debuffs: 6 shown"), 1)
+    c2:assertClean()
+    -- On the Left: two rows.
+    local c3, _, Slim3 = debuffClient({ b22Timers = 1, b22BarsSide = 0, slim = 1 })
+    setTarget(c3, hostile({ auras = bites(9) }))
+    eq(shownDebuffs(Slim3), 9, "timers on the left")
+    c3:assertClean()
+end)
+
+test("debuffs: hidden fields go in as they came; a refused read shows none and says so once a fight", function()
+    local c, PE, Slim = debuffClient()
+    setTarget(c, hostile({ auras = { bite(1, { count = 4 }), bite(2) } }))
+    eq(shownDebuffs(Slim), 2)
+    -- The icon, the duration and the count hidden, the instance ID plain.
+    c.world.auraSecret, c.world.auraIdPlain = true, true
+    aurasAre(c, c.world.units.target.auras)
+    local f = debuffButtons(Slim)[1]
+    local tex = stOf(c, iconOf(c, f)).texture
+    check(c.world.secrets[tex], "the icon is not the game's hidden value")
+    eq(c.secretValue[tex], 132101)
+    local last = lastCd(c, f)
+    eq(last.method, "SetCooldownFromDurationObject")
+    check(c.world.secrets[last.args[1]], "the duration object is not the game's hidden one")
+    eq(c.secretValue[last.args[1]].duration, 13)
+    local text = stOf(c, countOf(c, f)).text
+    check(c.world.secrets[text], "the count is not the game's hidden value")
+    eq(c.secretValue[text], "4")
+    eq(shownDebuffs(Slim), 2)
+    eq(noted(c, "debuffs: hidden by the game"), 0, "said with every call answered")
+    -- The instance ID hidden too: the game refuses it from us; the icons show, no sweep, no count.
+    c.world.auraIdPlain = false
+    aurasAre(c, c.world.units.target.auras)
+    eq(shownDebuffs(Slim), 2)
+    eq(lastCd(c, f).method, "Clear", "a sweep left from before")
+    eq(tostring(countOf(c, f):GetText()), "", "a count left from before")
+    eq(noted(c, "debuffs: hidden by the game"), 1)
+    aurasAre(c, c.world.units.target.auras)
+    eq(noted(c, "debuffs: hidden by the game"), 1, "said twice")
+    -- The whole aura hidden: nothing can be read, none.
+    c.world.auraWhole = true
+    aurasAre(c, c.world.units.target.auras)
+    eq(shownDebuffs(Slim), 0)
+    c.world.auraWhole, c.world.auraSecret = false, false
+    -- A read refused: none; said once a fight.
+    c.world.unitCallFails.GetAuraDataByIndex = true
+    c:enterCombat()
+    aurasAre(c, c.world.units.target.auras)
+    eq(shownDebuffs(Slim), 0)
+    eq(noted(c, "debuffs: hidden by the game"), 2, "a new fight")
+    aurasAre(c, c.world.units.target.auras)
+    eq(noted(c, "debuffs: hidden by the game"), 2, "said twice in one fight")
+    c:leaveCombat()
+    c:enterCombat()
+    aurasAre(c, c.world.units.target.auras)
+    eq(noted(c, "debuffs: hidden by the game"), 3, "the next fight")
+    -- Readable again.
+    c.world.unitCallFails.GetAuraDataByIndex = nil
+    aurasAre(c, c.world.units.target.auras)
+    eq(shownDebuffs(Slim), 2)
+    c:leaveCombat()
+    eq(#c.secretShown, 0, "SetShown given a secret")
+    eq(rowLines(c, "turned off after"), 0)
+    c:assertClean()
+end)
+
+test("debuffs: the buttons lie inside \"target debuffs\" and move with the target bar", function()
+    local c, PE, Slim, A = arrangeClient("WARRIOR", { b24Debuffs = 1 })
+    check(Slim.Running(), "Slim bars did not start")
+    c.world.units.target = hostile({ auras = bites(12) })
+    c:fire("PLAYER_TARGET_CHANGED")
+    local room = PE.LayoutPlan.SlimRects()["target debuffs"]
+    local buttons = debuffButtons(Slim)
+    eq(#buttons, 12)
+    for i, f in ipairs(buttons) do
+        eq(f:IsVisible(), true, "button " .. i .. " shows")
+        within(placeOf(c, f), room, "button " .. i)
+    end
+    sameRect(placeOf(c, buttons[1]), { room[1], room[2], room[1] + DEBUFF_SIZE, room[2] + DEBUFF_SIZE }, "the first")
+    sameRect(placeOf(c, buttons[12]), { room[3] - DEBUFF_SIZE, room[4] - DEBUFF_SIZE, room[3], room[4] }, "the twelfth")
+    local was = {}
+    for i, f in ipairs(buttons) do was[i] = placeOf(c, f) end
+    eq(A:ToggleStep(), 10)
+    eq(A:Step("target bar", 1, 0), true)
+    eq(A:Step("target bar", 0, 1), true)
+    for i, r in ipairs(was) do
+        sameRect(placeOf(c, buttons[i]), { r[1] + 10, r[2] + 10, r[3] + 10, r[4] + 10 }, "button " .. i .. " moved")
+    end
+    c:assertClean()
+end)
+
+test("debuffs: On, Off, On leaves no button", function()
+    local c, PE, Slim = debuffClient()
+    setTarget(c, hostile({ auras = bites(8) }))
+    eq(shownDebuffs(Slim), 8)
+    local frames = #markFrames(c)
+    local function nothingShows(what)
+        eq(eventsHeld(c), 0, what .. ": events")
+        for _, rec in ipairs(markFrames(c)) do
+            if rec.parent ~= nil then check(not rec.frame:IsVisible(), what .. ": a debuff frame still shows") end
+        end
+    end
+    setRow(PE, "b24Debuffs", false)
+    nothingShows("Off")
+    local reads = #auraReads(c)
+    aurasAre(c, bites(3))
+    eq(#auraReads(c), reads, "read with the row Off")
+    nothingShows("Off, an aura event")
+    setRow(PE, "b24Debuffs", true)
+    eq(#markFrames(c), frames, "made again")
+    eq(shownDebuffs(Slim), 3, "On again reads the auras")
+    eq(noted(c, "debuffs: 3 shown"), 1)
+    setRow(PE, "b24Debuffs", false)
+    nothingShows("Off again")
+    -- With the row On, a Stop of the bars leaves nothing either.
+    setRow(PE, "b24Debuffs", true)
+    Slim:Stop()
+    nothingShows("Stop")
+    c:assertClean()
+    -- Never On: nothing made, nothing read.
+    local c2, _, Slim2 = targetClient("WARRIOR", {})
+    check(Slim2:Start() == true, "Slim bars did not start")
+    setTarget(c2, hostile({ auras = bites(4) }))
+    aurasAre(c2, bites(5))
+    eq(#markFrames(c2), 0)
+    eq(#auraReads(c2), 0)
+    eq(rowLines(c2, "^debuffs:"), 0)
+    c2:assertClean()
+end)
+
+-- Every mark row (SlimMarks.ROWS), as saved rows; with b23Rest for the zzz the swords share.
+local MARK_ROWS = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
+    "b24Totems", "b24States", "b24Debuffs" }
+local function allMarkRows(on)
+    local rows = { b23Rest = 1 }
+    if on then for _, key in ipairs(MARK_ROWS) do rows[key] = 1 end end
+    return rows
+end
+
+-- The world of a class for the whole-set tests: a rogue and a druid in cat form with points, a
+-- hunter with a happy wolf, a shaman with a totem down; threat, PvP and resting for everyone.
+local function markWorld(x, class)
+    classWorld(x, class)
+    local p = x.world.units.player
+    if class == "ROGUE" or class == "DRUID" then p.powerToken, p.comboPoints = "ENERGY", 3 end
+    if class == "DRUID" then p.mana, p.manaMax = 200, 400 end
+    if class == "SHAMAN" then x.world.totems = { [1] = searing() } end
+    if x.world.units.pet then x.world.units.pet.threat = 1 end
+    p.threat, p.pvp = 3, true
+    x.world.resting = true
+end
+local MARK_CLASSES = { "ROGUE", "HUNTER", "SHAMAN", "DRUID" }
+
+local function markClient(class, rows)
+    local c, PE, Slim, Marks = targetClient(class, rows, function(x) markWorld(x, class) end)
+    if class == "SHAMAN" then c:layoutTotems() end
+    check(Slim:Start() == true, class .. ": Slim bars did not start")
+    return c, PE, Slim, Marks
+end
+
+test("marks 0.24: every mark row On through a restricted fight", function()
+    for _, class in ipairs(MARK_CLASSES) do
+        local c, PE, Slim, Marks = markClient(class, allMarkRows(true))
+        eq(#Marks.ROWS, #MARK_ROWS, "the mark rows")
+        for _, row in ipairs(Marks.ROWS) do eq(PE.Batch.On(row), true, class .. ": " .. row .. " On") end
+        setTarget(c, hostile({ classification = "elite", raidMarker = 8, questBoss = true, auras = bites(7) }))
+        -- Threat, PvP identity, auras, casts, power and the totems all hidden at once.
+        c:restrict(true)
+        c:enterCombat()
+        c.world.units.target.cast = castOf(c, { notInterruptible = true })
+        c:fire("UNIT_SPELLCAST_START", "target", "Cast-3-0", 133)
+        c:fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
+        c:fire("UNIT_AURA", "target", {})
+        threat(c, "player", 2)
+        if c.world.units.pet then threat(c, "pet", 3) end
+        c:fire("RAID_TARGET_UPDATE")
+        c:fire("PLAYER_PVP_FLAG_CHANGED")
+        c:fire("UNIT_FACTION", "player")
+        c:fire("UNIT_FACTION", "target")
+        c:fire("UNIT_HEALTH", "target")
+        c:fire("UNIT_POWER_UPDATE", "player", "ENERGY")
+        c:fire("UNIT_POWER_UPDATE", "player", "MANA")
+        c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+        c:fire("UNIT_DISPLAYPOWER", "player")
+        c:fire("COMBO_TARGET_CHANGED")
+        c:fire("PLAYER_TOTEM_UPDATE", 1)
+        c:fire("UNIT_CLASSIFICATION_CHANGED", "target")
+        if c.world.units.pet then
+            c:fire("PET_ATTACK_START")
+            c:fire("UNIT_HAPPINESS", "pet")
+            c:fire("UNIT_POWER_UPDATE", "pet", "FOCUS")
+        end
+        c:advance(0.5)
+        -- A player target in the fight, then none, then another.
+        setTarget(c, otherPlayer({ pvp = true, attackable = true, ghost = true, health = 0, auras = bites(2) }))
+        c:fire("UNIT_AURA", "target", {})
+        c:fire("UNIT_CONNECTION", "target", true)
+        setTarget(c, nil)
+        setTarget(c, hostile({ auras = bites(12), raidMarker = 2 }))
+        c:fire("UNIT_AURA", "target", {})
+        if c.world.units.pet then c:fire("PET_ATTACK_STOP") end
+        c.world.units.target.cast = nil
+        c:fire("UNIT_SPELLCAST_STOP", "target", "Cast-3-0", 133)
+        c:leaveCombat()
+        c:restrict(false)
+        c:fire("UNIT_AURA", "target", {})
+        eq(#c.errors, 0, class .. ": Lua errors")
+        eq(errorCount(PE), 0, class .. ": errors in the error log")
+        eq(#c.secretShown, 0, class .. ": SetShown given a secret")
+        eq(rowLines(c, "turned off after"), 0, class .. ": a part stopped after errors")
+        eq(noted(c, "debuffs: hidden by the game"), 1, class .. ": the debuffs' line")
+        -- Every part still runs: the debuffs read again after the fight.
+        eq(shownDebuffs(Slim), 12, class .. ": the debuffs after the fight")
+        c:assertClean(class)
+    end
+end)
+
+-- What the bars of 0.23.0 show: each bar's colour, number, level colour and power strip, the
+-- cast bar's colour and text, and the zzz. Two things the stand-in keeps apart that the game
+-- does not: a level text never coloured shows its font's white (GameFontHighlight, as
+-- SlimMarks.lua's LEVEL_FONT); and the cast fill's colour is the StatusBar's colour, which in
+-- the game is the fill texture's vertex colour (SetStatusBarColor sets it), so a vertex colour
+-- set on the fill counts in its place.
+local WHITE = { 1, 1, 1, 1 }
+local function barsLook(c, Slim)
+    local out = {}
+    for _, key in ipairs({ "player", "pet", "target", "tot" }) do
+        local b = Slim.view.bars[key]
+        out[key] = { shown = b.frame:IsVisible(), colour = b.colour, fill = stOf(c, b.health).barColor,
+            number = b.value and tostring(b.value:GetText()) or nil,
+            level = b.level and (stOf(c, b.level).textColor or WHITE) or nil,
+            strip = b.power and stOf(c, b.power).level or nil, stripColour = b.power and stOf(c, b.power).barColor or nil }
+    end
+    local cast = Slim.view.cast
+    local tex = stOf(c, cast.bar:GetStatusBarTexture())
+    local barColour = stOf(c, cast.bar).barColor
+    out.cast = { shown = cast.frame:IsVisible(), colour = barColour, fill = tex.vertexColor or barColour,
+        fromBoolean = tex.vertexBool ~= nil, x = stOf(c, cast.text).points[1].x, width = stOf(c, cast.text).width }
+    out.rest = Slim.view.rest ~= nil and Slim.view.rest:IsVisible()
+    return out
+end
+
+-- The same play on both clients: a dead, neutral world boss with a marker and your debuffs, a
+-- cast that cannot be interrupted, a fight with threat and the pet attacking.
+local function playMarks(c)
+    setTarget(c, hostile({ classification = "worldboss", reaction = 4, raidMarker = 8, questBoss = true, dead = true,
+        health = 0, difficulty = 4, auras = bites(8) }))
+    c.world.units.target.cast = castOf(c, { notInterruptible = true })
+    c:fire("UNIT_SPELLCAST_START", "target", "Cast-3-0", 133)
+    c:enterCombat()
+    threat(c, "player", 3)
+    if c.world.units.pet then c:fire("PET_ATTACK_START") end
+end
+
+test("marks 0.24: Turn all off with every mark showing gives the 0.23.0 bars back", function()
+    for _, class in ipairs(MARK_CLASSES) do
+        local c, PE, Slim = markClient(class, allMarkRows(true))
+        local c0, _, Slim0 = markClient(class, allMarkRows(false))
+        playMarks(c)
+        playMarks(c0)
+        local m = marksOf(Slim)
+        for _, key in ipairs({ "kind", "raid", "questBoss", "castShield", "swords", "pvp" }) do
+            eq(m[key]:IsVisible(), true, class .. ": " .. key .. " shows")
+        end
+        eq(shownDebuffs(Slim), 8, class .. ": the debuffs")
+        eq(m.aggro.player:IsVisible(), true, class .. ": the aggro edge")
+        if class == "ROGUE" or class == "DRUID" then eq(m.combo:IsVisible(), true, class .. ": combo") end
+        if class == "HUNTER" then eq(m.happy:IsVisible(), true, class .. ": happiness") end
+        if class == "SHAMAN" then eq(m.totems[1]:IsVisible(), true, class .. ": totems") end
+        if class == "DRUID" then eq(m.druidMana:IsVisible(), true, class .. ": druid mana") end
+        check(barsLook(c, Slim).target.colour ~= barsLook(c0, Slim0).target.colour, class .. ": the marks changed nothing")
+        PE.Batch.SetAll(false, PE.Batch.ROWS24)
+        for _, key in ipairs(MARK_ROWS) do eq(PE.Batch.On(key), false, class .. ": " .. key) end
+        local function same(what)
+            eq(barsLook(c, Slim), barsLook(c0, Slim0), class .. ": " .. what)
+            for _, rec in ipairs(markFrames(c)) do
+                if rec.parent ~= nil then check(not rec.frame:IsVisible(), class .. ": " .. what .. ": a mark's frame shows") end
+            end
+            eq(eventsHeld(c), 0, class .. ": " .. what .. ": events held")
+        end
+        same("Turn all off")
+        -- The bars' own updates after it, and the end of the fight.
+        for _, x in ipairs({ c, c0 }) do
+            x:fire("UNIT_HEALTH", "target")
+            x:fire("UNIT_FACTION", "target")
+            x:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+            x:leaveCombat()
+        end
+        same("after the fight")
+        c:assertClean(class)
+        c0:assertClean(class .. " (0.23.0)")
+    end
+end)
+
 return { known = KNOWN_FAILURES }

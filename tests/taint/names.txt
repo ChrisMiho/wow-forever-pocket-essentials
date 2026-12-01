@@ -446,6 +446,7 @@ Cast	-
 CastBar	-
 CastInfo	-
 CastSaid	-
+CastTextWidth	-
 CastTick	-
 Cell	-
 CenterDisc	-
@@ -489,6 +490,7 @@ ClearOffset	-
 ClearOverrideBindings	-
 ClearPending	-
 ClearSaved	-
+ClearTime	-
 Clock	-
 ClockText	-
 CloseBox	-
@@ -569,7 +571,10 @@ DEBUG_CAP	-
 DEFAULTS	-
 DashedBox	-
 Dead	-
+DebuffButton	-
 DebuffFrame	-
+DebuffSaid	-
+DebuffsHidden	-
 DebugBatchLine	-
 DebugCard	-
 DebugCompact	-
@@ -669,6 +674,7 @@ FightLook	-
 FightSummary	-
 Fill	-
 FillCache	-
+FillDebuff	-
 FillSize	-
 FindEntry	-
 FindOtherCatcher	-
@@ -1216,6 +1222,7 @@ PlaceButtons	-
 PlaceChip	-
 PlaceCoords	-
 PlaceCorner	-
+PlaceDebuffs	-
 PlaceDisc	-
 PlaceDistText	-
 PlaceEdge	-
@@ -1364,6 +1371,7 @@ ReadCVar	-
 ReadCastLook	-
 ReadCombo	-
 ReadDead	-
+ReadDebuffs	-
 ReadDim	-
 ReadDruidMana	-
 ReadElite	-
@@ -2490,6 +2498,7 @@ peTabPush	-
 peText	-
 peTitle	-
 peWidth	-
+perRow	-
 perf	-
 petPower	-
 pi	-
@@ -2593,6 +2602,7 @@ rh	-
 ring	-
 risky	-
 rogue	-
+room	-
 rotateMinimap	-
 round	-
 row	-

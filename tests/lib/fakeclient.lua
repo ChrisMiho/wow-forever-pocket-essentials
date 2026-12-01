@@ -288,6 +288,15 @@ function Client.new(opts)
         barRefusesSecrets = false,   -- true: StatusBar:SetMinMaxValues and SetValue raise for a secret value
         textRefusesSecrets = false,  -- true: FontString:SetText raises for a secret value
         noStatusBars = false,        -- true: CreateFrame("StatusBar") raises
+        -- 0.24.0, your debuffs on the target: a unit's auras = { { icon =, id = (its
+        -- auraInstanceID; else 1000 + its place), duration =, count =, other = true (cast by
+        -- someone else), helpful = true (a buff) }, ... }. The C_UnitAuras functions below read them.
+        -- auraSecret: every field of an aura and the answers of GetAuraDuration and
+        -- GetAuraApplicationDisplayCount come back secret (auras restricted); auraIdPlain: with
+        -- auraSecret, the auraInstanceID stays plain; auraWhole: the aura itself is one secret value.
+        auraSecret = false,
+        auraIdPlain = false,
+        auraWhole = false,
     }
     c.world = world
 
@@ -535,8 +544,14 @@ function Client.new(opts)
     function METHODS:Show() CountShow(self) SetShownState(self, true) end
     function METHODS:Hide() CountShow(self) SetShownState(self, false) end
     -- SimpleScriptRegionAPIDocumentation.lua:725: SetShown refuses a secret value from an addon.
+    -- Each such call is also kept in c.secretShown (the widget), so a test can see one was made
+    -- even when the error was caught.
+    c.secretShown = {}
     function METHODS:SetShown(v)
-        if v ~= nil and world.secrets[v] then error("SetShown(): a secret value is not allowed", 2) end
+        if v ~= nil and world.secrets[v] then
+            c.secretShown[#c.secretShown + 1] = self
+            error("SetShown(): a secret value is not allowed", 2)
+        end
         CountShow(self) SetShownState(self, v)
     end
     function METHODS:IsShown() return St(self).shown end
@@ -3231,6 +3246,65 @@ function Client.new(opts)
             return object
         end, true)
     end
+    -- 0.24.0, your debuffs on the target (UnitAuraDocumentation.lua:208, 286, 128), from a unit's
+    -- auras (see world). GetAuraDataByIndex: the index-th aura that passes the filter ("HARMFUL"
+    -- leaves out the buffs, "PLAYER" the auras of others), as an AuraData table { icon,
+    -- auraInstanceID, applications, duration, expirationTime, sourceUnit }; nothing past the last.
+    -- GetAuraDuration and GetAuraApplicationDisplayCount take the aura's instance ID; both refuse
+    -- a secret one (SecretArguments "AllowedWhenUntainted": not from an addon) and an ID the unit
+    -- does not have (RequiresValidUnitAuraInstance). The duration object is { duration =, start = }
+    -- as the stand-in's others; the count is "" under minDisplayCount (2 when not given), "*" over
+    -- maxDisplayCount. Each call is logged in c.calls; world.unitCallFails[name]: it raises.
+    local function AuraList(unit, filter)
+        local u = world.units[unit]
+        local out = {}
+        filter = type(filter) == "string" and filter or ""
+        for i, a in ipairs(u and u.auras or {}) do
+            local pass = not (filter:find("HARMFUL", 1, true) and a.helpful)
+                and not (filter:find("HELPFUL", 1, true) and not a.helpful)
+                and not (filter:find("PLAYER", 1, true) and a.other)
+            if pass then out[#out + 1] = { a = a, id = a.id or (1000 + i) } end
+        end
+        return out
+    end
+    local function AuraById(unit, id)
+        if id ~= nil and world.secrets[id] then error("Secret values are only allowed during untainted execution", 3) end
+        for _, e in ipairs(AuraList(unit, "")) do
+            if e.id == id then return e.a end
+        end
+        error("invalid aura instance " .. tostring(id), 3)
+    end
+    local function AuraHid(v)
+        if world.auraSecret and v ~= nil then return c:secret(v) end
+        return v
+    end
+    Namespace("C_UnitAuras", {
+        GetAuraDataByIndex = function(unit, index, filter)
+            if world.unitCallFails.GetAuraDataByIndex then error("GetAuraDataByIndex failed", 2) end
+            local e = AuraList(unit, filter)[index]
+            if not e then return nil end
+            local a = e.a
+            local id = e.id
+            if world.auraSecret and not world.auraIdPlain then id = c:secret(id) end
+            local data = { icon = AuraHid(a.icon or 136118), auraInstanceID = id, applications = AuraHid(a.count or 0),
+                duration = AuraHid(a.duration or 0), expirationTime = AuraHid((a.start or 0) + (a.duration or 0)),
+                sourceUnit = AuraHid(a.other and "party1" or "player") }
+            if world.auraWhole then return c:secret(data) end
+            return data
+        end,
+        GetAuraDuration = function(unit, id)
+            if world.unitCallFails.GetAuraDuration then error("GetAuraDuration failed", 2) end
+            local a = AuraById(unit, id)
+            return AuraHid({ duration = a.duration or 0, start = a.start or 0 })
+        end,
+        GetAuraApplicationDisplayCount = function(unit, id, minCount, maxCount)
+            if world.unitCallFails.GetAuraApplicationDisplayCount then error("GetAuraApplicationDisplayCount failed", 2) end
+            local a = AuraById(unit, id)
+            local n = a.count or 0
+            local text = (n < (minCount or 2)) and "" or ((maxCount and n > maxCount) and "*" or tostring(n))
+            return AuraHid(text)
+        end,
+    }, { GetAuraDataByIndex = true, GetAuraDuration = true, GetAuraApplicationDisplayCount = true })
     -- :828-852 and :870-894. Nothing while the unit casts nothing. isTradeskill (the sixth answer)
     -- is never hidden; the name, the text, the picture and the two times may be.
     UnitFn("UnitCastingInfo", function(unit)
@@ -4064,6 +4138,19 @@ end
 function Client:leaveCombat()
     self.world.inCombat = false
     self:fire("PLAYER_REGEN_ENABLED")
+end
+
+-- 0.24.0: the restricted mode of a fight in an instance (on true, off false): every answer the
+-- game may hide comes back secret at once: health, power, names, the cast's fields and the
+-- combo points (unitSecret), threat (threatSecret), PvP identity (identitySecret), every aura
+-- field with its instance ID (auraSecret), the totems and their time (totemsHidden,
+-- totemDurationHidden). The raid marker is always secret.
+function Client:restrict(on)
+    local w = self.world
+    on = on and true or false
+    w.unitSecret, w.threatSecret, w.identitySecret, w.auraSecret = on, on, on, on
+    w.totemsHidden, w.totemDurationHidden = on, on
+    w.auraIdPlain = false
 end
 
 -- (text, playerName, languageName, channelName, playerName2, specialFlags,

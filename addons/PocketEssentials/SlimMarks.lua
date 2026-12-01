@@ -1900,3 +1900,218 @@ Marks["Cast"] = function(kind)
     if kind == nil then return ClearCastLook() end
     ShowCastLook(kind)
 end
+
+---------------------------------------------------------------------------
+-- Your debuffs on the target (row b24Debuffs, spec item 12)
+--
+-- Where the facts come from (DOC/ and U/ as above):
+--   * The game's own aura buttons are forbidden under its restricted aura API
+--     (U/Shared/TargetFrameAuraShared.lua:31-45, ForbiddenTargetFrameDebuffButtonTemplate): ours
+--     are plain frames, each with a picture, a Cooldown and a count, and none takes a tap.
+--   * C_UnitAuras.GetAuraDataByIndex(unit, index, filter) (DOC/UnitAuraDocumentation.lua:208-224,
+--     an AuraData table or nothing; hidden while auras are restricted), with the game's filter for
+--     your own debuffs "HARMFUL|PLAYER" (Blizzard_FrameXMLUtil/AuraUtil.lua:269-274). The fields used
+--     are the game's own button's: icon (U/Shared/TargetFrameAuraButton.lua:80) and
+--     auraInstanceID.
+--   * C_UnitAuras.GetAuraDuration(unit, auraInstanceID) (:286-300, a LuaDurationObject) into a
+--     Cooldown of ours from CooldownFrameTemplate (Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3,
+--     its dark sweep) with SetCooldownFromDurationObject
+--     (DOC/FrameAPICooldownDocumentation.lua:308), as the totems and FaceBars.lua do; never
+--     SetCooldown (:281). Its countdown numbers off: SetHideCountdownNumbers (:461).
+--   * C_UnitAuras.GetAuraApplicationDisplayCount(unit, auraInstanceID) (:128-145, the count as
+--     text, "" under 2) into SetText (DOC/SimpleFontStringAPIDocumentation.lua:664).
+--   * Both take the aura's instance ID only when it is plain (SecretArguments
+--     "AllowedWhenUntainted"): with a hidden one the game refuses them, and the button shows its
+--     picture with no sweep and no count.
+--   * UNIT_AURA (:647, held for "target" only, so its unit is never read) and
+--     PLAYER_TARGET_CHANGED (DOC/UnitDocumentation.lua:3976); PLAYER_REGEN_DISABLED (:3887)
+--     starts a fight, for the line said once a fight.
+-- Each field goes into its widget as it came (a hidden value too): SetTexture
+-- (DOC/SimpleTextureBaseAPIDocumentation.lua:604-606), the Cooldown and SetText take hidden
+-- values. Nothing tests, compares or adds one. The buttons sit on the plan's "target debuffs"
+-- (Plan.SlimRects): six to a row from its bottom left, a second row above, one row while the
+-- game's buff timer bars stand on the Right (Plan.TimersSide).
+---------------------------------------------------------------------------
+
+local DEBUFF_FILTER = "HARMFUL|PLAYER"
+local DEBUFF_GROUND = { 0, 0, 0, 0.6 } -- as a totem slot
+local DEBUFF_COUNT = 10                -- the count's text size
+local debuffs = { room = nil, bar = nil, buttons = {}, list = {}, limit = 0, shown = nil, hiddenSaid = false }
+
+-- The room's place on the target bar and the number of rows, from the plan (the timers' side may
+-- have changed since the last time).
+local function PlaceDebuffs()
+    local plan = PE.LayoutPlan
+    local layout = PE.ControllerLayout
+    local opts = type(layout) == "table" and layout.opts or nil
+    local D = plan.MARKS.debuffs
+    local rects = plan.SlimRects(opts)
+    local room, bar = rects["target debuffs"] or rects["target boxes room"], rects["target bar"]
+    local rows = (plan.TimersActive(opts) and plan.TimersSide(opts) == 1) and 1 or D.rows
+    local f = debuffs.room
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", debuffs.bar, "BOTTOMLEFT", room[1] - bar[1], room[2] - bar[2])
+    f:SetSize(D.perRow * D.size + (D.perRow - 1) * D.gap, rows * D.size + (rows - 1) * D.gap)
+    debuffs.limit = rows * D.perRow
+end
+
+-- A widget call that may be refused: said once, never swallowed.
+local function DebuffSaid(what, ok, err)
+    if not ok then Once("debuffs: " .. what .. " was refused: " .. tostring(err)) end
+    return ok
+end
+
+-- Once a fight (and once out of one until the next starts).
+local function DebuffsHidden()
+    if debuffs.hiddenSaid then return end
+    debuffs.hiddenSaid = true
+    Note("debuffs: hidden by the game")
+end
+
+-- Button i, made the first time it is needed.
+local function DebuffButton(i)
+    local b = debuffs.buttons[i]
+    if b then return b end
+    local D = MarksPlan().debuffs
+    local f = CreateFrame("Frame", nil, debuffs.room)
+    f:SetSize(D.size, D.size)
+    local col, row = (i - 1) % D.perRow, math.floor((i - 1) / D.perRow)
+    f:SetPoint("BOTTOMLEFT", debuffs.room, "BOTTOMLEFT", col * (D.size + D.gap), row * (D.size + D.gap))
+    f:EnableMouse(false)
+    local ground = f:CreateTexture(nil, "BACKGROUND")
+    ground:SetAllPoints(f)
+    ground:SetColorTexture(DEBUFF_GROUND[1], DEBUFF_GROUND[2], DEBUFF_GROUND[3], DEBUFF_GROUND[4])
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, f, "CooldownFrameTemplate")
+    if not ok or type(cd) ~= "table" then ok, cd = pcall(CreateFrame, "Cooldown", nil, f) end
+    if not ok or type(cd) ~= "table" or type(cd.SetCooldownFromDurationObject) ~= "function" then
+        cd = nil
+        Once("debuffs: no Cooldown frame on this client, the time left is not shown")
+    else
+        cd:EnableMouse(false)
+        DebuffSaid("hiding the countdown numbers", pcall(cd.SetHideCountdownNumbers, cd, true))
+    end
+    -- The count over the sweep, at the bottom right.
+    local top = CreateFrame("Frame", nil, f)
+    top:SetAllPoints(f)
+    top:SetFrameLevel(f:GetFrameLevel() + 2)
+    top:EnableMouse(false)
+    local count = top:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
+    pcall(count.SetFont, count, file, DEBUFF_COUNT, "OUTLINE")
+    count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 1)
+    count:SetJustifyH("RIGHT")
+    count:SetText("")
+    f:Hide()
+    b = { frame = f, icon = icon, cd = cd, count = count }
+    debuffs.buttons[i] = b
+    debuffs.list[i] = f
+    return b
+end
+
+local function ClearTime(b)
+    if b.cd then DebuffSaid("clearing the time", pcall(b.cd.Clear, b.cd)) end
+end
+
+-- One aura into a button; false when the game refused one of its calls.
+local function FillDebuff(b, aura)
+    local answered = true
+    DebuffSaid("the picture", pcall(b.icon.SetTexture, b.icon, aura.icon))
+    local id = aura.auraInstanceID
+    local timed = false
+    if b.cd and not Nothing(id) then
+        local ok, object = Game(C_UnitAuras.GetAuraDuration, "target", id)
+        if not ok then
+            answered = false
+        elseif not Nothing(object) then
+            timed = DebuffSaid("the time", pcall(b.cd.SetCooldownFromDurationObject, b.cd, object))
+        end
+    end
+    if not timed then ClearTime(b) end
+    local text = ""
+    if not Nothing(id) then
+        local ok, n = Game(C_UnitAuras.GetAuraApplicationDisplayCount, "target", id)
+        if not ok then answered = false elseif not Nothing(n) then text = n end
+    end
+    if not DebuffSaid("the count", pcall(b.count.SetText, b.count, text)) then b.count:SetText("") end
+    b.frame:Show()
+    return answered
+end
+
+local function ReadDebuffs()
+    local n, hidden = 0, false
+    local api = C_UnitAuras
+    local get = type(api) == "table" and api.GetAuraDataByIndex or nil
+    if type(get) ~= "function" then
+        Once("debuffs: this client has no C_UnitAuras.GetAuraDataByIndex, none shown")
+    elseif TargetThere() then
+        for i = 1, debuffs.limit do
+            local ok, aura = pcall(get, "target", i, DEBUFF_FILTER)
+            if not ok then
+                hidden = true -- refused: none from here on
+                break
+            end
+            if Nothing(aura) then break end
+            if IsSecret(aura) or type(aura) ~= "table" then
+                hidden = true -- nothing in it can be read
+                break
+            end
+            n = i
+            if not FillDebuff(DebuffButton(i), aura) then hidden = true end
+        end
+    end
+    for i = n + 1, #debuffs.buttons do
+        local b = debuffs.buttons[i]
+        b.frame:Hide()
+        ClearTime(b)
+    end
+    if hidden then DebuffsHidden() end
+    if debuffs.shown ~= n then
+        debuffs.shown = n
+        Note("debuffs: " .. n .. " shown")
+    end
+end
+
+Marks["Part"]({
+    row = "b24Debuffs",
+    build = function(view)
+        local target = view.bars.target
+        -- On the target bar (it moves and hides with it), one level over it.
+        local room = CreateFrame("Frame", nil, target.frame)
+        room:SetFrameLevel(target.frame:GetFrameLevel() + 1)
+        room:EnableMouse(false)
+        room:Hide()
+        debuffs.room, debuffs.bar = room, target.frame
+        view.marks.debuffs = debuffs.list
+    end,
+    on = function()
+        debuffs.shown, debuffs.hiddenSaid = nil, false
+        PlaceDebuffs()
+        debuffs.room:Show()
+        ReadDebuffs()
+    end,
+    off = function()
+        debuffs.room:Hide()
+        for _, b in ipairs(debuffs.buttons) do
+            b.frame:Hide()
+            ClearTime(b)
+        end
+    end,
+    -- Placed again by the layout (out of a fight): the timers' side may have changed.
+    placed = function()
+        local limit = debuffs.limit
+        PlaceDebuffs()
+        if debuffs.limit ~= limit then ReadDebuffs() end
+    end,
+    events = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED" },
+    unitEvents = { target = { "UNIT_AURA" } },
+    onEvent = function(event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            debuffs.hiddenSaid = false
+            return
+        end
+        ReadDebuffs()
+    end,
+})
