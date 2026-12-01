@@ -123,6 +123,21 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**0.24.0, what the slim bars lost, QuestieDB 1.1.7 and the leftovers, built 2026-11-30, not yet
+tested on a device** (branch `batch-0.24.0`, on top of 0.23.0): fourteen new rows under a "0.24.0"
+heading on the Controller tab, all Off by default, with their own "Turn all on" and "Turn all off"
+and a third login line in the Debug log. Eleven rows bring back on the slim bars what the game's
+own unit frames show (combo points, pet happiness, the aggro edge, elite / rare / level colour,
+the PvP flag, the raid marker / quest boss / "Dead", the cast bar's icon and shield, pet power and
+attacking, a shaman's totems with a tap guard over the game's hidden totem buttons, the in-combat
+and other states with the druid mana strip, and your debuffs on the target). The others: a
+QuestieDB warning when it is missing, the game's bars above the map while our spell pictures are
+off, and stepping aside while the game's Gamepad UI is off. Without a row: the QuestieDB 1.1.7
+data and two Debug log lines for the open faults (a chat channel pick, Controller layout off).
+Installing it changes nothing until a row is turned On. Waiting for the device test:
+`docs/TESTING.md` 39. Unproven off the device: `docs/ARCHITECTURE.md` ("Unverified API") and the
+spec's "As built" (`2026-11-30-0.24.0-batch.md`).
+
 **0.23.0, from the owner's test of 0.22.0, built 2026-11-30, not yet tested on a device**
 (branch `batch-0.23.0`, on top of 0.22.0): three new rows under a "0.23.0" heading on the
 Controller tab, all Off by default, with their own "Turn all on" and "Turn all off" and a second

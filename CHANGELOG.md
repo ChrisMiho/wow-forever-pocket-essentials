@@ -4,6 +4,98 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.24.0] - 2026-11-30
+
+Forty-fourth test build: what the slim bars lost, QuestieDB 1.1.7, and the
+leftovers. Fourteen new rows. **Every new row starts Off, so installing this
+changes nothing on screen until you turn a row On. Not yet tested on a
+device.** Spec `docs/superpowers/specs/2026-11-30-0.24.0-batch.md` (with "As
+built"). It sits on top of 0.23.0.
+
+### Added
+
+- **A "0.24.0" heading under the 0.23.0 rows** on the Controller tab, with its
+  own **Turn all on** and **Turn all off**, and a third line in the Debug log
+  at every login: `batch: 0.24.0 rows: b24Questie=off b24Combo=off ...` (every
+  row).
+- **QuestieDB warning.** When QuestieDB is missing or switched off (or too old
+  or too new for us), one chat line at login says that Quest icons and the
+  Quest arrow need it and where to get it, and the settings say where too.
+- **Combo points.** Five small red points just past the target bar's inner
+  end, for a rogue, or a druid in cat form. Nobody else gets them.
+- **Pet happiness.** A hunter's pet face just past the pet bar's inner end,
+  with its tooltip (happiness, loyalty, diet). Hunters only.
+- **Aggro edge.** Your bar and your pet's bar get the game's yellow, orange or
+  red edge while monsters are on you or your pet.
+- **Elite, rare and level colour.** A gold edge on the target bar for an
+  elite, silver for a rare, and a thicker one for a boss or a rare elite; the
+  target's level in the game's difficulty colour; a neutral monster's bar
+  yellow instead of red.
+- **PvP flag.** Your faction's small circle past your bar while you are
+  flagged (the free-for-all mark in a free-for-all zone), and the same for a
+  flagged player target, by the target bar's outer end.
+- **Raid marker, quest boss, Dead.** The target's raid marker and the quest
+  boss mark past the target bar's outer end, and "Dead" in place of the
+  health number.
+- **Cast bar icon and shield.** The target's cast bar starts with the spell's
+  picture; a cast that cannot be interrupted turns the bar grey with a small
+  shield at its end.
+- **Pet power and attacking.** A thin focus or mana strip along the pet bar's
+  bottom, and a red edge that pulses while the pet attacks. Hunters and
+  warlocks.
+- **Totems.** A shaman's four totems in the pet's row, each with its picture
+  and the time left; an empty slot is faint. The game's hidden totem buttons
+  under your bar get a tap guard, so a tap there can no longer destroy a
+  totem. Shamans only.
+- **In combat and other states.** Crossed swords where the zzz goes while you
+  are in a fight (the zzz hides); "Unconscious", "Ghost" or "Dead" in place of
+  the number, with the game's tint for a player; an offline friendly player
+  grey; a druid's mana as a thin strip under your bar in cat or bear form.
+- **Your debuffs on the target.** Your own debuffs above the target bar, each
+  with its dark time sweep and stack count: one row of six, a second row
+  above for more (one row while the game's buff timer bars stand on the
+  right).
+- **The game's bars above the map (reload).** If our spell pictures are ever
+  off, the game's four bars stand in a block of four just above the map, so
+  every spell's wheel fits on the screen. Nothing changes while our pictures
+  show.
+- **Step aside without the Gamepad UI.** With the game's own Gamepad UI box
+  off, Pocket Essentials puts its controller screen away (your own layout
+  back, no slim bars, no spell pictures, the map and chat as the game has
+  them) and says so in chat once; with the box on again it all comes back.
+  Your switches stay as you saved them.
+- **Two Debug log lines for open faults.** When you pick a chat channel:
+  `chat: picked <channel>, box already open yes/no, A lent yes/no`. When
+  Controller layout is switched off: `layout off: remembered "<name>" ...`,
+  naming the layout it goes back to.
+
+### Changed
+
+- **QuestieDB 1.1.7** is the quest data in the GitHub zip (was 1.1.1): 6,087
+  quests, 5,950 with spots on the map. It ships one data file instead of two
+  identical ones, so the zip is about 18 MB smaller. Quest icons may show
+  fewer spots for some monsters (QuestieDB thinned them out).
+- **Menu arrows, always** (0.22.0 row): the chat window keeps room for the
+  arrows only when its list scrolls, not on a short list.
+
+### Notes
+
+- With every 0.24.0 row Off, the game calls and the screen are 0.23.0's. The
+  QuestieDB data (1.1.7) and the two log lines above, written only while the
+  Debug log is on, are the only differences.
+- The marks only show with Slim bars On; with Slim bars off the game's own
+  frames show all of this, and the log says so once for each row.
+- The kind edge is drawn inside the target bar, as a thicker edge for a boss,
+  because there is no room for the game's wings outside it.
+- The game's bars above the map stand a little further left and closer
+  together (4 apart, not 8) than the spec said, so they clear the game's
+  tooltip at Spell panel sizes 110% and 120%.
+- Small Arrange moves can put a mark on another piece (the PvP mark on the
+  LB+LT prompt, the combo points on the RB+RT prompt at 120%, your debuffs
+  under the buff timer bars); Arrange warns.
+- For the technically minded: every new game call not proven on the device
+  is listed in `docs/ARCHITECTURE.md` with its worst case.
+
 ## [0.23.0] - 2026-11-30
 
 Forty-third test build, from your test of 0.22.0. Three new rows and fixes to

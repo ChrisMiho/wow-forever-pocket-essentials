@@ -839,7 +839,7 @@ Plan.BarSpots = BarSpots
 -- bottom centre. Every spell's wheel fits: a bar's centre needs about 98 up (see WHEELS).
 -- The spec's x of -104 and 112 (8 apart) put the right bars 8 into the game's tooltip with Slim
 -- bars Off at Spell panel sizes 110% and 120% (it reaches in to 207.7); the block is the width
--- between the chat's right edge (-215.7) and the tooltip's left (207.7), so it sits 1.7 in on each side (420 wide in a 423.3 gap).
+-- between the chat's right edge (-215.7) and the tooltip's left (207.7), so it sits 1.7 in on each side (420 wide in a 423.4 gap).
 Plan.FULL_HIGH = {
     top = { x = -110, y = 385, s = 1 },
     left = { x = -110, y = 290, s = 1 },
