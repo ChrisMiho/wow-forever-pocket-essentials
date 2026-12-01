@@ -1208,4 +1208,28 @@ test("questie 0.24: the row turned On with QuestieDB found prints nothing", func
     c:assertClean()
 end)
 
+-- Final review 1 (B1): a hidden style is never compared, not even with nil. The stand-in's secret
+-- cannot catch an equality test (a Lua table's __eq never runs against nil), so this one is an FFI
+-- value whose __eq raises for any comparison, and issecretvalue knows it.
+test("gamepad UI: a hidden style is tested as hidden before anything compares it", function()
+    local c, PE = T.new()
+    local ffi = require("ffi")
+    pcall(ffi.cdef, "typedef struct { int v; } pe_test_hidden_style;")
+    local Hidden = ffi.metatype("pe_test_hidden_style", { __eq = function() error("a hidden style was compared") end })
+    local style = Hidden(1)
+    local realIs = c.env.issecretvalue
+    rawset(c.env, "issecretvalue", function(v)
+        if type(v) == "cdata" then return true end
+        return realIs(v)
+    end)
+    rawset(c.env.C_InputInterfaceStyle, "GetCurrentStyle", function() return style end)
+    local ok, on = pcall(PE.GamepadUI, PE)
+    check(ok, "PE:GamepadUI raised: " .. tostring(on))
+    eq(on, false, "PE:GamepadUI")
+    local ok2, state = pcall(PE.GamepadUIState, PE)
+    check(ok2, "PE:GamepadUIState raised: " .. tostring(state))
+    eq(state, "unknown", "PE:GamepadUIState")
+    rawset(c.env, "issecretvalue", realIs)
+end)
+
 return { known = KNOWN_FAILURES }

@@ -690,7 +690,7 @@ function Client.new(opts)
         if secret then real = c.secretValue[value] end
         if type(real) ~= "boolean" then error("SetAlphaFromBoolean(): boolean expected", 2) end
         local st = St(self)
-        st.alphaBool = { value = value, secret = secret }
+        st.alphaBool = { value = value, secret = secret, ifTrue = ifTrue, ifFalse = ifFalse }
         st.alphaBoolCalls = (st.alphaBoolCalls or 0) + 1
         st.alpha = real and (ifTrue or 1) or (ifFalse or 0)
     end

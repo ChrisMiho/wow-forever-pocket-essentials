@@ -618,7 +618,8 @@ function PE:GamepadUI()
         return false
     end
     local ok, style = pcall(C_InputInterfaceStyle.GetCurrentStyle)
-    if not ok or style == nil or (issecretvalue and issecretvalue(style)) then return false end
+    -- The hidden test first: a hidden value is never compared, not even with nil.
+    if not ok or (issecretvalue and issecretvalue(style)) or style == nil then return false end
     return style == Enum.InputDeviceInterfaceType.Gamepad
 end
 
@@ -632,7 +633,7 @@ function PE:GamepadUIState()
         return "unknown"
     end
     local ok, style = pcall(C_InputInterfaceStyle.GetCurrentStyle)
-    if not ok or style == nil or (issecretvalue and issecretvalue(style)) then return "unknown" end
+    if not ok or (issecretvalue and issecretvalue(style)) or style == nil then return "unknown" end
     return style == Enum.InputDeviceInterfaceType.Gamepad and "on" or "off"
 end
 

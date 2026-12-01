@@ -4933,7 +4933,7 @@ mod = PE:RegisterModule({
                 Begin(false)
             end
             -- 0.24.0 (row b24StepAside): a step aside put our layout away; it comes back.
-            if CharDB().ctrlAside then PE:RunOutOfCombat("ctrlLayout:asideBack", Snap.AsideBack) end
+            if CharDB() and CharDB().ctrlAside then PE:RunOutOfCombat("ctrlLayout:asideBack", Snap.AsideBack) end
         else
             -- This character's login check, or a switch-on: Settle, once the character's
             -- name and Edit Mode's layouts are known. 0.24.0: the step back (Core) starts the

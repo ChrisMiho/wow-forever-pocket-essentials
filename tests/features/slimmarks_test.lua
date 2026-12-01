@@ -1847,6 +1847,8 @@ test("pvp: your flag through SetAlphaFromBoolean with a secret value; the free-f
     eq(t.atlas, ALLIANCE)
     eq(t.alpha, 0, "not flagged")
     eq(t.alphaBool and t.alphaBool.value, false)
+    -- Final review 1 (B2): the alphas given, as the cast's shield does.
+    eq({ t.alphaBool.ifTrue, t.alphaBool.ifFalse }, { 1, 0 }, "the alphas given")
     eq(noted(c, "pvp: player not"), 1)
     local shows = stOf(c, mark).showCalls
     c.world.units.player.pvp = true

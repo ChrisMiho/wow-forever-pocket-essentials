@@ -1513,7 +1513,7 @@ local function ReadPvp(unit)
     -- The flag as the game gave it (it may be hidden) straight into the alpha; nothing here tests
     -- it. A refusal leaves the mark as it was.
     local hidden = IsSecret(flagged)
-    local set, err = pcall(tex.SetAlphaFromBoolean, tex, flagged)
+    local set, err = pcall(tex.SetAlphaFromBoolean, tex, flagged, 1, 0)
     if not set then Once("pvp: the mark could not take the flag (it stays as it was): " .. tostring(err)) end
     if hidden then return SayPvp(unit, "hidden by the game") end
     SayPvp(unit, flagged == true and "flagged" or "not")
