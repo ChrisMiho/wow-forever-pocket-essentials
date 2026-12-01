@@ -960,6 +960,8 @@ function Client.new(opts)
         if world.durationObjectRefused then
             error("SetCooldownFromDurationObject(): Secret values are only allowed during untainted execution", 2)
         end
+        -- A hidden duration object (0.24.0, the totems) is taken as it came; what it stands for decides.
+        if world.secrets[object] then object = c.secretValue[object] end
         if type(object) ~= "table" then error("SetCooldownFromDurationObject(): duration object expected", 2) end
         local st = St(self)
         if (object.duration or 0) <= 0 and clearIfZero ~= false then
@@ -2876,10 +2878,10 @@ function Client.new(opts)
         if name ~= nil and type(name) ~= "string" then error("CreateFrame(): name must be a string", 2) end
         local w = CreateWidget(kind, name, parent)
         if kind == "Cooldown" then
-            -- Every call is recorded in c.cdCalls. The face pictures never call it (they get the
-            -- game's secret numbers); 0.24.0's totems do, with plain numbers only. A secret number
-            -- raises, as the game refuses one from addon code (FrameAPICooldownDocumentation.lua:281,
-            -- "AllowedWhenUntainted"). rec.cooldown = { start =, duration = }.
+            -- Present although the addon must never call it (documented as protected,
+            -- FrameAPICooldownDocumentation.lua:281; refused with the game's secret numbers): a
+            -- call is recorded in c.cdCalls, so a test can see that none was made. A secret number
+            -- raises, as the game refuses one from addon code. rec.cooldown = { start =, duration = }.
             rawset(w, "SetCooldown", function(self, start, duration)
                 c.cdCalls[#c.cdCalls + 1] = { frame = self, method = "SetCooldown", args = Pack(start, duration) }
                 if world.secrets[start] or world.secrets[duration] then
@@ -3000,6 +3002,20 @@ function Client.new(opts)
             local t = world.totems[slot]
             if not t then return S(false), S(""), S(0), S(0), S(0), S(1), S(0) end
             return S(true), S(t.name or "Totem"), S(t.start or 0), S(t.duration or 0), S(t.icon or 0), S(1), S(t.spellID or 0)
+        end, true)
+    end
+    -- TotemDocumentation.lua:44-57: the slot's duration object, { duration = seconds } as the
+    -- stand-in's duration objects are (C_ActionBar.GetActionCooldownDuration below); a slot with
+    -- no totem gives a zero one. world.totemDurationHidden: a secret value; world.totemDurationNil:
+    -- nothing (a plain nil).
+    if snap.global.GetTotemDuration then
+        Global("GetTotemDuration", function(slot)
+            if world.unitCallFails.GetTotemDuration then error("GetTotemDuration failed", 2) end
+            if world.totemDurationNil then return nil end
+            local t = world.totems[slot]
+            local object = { duration = t and t.duration or 0, start = t and t.start or 0 }
+            if world.totemDurationHidden then return c:secret(object) end
+            return object
         end, true)
     end
     -- :828-852 and :870-894. Nothing while the unit casts nothing. isTradeskill (the sixth answer)

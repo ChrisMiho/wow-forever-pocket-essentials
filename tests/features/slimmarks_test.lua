@@ -713,9 +713,13 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     eq(stOf(c, iconOf(c, slots[1])).texture, 135825)
     local cd1 = cooldownOf(c, slots[1])
     local calls = cdCallsOf(c, cd1)
-    eq(calls[#calls].method, "SetCooldown")
-    eq({ calls[#calls].args[1], calls[#calls].args[2] }, { 1000, 60 })
+    eq(calls[#calls].method, "SetCooldownFromDurationObject")
+    eq(calls[#calls].args[1], { duration = 60, start = 1000 }, "the slot's duration object")
+    eq(#c:callsTo("GetTotemDuration"), 2, "asked for each totem")
+    eq(c:callsTo("GetTotemDuration")[1].args[1], 1)
     eq(cd1:IsShown(), true)
+    -- Cooldown:SetCooldown (documented as protected) is never called.
+    for _, call in ipairs(c.cdCalls) do check(call.method ~= "SetCooldown", "SetCooldown was called") end
     eq(stOf(c, slots[2]).alpha, 0.25, "an empty slot is faint")
     eq(stOf(c, iconOf(c, slots[2])).texture, nil)
     eq(cooldownOf(c, slots[2]):IsShown(), false)
@@ -749,6 +753,27 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     eq(noted(c, "totems: hidden by the game"), 1)
     eq(stOf(c, slots[2]).alpha, 1, "a hidden slot changed")
     c.world.totemsHidden = false
+    -- A hidden duration object goes in as it came, the very same value.
+    c.world.totemDurationHidden = true
+    totemsAt(c, { [1] = searing() })
+    local last = cdCallsOf(c, cd1)
+    last = last[#last]
+    eq(last.method, "SetCooldownFromDurationObject")
+    check(c.world.secrets[last.args[1]], "the duration object is not the game's hidden one")
+    eq(c.secretValue[last.args[1]].duration, 60)
+    eq(cd1:IsShown(), true)
+    c.world.totemDurationHidden = false
+    -- No duration object at all: the time is cleared, said once; the totem still shows.
+    c.world.totemDurationNil = true
+    local before = #cdCallsOf(c, cd1)
+    totemsAt(c, { [1] = searing() })
+    local after = cdCallsOf(c, cd1)
+    eq(#after, before + 1)
+    eq(after[#after].method, "Clear", "a nil was passed on")
+    eq(stOf(c, slots[1]).alpha, 1)
+    eq(noted(c, "totems: a totem's time could not be shown"), 1)
+    c.world.totemDurationNil = false
+    for _, call in ipairs(c.cdCalls) do check(call.method ~= "SetCooldown", "SetCooldown was called") end
     -- A hunter or a warlock: nothing made.
     for _, class in ipairs({ "HUNTER", "WARLOCK" }) do
         local c2, PE2, Slim2 = petClient(class, { b24Totems = 1 })

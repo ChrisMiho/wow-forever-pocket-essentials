@@ -314,10 +314,13 @@ end
 --     duration, icon; hidden while the slot is) on PLAYER_TOTEM_UPDATE
 --     (DOC/SpellBookDocumentation.lua:873) and PLAYER_ENTERING_WORLD (DOC/SystemDocumentation.lua:136).
 --     The time left: a Cooldown of ours from CooldownFrameTemplate
---     (Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3) given SetCooldown(start, duration)
---     (DOC/FrameAPICooldownDocumentation.lua:281), as the game's own totem button does
---     (U/Mainline/TotemFrame.lua:82-93); the game counts the time. Its numbers on:
---     SetHideCountdownNumbers (:461). No totem: Clear (:10).
+--     (Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3) given the slot's duration object,
+--     GetTotemDuration(slot) (DOC/TotemDocumentation.lua:44-57, a LuaDurationObject), with
+--     SetCooldownFromDurationObject (DOC/FrameAPICooldownDocumentation.lua:308), the call the
+--     face pictures use and the device allowed in a fight on our frame (FaceBars.lua). The game's
+--     own totem button uses SetCooldown with the numbers (U/Mainline/TotemFrame.lua:82-93); that
+--     one is documented as protected (:281) and is never called here. The game counts the time.
+--     Its numbers on: SetHideCountdownNumbers (:461). No totem: Clear (:10).
 --   * The tap guard: the game's totem buttons (U/Mainline/TotemFrame.xml:3-55, 37 by 37; a right
 --     tap destroys a totem, TotemFrame.lua:61-68) sit in TotemFrame (:56-71), laid out in
 --     PlayerBottomManagedFrameContainer (U/Mainline/PlayerFrame.xml:477-483, fixedWidth 160,
@@ -607,17 +610,21 @@ end
 local function ReadTotems()
     local up, hidden = 0, false
     for i, slot in ipairs(totems.slots) do
-        local ok, have, _, start, duration, icon = Game(GetTotemInfo, i)
+        local ok, have, _, _, _, icon = Game(GetTotemInfo, i)
         if not ok or IsSecret(have) then
             hidden = true -- the slot is left as it was
         elseif have == true then
             up = up + 1
             slot.frame:SetAlpha(1)
             pcall(slot.icon.SetTexture, slot.icon, icon)
+            -- The game's duration object straight into our Cooldown, as FaceBars.lua does (it may
+            -- be a hidden value; only a plain nil is not passed).
             local set = false
-            if slot.cd and PlainNumber(start) and PlainNumber(duration) and duration > 0 then
-                set = pcall(slot.cd.SetCooldown, slot.cd, start, duration)
-                if set then slot.cd:Show() end
+            if slot.cd then
+                local okDur, object = Game(GetTotemDuration, i)
+                if okDur and (IsSecret(object) or object ~= nil) then
+                    set = pcall(slot.cd.SetCooldownFromDurationObject, slot.cd, object)
+                end
             end
             if not set then
                 if slot.cd then pcall(slot.cd.Clear, slot.cd) end
@@ -712,7 +719,7 @@ Marks["Part"]({
             icon:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
             local ok, cd = pcall(CreateFrame, "Cooldown", nil, f, "CooldownFrameTemplate")
             if not ok or type(cd) ~= "table" then ok, cd = pcall(CreateFrame, "Cooldown", nil, f) end
-            if not ok or type(cd) ~= "table" or type(cd.SetCooldown) ~= "function" then
+            if not ok or type(cd) ~= "table" or type(cd.SetCooldownFromDurationObject) ~= "function" then
                 cd = nil
                 Once("totems: no Cooldown frame on this client, the time left is not shown")
             else
