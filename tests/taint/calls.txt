@@ -523,3 +523,4 @@ tooltip	addons/PocketEssentials/ControllerLayout.lua	engine	never called: the st
 up	*	engine	never called: a plain string, or a field of the addon's own tables that is read
 up	addons/PocketEssentials/Settings.lua	ours	a field of the addon's own number-control table holding its own function (Chat.lua's text size row), passed on to Step
 update	probe/PocketProbe/Perf.lua	engine	the C global UpdateAddOnMemoryUsage kept in a local named update
+GetStatusBarTexture	addons/PocketEssentials/SlimMarks.lua	engine	the StatusBar widget's own engine method on our cast bar (SimpleStatusBarAPIDocumentation.lua:136-147); Blizzard's DamageMeterEntryMixin:GetStatusBarTexture is another object's method and is never reached

@@ -72,7 +72,7 @@ local M_OBJECT = list("GetParent IsForbidden")
 local M_SCRIPT_REGION = list([[Show Hide SetShown IsShown IsVisible GetWidth GetHeight GetCenter GetTop
     GetBottom GetLeft GetRight EnableMouse EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
     SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints]])
-local M_REGION = list("GetAlpha SetAlpha SetAlphaFromBoolean GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
+local M_REGION = list("GetAlpha SetAlpha SetAlphaFromBoolean SetVertexColorFromBoolean GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
 local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures SetSpriteSheetCell")
 local M_LINE = list("SetColorTexture SetTexture SetStartPoint SetEndPoint SetThickness")
 local M_FONT_INSTANCE = list("SetFont GetFont SetFontObject SetTextColor SetShadowColor SetShadowOffset SetJustifyH SetJustifyV")
@@ -90,7 +90,7 @@ local M_MINIMAP = list([[GetZoom SetMaskTexture SetQuestBlobInsideAlpha SetQuest
 -- CreateFrame below, so that a call is recorded rather than raising).
 local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge SetSwipeTexture SetSwipeColor")
 -- SimpleStatusBarAPIDocumentation.lua:229, 282, 318, 355 (0.17.0, the slim bars).
-local M_STATUSBAR = list("SetMinMaxValues SetValue SetStatusBarTexture SetStatusBarColor")
+local M_STATUSBAR = list("SetMinMaxValues SetValue SetStatusBarTexture SetStatusBarColor GetStatusBarTexture")
 -- SimpleAnimGroupAPIDocumentation.lua:316 SetLooping (0.24.0, the pet's attack pulse).
 local M_ANIMGROUP = list("CreateAnimation Play Stop SetToFinalAlpha SetLooping SetScript GetScript HookScript GetParent IsForbidden")
 local M_ANIM = list("SetFromAlpha SetToAlpha SetDuration Play Stop SetScript GetScript HookScript GetParent IsForbidden")
@@ -679,6 +679,23 @@ function Client.new(opts)
         st.alphaBoolCalls = (st.alphaBoolCalls or 0) + 1
         st.alpha = real and (ifTrue or 1) or (ifFalse or 0)
     end
+    -- 0.24.0, SimpleRegionAPIDocumentation.lua:205-216: (value, colorIfTrue, colorIfFalse), the
+    -- colours { r, g, b, a } tables; takes a secret value from an addon (AllowedWhenTainted). Kept in
+    -- st.vertexBool = { value = as it came, secret, ifTrue, ifFalse }; st.vertexColor is what it
+    -- stands for. A value that is not a boolean raises. world.vertexBoolRefused: it raises.
+    function METHODS:SetVertexColorFromBoolean(value, ifTrue, ifFalse)
+        if world.vertexBoolRefused then error("SetVertexColorFromBoolean(): refused", 2) end
+        local secret = value ~= nil and world.secrets[value] == true
+        local real = value
+        if secret then real = c.secretValue[value] end
+        if type(real) ~= "boolean" then error("SetVertexColorFromBoolean(): boolean expected", 2) end
+        if type(ifTrue) ~= "table" or type(ifFalse) ~= "table" then error("SetVertexColorFromBoolean(): colour expected", 2) end
+        local st = St(self)
+        st.vertexBool = { value = value, secret = secret, ifTrue = ifTrue, ifFalse = ifFalse }
+        st.vertexBoolCalls = (st.vertexBoolCalls or 0) + 1
+        local pick = real and ifTrue or ifFalse
+        st.vertexColor = { pick.r, pick.g, pick.b, pick.a or 1 }
+    end
     function METHODS:GetScale() return St(self).scale end
     function METHODS:SetScale(s)
         CheckNumber(s, "SetScale()")
@@ -698,6 +715,13 @@ function Client.new(opts)
         st.color, st.texture = { r, g, b, a or 1 }, nil
     end
     function METHODS:SetTexture(path)
+        -- A secret texture goes in as it came (SimpleTextureBaseAPIDocumentation.lua:604-606,
+        -- AllowedWhenTainted); world.textureRefusesSecrets: it raises.
+        if path ~= nil and world.secrets[path] then
+            if world.textureRefusesSecrets then error("SetTexture(): Secret values are only allowed during untainted execution", 2) end
+            St(self).texture = path
+            return true
+        end
         if path ~= nil and type(path) ~= "string" and type(path) ~= "number" then
             error("SetTexture(): file path or file id expected", 2)
         end
@@ -1091,7 +1115,19 @@ function Client.new(opts)
         CheckNumber(r, "SetStatusBarColor()")
         CheckNumber(g, "SetStatusBarColor()")
         CheckNumber(b, "SetStatusBarColor()")
-        St(self).barColor = { r, g, b, a or 1 }
+        local st = St(self)
+        st.barColor = { r, g, b, a or 1 }
+        -- The engine tints the bar's own texture with it: a colour set by SetVertexColorFromBoolean goes.
+        if st.barTex then
+            local ts = St(st.barTex)
+            ts.vertexBool, ts.vertexColor = nil, { r, g, b, a or 1 }
+        end
+    end
+    -- SimpleStatusBarAPIDocumentation.lua:136-147: the bar's own fill texture (made at the first ask).
+    function METHODS:GetStatusBarTexture()
+        local st = St(self)
+        if not st.barTex then st.barTex = CreateWidget("Texture", nil, self, { layer = "ARTWORK", level = 3 }) end
+        return st.barTex
     end
 
     -- Per-type method tables, limited to the allowed names.
@@ -3201,15 +3237,15 @@ function Client.new(opts)
         local u = world.units[unit]
         local k = u and u.cast
         if not k or k.channel then return end
-        return Hid(k.text), Hid(k.text), Hid(136243), Hid(k.startMs), Hid(k.endMs), k.trade == true,
-            Hid("Cast-3-0"), Hid(false), Hid(133), nil, 0
+        return Hid(k.text), Hid(k.text), Hid(k.icon or 136243), Hid(k.startMs), Hid(k.endMs), k.trade == true,
+            Hid("Cast-3-0"), Hid(k.notInterruptible), Hid(133), nil, 0
     end)
     UnitFn("UnitChannelInfo", function(unit)
         local u = world.units[unit]
         local k = u and u.cast
         if not k or not k.channel then return end
-        return Hid(k.text), Hid(k.text), Hid(136243), Hid(k.startMs), Hid(k.endMs), k.trade == true,
-            Hid(false), Hid(5143), false, 0
+        return Hid(k.text), Hid(k.text), Hid(k.icon or 136243), Hid(k.startMs), Hid(k.endMs), k.trade == true,
+            Hid(k.notInterruptible), Hid(5143), false, 0
     end)
     Global("GetRealmName", function() return world.realm end)
     Global("CanMerchantRepair", function() return world.merchant.open and world.merchant.canRepair and true or false end)

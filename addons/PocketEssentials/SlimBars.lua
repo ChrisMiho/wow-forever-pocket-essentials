@@ -593,6 +593,7 @@ local function HideCast(why)
     cast.shown = false
     cast.bar:SetScript("OnUpdate", nil)
     cast.frame:Hide()
+    MarksCall("Cast", nil) -- 0.24.0: the icon, the shield and the grey go (SlimMarks.lua)
     Note("cast bar hidden: " .. tostring(why))
 end
 
@@ -609,6 +610,7 @@ local function RefreshCast(why)
     end
     CastTick()
     Widget("FontString:SetText (a spell's name)", cast.text, "SetText", text)
+    MarksCall("Cast", kind) -- 0.24.0: the icon, the shield and the grey (SlimMarks.lua)
     if not cast.shown then
         cast.shown = true
         cast.since = 0

@@ -2292,4 +2292,205 @@ test("states: an offline player target shows no word, also with b24Marks On", fu
     end
 end)
 
+
+---------------------------------------------------------------------------
+-- The target cast bar's icon and the grey "cannot be interrupted" look (row b24Cast)
+---------------------------------------------------------------------------
+
+local function castOf(c, extra)
+    local k = { text = "Fireball", startMs = c.now * 1000, endMs = c.now * 1000 + 3000 }
+    for key, v in pairs(extra or {}) do k[key] = v end
+    return k
+end
+
+-- Counts the asks of one of the game's functions: { n } (the stand-in does not log the unit reads).
+local function watch(c, name)
+    local real = rawget(c.env, name)
+    local seen = { n = 0 }
+    rawset(c.env, name, function(...)
+        seen.n = seen.n + 1
+        return real(...)
+    end)
+    return seen
+end
+
+-- A started client with a hostile target; extra (a table) makes it cast at once. Returns
+-- c, PE, Slim, the cast view and the cast's table.
+local function castClient(rows, extra)
+    local seen
+    local c, PE, Slim = targetClient("WARRIOR", rows, function(x) seen = watch(x, "UnitCastingInfo") end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    setTarget(c, hostile())
+    local k
+    if extra then
+        k = castOf(c, extra)
+        c.world.units.target.cast = k
+        c:fire("UNIT_SPELLCAST_START", "target", "Cast-3-0", 133)
+    end
+    return c, PE, Slim, Slim.view.cast, k, seen
+end
+
+local function textX(c, cast)
+    return stOf(c, cast.text).points[1].x
+end
+
+local function barTex(c, cast) return stOf(c, cast.bar:GetStatusBarTexture()) end
+
+local CAST_GOLD = { 0.90, 0.70, 0.10, 1 }
+
+test("cast: row Off, the cast bar is exactly 0.23.0's (text at 4, no icon, gold)", function()
+    local c, PE, Slim, cast, _, seen = castClient({}, {})
+    eq(marksOf(Slim).castIcon, nil, "an icon made with the row Off")
+    eq(marksOf(Slim).castShield, nil, "a shield made with the row Off")
+    eq(textX(c, cast), 4, "the text")
+    eq(stOf(c, cast.bar).barColor, CAST_GOLD, "the bar's colour")
+    eq(stOf(c, cast.bar).barTex, nil, "the fill texture was asked for")
+    eq(seen.n, 2, "the cast was read as 0.23.0 does: at the target and at the start, nothing more")
+    local _, names = eventsHeld(c)
+    check(not names.UNIT_SPELLCAST_INTERRUPTIBLE and not names.UNIT_SPELLCAST_NOT_INTERRUPTIBLE, "an event is held")
+    eq(rowLines(c, "^cast: "), 0, "a line with the row Off")
+    c:assertClean()
+end)
+
+test("cast: the icon at the start and the text after it; a hidden texture goes in as it came", function()
+    local c, PE, Slim, cast = castClient({ b24Cast = 1 }, { icon = 135812 })
+    local icon = marksOf(Slim).castIcon
+    check(icon ~= nil, "no icon")
+    eq(icon:IsShown(), true, "icon hidden")
+    eq(stOf(c, icon).texture, 135812, "the picture")
+    eq(textX(c, cast), 16, "the text starts after the icon (4 + 12)")
+    -- The icon sits at the cast bar's left end, as high as the bar.
+    local f, i = placeOf(c, cast.frame), placeOf(c, icon)
+    close(i[1], f[1], "icon's left")
+    close(i[3] - i[1], 12, "icon's width")
+    close(i[4] - i[2], 12, "icon's height")
+    -- A hidden texture: the very same value goes into SetTexture.
+    c.world.unitSecret = true
+    c:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+    eq(c.world.secrets[stOf(c, icon).texture], true, "the texture is not the game's hidden one")
+    eq(c.secretValue[stOf(c, icon).texture], 135812)
+    eq(icon:IsShown(), true)
+    -- A texture the widget refuses: said once, the icon hidden.
+    c.world.textureRefusesSecrets = true
+    c:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+    c:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+    eq(icon:IsShown(), false, "an icon with a refused texture")
+    eq(rowLines(c, "^cast: the icon was refused"), 1)
+    c:assertClean()
+end)
+
+test("cast: a cast that cannot be interrupted turns grey with the shield, through the two FromBoolean calls with a secret value", function()
+    local c, PE, Slim, cast = castClient({ b24Cast = 1 }, { notInterruptible = true })
+    local shield, tex = marksOf(Slim).castShield, barTex(c, cast)
+    eq(stOf(c, shield).atlas, "ui-castingbar-shield")
+    eq(stOf(c, shield).alpha, 1, "the shield")
+    eq(tex.vertexColor[1], 0.55, "grey")
+    eq(noted(c, "cast: icon set, interruptible no"), 1)
+    -- Interruptible: gold, no shield (a plain nil counts as false).
+    c.world.units.target.cast = castOf(c)
+    c:fire("UNIT_SPELLCAST_START", "target", "Cast-3-0", 133)
+    eq(stOf(c, shield).alpha, 0, "a shield on an interruptible cast")
+    eq(tex.vertexColor, CAST_GOLD, "gold")
+    eq(noted(c, "cast: icon set, interruptible yes"), 1)
+    -- Hidden: the same secret value into both calls, nothing compared.
+    c.world.unitSecret = true
+    c.world.units.target.cast = castOf(c, { notInterruptible = true })
+    c:fire("UNIT_SPELLCAST_START", "target", "Cast-3-0", 133)
+    eq(stOf(c, shield).alphaBool.secret, true, "the shield did not get a hidden value")
+    eq(tex.vertexBool.secret, true, "the bar did not get a hidden value")
+    eq(c.secretValue[tex.vertexBool.value], true)
+    eq(tex.vertexColor[1], 0.55, "grey")
+    eq(stOf(c, shield).alpha, 1)
+    eq(noted(c, "cast: icon set, interruptible hidden"), 1)
+    -- A refused call: said once, the bar gold again.
+    c.world.vertexBoolRefused = true
+    c:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+    c:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+    eq(rowLines(c, "^cast: the bar's grey was refused"), 1)
+    eq(stOf(c, cast.bar).barColor, CAST_GOLD, "gold when the grey is refused")
+    c.world.alphaBoolRefused = true
+    c:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+    eq(rowLines(c, "^cast: the shield's alpha was refused"), 1)
+    eq(shield:IsShown(), false)
+    c:assertClean()
+end)
+
+test("cast: the two interruptible events change it during the cast", function()
+    local c, PE, Slim, cast, k, seen = castClient({ b24Cast = 1 }, { notInterruptible = false })
+    local shield, tex = marksOf(Slim).castShield, barTex(c, cast)
+    eq(stOf(c, shield).alpha, 0)
+    k.notInterruptible = true
+    c:fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
+    eq(stOf(c, shield).alpha, 1, "the shield after NOT_INTERRUPTIBLE")
+    eq(tex.vertexColor[1], 0.55)
+    k.notInterruptible = false
+    c:fire("UNIT_SPELLCAST_INTERRUPTIBLE", "target")
+    eq(stOf(c, shield).alpha, 0, "the shield after INTERRUPTIBLE")
+    eq(tex.vertexColor, CAST_GOLD)
+    -- A channel: its own seventh answer.
+    c.world.units.target.cast = castOf(c, { channel = true, notInterruptible = true })
+    c:fire("UNIT_SPELLCAST_CHANNEL_START", "target", "Cast-3-0", 133)
+    eq(stOf(c, shield).alpha, 1, "a channel that cannot be interrupted")
+    -- No cast on the bar: the event reads nothing.
+    c.world.units.target.cast = nil
+    c:fire("UNIT_SPELLCAST_CHANNEL_STOP", "target", "Cast-3-0", 133)
+    eq(shield:IsShown(), false)
+    local before = seen.n
+    c:fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "target")
+    eq(seen.n, before, "the cast was read with no cast bar")
+    c:assertClean()
+end)
+
+test("cast: icon and shield lie inside the cast bar's rectangle", function()
+    local c, PE, Slim, cast = castClient({ b24Cast = 1 }, { notInterruptible = true })
+    local frame = placeOf(c, cast.frame)
+    within(placeOf(c, marksOf(Slim).castIcon), frame, "icon")
+    within(placeOf(c, marksOf(Slim).castShield), frame, "shield")
+    local s = placeOf(c, marksOf(Slim).castShield)
+    close(s[3], frame[3], "shield's right end")
+    -- No rectangle of their own in the layout's list.
+    for name in pairs(PE.LayoutPlan.SlimRects()) do
+        check(not name:find("cast icon") and not name:find("shield"), "a rectangle of its own: " .. name)
+    end
+    c:assertClean()
+end)
+
+test("cast: On, Off, On during a cast leaves gold and no shield", function()
+    local c, PE, Slim, cast, _, seen = castClient({ b24Cast = 1 }, { notInterruptible = true })
+    local icon, shield, tex = marksOf(Slim).castIcon, marksOf(Slim).castShield, barTex(c, cast)
+    eq(stOf(c, shield).alpha, 1)
+    setRow(PE, "b24Cast", false)
+    eq(shield:IsShown(), false, "the shield stays")
+    eq(icon:IsShown(), false, "the icon stays")
+    eq(stOf(c, cast.bar).barColor, CAST_GOLD, "the bar's colour")
+    eq(tex.vertexBool, nil, "the grey stays on the fill")
+    eq(tex.vertexColor, CAST_GOLD, "the fill is not gold")
+    eq(textX(c, cast), 4, "the text")
+    local _, names = eventsHeld(c)
+    check(not names.UNIT_SPELLCAST_INTERRUPTIBLE, "an event is still held")
+    -- A cast event with the row Off: the bar's own one read, none of ours.
+    local before = seen.n
+    c:fire("UNIT_SPELLCAST_DELAYED", "target", "Cast-3-0", 133)
+    eq(seen.n, before + 1, "more than the bar's own read")
+    eq(shield:IsShown(), false, "the shield came back")
+    -- On again during the same cast: the look comes back.
+    setRow(PE, "b24Cast", true)
+    eq(stOf(c, shield).alpha, 1, "the shield on again")
+    eq(textX(c, cast), 16, "the text on again")
+    -- An interruptible cast: Off and On leaves it plain.
+    c.world.units.target.cast = castOf(c)
+    c:fire("UNIT_SPELLCAST_START", "target", "Cast-3-0", 133)
+    setRow(PE, "b24Cast", false)
+    setRow(PE, "b24Cast", true)
+    eq(stOf(c, shield).alpha, 0, "a shield on an interruptible cast")
+    eq(tex.vertexColor, CAST_GOLD)
+    -- The cast ends: nothing left.
+    c.world.units.target.cast = nil
+    c:fire("UNIT_SPELLCAST_STOP", "target", "Cast-3-0", 133)
+    eq(shield:IsShown(), false)
+    eq(icon:IsShown(), false)
+    eq(stOf(c, cast.bar).barColor, CAST_GOLD)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

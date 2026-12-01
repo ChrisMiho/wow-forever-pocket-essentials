@@ -85,6 +85,7 @@ GetRight	Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua:34
 GetScale	Blizzard_AccessibilityTemplates/TextSizeManager.lua:72
 GetScript	Blizzard_PrivateAurasUI/Blizzard_PrivateAurasUI.lua:319
 GetSetting	Blizzard_Settings_Shared/Blizzard_SettingControls.lua:271
+GetStatusBarTexture	Blizzard_DamageMeter/DamageMeterEntry.lua:11
 GetSuperTrackedQuestID	Blizzard_FrameXMLUtil/Mainline/Blizzard_QuestSuperTracking.lua:66
 GetText	Blizzard_Menu/MenuTemplates.lua:727
 GetTexture	Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookItem.lua:137
@@ -441,8 +442,10 @@ CancelGuided	-
 CancelReload	-
 Card	-
 Carry	-
+Cast	-
 CastBar	-
 CastInfo	-
+CastSaid	-
 CastTick	-
 Cell	-
 CenterDisc	-
@@ -477,6 +480,7 @@ CleanDone	-
 CleanList	-
 CleanName	-
 CleanOtherErrors	-
+ClearCastLook	-
 ClearCooldown	-
 ClearDebug	-
 ClearErrors	-
@@ -1357,6 +1361,7 @@ ReadAggro	-
 ReadAllDim	-
 ReadApi	-
 ReadCVar	-
+ReadCastLook	-
 ReadCombo	-
 ReadDead	-
 ReadDim	-
@@ -1592,6 +1597,7 @@ SetToAlpha	-
 SetToFinalAlpha	-
 SetTurn	-
 SetUISetting	-
+SetVertexColorFromBoolean	-
 SetVerticalScroll	-
 SetWhy	-
 SetWordWrap	-
@@ -1615,6 +1621,7 @@ Shoulders	-
 ShowBar	-
 ShowBig	-
 ShowBox	-
+ShowCastLook	-
 ShowDistance	-
 ShowEmpty	-
 ShowEmptyBars	-
@@ -2051,6 +2058,7 @@ canRepair	-
 card	-
 cards	-
 cast	-
+castIcon	-
 casting	-
 casts	-
 cd	-
@@ -2630,6 +2638,7 @@ setter	-
 settings	-
 setup	-
 shape	-
+shield	-
 short	-
 shortcuts	-
 shortcutsBar	-

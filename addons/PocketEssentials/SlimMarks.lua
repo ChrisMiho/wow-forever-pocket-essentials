@@ -1751,3 +1751,143 @@ TargetColour = function(unit, c)
     if unit ~= "target" then return c end
     return StatesColour(c) or NeutralColour(unit, c)
 end
+
+---------------------------------------------------------------------------
+-- The target cast bar's icon and the "cannot be interrupted" look (row b24Cast)
+--
+-- Where the facts come from (DOC/ = Blizzard_APIDocumentationGenerated/, G/ = Blizzard_UIPanels_Game/):
+--   * UnitCastingInfo (DOC/UnitDocumentation.lua:828-852): the third answer is the spell's picture
+--     and the eighth notInterruptible; UnitChannelInfo (:870-894): the third answer and the seventh.
+--     Either may be hidden in a fight (SecretWhenUnitSpellCastRestricted) and notInterruptible may
+--     be nothing. They go straight into the widgets: SetTexture takes a hidden value
+--     (DOC/SimpleTextureBaseAPIDocumentation.lua:604-606), SetAlphaFromBoolean
+--     (DOC/SimpleRegionAPIDocumentation.lua:134-145) and SetVertexColorFromBoolean (:205-216, both
+--     AllowedWhenTainted) take a hidden boolean. They are never compared or tested.
+--   * The shield: the atlas ui-castingbar-shield (G/Mainline/CastingBarFrame.xml:241, 415), shown by
+--     the game's own bar only for a cast that cannot be interrupted.
+--   * UNIT_SPELLCAST_INTERRUPTIBLE and _NOT_INTERRUPTIBLE (DOC/UnitDocumentation.lua:4759, 4769):
+--     the cast is read again.
+-- Both marks are drawn inside the cast bar's own rectangle (Plan.MARKS: no rectangle of their own):
+-- the icon at its left end, 12 by 12, and the shield at its right end. SlimBars.lua calls
+-- Marks.Cast(kind) each time it reads the target's cast and Marks.Cast(nil) when the bar hides.
+---------------------------------------------------------------------------
+
+local CAST_SIZE = 12                                    -- the cast bar's height (Plan.SLIM.cast.h)
+local CAST_TEXT_X = { off = 4, on = 4 + CAST_SIZE }     -- the cast text's left offset
+local SHIELD_ATLAS = "ui-castingbar-shield"
+local CAST_GREY = { r = 0.55, g = 0.55, b = 0.55, a = 1 } -- a cast that cannot be interrupted
+local cast = { icon = nil, shield = nil, bar = nil, text = nil, tex = nil, on = false, said = nil, gold = nil }
+
+-- The picture and notInterruptible of what the target casts now. kind: "cast", "channel" or nil
+-- (find out: the sixth answer, isTradeskill, is never hidden and is there exactly while a cast is,
+-- as SlimBars.lua decides it). Returns kind, picture, notInterruptible (nothing: no cast).
+local function ReadCastLook(kind)
+    if kind == nil or kind == "cast" then
+        local ok, _, _, picture, _, _, trade, _, notInterruptible = Game(UnitCastingInfo, "target")
+        if ok and (IsSecret(trade) or trade ~= nil) then return "cast", picture, notInterruptible end
+    end
+    if kind == nil or kind == "channel" then
+        local ok, _, _, picture, _, _, trade, notInterruptible = Game(UnitChannelInfo, "target")
+        if ok and (IsSecret(trade) or trade ~= nil) then return "channel", picture, notInterruptible end
+    end
+    return nil
+end
+
+-- A widget call that may be refused: said once, never swallowed.
+local function CastSaid(what, ok, err)
+    if not ok then Once("cast: " .. what .. " was refused: " .. tostring(err)) end
+    return ok
+end
+
+-- Nothing of ours on the bar: no icon, no shield, the bar's own gold.
+local function ClearCastLook()
+    cast.icon:Hide()
+    cast.shield:Hide()
+    local c = cast.gold
+    local bar = cast.bar
+    CastSaid("the bar's colour", pcall(bar.SetStatusBarColor, bar, c[1], c[2], c[3]))
+    cast.said = nil
+end
+
+local function ShowCastLook(kind)
+    local found, picture, notInterruptible = ReadCastLook(kind)
+    if not found then return ClearCastLook() end
+    local icon, shield = cast.icon, cast.shield
+    -- The picture goes in as it came; nothing at all hides the icon.
+    if Nothing(picture) then
+        cast.icon:Hide()
+    elseif CastSaid("the icon", pcall(icon.SetTexture, icon, picture)) then
+        cast.icon:Show()
+    else
+        cast.icon:Hide()
+    end
+    -- A cast that says nothing is one that can be interrupted.
+    local flag = notInterruptible
+    if Nothing(flag) then flag = false end
+    local hidden = IsSecret(flag)
+    if not hidden and type(flag) ~= "boolean" then flag = false end
+    if CastSaid("the shield's alpha", pcall(shield.SetAlphaFromBoolean, shield, flag, 1, 0)) then
+        cast.shield:Show()
+    else
+        cast.shield:Hide()
+    end
+    local gold = cast.gold
+    local fill = cast.tex
+    if not CastSaid("the bar's grey", pcall(fill.SetVertexColorFromBoolean, fill, flag,
+        CAST_GREY, { r = gold[1], g = gold[2], b = gold[3], a = 1 })) then
+        local bar = cast.bar
+        CastSaid("the bar's colour", pcall(bar.SetStatusBarColor, bar, gold[1], gold[2], gold[3]))
+    end
+    local word = hidden and "hidden" or (flag == true and "no" or "yes")
+    local line = "cast: icon set, interruptible " .. word
+    if cast.said ~= line then
+        cast.said = line
+        Note(line)
+    end
+end
+
+Marks["Part"]({
+    row = "b24Cast",
+    build = function(view)
+        local bar = view.cast and view.cast.bar
+        if not bar then return false end
+        -- Both on the bar (above its fill) and anchored to the cast bar's rectangle, its own height.
+        local frame = view.cast.frame
+        local icon = bar:CreateTexture(nil, "OVERLAY")
+        icon:SetSize(CAST_SIZE, CAST_SIZE)
+        icon:SetPoint("LEFT", frame, "LEFT", 0, 0)
+        icon:Hide()
+        local shield = bar:CreateTexture(nil, "OVERLAY")
+        shield:SetSize(CAST_SIZE, CAST_SIZE)
+        shield:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
+        shield:SetAtlas(SHIELD_ATLAS)
+        shield:Hide()
+        cast.icon, cast.shield, cast.bar, cast.text = icon, shield, bar, view.cast.text
+        cast.tex = bar:GetStatusBarTexture() -- DOC/SimpleStatusBarAPIDocumentation.lua:136-147
+        cast.gold = Bars()["COLOUR"].cast
+        view.marks.castIcon, view.marks.castShield = icon, shield
+    end,
+    on = function(view)
+        cast.on, cast.said = true, nil
+        cast.text:SetPoint("LEFT", cast.bar, "LEFT", CAST_TEXT_X.on, 0)
+        if view.cast.shown then ShowCastLook(nil) end
+    end,
+    off = function()
+        cast.on = false
+        cast.text:SetPoint("LEFT", cast.bar, "LEFT", CAST_TEXT_X.off, 0)
+        ClearCastLook()
+    end,
+    unitEvents = { target = { "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE" } },
+    onEvent = function()
+        local view = View()
+        if view and view.cast and view.cast.shown then ShowCastLook(nil) end
+    end,
+})
+
+-- 0.24.0 (row b24Cast): SlimBars.lua read the target's cast again: kind "cast" or "channel", or nil
+-- when the bar hides. With the row Off this answers at once and calls nothing of the game's.
+Marks["Cast"] = function(kind)
+    if not cast.on then return end
+    if kind == nil then return ClearCastLook() end
+    ShowCastLook(kind)
+end
