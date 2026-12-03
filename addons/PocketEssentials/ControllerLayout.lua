@@ -1025,7 +1025,7 @@ end
 --              small bars, the cast bar, the zzz, the debuff stack count
 --   combo      Marks at 16 (row b25Marks): the five gems, from the target bar's inner (left) end,
 --              `gap` above the bar's top. Your debuffs (row b25Debuffs) stand over this strip with
---              Marks at 16 Off too
+--              Marks at 16 Off too. `glow`: the circle behind each gem at 5 points (across)
 --   kind       the elite dragon, past the target bar's inner end (its right edge `gap` from the
 --              bar), centred on the bar
 --   pvp        your PvP mark at 16; targetPvp the target's, `gap` right of the quest-boss mark,
@@ -1046,7 +1046,7 @@ Plan.B25 = {
     bars = { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 },
         small = { w = 136, h = 22, gap = 3 } },
     text = { bar = 16, small = 16, cast = 16, rest = 16, count = 16 },
-    combo = { n = 5, size = 16, step = 18, gap = 3 },
+    combo = { n = 5, size = 16, step = 18, gap = 3, glow = 22 },
     kind = { w = 20, h = 16, gap = 3 },
     pvp = { w = 16, h = 16 },
     targetPvp = { w = 16, h = 16, gap = 3 },

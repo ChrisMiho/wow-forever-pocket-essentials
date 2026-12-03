@@ -3127,4 +3127,196 @@ test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 24"
     eq(stOf(c3, countOf(c3, debuffButtons(Slim3)[1])).font[2], 10)
 end)
 
+---------------------------------------------------------------------------
+-- 0.25.0 item 8: marks at 16 (row b25Marks) and the elite dragon
+---------------------------------------------------------------------------
+
+local CIRCLE = "Interface\\AddOns\\PocketEssentials\\Icons\\circle"
+local COMBO_LIT, COMBO_DARK = { 0.93, 0.16, 0.12, 1 }, { 0.11, 0.06, 0.05, 1 }
+
+-- The combo frame's circle textures of one size, in order of making.
+local function circlesOf(c, frame, size)
+    local out = {}
+    for _, t in ipairs(stOf(c, frame).regions) do
+        local r = placeOf(c, t)
+        if stOf(c, t).texture == CIRCLE and math.abs(r[3] - r[1] - size) < 1e-6 then out[#out + 1] = t end
+    end
+    return out
+end
+
+test("marks 0.25: combo gems are five 16 circles, 18 apart, lit 3 of 5, a glow only at 5, hidden at 0", function()
+    local c, PE, Slim = targetClient("ROGUE", { b24Combo = 1, b25Marks = 1 }, function(x) x.world.units.player.comboPoints = 3 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local frame = marksOf(Slim).combo
+    setTarget(c, hostile())
+    eq(frame:IsVisible(), true, "gems with 3 points")
+    local f = placeOf(c, frame)
+    sameRect(f, PE.LayoutPlan.SlimRects()["combo gems"], "the combo gems")
+    eq(comboBar(c, frame), nil, "the 0.24.0 StatusBar is made")
+    local gems, glows = circlesOf(c, frame, 16), circlesOf(c, frame, 22)
+    eq(#gems, 5, "gems")
+    eq(#glows, 5, "glows")
+    for i, g in ipairs(gems) do
+        local r = placeOf(c, g)
+        sameRect(r, { f[1] + (i - 1) * 18, f[2], f[1] + (i - 1) * 18 + 16, f[2] + 16 }, "gem " .. i)
+        eq(stOf(c, g).vertexColor, i <= 3 and COMBO_LIT or COMBO_DARK, "gem " .. i .. " colour")
+        local gl = placeOf(c, glows[i])
+        close((gl[1] + gl[3]) / 2, (r[1] + r[3]) / 2, "glow " .. i .. " centre x")
+        close((gl[2] + gl[4]) / 2, (r[2] + r[4]) / 2, "glow " .. i .. " centre y")
+        eq(glows[i]:IsShown(), false, "glow " .. i .. " at 3 points")
+    end
+    c.world.units.player.comboPoints = 5
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    for i, g in ipairs(gems) do
+        eq(stOf(c, g).vertexColor, COMBO_LIT, "gem " .. i .. " at 5")
+        eq(glows[i]:IsShown(), true, "glow " .. i .. " at 5")
+        eq(stOf(c, glows[i]).vertexColor, { 0.93, 0.16, 0.12, 0.5 }, "glow " .. i .. " colour")
+    end
+    c.world.units.player.comboPoints = 4
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(glows[1]:IsShown(), false, "glow at 4")
+    c.world.units.player.comboPoints = 0
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(frame:IsVisible(), false, "the row at 0 points")
+    c.world.units.player.comboPoints = 2
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(frame:IsVisible(), true, "the row at 2 points")
+    -- A hidden count: nothing is compared; the gems stay and one line says so.
+    c.world.unitSecret = true
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(rowLines(c, "^combo: the count is hidden by the game"), 1, "the hidden line, once")
+    eq(stOf(c, gems[2]).vertexColor, COMBO_LIT, "a hidden count moved a gem")
+    c.world.unitSecret = false
+    setTarget(c, nil)
+    eq(frame:IsVisible(), false, "gems with no target")
+    c:assertClean()
+end)
+
+-- The dragon frame's picture.
+local function dragonOf(c, Slim)
+    local frame = marksOf(Slim).kindMark
+    check(frame ~= nil, "no kind mark frame")
+    return frame, stOf(c, frame).regions[1]
+end
+
+test("marks 0.25: an elite shows the gold dragon, a rare elite the silver one, a rare none, a boss mob the gold one", function()
+    local c, PE, Slim, Marks = targetClient("WARRIOR", { b24Elite = 1, b25Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local frame, tex = dragonOf(c, Slim)
+    local function shows(kind, colour, what)
+        eq(frame:IsVisible(), true, what .. ": shown")
+        local t = stOf(c, tex)
+        check(t.texture:find("elite_dragon_" .. colour .. "$") ~= nil, what .. ": picture " .. tostring(t.texture))
+        eq({ tex:GetTexCoord() }, { 0, 0, 0, 1, 0.625, 0, 0.625, 1 }, what .. ": tex coord 0, 0.625, 0, 1")
+        local r = placeOf(c, frame)
+        close(r[3] - r[1], 20, what .. ": width")
+        close(r[4] - r[2], 16, what .. ": height")
+        sameRect(r, PE.LayoutPlan.SlimRects()["kind mark"], what .. ": the kind mark")
+        local tr = placeOf(c, tex)
+        sameRect(tr, r, what .. ": the picture fills it")
+    end
+    setTarget(c, hostile())
+    eq(frame:IsVisible(), false, "a normal monster")
+    setTarget(c, hostile({ classification = "elite" }))
+    shows("elite", "gold", "elite")
+    eq(noted(c, "marks: 16 or more; kind mark gold dragon (elite)"), 1)
+    setTarget(c, hostile({ classification = "rareelite" }))
+    shows("rareelite", "silver", "rare elite")
+    setTarget(c, hostile({ classification = "rare" }))
+    eq(frame:IsVisible(), false, "a rare")
+    setTarget(c, hostile({ classification = "worldboss" }))
+    shows("worldboss", "gold", "world boss")
+    setTarget(c, hostile({ boss = true }))
+    shows("boss", "gold", "a boss mob")
+    setTarget(c, hostile({ classification = "rareelite", boss = true }))
+    shows("boss", "gold", "a rare elite boss")
+    setTarget(c, nil)
+    eq(frame:IsVisible(), false, "no target")
+    eq({ Marks.KindMark("elite"), Marks.KindMark("worldboss"), Marks.KindMark("boss"), Marks.KindMark("rareelite"),
+        Marks.KindMark("rare"), Marks.KindMark("normal"), Marks.KindMark(nil) },
+        { "gold", "gold", "gold", "silver" }, "KindMark")
+    c:assertClean()
+end)
+
+test("marks 0.25: the kind edge is 3 on the target bar and 2 on the small bar, for every kind", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1, b24Aggro = 1, b25Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    for _, k in ipairs({ { "elite", GOLD }, { "rareelite", SILVER }, { "rare", SILVER }, { "worldboss", GOLD } }) do
+        setTarget(c, hostile({ classification = k[1] }))
+        edgeIs(c, Slim, 3, k[2], k[1])
+    end
+    setTarget(c, hostile({ boss = true }))
+    edgeIs(c, Slim, 3, GOLD, "boss")
+    -- The aggro edges: 3 on your bar, 2 on the pet's.
+    local aggro = marksOf(Slim).aggro
+    for unit, w in pairs({ player = 3, pet = 2 }) do
+        local least
+        for _, t in ipairs(stOf(c, aggro[unit]).regions) do
+            local r = placeOf(c, t)
+            local m = math.min(r[3] - r[1], r[4] - r[2])
+            least = least and math.min(least, m) or m
+        end
+        close(least, w, unit .. "'s edge")
+    end
+    c:assertClean()
+end)
+
+test("marks 0.25: the PvP marks are 16, the target's beside the quest boss mark", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24PvP = 1, b24Marks = 1, b25Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local mine, theirs, quest = marksOf(Slim).pvp, marksOf(Slim).targetPvp, marksOf(Slim).questBoss
+    local rects = PE.LayoutPlan.SlimRects()
+    local m, t, q = placeOf(c, mine), placeOf(c, theirs), placeOf(c, quest)
+    close(m[3] - m[1], 16, "yours, wide")
+    close(m[4] - m[2], 16, "yours, high")
+    close(t[3] - t[1], 16, "the target's, wide")
+    close(t[4] - t[2], 16, "the target's, high")
+    sameRect(m, rects["pvp mark"], "yours")
+    sameRect(t, rects["target pvp mark"], "the target's")
+    close(t[1], q[3] + 3, "the target's mark starts 3 past the quest boss mark")
+    close((t[2] + t[4]) / 2, (q[2] + q[4]) / 2, "level with it")
+    c:assertClean()
+end)
+
+test("marks 0.25: the cast icon is 18 and the shield sits on it", function()
+    local c, PE, Slim, cast = castClient({ b24Cast = 1, b25Marks = 1, b25Text = 1 }, { icon = 135812, notInterruptible = true })
+    local icon, shield = marksOf(Slim).castIcon, marksOf(Slim).castShield
+    local f, i, s = placeOf(c, cast.frame), placeOf(c, icon), placeOf(c, shield)
+    close(i[1], f[1], "the icon's left")
+    close(i[3] - i[1], 18, "the icon's width")
+    close(i[4] - i[2], 18, "the icon's height")
+    close(f[4] - f[2], 18, "the cast bar's height")
+    close(s[3] - s[1], 9, "the shield's width (half)")
+    close(s[4] - s[2], 9, "the shield's height (half)")
+    close(s[3], i[3], "the shield's right is the icon's")
+    close(s[2], i[2], "the shield's bottom is the icon's")
+    eq(textX(c, cast), 22, "the text starts after the icon (4 + 18)")
+    c:assertClean()
+end)
+
+test("marks 0.25: Marks at 16 Off gives 0.24.0's marks back after a reload", function()
+    local c, PE, Slim = targetClient("ROGUE", { b24Combo = 1, b24Elite = 1, b24PvP = 1, b24Aggro = 1, b24Cast = 1 },
+        function(x) x.world.units.player.comboPoints = 3 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local rects = PE.LayoutPlan.SlimRects()
+    check(rects["combo gems"] == nil and rects["kind mark"] == nil, "0.25.0 rectangles with the row Off")
+    local frame = marksOf(Slim).combo
+    check(comboBar(c, frame) ~= nil, "no StatusBar")
+    sameRect(placeOf(c, frame), rects["combo points"], "the combo points")
+    eq(marksOf(Slim).kindMark, nil, "a dragon made with the row Off")
+    setTarget(c, hostile({ classification = "elite" }))
+    edgeIs(c, Slim, 2, GOLD, "elite")
+    local m, t = placeOf(c, marksOf(Slim).pvp), placeOf(c, marksOf(Slim).targetPvp)
+    close(m[3] - m[1], 15, "yours")
+    close(t[3] - t[1], 12, "the target's")
+    local icon = placeOf(c, marksOf(Slim).castIcon)
+    close(icon[3] - icon[1], 12, "the cast icon")
+    eq(noted(c, "marks: 16 or more; kind mark gold dragon (elite)"), 0, "a 0.25.0 line with the row Off")
+    -- Turning the row On does nothing until a reload (it is latched at the login).
+    setRow(PE, "b25Marks", true)
+    check(comboBar(c, frame) ~= nil, "the marks changed without a reload")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

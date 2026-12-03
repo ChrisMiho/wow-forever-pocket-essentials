@@ -34,6 +34,22 @@ fi
 # has been run.
 luajit tests/api/extract.lua "$PWD" | luajit tests/api/fastcheck.lua "$PWD"
 
+# The elite dragon pictures (scripts/make_art.py --dragon): both files there, each a 32-bit
+# uncompressed TGA of 128 by 64 (a power of two; the 80 by 64 drawing sits at the left).
+luajit -e '
+for _, name in ipairs({ "gold", "silver" }) do
+    local path = "addons/PocketEssentials/Icons/elite_dragon_" .. name .. ".tga"
+    local f = io.open(path, "rb")
+    if not f then io.stderr:write("FAIL: " .. path .. " is missing (python3 scripts/make_art.py --dragon)\n") os.exit(1) end
+    local h = f:read(18) or ""
+    f:close()
+    local w, hgt = (h:byte(13) or 0) + (h:byte(14) or 0) * 256, (h:byte(15) or 0) + (h:byte(16) or 0) * 256
+    if #h < 18 or h:byte(3) ~= 2 or w ~= 128 or hgt ~= 64 or h:byte(17) ~= 32 then
+        io.stderr:write("FAIL: " .. path .. " is not a 128 by 64, 32-bit uncompressed TGA\n")
+        os.exit(1)
+    end
+end'
+
 # Calls into Blizzard's Lua (tests/taint/): every function Blizzard wrote in Lua that the
 # addon or the probe calls is listed in tests/taint/calls.txt with what it writes; an
 # unlisted call, or one listed as "writes", fails. Uses Blizzard's source when it is at

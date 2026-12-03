@@ -7579,7 +7579,7 @@ test("0.25 spots: each new rectangle at its spot", function()
     local B = Plan.B25
     eq(B.bars, { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 }, small = { w = 136, h = 22, gap = 3 } })
     eq(B.text, { bar = 16, small = 16, cast = 16, rest = 16, count = 16 })
-    eq(B.combo, { n = 5, size = 16, step = 18, gap = 3 })
+    eq(B.combo, { n = 5, size = 16, step = 18, gap = 3, glow = 22 })
     eq(B.kind, { w = 20, h = 16, gap = 3 })
     eq({ B.pvp, B.targetPvp, B.castIcon, B.edge }, { { w = 16, h = 16 }, { w = 16, h = 16, gap = 3 }, 18, { big = 3, small = 2 } })
     eq(B.debuffs, { size = 40, gap = 2, perRow = 6, up = 4 })

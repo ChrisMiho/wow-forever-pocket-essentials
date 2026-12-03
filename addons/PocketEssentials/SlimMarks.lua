@@ -413,6 +413,18 @@ local function Bars()
     return PE.SlimBars
 end
 
+-- Marks at 16 (row b25Marks, 0.25.0), as it was at the login (Plan.Marks16On: a reload row).
+local function Marks16()
+    local plan = PE.LayoutPlan
+    return type(plan) == "table" and type(plan.Marks16On) == "function" and plan.Marks16On() == true
+end
+
+-- The 0.25.0 numbers (Plan.B25), or nil before the plan is there.
+local function B25()
+    local plan = PE.LayoutPlan
+    return type(plan) == "table" and plan.B25 or nil
+end
+
 -- The slim bars' sizes and text sizes now (Plan.SlimSize, Plan.SlimText: 0.24.0's, or the 0.25.0
 -- ones while Text at 16 is On as at the login); the plain Plan.SLIM before they exist.
 local function SlimSize()
@@ -978,7 +990,17 @@ end
 -- Combo points (row b24Combo): a rogue, or a druid in cat form
 ---------------------------------------------------------------------------
 
-local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil }
+local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil, gems = nil, glows = nil, count = nil }
+-- Marks at 16: a gem not lit (the dark socket), the circle picture all the gems are drawn from.
+local COMBO_SOCKET = { 0.11, 0.06, 0.05 }
+local COMBO_GLOW_ALPHA = 0.5
+local CIRCLE_TEXTURE = "Interface\\AddOns\\PocketEssentials\\Icons\\circle"
+-- Marks at 16 shows the gems only with at least one point; the 0.24.0 bar always while the form fits.
+local function ComboShown()
+    if not combo.form then return false end
+    if combo.gems then return type(combo.count) == "number" and combo.count > 0 end
+    return true
+end
 
 -- "rogue", "cat form" or nil (a druid in another form).
 local function ReadForm()
@@ -993,7 +1015,7 @@ end
 -- The points show while the target bar does (they are its child) and the form fits.
 local function ComboState()
     if not combo.on then return end
-    if combo.form then combo.frame:Show() else combo.frame:Hide() end
+    if ComboShown() then combo.frame:Show() else combo.frame:Hide() end
     local target = TargetBar()
     local state
     if not (target and target.shown == true) then
@@ -1010,7 +1032,30 @@ local function ComboState()
 end
 
 -- The count as the game gave it (it may be hidden), straight into the bar.
+local function ReadGems()
+    local ok, n = Game(GetComboPoints, "player", "target")
+    if not ok or Nothing(n) then return end
+    -- Whether a gem is lit needs the number itself, so a hidden count cannot light them.
+    if IsSecret(n) or type(n) ~= "number" then
+        Once("combo: the count is hidden by the game, the gems stay as they were")
+        return
+    end
+    combo.count = n
+    for i, gem in ipairs(combo.gems) do
+        local c = i <= n and COMBO_RED or COMBO_SOCKET
+        gem:SetVertexColor(c[1], c[2], c[3], 1)
+    end
+    local C = B25().combo
+    for _, glow in ipairs(combo.glows) do
+        if n >= C.n then glow:Show() else glow:Hide() end
+    end
+    if combo.on and combo.form then
+        if ComboShown() then combo.frame:Show() else combo.frame:Hide() end
+    end
+end
+
 local function ReadCombo()
+    if combo.gems then return ReadGems() end
     local ok, n = Game(GetComboPoints, "player", "target")
     if not ok or Nothing(n) then return end
     if not pcall(combo.bar.SetValue, combo.bar, n) then Once("combo: the points could not be shown") end
@@ -1021,6 +1066,38 @@ Marks["Part"]({
     classes = { ROGUE = true, DRUID = true },
     build = function(view)
         local C, target = MarksPlan().combo, view.bars.target
+        if Marks16() then
+            -- Plan.SlimRects, "combo gems": five circles in the strip above the target bar, from
+            -- its inner end; a glow circle behind each, shown at 5 points. No StatusBar.
+            local G = B25().combo
+            local gw = (G.n - 1) * G.step + G.size
+            local frame = CreateFrame("Frame", nil, target.frame)
+            frame:SetSize(gw, G.size)
+            frame:SetPoint("BOTTOMLEFT", target.frame, "TOPLEFT", 0, G.gap)
+            frame:Hide()
+            local glows, gems = {}, {}
+            for i = 1, G.n do
+                local x = (i - 1) * G.step + G.size / 2
+                local glow = frame:CreateTexture(nil, "BACKGROUND")
+                glow:SetSize(G.glow, G.glow)
+                glow:SetPoint("CENTER", frame, "BOTTOMLEFT", x, G.size / 2)
+                glow:SetTexture(CIRCLE_TEXTURE)
+                glow:SetVertexColor(COMBO_RED[1], COMBO_RED[2], COMBO_RED[3], COMBO_GLOW_ALPHA)
+                glow:Hide()
+                glows[i] = glow
+                local gem = frame:CreateTexture(nil, "ARTWORK")
+                gem:SetSize(G.size, G.size)
+                gem:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * G.step, 0)
+                gem:SetTexture(CIRCLE_TEXTURE)
+                gem:SetVertexColor(COMBO_SOCKET[1], COMBO_SOCKET[2], COMBO_SOCKET[3], 1)
+                gems[i] = gem
+            end
+            target.frame:HookScript("OnShow", PE:Wrap(KEY, ComboState))
+            target.frame:HookScript("OnHide", PE:Wrap(KEY, ComboState))
+            combo.frame, combo.gems, combo.glows = frame, gems, glows
+            view.marks.combo = frame
+            return
+        end
         local w = (C.n - 1) * C.step + C.size
         -- Past the target bar's inner end, centred on it (Plan.SlimRects, "combo points").
         local frame = CreateFrame("Frame", nil, target.frame)
@@ -1093,7 +1170,21 @@ Marks["Part"]({
 -- The target's kind and level (row b24Elite): the edge, the level's colour, neutral yellow
 ---------------------------------------------------------------------------
 
-local elite = { edge = nil, sides = {}, level = nil, bar = nil, on = false, look = nil, said = nil, colours = {} }
+local elite = { edge = nil, sides = {}, level = nil, bar = nil, on = false, look = nil, said = nil, colours = {},
+    dragon = nil, dragonTex = nil, dragonLook = nil }
+
+-- Marks at 16: the dragon's two picture files (made by scripts/make_art.py --dragon): each 128 by 64
+-- with the 80 by 64 drawing at the left, so the game shows the left 80/128 of it.
+local DRAGON_TEXTURE = "Interface\\AddOns\\PocketEssentials\\Icons\\elite_dragon_"
+local DRAGON_SHARE = 80 / 128
+
+-- The dragon's colour for a kind, "gold" or "silver", or nil for no dragon. kind: the target's
+-- classification, or "boss" for a boss mob.
+local DRAGON_KIND = { elite = "gold", worldboss = "gold", boss = "gold", rareelite = "silver" }
+Marks["KindMark"] = function(kind)
+    if type(kind) ~= "string" then return nil end
+    return DRAGON_KIND[kind]
+end
 
 -- UnitReaction: the number when plain, and its word.
 local function Reaction()
@@ -1110,6 +1201,40 @@ local function ReadKind()
     local boss = PlainTrue(UnitIsBossMob, "target")
     local E = MarksPlan().edge
     local colour, width
+    if Marks16() then
+        -- 0.25.0: one edge width (Plan.B25.edge.big) for every kind; the dragon is gold or silver as
+        -- the edge is, and a plain rare has the silver edge only.
+        local mark = Marks["KindMark"](boss and "boss" or kind)
+        if mark == "gold" then
+            colour = KIND.gold
+        elseif mark == "silver" or kind == "rare" then
+            colour = KIND.silver
+        end
+        width = B25().edge.big
+        if colour then
+            local look = width .. (colour == KIND.gold and " gold" or " silver")
+            if elite.look ~= look then
+                elite.look = look
+                PlaceEdge(elite.sides, elite.edge:GetParent(), width)
+                for _, t in ipairs(elite.sides) do t:SetColorTexture(colour[1], colour[2], colour[3], 1) end
+            end
+            elite.edge:Show()
+        else
+            elite.edge:Hide()
+        end
+        if mark then
+            if elite.dragonLook ~= mark then
+                elite.dragonLook = mark
+                elite.dragonTex:SetTexture(DRAGON_TEXTURE .. mark)
+            end
+            elite.dragon:Show()
+        else
+            elite.dragon:Hide()
+        end
+        local word = kind or "unknown"
+        if boss and kind ~= "worldboss" then word = word .. " (boss)" end
+        return word, mark
+    end
     if boss or kind == "worldboss" then
         colour, width = KIND.gold, E.thick
     elseif kind == "rareelite" then
@@ -1162,16 +1287,20 @@ end
 local function ReadElite(always)
     if not TargetThere() then
         elite.edge:Hide()
+        if elite.dragon then elite.dragon:Hide() end
         elite.said = nil
         return
     end
-    local kind = ReadKind()
+    local kind, mark = ReadKind()
     local level = ReadLevelColour()
     local _, reaction = Reaction()
     local line = "elite: " .. kind .. ", level colour " .. level .. ", " .. reaction
     if always or elite.said ~= line then
         elite.said = line
         Note(line)
+        if Marks16() then
+            Note("marks: 16 or more; kind mark " .. (mark and (mark .. " dragon") or "none") .. " (" .. kind .. ")")
+        end
     end
 end
 
@@ -1238,6 +1367,19 @@ Marks["Part"]({
         edge:Hide()
         elite.edge, elite.sides, elite.level, elite.bar = edge, sides, target.level, target
         view.marks.kind = edge
+        if Marks16() then
+            -- Plan.SlimRects, "kind mark": the dragon past the bar's inner end, centred on it.
+            local K = B25().kind
+            local dragon = CreateFrame("Frame", nil, target.frame)
+            dragon:SetSize(K.w, K.h)
+            dragon:SetPoint("RIGHT", target.frame, "LEFT", -K.gap, 0)
+            local tex = dragon:CreateTexture(nil, "ARTWORK")
+            tex:SetAllPoints(dragon)
+            tex:SetTexCoord(0, DRAGON_SHARE, 0, 1)
+            dragon:Hide()
+            elite.dragon, elite.dragonTex = dragon, tex
+            view.marks.kindMark = dragon
+        end
     end,
     on = function()
         elite.on, elite.said = true, nil
@@ -1249,6 +1391,7 @@ Marks["Part"]({
         elite.on = false
         DropStrip(elite.bar, "elite")
         elite.edge:Hide()
+        if elite.dragon then elite.dragon:Hide() end
         elite.level:SetTextColor(LEVEL_FONT[1], LEVEL_FONT[2], LEVEL_FONT[3])
         Redraw()
     end,
@@ -1469,7 +1612,10 @@ Marks["Part"]({
             edge:SetFrameLevel(bar.health:GetFrameLevel() + 1)
             local sides = {}
             for i = 1, 4 do sides[i] = edge:CreateTexture(nil, "OVERLAY") end
-            PlaceEdge(sides, bar.frame, E.thin)
+            -- 0.25.0 (Marks at 16): 3 on the big bar, 2 on the small one (Plan.B25.edge).
+            local width = E.thin
+            if Marks16() then width = (unit == "player") and B25().edge.big or B25().edge.small end
+            PlaceEdge(sides, bar.frame, width)
             edge:Hide()
             aggro.edges[unit], aggro.sides[unit], aggro.bars[unit] = edge, sides, bar
             list[unit] = edge
@@ -1572,9 +1718,19 @@ Marks["Part"]({
         -- Plan.SlimRects: yours past the zzz's room, centred on your bar; the target's past the
         -- target bar's outer end, level with the cast bar (the cast bar's middle is this far under
         -- the target bar's).
-        local mine = PvpMark(view.bars.player, M.pvp.w, M.pvp.h, R.gap + R.w + M.gap, 0)
-        local theirs = PvpMark(view.bars.target, M.targetPvp.w, M.targetPvp.h, M.targetPvp.gap,
-            -(S.h / 2 + S.cast.gap + S.cast.h / 2))
+        local mine, theirs
+        if Marks16() then
+            -- 0.25.0: both 16; the target's beside the quest-boss mark, on its outer side, centred
+            -- on the bar (Plan.SlimRects, "pvp mark" and "target pvp mark").
+            local B = B25()
+            mine = PvpMark(view.bars.player, B.pvp.w, B.pvp.h, R.gap + R.w + M.gap, 0)
+            theirs = PvpMark(view.bars.target, B.targetPvp.w, B.targetPvp.h,
+                M.marker.gap + M.marker.size + B.targetPvp.gap, 0)
+        else
+            mine = PvpMark(view.bars.player, M.pvp.w, M.pvp.h, R.gap + R.w + M.gap, 0)
+            theirs = PvpMark(view.bars.target, M.targetPvp.w, M.targetPvp.h, M.targetPvp.gap,
+                -(S.h / 2 + S.cast.gap + S.cast.h / 2))
+        end
         pvp.marks.player, pvp.marks.target = mine, theirs
         view.marks.pvp, view.marks.targetPvp = mine.frame, theirs.frame
     end,
@@ -1832,14 +1988,20 @@ end
 -- The cast bar's height (Plan.SlimSize().cast.h: 12, or 18 with Text at 16) and the cast text's
 -- left offset.
 local function CastSize() return SlimSize().cast.h end
-local function CastTextX(on) return on and 4 + CastSize() or 4 end
+-- The icon's side: the cast bar's height; with Marks at 16 Plan.B25.castIcon, square.
+local function CastIconSize() return Marks16() and B25().castIcon or CastSize() end
+local function CastTextX(on) return on and 4 + CastIconSize() or 4 end
 local SHIELD_ATLAS = "ui-castingbar-shield"
 local CAST_GREY = { r = 0.55, g = 0.55, b = 0.55, a = 1 } -- a cast that cannot be interrupted
 -- The cast text's width: SlimBars.lua's S.w - 10; with the row On two icon widths less, so the text
 -- ends before the shield (the shield's left edge is S.w - 12, the text starts at 17).
 local function CastTextWidth(on)
     local w = SlimSize().w - 10
-    if on then w = w - CastSize() * 2 end
+    if on and Marks16() then
+        w = w - CastIconSize() -- the shield sits on the icon: only the icon's width is taken
+    elseif on then
+        w = w - CastSize() * 2
+    end
     return w
 end
 local cast = { icon = nil, shield = nil, bar = nil, text = nil, tex = nil, on = false, said = nil, gold = nil }
@@ -1920,12 +2082,18 @@ Marks["Part"]({
         -- Both on the bar (above its fill) and anchored to the cast bar's rectangle, its own height.
         local frame = view.cast.frame
         local icon = bar:CreateTexture(nil, "OVERLAY")
-        icon:SetSize(CastSize(), CastSize())
+        icon:SetSize(CastIconSize(), CastIconSize())
         icon:SetPoint("LEFT", frame, "LEFT", 0, 0)
         icon:Hide()
-        local shield = bar:CreateTexture(nil, "OVERLAY")
-        shield:SetSize(CastSize(), CastSize())
-        shield:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
+        local shield = bar:CreateTexture(nil, "OVERLAY", nil, Marks16() and 1 or nil)
+        if Marks16() then
+            -- 0.25.0: on the icon's bottom right, half its size.
+            shield:SetSize(CastIconSize() / 2, CastIconSize() / 2)
+            shield:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 0, 0)
+        else
+            shield:SetSize(CastSize(), CastSize())
+            shield:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
+        end
         shield:SetAtlas(SHIELD_ATLAS)
         shield:Hide()
         cast.icon, cast.shield, cast.bar, cast.text = icon, shield, bar, view.cast.text

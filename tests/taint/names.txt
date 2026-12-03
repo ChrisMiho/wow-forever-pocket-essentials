@@ -450,6 +450,7 @@ Card	-
 Carry	-
 Cast	-
 CastBar	-
+CastIconSize	-
 CastInfo	-
 CastSaid	-
 CastSize	-
@@ -512,6 +513,7 @@ Colour	-
 Combat	-
 CombatRestricted	-
 CombinedProblem	-
+ComboShown	-
 ComboState	-
 Compact	-
 ComputeFactor	-
@@ -943,6 +945,7 @@ KIND_LABEL	-
 Key	-
 KeyOwner	-
 Kill	-
+KindMark	-
 LabelText	-
 Large	-
 LastRowStart	-
@@ -1028,6 +1031,7 @@ MarkPart	-
 MarkSection	-
 MarkWhole	-
 MarkWritten	-
+Marks16	-
 Marks16On	-
 MarksCall	-
 MarksPlan	-
@@ -1397,6 +1401,7 @@ ReadDruidMana	-
 ReadElite	-
 ReadEnums	-
 ReadForm	-
+ReadGems	-
 ReadGrid	-
 ReadHappiness	-
 ReadHints	-
@@ -2094,6 +2099,7 @@ blockedSources	-
 body	-
 boolean	-
 border	-
+boss	-
 both	-
 bottom	-
 box	-
@@ -2216,6 +2222,7 @@ done	-
 doublewide	-
 downDim	-
 dpad	-
+dragon	-
 draw	-
 dropped	-
 dungeons	-
@@ -2286,6 +2293,7 @@ gameFixes	-
 gamepadUI	-
 gap	-
 gate	-
+gems	-
 general	-
 get	-
 getIDs	-
@@ -2295,6 +2303,7 @@ ghost	-
 global	-
 glow	-
 glowFrame	-
+glows	-
 glyph	-
 glyphFill	-
 gmatch	-
@@ -2803,7 +2812,6 @@ text16	-
 textAtLogin	-
 texture	-
 that	-
-thin	-
 thumb	-
 tick	-
 tile	-

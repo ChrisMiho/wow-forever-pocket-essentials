@@ -8,6 +8,12 @@ curseforge/source/ as curseforge/avatar.png, banner.png and images/*.png.
 
 With --icons it instead writes the addon's own textures (original art):
     addons/PocketEssentials/Icons/arrow.tga, circle.tga, tab_round.tga
+
+With --dragon it writes the elite kind mark (the owner's SVGs in curseforge/source/icons/):
+    addons/PocketEssentials/Icons/elite_dragon_gold.tga, elite_dragon_silver.tga
+Each SVG is shot with headless Chrome at 80 by 64 (4 times its 20 by 16 units, so the game
+shrinks it and the edges stay sharp), then pasted at the left of a transparent 128 by 64
+image (the game needs powers of two). The game shows it with SetTexCoord(0, 80/128, 0, 1).
 """
 import os
 import struct
@@ -226,6 +232,58 @@ def make_icons(out):
     print("wrote", out)
 
 
+DRAGON_SOURCE = os.path.join(OUT, "source", "icons")
+DRAGON_SIZE = (80, 64)   # the SVG's pixels
+DRAGON_SHEET = (128, 64)  # the texture: a power of two
+
+
+def find_chrome():
+    """The browser, found as curseforge/source/render.sh finds it."""
+    import shutil
+    for candidate in ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                      shutil.which("google-chrome"), shutil.which("chromium")):
+        if candidate and os.access(candidate, os.X_OK):
+            return candidate
+    raise SystemExit("No Chrome found")
+
+
+def shoot_svg(svg_path, png_path):
+    """Headless Chrome screenshot of the SVG on a page with no margin and no background."""
+    import subprocess
+    import tempfile
+    with open(svg_path, encoding="utf-8") as f:
+        svg = f.read()
+    page = ("<!doctype html><html><head><meta charset=\"utf-8\"><style>"
+            "html,body{margin:0;padding:0;background:transparent;overflow:hidden}"
+            "svg{display:block}</style></head><body>" + svg + "</body></html>")
+    with tempfile.TemporaryDirectory() as tmp:
+        html = os.path.join(tmp, "dragon.html")
+        with open(html, "w", encoding="utf-8") as f:
+            f.write(page)
+        subprocess.run([find_chrome(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                        "--force-device-scale-factor=1",
+                        "--default-background-color=00000000",
+                        "--window-size=%d,%d" % DRAGON_SIZE,
+                        "--screenshot=" + png_path, "file://" + html],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def make_dragons(out):
+    import tempfile
+    os.makedirs(out, exist_ok=True)
+    for name in ("gold", "silver"):
+        with tempfile.TemporaryDirectory() as tmp:
+            png = os.path.join(tmp, name + ".png")
+            shoot_svg(os.path.join(DRAGON_SOURCE, "elite_dragon_%s.svg" % name), png)
+            shot = Image.open(png).convert("RGBA")
+        if shot.size != DRAGON_SIZE:
+            shot = shot.crop((0, 0) + DRAGON_SIZE)
+        sheet = Image.new("RGBA", DRAGON_SHEET, (0, 0, 0, 0))
+        sheet.paste(shot, (0, 0))
+        write_tga(sheet, os.path.join(out, "elite_dragon_%s.tga" % name))
+    print("wrote", out)
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--palette", default=DEFAULT, choices=list(PALETTES))
@@ -234,8 +292,12 @@ if __name__ == "__main__":
                     help="write the old Pillow-drawn avatar and banner")
     ap.add_argument("--icons", action="store_true",
                     help="write the addon textures into addons/PocketEssentials/Icons")
+    ap.add_argument("--dragon", action="store_true",
+                    help="write the elite dragon textures into addons/PocketEssentials/Icons")
     args = ap.parse_args()
-    if args.icons:
+    if args.dragon:
+        make_dragons(ICONS)
+    elif args.icons:
         make_icons(ICONS)
     elif not args.pillow:
         import subprocess
