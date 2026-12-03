@@ -415,6 +415,7 @@ BottomCenteredAnchor	-
 Box	-
 BoxCount	-
 BoxShown	-
+Broken	-
 BuffBar	-
 BuffFrame	-
 BuffIcon	-
@@ -820,6 +821,7 @@ GetWatchedQuests	-
 GetZonePVPInfo	-
 GetZoom	-
 Ghost	-
+GiveBack	-
 GiveMask	-
 Go	-
 Gold	-

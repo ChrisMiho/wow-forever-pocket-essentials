@@ -276,11 +276,22 @@ local function RefreshPanel()
     if PE.RefreshSettings then pcall(PE.RefreshSettings, PE) end
 end
 
--- 0.25.0: whether a game frame of GAME is wanted now (one with a `row` only while it is On).
+-- 0.25.0: whether a game frame of GAME is wanted now (one with a `row` only while it is On). The
+-- party frames also not while the teammate boxes are broken (TeamBoxes.lua's Broken: after errors,
+-- or they could not be made): the game's own frames then come back.
 local function GameOn(g)
     if g.row == nil then return true end
     local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On(g.row) == true
+    if not (type(batch) == "table" and type(batch.On) == "function" and batch.On(g.row) == true) then return false end
+    if g.boxes then
+        local team = PE.TeamBoxes
+        local broken = type(team) == "table" and team["Broken"] or nil
+        if type(broken) == "function" then
+            local ok, yes = PE:Safe(KEY, broken)
+            if ok and yes == true then return false end
+        end
+    end
+    return true
 end
 
 -- 0.25.0: the teammate boxes' functions (TeamBoxes.lua, which loads after this file), looked up at

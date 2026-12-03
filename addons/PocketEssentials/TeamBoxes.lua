@@ -11,6 +11,8 @@ local ADDON_NAME, PE = ...
 --                          boxes hidden.
 --   PE.TeamBoxes.Shown()   how many boxes show now.
 --   PE.TeamBoxes.Place()   each box to its spot again (an Arrange step, Arrange.lua).
+--   PE.TeamBoxes.Broken()  true once the boxes turned themselves off after errors, or could not be
+--                          made, until a reload: SlimBars.lua then gives the game's party frames back.
 --   PE.TeamBoxes.Rect()    the union of the boxes that show, in UIParent's units from the screen's
 --                          bottom left (left, bottom, width, height), or nil when none shows: where
 --                          SlimBars.lua lays the game's party frames' tap guard.
@@ -120,19 +122,19 @@ end
 local function Plan() return PE.LayoutPlan end
 local function Slim() return PE.SlimBars end
 
-local function Answer(name, ok, ...)
+local function Answer(what, ok, ...)
     if ok then return true, ... end
-    Once(name .. " failed: " .. tostring((...)))
+    Once(what .. " failed: " .. tostring((...)))
     return false
 end
 
 -- One of the game's functions: true and its answers, or false (said once: missing, or what it raised).
-local function Call(name, fn, ...)
+local function Call(what, fn, ...)
     if type(fn) ~= "function" then
-        Once(name .. " is missing on this client")
+        Once(what .. " is missing on this client")
         return false
     end
-    return Answer(name, pcall(fn, ...))
+    return Answer(what, pcall(fn, ...))
 end
 
 -- One widget call on a region of ours; its arguments may be hidden values, passed on as they came.
@@ -153,12 +155,22 @@ end
 
 local StopNow -- below
 
+-- Broken: the guard over the boxes goes at once (our own frame), and the game's party frames get
+-- their see-through back (SlimBars.lua, out of a fight; in a fight when it ends).
+local function GiveBack()
+    local slim = PE.SlimBars
+    if type(slim) ~= "table" then return end
+    if type(slim["PartyGuard"]) == "function" then PE:Safe(KEY, slim["PartyGuard"]) end
+    if type(slim["PartyFrames"]) == "function" then PE:Safe(KEY, slim["PartyFrames"]) end
+end
+
 local function Failed()
     errors = errors + 1
     if errors < ERROR_LIMIT or broken then return end
     broken = true
-    Note("turned off after " .. errors .. " errors")
+    Note("turned off after " .. errors .. " errors; the game's party frames come back")
     pcall(StopNow, "an error")
+    GiveBack()
 end
 
 local function Guard(fn)
@@ -296,7 +308,7 @@ end
 local function UpdateHealth(b)
     local slim = Slim()
     local most, now = slim["HealthOf"](b.unit)
-    if most == nil then return end
+    if Nothing(most) then return end -- most may be a hidden value: never compared
     Widget("StatusBar:SetMinMaxValues (a teammate's health)", b.health, "SetMinMaxValues", 0, most)
     Widget("StatusBar:SetValue (a teammate's health)", b.health, "SetValue", now)
     if b.state then
@@ -363,10 +375,10 @@ end
 
 -- "party", "raid", or nil (alone, or the game does not tell).
 local function Group()
-    local okRaid, raid = Call("IsInRaid", IsInRaid)
-    if okRaid and not IsSecret(raid) and raid == true then return "raid" end
-    local okGroup, group = Call("IsInGroup", IsInGroup)
-    if okGroup and not IsSecret(group) and group == true then return "party" end
+    local okRaid, inRaid = Call("IsInRaid", IsInRaid)
+    if okRaid and not IsSecret(inRaid) and inRaid == true then return "raid" end
+    local okGroup, inGroup = Call("IsInGroup", IsInGroup)
+    if okGroup and not IsSecret(inGroup) and inGroup == true then return "party" end
     return nil
 end
 
@@ -465,6 +477,7 @@ local function StartNow()
             broken = true
             PE:LogError(KEY, "The teammate boxes could not be made: " .. tostring(err))
             if holder then pcall(holder.Hide, holder) end
+            GiveBack()
             return
         end
         built = true
@@ -505,6 +518,10 @@ Team["Place"] = function()
     if not active then return end
     Place()
     PartyGuard()
+end
+
+Team["Broken"] = function()
+    return broken
 end
 
 Team["Rect"] = function()

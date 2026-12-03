@@ -557,4 +557,84 @@ test("party: the layout's view knows the group only while the row is On, so Arra
     c2:assertClean()
 end)
 
+-- Review fix 1: the stand-in cannot catch an equality compare on a secret value, so this reads the
+-- file itself. A value the game may hide (health, power, the percent, a name, the state answers)
+-- may be compared or used in a sum only after a test of it with PlainNumber or IsSecret earlier in
+-- the same function (that line or above it, back to the function's first line).
+test("party: TeamBoxes.lua never compares or adds a value the game may hide", function()
+    local f = assert(io.open(T.addonDir .. "/TeamBoxes.lua", "rb"))
+    local lines = {}
+    for line in f:lines() do lines[#lines + 1] = " " .. (line:gsub("%-%-.*$", "")) .. " " end
+    f:close()
+    local WATCHED = { "most", "now", "percent", "name", "connected", "dead", "there", "inRaid", "inGroup", "token", "alpha" }
+    local OPS = { "==", "~=", "<=", ">=", "<", ">", "%+", "%-", "%*", "/", "%.%." }
+    local bad = {}
+    for i, line in ipairs(lines) do
+        for _, v in ipairs(WATCHED) do
+            local hit = false
+            for _, op in ipairs(OPS) do
+                if line:find("[^%.%w_]" .. v .. "%s*" .. op) or line:find(op .. "%s*" .. v .. "[^%w_]") then hit = true end
+            end
+            if hit then
+                local guard = "PlainNumber%(" .. v .. "%)"
+                local secret = "IsSecret%(" .. v .. "%)"
+                local tested = false
+                for k = i, 1, -1 do
+                    if lines[k]:find(guard) or lines[k]:find(secret) then tested = true break end
+                    if lines[k]:find("[^%w_]function[^%w_]") then break end
+                end
+                if not tested then
+                    bad[#bad + 1] = "TeamBoxes.lua:" .. i .. ": " .. v .. " in" .. line
+                end
+            end
+        end
+    end
+    eq(bad, {}, "a value the game may hide is compared or used in a sum")
+end)
+
+-- Review fix 2: broken boxes give the game's party frames back.
+test("party: three errors in a fight bring the game's party frames back when the fight ends", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo") } })
+    local party, guard = c.env.PartyFrame, Slim.view.guards.party
+    eq(st(c, party).alpha, 0)
+    c:enterCombat()
+    PE.SlimBars["HealthOf"] = function() error("a test error in the boxes") end
+    for _ = 1, 3 do c:fire("UNIT_HEALTH", "party1") end
+    eq(Team.Broken(), true)
+    eq(Team.Shown(), 0, "the boxes go")
+    eq(shown(c, guard), false, "the guard over the boxes goes at once")
+    eq(st(c, party).alpha, 0, "nothing of the game's in the fight")
+    eq(#c.blocked, 0)
+    c:leaveCombat()
+    eq(st(c, party).alpha, 1, "the game's party frames are back")
+    eq(shown(c, guard), false)
+    eq(eventsHeld(c), 0)
+    -- The bars placed again (a new placement, the world loaded): the party frames stay as the game has them.
+    check(Slim:Start() == true)
+    eq(st(c, party).alpha, 1, "not hidden again")
+    eq(shown(c, guard), false)
+    eq(noted(c, "turned off after 3 errors; the game's party frames come back"), 1)
+end)
+
+test("party: boxes that cannot be made leave the game's party frames as the game has them, at once", function()
+    -- Made at the start of the bars with the row On.
+    local c, PE, Slim, Team = new({ mates = { mate("Ana") } })
+    PE.LayoutPlan.B25.team = {}
+    check(Slim:Start() == true, "the bars still start")
+    eq(Team.Broken(), true)
+    eq(Team.Shown(), 0)
+    eq(st(c, c.env.PartyFrame).alpha, 1, "not made invisible")
+    eq(Slim.view.guards.party == nil or not shown(c, Slim.view.guards.party), true, "no guard")
+    eq(st(c, c.env.PlayerFrame).alpha, 0, "the other frames as before")
+    check(#PE.errors > 0, "the error is in the error log")
+    -- Made when the row is turned On while the bars run: given back at once.
+    local c2, PE2, Slim2, Team2 = new({ on = false, mates = { mate("Ana") } })
+    check(Slim2:Start() == true)
+    PE2.LayoutPlan.B25.team = {}
+    setRow(PE2, "b25Party", true)
+    eq(Team2.Broken(), true)
+    eq(st(c2, c2.env.PartyFrame).alpha, 1)
+    eq(Slim2.view.guards.party == nil or not shown(c2, Slim2.view.guards.party), true, "no guard")
+end)
+
 return { known = KNOWN_FAILURES }
