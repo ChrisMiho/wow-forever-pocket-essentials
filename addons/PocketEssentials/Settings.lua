@@ -352,6 +352,10 @@ local function NumberCurrent(mod, opt)
     if n.all ~= nil and n.all ~= false and v == n.all then return v end
     if type(v) == "number" and v == floor(v) and v >= n.min and v <= n.max then return v end
     local d = n.default
+    if type(d) == "function" then -- 0.25.0: a default worked out when the row is drawn (Map size: the look's)
+        local ok, got = pcall(d, mod)
+        d = ok and got or nil
+    end
     if type(d) == "number" and d >= n.min and d <= n.max then return d end
     return n.min
 end
@@ -430,7 +434,7 @@ end
 --   number:  { key, label, number = { min, max, step, default, unit, suffix,
 --            all, allLabel, offLabel }, OnChange }
 --            the number control "- value +"; each end saves mod.opts[key]
---            one step (default 1) down or up. `all` (optional) is the value
+--            one step (default 1) down or up. `default` may be a function(mod) -> number. `all` (optional) is the value
 --            after max, shown as allLabel ("All"); offLabel (optional) is
 --            shown at 0. A saved value that is not a whole number in the
 --            range shows the default. An end with no step is dimmed.

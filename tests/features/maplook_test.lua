@@ -288,6 +288,22 @@ test("map look: the words' frame is on the map, over it, and takes no taps", fun
     eq(words.shown, true)
 end)
 
+test("map size: at 50% and 200% the square map's bottom is 5 up, the edge box is the plan's, and the frame is lowered by what it measures", function()
+    for _, scale in ipairs({ 0.5, 2 }) do
+        local c, PE, Look = new({ map = { scale = scale } })
+        Look:Place(SQUARE, false)
+        local map = rectOf(c, c.env.Minimap)
+        near(map[2], 5, "the map's bottom at " .. scale)
+        near(map[3] - map[1], 198 * scale, "the map's width at " .. scale)
+        local edge = edgeAndWords(c)
+        local box = PE.LayoutPlan.MapBox({ mapLook = 1, mapSize = scale * 100 })
+        PE.db.options.ctrlLayout.b25Map = 1
+        box = PE.LayoutPlan.MapBox({ mapLook = 1, mapSize = scale * 100 })
+        sameRect(rectOf(c, edge.frame), { box[1], 4, box[3], box[4] }, "the edge box against the plan's at " .. scale)
+        c:assertClean()
+    end
+end)
+
 test("map look: at another map size the bottom is still 5 up and the edge still 1 unit", function()
     -- Square chosen, the reload not done yet: the map is still at 70%.
     local c, _, Look, parts = new({ map = { scale = 0.7 } })

@@ -280,8 +280,35 @@ end
 -- The map's numbers for that look: { size, x, y } (the Edit Mode size in percent and the
 -- spot written into the layout). Every reader of the three goes through here, except the
 -- swing timers, which keep the round map's spot and are only lifted (see Timers).
+-- 0.25.0 (row b25Map, spec item 6): with the row On the size is the row's (Plan.MapSize) in a copy
+-- of the look's table; with it Off the look's own table, so every number is 0.24.0's.
 function Plan.MapOf(v)
-    return Plan.MapLook(v) == 1 and MAP.square or MAP
+    local base = Plan.MapLook(v) == 1 and MAP.square or MAP
+    local size = Plan.MapSize(v)
+    if not size then return base end
+    local m = {}
+    for k, val in pairs(base) do m[k] = val end
+    m.size = size
+    return m
+end
+
+-- 0.25.0 (row b25Map): the map's size in percent while the row is On, else nil. The saved
+-- opts.mapSize counts when it is one of the game's steps (Plan.B25.map: min, max, step); anything
+-- else, or none, is the look's own size (round 70, square 100), where the row starts. Not in
+-- Plan.DEFAULTS (Fill keeps only 0, 1 and 2). v: an options table (else the saved options).
+function Plan.MapSize(v)
+    if not Plan.B25On("b25Map") then return nil end
+    local m = type(v) == "table" and v.mapSize or nil
+    if m == nil then
+        local db = PE.db
+        local saved = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout
+        m = type(saved) == "table" and saved.mapSize or nil
+    end
+    local B = Plan.B25.map
+    if type(m) == "number" and m == math.floor(m) and m >= B.min and m <= B.max and (m - B.min) % B.step == 0 then
+        return m
+    end
+    return (Plan.MapLook(v) == 1 and MAP.square or MAP).size
 end
 
 -- The map's box at its built-in spot, { left, bottom, right, top } in UI units from the
@@ -290,7 +317,7 @@ end
 function Plan.MapBox(v)
     local m = Plan.MapOf(v)
     local cx = m.x + MAP.frameRight
-    if m == MAP.square then
+    if Plan.MapLook(v) == 1 then
         local q = Plan.MAP_SQUARE
         local half = MAP.round * m.size / 100 / 2 + q.edge
         return { cx - half, m.y + q.bottom, cx + half, m.y + q.bottom + 2 * half }
@@ -1048,7 +1075,8 @@ end
 --   timers     the game's timers by side (row b25Timers): the small icons from the left and
 --              bottom edges. essentialUp is unused since the shared-room ruling: the large icons
 --              (Essential) stand at Plan.DebuffSpot, one debuff row higher with the debuff mode On
---   map        the map size row (b25Map): the game's Minimap Size range and step, in percent
+--   map        the map size row (b25Map): the game's Minimap Size range and step, in percent;
+--              squareOver, the swing timers' gap over the square map's edge box
 --   questTimer our quest timer box (row b25Quests), at the quest list's old top right (TRACKER)
 --   totems     a shaman's totems with Text at 16 (Plan.TotemSpec): each this many wide and high
 --   tooltipDown  with Text at 16 the tooltip's corner (Plan.SLIM.tooltip) stands this much lower,
@@ -1067,7 +1095,7 @@ Plan.B25 = {
     team = { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 },
     raid = { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36, minW = 72, minH = 36, gap = 4 },
     timers = { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 },
-    map = { min = 50, max = 200, step = 10 },
+    map = { min = 50, max = 200, step = 10, squareOver = 4 },
     questTimer = { w = 150, h = 24 },
     tooltipDown = 6,
     totems = { size = 24 },
@@ -1703,6 +1731,20 @@ local function Timers(v)
     local y, step = {}, math.floor(TIMER.h + 0.5) + TIMER.gap -- 12 + 2
     local bottom = math.ceil(mapTop + TIMER.over - 1e-9)
     if Plan.MapLook(v) == 1 then bottom = bottom + Plan.MAP_SQUARE.timersUp end
+    -- 0.25.0 (row b25Map): the timers follow the map's size, 6 over the round map's top or
+    -- Plan.B25.map.squareOver over the square's edge box (both as above at the look's own size).
+    local size = Plan.MapSize(v)
+    if size then
+        local over = Plan.MapLook(v) == 1 and Plan.B25.map.squareOver or TIMER.over
+        local top
+        if Plan.MapLook(v) == 1 then
+            top = Plan.MapBox(v)[4]
+        else
+            local k = size / 100
+            top = MAP.y + MAP.frameUp + MAP.frame * k / 2 + MAP.round * k / 2
+        end
+        bottom = math.ceil(top + over - 1e-9)
+    end
     for i, name in ipairs(TIMER.order) do y[name] = bottom + (i - 1) * step end
     return { x = MAP.x + MAP.frameRight, y = y }
 end
@@ -1733,9 +1775,10 @@ function Plan.Rects(v)
     if Plan.MapLook(v) == 1 then
         r.map = Plan.MapBox(v)
     else
-        local roundCentre = MAP.y + MAP.frameUp + MAP.frame * MAP.size / 100 / 2
-        local round = MAP.round * MAP.size / 100
-        box("map", MAP.x + MAP.frameRight, roundCentre, round, round)
+        local m = Plan.MapOf(v) -- 0.25.0: the size follows the row b25Map
+        local roundCentre = m.y + MAP.frameUp + MAP.frame * m.size / 100 / 2
+        local round = MAP.round * m.size / 100
+        box("map", m.x + MAP.frameRight, roundCentre, round, round)
         local out = o.mapButtons == 1 and STRIP_OUT or { left = 0, right = 0 }
         r["title strip"] = { MAP.x + STRIP.x - STRIP.w / 2 - out.left, MAP.y + STRIP.up,
             MAP.x + STRIP.x + STRIP.w / 2 + out.right, MAP.y + STRIP.up + STRIP.h }
@@ -1930,6 +1973,7 @@ end
 -- must be told the piece is no longer in its default position.
 function Plan.Pieces(opts)
     local o = Fill(opts)
+    o.mapSize = type(opts) == "table" and opts.mapSize or nil -- 0.25.0 (row b25Map): not a default, Plan.MapSize reads it
     local FRAMES = Frames(opts) -- they rise at the larger Spell panel sizes
     local rise = Rising(opts)   -- and the chat and the tooltip with them (0.16.0)
     local list = {}
@@ -4408,6 +4452,7 @@ local function RememberApplied(opts)
     local o = Fill(opts)
     for k in pairs(Plan.DEFAULTS) do applied[k] = o[k] end
     applied.panelSize = Plan.PanelSize(opts)
+    applied.mapSize = type(opts) == "table" and opts.mapSize or nil -- 0.25.0 (row b25Map)
     -- 0.22.0: the two timer rows, which rewrite pieces too (put back on a refusal).
     if type(opts) == "table" then applied.b22Timers, applied.b22BarsSide = opts.b22Timers, opts.b22BarsSide end
     if type(opts) == "table" then applied.b22More = opts.b22More end -- 0.22.0: and the cast bar and focus frame row
@@ -4452,6 +4497,8 @@ local REWRITES = {
     b22More = function(p) return p.system == "CastBar" or (p.system == "UnitFrame" and p.index == "Focus") end,
     -- 0.19.0, Map look: the map (its size and spot) and the three swing timers (14 up with Square).
     mapLook = function(p) return p.system == "Minimap" or p.system == "SwingTimer" end,
+    -- 0.25.0 (row b25Map): the same two, for the map's size.
+    mapSize = function(p) return p.system == "Minimap" or p.system == "SwingTimer" end,
     -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs): the game's timers, by side while any is On, and
     -- the game's party frames (row b25Party) and raid frames (row b25Raid), so that "Turn all on"
     -- writes them all in one go.
@@ -4899,12 +4946,13 @@ end
 --   Snap.InStep()  once a login, where Snap.ArrangeBack runs (the layout placed, out of a fight):
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
-Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid" }
+Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
     timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp" }, text = { "text16" },
-    party = { "party" }, raid = { "raid" } }
+    party = { "party" }, raid = { "raid" }, map = { "mapSize" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
-    text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames" }
+    text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames",
+    map = "the map's size" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
     return {
@@ -4921,6 +4969,11 @@ Snap.WroteNow = function(o)
         text16 = (type(o) == "table" and Fill(o).slim == 1 and Plan.Text16On()) and 1 or 0, -- 0.25.0: Text at 16
         party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)
         raid = Plan.RaidActive() and 1 or 0, -- 0.25.0: the game's raid frames (b25Raid)
+        -- 0.25.0: the map's size (b25Map) while it is not the look's own (the layout holds that anyway)
+        mapSize = (function()
+            local size = Plan.MapSize(o)
+            return (size and size ~= (Plan.MapLook(o) == 1 and MAP.square or MAP).size) and size or 0
+        end)(),
     }
 end
 Snap.WroteSet = function(done)
@@ -4968,7 +5021,8 @@ Snap.InStep = function()
     local filter = function(p)
         return (parts.menuLift and REWRITES.b22Menu(p)) or (parts.more and REWRITES.b22More(p))
             or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.b25Text(p))
-            or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p)) or false
+            or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p))
+            or (parts.map and REWRITES.mapSize(p)) or false
     end
     -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
@@ -5056,6 +5110,7 @@ local function RunRewrites()
             if REWRITES.b22More(p) then done.more = true end
             if p.system == "CooldownViewer" then done.timers = true end
             if p.system == "HudTooltip" then done.text = true end -- written with the latched Text at 16
+            if p.system == "Minimap" then done.map = true end -- 0.25.0: and with the map's size
         end
         for _, r in ipairs(list) do
             if r.key == "b22Menu" then done.menuLift = true end
@@ -5359,6 +5414,14 @@ do
         Snap.RaidListen()
         PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
     end)
+    -- 0.25.0 (row b25Map): the map and the swing timers are written when the row turns On or Off,
+    -- if the record (Snap.WroteNow) differs; the size row below writes on its own steps.
+    batchRows.Listen("b25Map", function()
+        local o = mod.opts
+        if type(o) ~= "table" then return end
+        local was = type(o.b22Wrote) == "table" and o.b22Wrote.mapSize or 0
+        if Snap.WroteNow(o).mapSize ~= was then Snap.RewritePieces(REWRITES.mapSize) end
+    end)
     -- 0.25.0 (row b25Text, counts from the reload): no listener. The tooltip's corner and the large
     -- icons follow the value at the login (Plan.Text16On), and the record of what the rows wrote
     -- (text16, Snap.WroteNow) has Snap.InStep write them once at the next login.
@@ -5438,6 +5501,25 @@ do
                 OnChange = function()
                     if Plan.RaidShown(mod:View()) then hintsTapped = true end -- out of a raid nothing changes
                     PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
+                end }
+        end
+        -- 0.25.0 (row b25Map): the map's size, shown only while that row is On. It starts at the look's
+        -- own size (the default is worked out for the look at the time) and writes the map and the
+        -- swing timers, once, when the written size differs from what the record says.
+        if key == "b25Map" then
+            OPTIONS[#OPTIONS + 1] = { key = "mapSize", label = "Map size, in percent", always = true,
+                number = { min = Plan.B25.map.min, max = Plan.B25.map.max, step = Plan.B25.map.step, suffix = "%",
+                    unit = "of normal", default = function(m) return Plan.MapSize(m.opts) or Plan.MapOf(m.opts).size end },
+                shown = function() return PE.Batch.On("b25Map") end,
+                OnChange = function()
+                    local o = mod.opts
+                    if type(o) ~= "table" then return end
+                    local was = type(o.b22Wrote) == "table" and o.b22Wrote.mapSize or 0
+                    if Snap.WroteNow(o).mapSize ~= was then
+                        LayoutRow("mapSize")()
+                    else
+                        applied.mapSize = o.mapSize
+                    end
                 end }
         end
         if key == "b25Debuffs" then

@@ -1428,7 +1428,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         "The game's bars above the map (reload)", "Step aside without the Gamepad UI",
         -- 0.25.0 (Batch.lua): the next heading and its nine rows, all Off
         "heading 0.25.0", "Everything in 0.25.0", "Teammate boxes", "Raid frames in the top corner", "Controls reminder in a raid", "Timers by side",
-        "Your debuffs: bigger, with numbers", "Your debuffs: Auto, On or Off", "Quest list off, quest timer", "Map size", "Text at 16 (reload)",
+        "Your debuffs: bigger, with numbers", "Your debuffs: Auto, On or Off", "Quest list off, quest timer", "Map size", "Map size, in percent", "Text at 16 (reload)",
         "Marks at 16 (reload)", "Chat in a fight",
         "Mark a test section", "Save a snapshot" })
     eq(list[1].key, "panelSize")
@@ -7586,7 +7586,7 @@ test("0.25 spots: each new rectangle at its spot", function()
     eq(B.team, { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 }) -- the inside: Task 5
     eq(B.raid, { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36, minW = 72, minH = 36, gap = 4 }) -- the slider minimums and the hint box's gap: Task 6
     eq(B.timers, { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 })
-    eq(B.map, { min = 50, max = 200, step = 10 })
+    eq(B.map, { min = 50, max = 200, step = 10, squareOver = 4 })
     eq(B.questTimer, { w = 150, h = 24 })
     eq(B.tooltipDown, 6)
     M24.set(PE, "ROWS25", 1)
@@ -7738,6 +7738,34 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
                     end
                     for _, name in ipairs({ "combo gems", "kind mark", "quest timer", group == "party" and "teammate 1" or "raid corner" }) do
                         check(on[name] ~= nil, what .. ": no " .. name)
+                    end
+                end
+            end
+        end
+    end
+    -- Task 8: the map's size row at 50% and 200%, both looks. Against the same screen with the row Off
+    -- (the 0.24.0 map): at 50% nothing new overlaps at 100% and under; at 200% the map grows into its
+    -- neighbours, and every new overlap must be one Arrange reports.
+    for _, mapSize in ipairs({ 50, 200 }) do
+        for _, size in ipairs(T23.SIZES) do
+            for _, side in ipairs({ 0, 1 }) do
+                for _, look in ipairs({ 0, 1 }) do
+                    for _, group in ipairs({ "party", "raid" }) do
+                        local what = "map " .. mapSize .. "% " .. size .. "% side " .. side .. " look " .. look .. " " .. group
+                        local o = TM.opts(size, side, { mapLook = look, group = group, mapSize = mapSize })
+                        M24.set(PE, "ROWS25", 1)
+                        local on = Plan.Rects(o)
+                        PE.db.options.ctrlLayout.b25Map = 0
+                        local off = Plan.Rects(o)
+                        PE.db.options.ctrlLayout.b25Map = 1
+                        for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
+                            if mapSize == 50 and size <= 100 then
+                                bad[#bad + 1] = what .. ": new overlap " .. pair
+                            elseif not M24.warned(pair) then
+                                bad[#bad + 1] = what .. ": " .. pair .. ", which Arrange does not warn about"
+                            end
+                        end
+                        check(on.map ~= nil and M24.inside(Plan, on.map), what .. ": the map is off the screen")
                     end
                 end
             end
@@ -8564,6 +8592,153 @@ test("raid: a login out of the raid, or with the row Off, after a raid write wri
     switchOff(c, PE)
     eq(c.world.cvars[HINTS], "1")
     eq(PE.db.options.ctrlLayout.hintsRaid, nil)
+end)
+
+-- Task 8 (row b25Map, spec item 6): the map's size, 50% to 200%.
+function B25.mapClient(extra)
+    local c, PE, mod = B25.raidClient(extra)
+    return c, PE, mod, PE.LayoutPlan
+end
+
+function B25.mapEntry(c, system, index)
+    return TM.entry(OL.find(c, NAME, 1), system, index)
+end
+
+function B25.mapSizeWritten(c)
+    return settingValue(B25.mapEntry(c, SYS.Minimap), c.env.Enum.EditModeMinimapSetting.Size)
+end
+
+test("map size: the row steps 50 to 200 by 10 and starts at the look's size", function()
+    local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
+    local row = optRow(PE, "mapSize")
+    check(row ~= nil, "no row mapSize")
+    eq(row.label, "Map size, in percent") -- the batch row is "Map size": a second row of that name would read as a duplicate
+    eq({ row.number.min, row.number.max, row.number.step, row.number.suffix }, { 50, 200, 10, "%" })
+    eq(row.number.min, Plan.B25.map.min)
+    eq(row.number.max, Plan.B25.map.max)
+    eq(row.number.step, Plan.B25.map.step)
+    eq(Plan.DEFAULTS.mapSize, nil, "values above 2 stay out of Plan.DEFAULTS")
+    eq(row.shown(mod), true, "shown while Map size is On")
+    -- Starts at the look's own size: round 70, square 100.
+    eq(row.number.default(mod), 70, "round")
+    eq(Plan.MapSize(mod.opts), 70)
+    mod.opts.mapLook = 1
+    eq(row.number.default(mod), 100, "square")
+    eq(Plan.MapSize(mod.opts), 100)
+    -- Every step of the range, and nothing else.
+    for v = 50, 200, 10 do eq(Plan.MapSize({ mapSize = v }), v, "step " .. v) end
+    for _, bad in ipairs({ 40, 45, 55, 75, 210, 250, 0, -50, 100.5, "150", true }) do
+        eq(Plan.MapSize({ mapSize = bad, mapLook = 1 }), 100, "unusable " .. tostring(bad))
+        eq(Plan.MapSize({ mapSize = bad, mapLook = 0 }), 70, "unusable " .. tostring(bad))
+    end
+    -- Off: the row is hidden and the size is the look's own, as 0.24.0.
+    PE.db.options.ctrlLayout.b25Map = 0
+    eq(row.shown(mod), false, "hidden while Map size is Off")
+    eq(Plan.MapSize({ mapSize = 150 }), nil, "no size while the row is Off")
+    c:assertClean()
+end)
+
+test("map size: the written Edit Mode Size follows the row, once per change, with a record", function()
+    local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
+    eq(B25.mapSizeWritten(c), 2, "round 70%: (70 - 50) / 10")
+    local function saves() return #c:callsTo("C_EditMode.SaveLayouts") end
+    for _, size in ipairs({ 150, 50, 200, 100 }) do
+        local before = saves()
+        choose(c, PE, "mapSize", size)
+        eq(B25.mapSizeWritten(c), (size - 50) / 10, "Size for " .. size)
+        eq(saves() - before, 1, "one write for " .. size)
+        eq(PE.db.options.ctrlLayout.b22Wrote and PE.db.options.ctrlLayout.b22Wrote.mapSize, size ~= 70 and size or nil, "the record for " .. size)
+    end
+    -- The swing timers follow the map (Ranged is the highest).
+    choose(c, PE, "mapSize", 150)
+    local o = mod:View()
+    eq(B25.mapEntry(c, SYS.SwingTimer, SWING.Ranged).anchorInfo.offsetY, Plan.Rects(o)["Ranged timer"][2], "the timer at the plan's spot")
+    -- Same value again: nothing is written.
+    local before = saves()
+    choose(c, PE, "mapSize", 150)
+    eq(saves() - before, 0, "the same size again writes nothing")
+    -- The row Off puts the look's own size back, once.
+    before = saves()
+    PE.db.options.ctrlLayout.b25Map = 0
+    PE.Batch.Changed("b25Map")
+    c:advance(0.1)
+    eq(saves() - before, 1, "Off: one write")
+    eq(B25.mapSizeWritten(c), 2, "Off: the round map's 70%")
+    eq(PE.db.options.ctrlLayout.b22Wrote, nil, "the record is gone")
+    -- On again with the saved 150: written once.
+    before = saves()
+    PE.db.options.ctrlLayout.b25Map = 1
+    PE.Batch.Changed("b25Map")
+    c:advance(0.1)
+    eq(saves() - before, 1, "On: one write")
+    eq(B25.mapSizeWritten(c), 10)
+    -- A login finds the layout in step: nothing written; with the row changed while the layout was
+    -- not looking (no listener), the login writes it once.
+    local c2, PE2 = OL.relogin(c)
+    eq(layoutCalls(c2), 0, "in step: nothing written at the login")
+    PE2.db.options.ctrlLayout.mapSize = 80
+    local c3 = OL.relogin(c2)
+    c3:advance(2)
+    eq(B25.mapSizeWritten(c3), 3, "the login brought the layout to 80%")
+    c:assertClean()
+end)
+
+test("map size: 200% square, every reader of the map follows", function()
+    local c, PE, mod, Plan = B25.mapClient({ b25Map = 1, mapLook = 1, mapSize = 200 })
+    local o = { mapLook = 1, mapSize = 200 }
+    local box = Plan.MapBox(o)
+    B25.nearRect(box, { -199, 4, 199, 402 }, "MapBox")
+    local r = Plan.Rects(o)
+    B25.nearRect(r.map, box, "Rects map")
+    eq(r["title strip"], nil, "the square has no strip")
+    -- The swing timers stand 4 over the edge box (404): 406, 420, 434.
+    eq({ r["MainHand timer"][2], r["OffHand timer"][2], r["Ranged timer"][2] }, { 406, 420, 434 })
+    -- Pieces: Size 15 at the same spot as 100%.
+    local map = piece(Plan.Pieces(o), "Minimap")
+    eq(map.settings.Size, 15)
+    eq({ map.anchor.x, map.anchor.y }, { -10, 0 })
+    -- The round look at 200%: 396 across, centred at x 4, its frame 30 up.
+    local round = Plan.Rects({ mapLook = 0, mapSize = 200 })
+    B25.nearRect(round.map, { 4 - 198, 85, 4 + 198, 481 }, "round map")
+    eq(round["MainHand timer"][2], 487, "6 over the round map's top (481)")
+    eq(piece(Plan.Pieces({ mapLook = 0, mapSize = 200 }), "Minimap").settings.Size, 15)
+    -- 50%: smaller, and the timers come down with it.
+    B25.nearRect(Plan.MapBox({ mapLook = 1, mapSize = 50 }), { -50.5, 4, 50.5, 105 }, "50% square")
+    eq(Plan.Rects({ mapLook = 1, mapSize = 50 })["MainHand timer"][2], 109, "50% square: the edge box's top 105 and 4")
+    c:assertClean()
+end)
+
+test("map size: above 100% Arrange reports what the map touches", function()
+    local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
+    for _, look in ipairs({ 0, 1 }) do
+        local at100 = Plan.Rects({ mapLook = look, mapSize = 100 })
+        local at200 = Plan.Rects({ mapLook = look, mapSize = 200 })
+        local was, now = {}, {}
+        for _, p in ipairs(Plan.Overlaps(at100)) do was[p.a .. " + " .. p.b] = true end
+        for _, p in ipairs(Plan.Overlaps(at200)) do now[p.a .. " + " .. p.b] = p end
+        local touched = {}
+        for k, p in pairs(now) do
+            if not was[k] and (p.a == "map" or p.b == "map") then touched[#touched + 1] = k end
+        end
+        check(#touched > 0, "look " .. look .. ": 200% touches nothing, but the map is 396 wide")
+    end
+    c:assertClean()
+end)
+
+test("map size: row Off, the map is 0.24.0's", function()
+    local c, PE, mod, Plan = B25.mapClient({ b25Map = 0, mapSize = 150 })
+    for _, look in ipairs({ 0, 1 }) do
+        local o = { mapLook = look, mapSize = 150 }
+        local bare = { mapLook = look }
+        eq(Plan.MapOf(o).size, look == 1 and 100 or 70, "look " .. look)
+        eq(Plan.MapOf(o), Plan.MapOf(bare))
+        eq(Plan.Rects(o), Plan.Rects(bare), "Rects, look " .. look)
+        eq(Plan.MapBox(o), Plan.MapBox(bare), "MapBox, look " .. look)
+        eq(Plan.Pieces(o), Plan.Pieces(bare), "Pieces, look " .. look)
+    end
+    eq(B25.mapSizeWritten(c), 2)
+    eq(PE.db.options.ctrlLayout.b22Wrote and PE.db.options.ctrlLayout.b22Wrote.mapSize, nil)
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }
