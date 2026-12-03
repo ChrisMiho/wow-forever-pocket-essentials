@@ -171,6 +171,9 @@ Plan.DEFAULTS = {
     mapLook = 0,
     -- 0.25.0 (row b25Debuffs): your debuffs on the target: 0 Auto, 1 On, 2 Off (Plan.DebuffMode).
     debuffMode = 0,
+    -- 0.25.0 (row b25Raid): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
+    -- (Plan.RaidHints).
+    raidHints = 0,
 }
 -- 0.20.0: option keys of rows that are gone; a value an older version saved is removed at
 -- load (OnLoad). The seven "Part: ..." rows: 0.16.2's testing rows that left a part of the
@@ -469,7 +472,7 @@ local function Fill(opts)
     for k, default in pairs(Plan.DEFAULTS) do
         local v = opts[k]
         local onOff = k == "hints" or k == "mapButtons" or k:sub(1, 4) == "slim" or k:sub(1, 7) == "arrange"
-            or k == "mapLook"
+            or k == "mapLook" or k == "raidHints"
         if v == 0 or v == 1 or (v == 2 and not onOff) then out[k] = v else out[k] = default end
     end
     return out
@@ -1038,7 +1041,10 @@ end
 --              w by h, gap apart; inside, the power strip `power` high at the bottom, the name's
 --              row `name` high at the top, the name `pad` in from each side (TeamBoxes.lua)
 --   raid       the game's raid frames (row b25Raid) from the screen's top left, at the game's
---              smallest frame size: five groups in 376 by 188
+--              smallest frame size: five groups in 376 by 188. minW and minH are the least of the
+--              game's Frame Width and Frame Height sliders, which store the steps from it
+--              (EditModeSettingDisplayInfo.lua:16-22, 277-298); the hint box, when its setting puts it
+--              there, stands `gap` under the corner
 --   timers     the game's timers by side (row b25Timers): the small icons from the left and
 --              bottom edges. essentialUp is unused since the shared-room ruling: the large icons
 --              (Essential) stand at Plan.DebuffSpot, one debuff row higher with the debuff mode On
@@ -1059,7 +1065,7 @@ Plan.B25 = {
     edge = { big = 3, small = 2 },
     debuffs = { size = 40, gap = 2, perRow = 6, up = 4 },
     team = { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 },
-    raid = { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36 },
+    raid = { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36, minW = 72, minH = 36, gap = 4 },
     timers = { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 },
     map = { min = 50, max = 200, step = 10 },
     questTimer = { w = 150, h = 24 },
@@ -1126,6 +1132,33 @@ end
 -- Whether the raid frames stand in the top left corner for v: the row b25Raid On and in a raid.
 function Plan.RaidShown(v)
     return Plan.B25On("b25Raid") and Plan.Group(v) == "raid"
+end
+
+-- Whether our layout holds the game's raid frames in the top left corner: the row b25Raid On,
+-- whatever the group (the game shows them only in a raid) and the Slim bars.
+function Plan.RaidActive()
+    return Plan.B25On("b25Raid")
+end
+
+-- The hint box in a raid for v: 0 Off (hidden), 1 Under the raid frames (the option raidHints,
+-- Plan.DEFAULTS; 0 while the row b25Raid is Off). v.raidHints when v is an options table that has
+-- it, otherwise the saved options.
+function Plan.RaidHints(v)
+    if not Plan.B25On("b25Raid") then return 0 end
+    local m = type(v) == "table" and v.raidHints or nil
+    if m == nil then
+        local db = PE.db
+        local saved = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout
+        m = type(saved) == "table" and saved.raidHints or nil
+    end
+    return m == 1 and 1 or 0
+end
+
+-- How much lower than its own spot the game's hint box stands for v: in the top left corner's
+-- raid with the setting Under, under the raid frames (the corner's height and B25.raid.gap); else 0.
+function Plan.HintsDown(v)
+    if not (Plan.RaidShown(v) and Plan.RaidHints(v) == 1) then return 0 end
+    return Plan.B25.raid.h + Plan.B25.raid.gap
 end
 
 -- The tooltip's corner while Slim bars are On: x, y of its BOTTOMRIGHT from the screen's bottom
@@ -1627,13 +1660,32 @@ end
 -- largest, HUB.size), with either side of the bars; but never lower than the chat's top, which
 -- rises with the frames (Rising): at 120% the largest button would reach 1.8 into the chat, so
 -- it stands on the chat's top, 1.8 higher and 6.2 under the hints box at its tallest.
+-- 0.25.0 (row b25Raid, spec item 2): in a raid its top is never higher than the raid frames'
+-- bottom, or the hint box's when its setting puts it under them. Where the hint box's bottom and
+-- the chat's top leave no room for it (the game's timers placed: 56 at 100%, none at 120%), it
+-- stands beside the hint box instead, B25.raid.gap right of it, under the raid frames.
 function Plan.HubSpot(opts, size)
+    if type(size) ~= "number" or size <= 0 then size = HUB.size end
+    local rise = Rising(opts)
+    local x, y = HUB.x, rise.hubY
     if Plan.TimersActive(opts) then
-        if type(size) ~= "number" or size <= 0 then size = HUB.size end
         local hub = Plan.CDM.hub
-        return "BOTTOMLEFT", hub.x, math.max(SCREEN_H - hub.top - size, Rising(opts).chatY + CHAT.h)
+        x, y = hub.x, math.max(SCREEN_H - hub.top - size, rise.chatY + CHAT.h)
     end
-    return "BOTTOMLEFT", HUB.x, Rising(opts).hubY
+    if Plan.RaidShown(opts) then
+        local Q = Plan.B25.raid
+        local under = SCREEN_H - Q.top - Q.h - size -- under the raid frames
+        local down = Plan.HintsDown(opts)
+        local hintsUnder = SCREEN_H + HINTS.y - down - HINTS.h - size -- under the hint box
+        if down > 0 and y > hintsUnder and hintsUnder >= rise.chatY + CHAT.h then
+            y = hintsUnder
+        elseif down > 0 and y > hintsUnder then
+            x, y = HINTS.x + HINTS.w + Q.gap, math.min(y, under)
+        else
+            y = math.min(y, under)
+        end
+    end
+    return "BOTTOMLEFT", x, y
 end
 
 -- The swing timers' spots: { x, y = { MainHand, OffHand, Ranged } }, each timer's bottom.
@@ -1757,9 +1809,15 @@ function Plan.Rects(v)
     if Plan.RaidShown(v) then
         -- Row b25Raid: the game's raid frames in the top left corner. The controls reminder hides
         -- in a raid (spec item 2), so its box is not listed.
+        -- With its setting Under (Plan.RaidHints), the hint box stands under the corner (Plan.HintsDown).
         local Q = B.raid
         r["raid corner"] = { -W / 2 + Q.left, H - Q.top - Q.h, -W / 2 + Q.left + Q.w, H - Q.top }
         r["hint box"] = nil
+        local down = Plan.HintsDown(v)
+        if down > 0 then
+            local hl = -W / 2 + HINTS.x
+            r["hint box"] = { hl, H + HINTS.y - down - HINTS.h, hl + HINTS.w, H + HINTS.y - down }
+        end
     end
     if Plan.B25On("b25Quests") then
         -- Row b25Quests: the game's quest list is off; our quest timer at its old top right.
@@ -1943,6 +2001,17 @@ function Plan.Pieces(opts)
         local T = Plan.B25.team
         add("UnitFrame", "Party", Spot("BOTTOMLEFT", "BOTTOMLEFT", T.left, T.bottom), { UseRaidStylePartyFrames = 0 })
     end
+    -- 0.25.0 (row b25Raid): the game's raid frames from the screen's top left (Plan.B25.raid), at the
+    -- least Frame Width and Frame Height (stored as the steps from the least, so 0 and 0:
+    -- EditModeSettingDisplayInfo.lua:16-22, 277-298), separate groups side by side, one column each
+    -- (EditModeSettingDisplayInfo.lua:303-311, read the same way in EditModeManager.lua:480-488).
+    -- The group columns are named here and made the game's number by Plan.Apply (enums.value). Left
+    -- out by Plan.Apply on a client without the piece or the settings.
+    if Plan.RaidActive() then
+        local Q = Plan.B25.raid
+        add("UnitFrame", "Raid", Spot("TOPLEFT", "TOPLEFT", Q.left, -Q.top),
+            { FrameWidth = Q.frameW - Q.minW, FrameHeight = Q.frameH - Q.minH, RaidGroupDisplayType = "SeparateGroupsVertical" })
+    end
     return list
 end
 
@@ -1997,7 +2066,10 @@ function Plan.Apply(layout, pieces, enums)
                 sort(names)
                 local numbers = enums.setting and enums.setting[p.system] or {}
                 for _, name in ipairs(names) do
-                    if numbers[name] ~= nil then SetSetting(entry, numbers[name], p.settings[name]) end
+                    -- 0.25.0: a value given by name is the game's number for it (enums.value), or left out.
+                    local value = p.settings[name]
+                    if type(value) == "string" then value = type(enums.value) == "table" and enums.value[name] and enums.value[name][value] or nil end
+                    if numbers[name] ~= nil and value ~= nil then SetSetting(entry, numbers[name], value) end
                 end
             end
             changed = changed + 1
@@ -2179,6 +2251,11 @@ local function ReadEnums()
                 -- 0.25.0 (row b25Party; EditModeManagerConstantsDocumentation.lua:794). May be missing:
                 -- Plan.Apply then leaves it out.
                 UseRaidStylePartyFrames = Optional(function() return Enum.EditModeUnitFrameSetting.UseRaidStylePartyFrames end),
+                -- 0.25.0 (row b25Raid; EditModeManagerConstantsDocumentation.lua:800-803). Each may be
+                -- missing: Plan.Apply then leaves it out.
+                FrameWidth = Optional(function() return Enum.EditModeUnitFrameSetting.FrameWidth end),
+                FrameHeight = Optional(function() return Enum.EditModeUnitFrameSetting.FrameHeight end),
+                RaidGroupDisplayType = Optional(function() return Enum.EditModeUnitFrameSetting.RaidGroupDisplayType end),
             },
             -- 0.22.0 (EditModeManagerConstantsDocumentation.lua:377-396).
             CooldownViewer = Optional(function()
@@ -2205,6 +2282,8 @@ local function ReadEnums()
                 Focus = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Focus end),
                 -- 0.25.0 (row b25Party): the party frames (EditModeManagerConstantsDocumentation.lua:826).
                 Party = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Party end),
+                -- 0.25.0 (row b25Raid): the raid frames (EditModeManagerConstantsDocumentation.lua:827).
+                Raid = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Raid end),
             },
             SwingTimer = {
                 MainHand = Enum.EditModeSwingTimerSystemIndices.MainHand,
@@ -2239,6 +2318,12 @@ local function ReadEnums()
         preset = { Gamepad = Enum.EditModePresetLayouts.Gamepad,
                    Modern = Optional(function() return Enum.EditModePresetLayouts.Modern end) },
         numPresets = Enum.EditModePresetLayoutsMeta.NumValues,
+        -- 0.25.0 (row b25Raid): setting values Plan.Pieces gives by name (Plan.Apply), here the raid
+        -- frames' group columns (EditModeManagerConstantsDocumentation.lua:985-995). May be missing:
+        -- Plan.Apply then leaves the setting out.
+        value = { RaidGroupDisplayType = Optional(function()
+            return { SeparateGroupsVertical = Enum.RaidGroupDisplayType.SeparateGroupsVertical }
+        end) },
     }
     return e
 end
@@ -2779,42 +2864,125 @@ end
 
 local hintsTapped = false -- the Controls reminder row was tapped since the value was last written
 
-local function PlaceHints()
-    local opts = mod and mod.opts
-    if type(opts) ~= "table" then return end
-    local value = opts.hints == 1 and "1" or "0"
-    if opts.hintsWas ~= nil then
-        if not hintsTapped then return end
-        if WriteHints(value) then
-            hintsTapped = false
-            if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box set to " .. value .. " (the row)") end
-        elseif PE.debugOn then
-            PE:Debug("ctrlLayout", "the game's hint box setting could not be changed")
-        end
-        return
-    end
-    local was = ReadHints()
-    if was == nil then return end
-    if not WriteHints(value) then
-        if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box setting could not be changed") end
-        return
-    end
-    opts.hintsWas = was
-    hintsTapped = false
-    if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box set to " .. value .. " (it was " .. was .. ")") end
-end
+-- 0.25.0 (row b25Raid, spec item 2): in the top left corner's raid (Plan.RaidShown) the box hides,
+-- or with the setting "Controls reminder in a raid" Under shows under the raid frames; the box
+-- itself, a plain frame of the game's on UIParent (GamepadPersistentInputLegend.xml:38-42), is moved
+-- there and back (its points read first, as for the extras above). A change of the raid state is
+-- written even when the value is saved (raidWritten), so a login in a raid or a group change takes
+-- effect; with the row Off the state never changes and all is as 0.24.0.
+local PlaceHints, ShowHints
+do
+    local said           -- the last raid line said: "hidden", "under", or nil (not in a raid)
+    local raidWritten = false -- the raid state the value was last written for
+    local legendFound    -- the hint box's points before its first move, or nil
+    local legendDown = 0 -- how much lower than its own spot it stands now
 
-local function ShowHints()
-    local opts = mod and mod.opts
-    hintsTapped = false -- nothing saved after this: the next placement writes the row's value anyway
-    if type(opts) ~= "table" or type(opts.hintsWas) ~= "string" then return end
-    if not WriteHints(opts.hintsWas) then
-        -- Kept: the next put-back tries again.
-        if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box setting could not be put back") end
-        return
+    local function Legend()
+        local f = GamepadPersistentInputLegend -- GamepadPersistentInputLegend.xml:38
+        if type(f) ~= "table" or type(f.ClearAllPoints) ~= "function" or type(f.SetPoint) ~= "function" then return nil end
+        return f
     end
-    opts.hintsWas = nil
-    if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box setting put back") end
+
+    -- The box `down` lower than its own spot (0: back at it).
+    local function PlaceLegend(down)
+        if down == legendDown then return end
+        local f = Legend()
+        if not f then
+            if PE.debugOn then PE:Debug("ctrlLayout", "raid: the game's hint box is not there; not moved") end
+            return
+        end
+        if down == 0 then
+            local ok, err = PutBackPoints(f, legendFound or {})
+            if not ok then
+                PE:LogError("ctrlLayout", "The game's hint box could not be put back: " .. tostring(err))
+                return
+            end
+            legendFound, legendDown = nil, 0
+            return
+        end
+        local points = legendFound or ReadPoints(f)
+        if not points then
+            if PE.debugOn then PE:Debug("ctrlLayout", "raid: the game's hint box not moved: its points cannot be read") end
+            return
+        end
+        legendFound = points
+        local ok, err = pcall(f.ClearAllPoints, f)
+        if ok then ok, err = pcall(f.SetPoint, f, "TOPLEFT", UIParent, "TOPLEFT", HINTS.x, HINTS.y - down) end
+        if not ok then
+            PE:LogError("ctrlLayout", "The game's hint box could not be placed under the raid frames: " .. tostring(err))
+            return
+        end
+        legendDown = down
+    end
+
+    local function SayRaid(inRaid, under)
+        if not PE.debugOn then
+            said = inRaid and (under and "under" or "hidden") or nil
+            return
+        end
+        if inRaid then
+            local now = under and "under" or "hidden"
+            if said ~= now then
+                PE:Debug("ctrlLayout", "raid: frames in the top left corner, reminder "
+                    .. (under and "under them (setting Under the raid frames)" or "hidden (setting Off)"))
+            end
+            said = now
+        elseif said ~= nil then
+            PE:Debug("ctrlLayout", Plan.B25On("b25Raid") and "raid: out of the raid, the reminder as the Controls reminder row has it"
+                or "raid: the row is Off, the reminder as the Controls reminder row has it")
+            said = nil
+        end
+    end
+
+    PlaceHints = function()
+        local opts = mod and mod.opts
+        if type(opts) ~= "table" then return end
+        -- The group, for Plan.RaidShown; asked only while the row b25Raid is On.
+        local view = Plan.B25On("b25Raid") and type(mod.View) == "function" and mod:View() or nil
+        local inRaid = Plan.RaidShown(view)
+        local down = Plan.HintsDown(view)
+        PlaceLegend(down)
+        SayRaid(inRaid, down > 0)
+        local value = opts.hints == 1 and "1" or "0"
+        if inRaid then value = down > 0 and "1" or "0" end
+        local force = inRaid ~= raidWritten
+        if opts.hintsWas ~= nil then
+            if not (hintsTapped or force) then return end
+            if WriteHints(value) then
+                hintsTapped = false
+                raidWritten = inRaid
+                if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box set to " .. value .. (force and " (the raid)" or " (the row)")) end
+            elseif PE.debugOn then
+                PE:Debug("ctrlLayout", "the game's hint box setting could not be changed")
+            end
+            return
+        end
+        local was = ReadHints()
+        if was == nil then return end
+        if not WriteHints(value) then
+            if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box setting could not be changed") end
+            return
+        end
+        opts.hintsWas = was
+        hintsTapped = false
+        raidWritten = inRaid
+        if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box set to " .. value .. " (it was " .. was .. ")") end
+    end
+
+    ShowHints = function()
+        local opts = mod and mod.opts
+        hintsTapped = false -- nothing saved after this: the next placement writes the row's value anyway
+        PlaceLegend(0) -- 0.25.0: the box back at its own spot
+        said, raidWritten = nil, false
+        if type(opts) ~= "table" or type(opts.hintsWas) ~= "string" then return end
+        if not WriteHints(opts.hintsWas) then
+            -- Kept: the next put-back tries again.
+            if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box setting could not be put back") end
+            return
+        end
+        opts.hintsWas = nil
+        if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box setting put back") end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -3134,10 +3302,15 @@ do
         PE:Safe("ctrlLayout", PlaceChat)
         PE:Safe("ctrlLayout", PlaceRing, false)
         PE:Safe("ctrlLayout", PlaceButtons)
+        PE:Safe("ctrlLayout", Snap.RaidListen) -- 0.25.0: the group followed while the row b25Raid is On
     end
+
+    -- 0.25.0 (row b25Raid): whether these pieces are placed (Snap.RaidCorner places the hint box again).
+    Snap.ScreenPlaced = function() return screenPlaced end
 
     RestoreScreen = function()
         screenPlaced = false
+        PE:Safe("ctrlLayout", Snap.RaidListen) -- 0.25.0: the group no longer followed
         PE:Safe("ctrlLayout", ShowHints)
         PE:Safe("ctrlLayout", RestoreChat)
         PE:Safe("ctrlLayout", RestoreRing)
@@ -3325,6 +3498,17 @@ Snap.Carry = function()
     end
 end
 
+-- 0.25.0: "raid", "party" or nil (alone, or the game's answer cannot be used): IsInRaid and
+-- IsInGroup, the game's own test for its party frames (GroupFrameVisibility.lua:5-7).
+Snap.GroupNow = function()
+    local function yes(fn)
+        if type(fn) ~= "function" then return false end
+        local ok, v = pcall(fn)
+        return ok and not (issecretvalue and issecretvalue(v)) and v == true
+    end
+    return (yes(IsInRaid) and "raid") or (yes(IsInGroup) and "party") or nil
+end
+
 -- 0.18.0: what this session is drawn with, as one options table for the plan: the Spell panel
 -- size and Slim bars of the session, the rows that count at once, and, when the session
 -- began with "Arrange it yourself" On, the saved offsets themselves (by reference: a step in
@@ -3366,15 +3550,10 @@ Snap.View = function()
     view.debuffMode = opts.debuffMode -- 0.25.0: where the large timer icons stand (Plan.DebuffMode)
     -- 0.25.0 (row b25Party): the group the player is in (Plan.Group), for the teammate boxes' pieces;
     -- asked of the game only while the row is On (IsInRaid, IsInGroup: as TeamBoxes.lua reads them).
+    -- 0.25.0 (row b25Raid): and for the raid frames' corner, while that row is On.
     view.group = nil
-    if Plan.B25On("b25Party") then
-        local function yes(fn)
-            if type(fn) ~= "function" then return false end
-            local ok, v = pcall(fn)
-            return ok and not (issecretvalue and issecretvalue(v)) and v == true
-        end
-        view.group = (yes(IsInRaid) and "raid") or (yes(IsInGroup) and "party") or nil
-    end
+    if Plan.B25On("b25Party") or Plan.B25On("b25Raid") then view.group = Snap.GroupNow() end
+    view.raidHints = opts.raidHints -- 0.25.0: the hint box in a raid (Plan.RaidHints)
     -- Our spell pictures are off (FaceBars.lua says why): no panel is drawn.
     view.faceOff = FaceStatus() ~= nil and true or nil
     if Snap.arrangeOn and not Snap.arrangeStarted then
@@ -3832,6 +4011,7 @@ local function AddOurs(state, e)
     mod.opts.b22MoreAlone = nil -- 0.22.0: a new layout holds the preset's spots, so nothing is left alone
     local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
     local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0, before the build
+    local raidKept = Plan.RaidActive() and Snap.RaidKept(base, e) or nil -- 0.25.0 (row b25Raid)
     local layout = Plan.Build(base, mod.opts, e, own or nil)
     local newIndex = (lastKind or lastAccount or state.numPresets) + 1
     local list = {}
@@ -3869,7 +4049,8 @@ local function AddOurs(state, e)
     mod.opts.b22TimersBefore = kept -- 0.22.0: what the new layout held for the game's timers
     mod.opts.b22MoreBefore = moreKept -- 0.22.0: and for the cast bar and the focus frame
     mod.opts.b25PartyBefore = partyKept -- 0.25.0: and for the game's party frames
-    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true }) -- 0.22.0: built whole, as the rows are now
+    mod.opts.b25RaidBefore = raidKept -- 0.25.0: and for the game's raid frames
+    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true, raid = true }) -- 0.22.0: built whole, as the rows are now
     if PE.debugOn then PE:Debug("ctrlLayout", "saved the Pocket Essentials layout at index " .. newIndex) end
     if own then
         local rec = Plan.own.rec
@@ -3919,6 +4100,7 @@ local function Rebuild()
     mod.opts.b22MoreAlone = nil -- 0.22.0: the layout is the preset's again, so nothing is left alone
     local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
     local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0
+    local raidKept = Plan.RaidActive() and Snap.RaidKept(base, e) or nil -- 0.25.0 (row b25Raid)
     state.saved[pos] = Plan.Build(base, mod.opts, e, Plan.own and Plan.own.name or nil) -- 0.22.0: the character's own, by its name
     local ok, err = SaveAll(state, state.saved)
     if not ok then
@@ -3931,7 +4113,8 @@ local function Rebuild()
     mod.opts.b22TimersBefore = kept
     mod.opts.b22MoreBefore = moreKept
     mod.opts.b25PartyBefore = partyKept -- 0.25.0
-    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true }) -- built whole, as the rows are now
+    mod.opts.b25RaidBefore = raidKept -- 0.25.0
+    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true, raid = true }) -- built whole, as the rows are now
     if kept then Snap.TimersLog(state.saved[pos], e) end
     if PE.debugOn then PE:Debug("ctrlLayout", "the Pocket Essentials layout was rebuilt from the template") end
     return true
@@ -4233,9 +4416,12 @@ local REWRITES = {
     -- 0.17.0, Slim bars: the tooltip's spot (the corner while they are on). 0.22.0: with the row
     -- b22Timers On also the game's timers, which need the slim bars, and the chat over them.
     -- 0.22.0 (row b22Menu): and the target frame, which the row lifts only while they are on.
+    -- 0.25.0 (row b25Party): and the game's party frames, which our layout holds only with them on
+    -- (Plan.PartyActive). (The raid frames do not need them.)
     slim = function(p) return p.system == "HudTooltip"
         or (Plan.TimersOn() and (p.system == "CooldownViewer" or p.system == "ChatFrame"))
-        or (Plan.MenuOn() and p.system == "UnitFrame" and p.index == "Target") end,
+        or (Plan.MenuOn() and p.system == "UnitFrame" and p.index == "Target")
+        or Snap.IsParty(p) end,
     -- 0.22.0 (row b22Menu): the target frame.
     b22Menu = function(p) return p.system == "UnitFrame" and p.index == "Target" end,
     -- 0.22.0 (rows b22Timers and b22BarsSide): the game's four timer pieces and the chat, which
@@ -4249,10 +4435,13 @@ local REWRITES = {
     -- 0.19.0, Map look: the map (its size and spot) and the three swing timers (14 up with Square).
     mapLook = function(p) return p.system == "Minimap" or p.system == "SwingTimer" end,
     -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs): the game's timers, by side while any is On, and
-    -- the game's party frames (row b25Party), so that "Turn all on" writes both in one go.
-    b25Timers = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) end,
-    b25Party = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) end,
-    b25Debuffs = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) end,
+    -- the game's party frames (row b25Party) and raid frames (row b25Raid), so that "Turn all on"
+    -- writes them all in one go.
+    b25Timers = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
+    b25Party = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
+    b25Debuffs = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
+    -- 0.25.0 (row b25Raid): the game's raid frames.
+    b25Raid = function(p) return Snap.IsRaid(p) end,
     -- 0.25.0 (row b25Text): the tooltip, lower, and the large icons, which stand over the taller bars.
     b25Text = function(p) return p.system == "HudTooltip" or p.system == "CooldownViewer" end,
 }
@@ -4351,13 +4540,92 @@ end
 Snap.PartyRow = function(key)
     local o = mod and mod.opts
     if type(o) ~= "table" then return end
-    if not Snap.RewritePieces(Snap.IsParty, key) then return end
+    -- 0.25.0: the raid frames with them, so "Turn all on" writes both in one go.
+    if not Snap.RewritePieces(function(p) return Snap.IsParty(p) or Snap.IsRaid(p) end, key) then return end
     if PE.debugOn then
         PE:Debug("ctrlLayout", "party: the game's party frames " .. (Plan.PartyActive(o) and "written at the first teammate box"
             or "put back as they were") .. (wanted and "; they follow the next reload"
             or "; Controller layout is off, so the layout is written once it is on"))
     end
 end
+-- 0.25.0 (row b25Raid): the game's raid frames in our layout, kept and put back as the party frames
+-- are: Snap.IsRaid, Snap.RaidKept, Snap.RaidKeep (opts.b25RaidBefore), Snap.RaidBack (while the
+-- row is Off), and Snap.RaidRow (the row changed and no other write took them).
+Snap.IsRaid = function(p) return p.system == "UnitFrame" and p.index == "Raid" end
+Snap.RaidKept = function(layout, e)
+    local sys = e and e.system and e.system.UnitFrame
+    local group = e and e.index and e.index.UnitFrame
+    local idx = type(group) == "table" and group["Raid"] or nil
+    local entry = sys and idx and type(layout) == "table" and FindEntry(layout, sys, idx) or nil
+    return entry and DeepCopy(entry) or nil
+end
+Snap.RaidKeep = function(layout, e, pieces)
+    if type(mod.opts.b25RaidBefore) == "table" then return end
+    for _, p in ipairs(pieces or {}) do
+        if Snap.IsRaid(p) then
+            mod.opts.b25RaidBefore = Snap.RaidKept(layout, e)
+            return
+        end
+    end
+end
+Snap.RaidBack = function(layout)
+    local old = mod.opts.b25RaidBefore
+    if type(old) ~= "table" or Plan.RaidActive() or type(layout) ~= "table" or type(layout.systems) ~= "table" then
+        return false
+    end
+    for i, entry in ipairs(layout.systems) do
+        if type(entry) == "table" and entry.system == old.system and entry.systemIndex == old.systemIndex then
+            layout.systems[i] = DeepCopy(old)
+            break
+        end
+    end
+    return true
+end
+Snap.RaidRow = function(key)
+    local o = mod and mod.opts
+    if type(o) ~= "table" then return end
+    if not Snap.RewritePieces(Snap.IsRaid, key) then return end
+    if PE.debugOn then
+        PE:Debug("ctrlLayout", "raid: the game's raid frames " .. (Plan.RaidActive() and "written in the top left corner"
+            or "put back as they were") .. (wanted and "; they follow the next reload"
+            or "; Controller layout is off, so the layout is written once it is on"))
+    end
+end
+
+-- The group followed while the row is On and the layout's screen pieces are placed: one plain frame
+-- of ours holds GROUP_ROSTER_UPDATE (DOC/PartyInfoDocumentation.lua:680) and nothing else; a change
+-- into or out of a raid places the hint box and the PE button again, out of a fight (in a fight
+-- once, when it ends: PE:RunOutOfCombat keeps the last wish of a key). A roster change inside the
+-- raid, or inside the party, changes nothing.
+Snap.RaidListen = function()
+    local want = wanted and Plan.B25On("b25Raid") and Snap.ScreenPlaced and Snap.ScreenPlaced() == true
+    if want and not Snap.raidHeld then
+        if not Snap.raidFrame then
+            Snap.raidFrame = CreateFrame("Frame")
+            Snap.raidFrame:SetScript("OnEvent", PE:Wrap("ctrlLayout", function() Snap.RaidEvent() end))
+        end
+        Snap.raidFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+        Snap.raidHeld = true
+        Snap.raidSeen = Snap.GroupNow() == "raid"
+    elseif not want and Snap.raidHeld then
+        Snap.raidFrame:UnregisterEvent("GROUP_ROSTER_UPDATE")
+        Snap.raidHeld = false
+    end
+end
+Snap.RaidEvent = function()
+    local now = Snap.GroupNow() == "raid"
+    if now == Snap.raidSeen then return end
+    Snap.raidSeen = now
+    PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
+end
+-- The hint box (PlaceHints: hidden, or under the raid frames, or as the Controls reminder row has it)
+-- and the PE button (Plan.HubSpot) again, while the layout's screen pieces are placed.
+Snap.RaidCorner = function()
+    if not (wanted and Snap.ScreenPlaced and Snap.ScreenPlaced()) then return end
+    PE:Safe("ctrlLayout", PlaceHints)
+    RefreshHub()
+end
+
 Snap.TimersLog = function(layout, e)
     if not PE.debugOn then return end
     local o = mod.opts
@@ -4604,19 +4872,21 @@ end
 --           row as it was at the login, Plan.Text16On, with Slim bars On: Plan.TooltipSpot)
 --   party   0.25.0: 1 when the game's party frames were written at the first teammate box (the row
 --           b25Party with Slim bars On, Plan.PartyActive)
+--   raid    0.25.0: 1 when the game's raid frames were written in the top left corner (the row
+--           b25Raid, Plan.RaidActive)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
---   Snap.WroteSet(done)  after a write: the parts in `done` (menuLift, more, timers, text, party) take the rows' values
+--   Snap.WroteSet(done)  after a write: the parts in `done` (menuLift, more, timers, text, party, raid) take the rows' values
 --   Snap.InStep()  once a login, where Snap.ArrangeBack runs (the layout placed, out of a fight):
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
-Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party" }
+Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
     timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp" }, text = { "text16" },
-    party = { "party" } }
+    party = { "party" }, raid = { "raid" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
-    text = "the tooltip's corner", party = "the game's party frames" }
+    text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
     return {
@@ -4632,6 +4902,7 @@ Snap.WroteNow = function(o)
         debuffUp = (timers and Plan.TimersBySide() and Plan.DebuffMode(o) == 1) and 1 or 0,
         text16 = (type(o) == "table" and Fill(o).slim == 1 and Plan.Text16On()) and 1 or 0, -- 0.25.0: Text at 16
         party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)
+        raid = Plan.RaidActive() and 1 or 0, -- 0.25.0: the game's raid frames (b25Raid)
     }
 end
 Snap.WroteSet = function(done)
@@ -4679,7 +4950,7 @@ Snap.InStep = function()
     local filter = function(p)
         return (parts.menuLift and REWRITES.b22Menu(p)) or (parts.more and REWRITES.b22More(p))
             or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.b25Text(p))
-            or (parts.party and Snap.IsParty(p)) or false
+            or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p)) or false
     end
     -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
@@ -4728,10 +4999,12 @@ local function RunRewrites()
     local menuWasX, menuWasY = Snap.MenuSpot(state.saved[pos], e) -- 0.22.0: for the target menu line, before the write
     Snap.TimersKeep(state.saved[pos], e, pieces) -- 0.22.0: before the game's timers are first written
     Snap.PartyKeep(state.saved[pos], e, pieces) -- 0.25.0: and the game's party frames
+    Snap.RaidKeep(state.saved[pos], e, pieces) -- 0.25.0: and the game's raid frames
     Plan.Apply(state.saved[pos], pieces, e) -- our entry, in place (GetLayouts gave a copy)
     local timersBack = Snap.TimersBack(state.saved[pos]) -- 0.22.0: the row Off puts them back
     local moreBack = Snap.MoreBack(state.saved[pos]) -- 0.22.0: and so does the row b22More
     local partyBack = Snap.PartyBack(state.saved[pos]) -- 0.25.0: and the row b25Party
+    local raidBack = Snap.RaidBack(state.saved[pos]) -- 0.25.0: and the row b25Raid
     local ok, err = SaveAll(state, state.saved)
     if not ok then
         PE:LogError("ctrlLayout", err)
@@ -4757,9 +5030,10 @@ local function RunRewrites()
     -- ones it put back, and the ones a request named (a row's own change, or Snap.InStep).
     local hadBySide = type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.bySide == 1 -- before this write's record
     do
-        local done = { timers = timersBack, more = moreBack, party = partyBack }
+        local done = { timers = timersBack, more = moreBack, party = partyBack, raid = raidBack }
         for _, p in ipairs(pieces) do
             if Snap.IsParty(p) then done.party = true end
+            if Snap.IsRaid(p) then done.raid = true end
             if p.system == "UnitFrame" and p.index == "Target" then done.menuLift = true end
             if REWRITES.b22More(p) then done.more = true end
             if p.system == "CooldownViewer" then done.timers = true end
@@ -4771,11 +5045,13 @@ local function RunRewrites()
             if r.key == "b22Timers" or r.key == "b22BarsSide" or r.key == "b25Timers" or r.key == "b25Party"
                 or r.key == "b25Debuffs" then done.timers = true end
             if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" then done.party = true end
+            if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" or r.key == "b25Raid" then done.raid = true end
             for part in pairs(type(r.parts) == "table" and r.parts or {}) do done[part] = true end
         end
         Snap.WroteSet(done)
     end
     if partyBack then mod.opts.b25PartyBefore = nil end -- 0.25.0: the party frames are the layout's own again
+    if raidBack then mod.opts.b25RaidBefore = nil end -- 0.25.0: and the raid frames
     -- 0.22.0: the game's timers, written or put back.
     if timersBack then
         mod.opts.b22TimersBefore = nil
@@ -5052,6 +5328,19 @@ do
             end
         end)
     end
+    -- 0.25.0 (row b25Raid, spec item 2): the game's raid frames join our layout, or are put back, when
+    -- the record (Snap.WroteNow) differs, so after "Turn all on", whose first rows' write (their
+    -- filters take the raid frames too) set it, nothing more is written. The hint box and the PE
+    -- button follow at once (Snap.RaidCorner, out of a fight), and the group is followed while the
+    -- row is On (Snap.RaidListen).
+    batchRows.Listen("b25Raid", function()
+        local o = mod.opts
+        if type(o) ~= "table" then return end
+        local was = type(o.b22Wrote) == "table" and o.b22Wrote.raid or 0
+        if Snap.WroteNow(o).raid ~= was then Snap.RaidRow("b25Raid") end
+        Snap.RaidListen()
+        PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
+    end)
     -- 0.25.0 (row b25Text, counts from the reload): no listener. The tooltip's corner and the large
     -- icons follow the value at the login (Plan.Text16On), and the record of what the rows wrote
     -- (text16, Snap.WroteNow) has Snap.InStep write them once at the next login.
@@ -5122,6 +5411,17 @@ do
         -- 0.25.0 (row b25Debuffs): which debuffs the target shows, shown only while that row is On. Auto
         -- steps back when the game's large timer row is in use; On moves the large icons one row up,
         -- so the game's timers are written again (when that differs from what was last written).
+        -- 0.25.0 (row b25Raid): the game's hint box in a raid, shown only while that row is On. It
+        -- changes no Edit Mode piece: the box and the PE button are placed again (out of a fight).
+        if key == "b25Raid" then
+            OPTIONS[#OPTIONS + 1] = { key = "raidHints", label = "Controls reminder in a raid", always = true,
+                choices = { { value = 0, label = "Off" }, { value = 1, label = "Under the raid frames" } },
+                shown = function() return PE.Batch.On("b25Raid") end,
+                OnChange = function()
+                    if Plan.RaidShown(mod:View()) then hintsTapped = true end -- out of a raid nothing changes
+                    PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
+                end }
+        end
         if key == "b25Debuffs" then
             OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs: Auto, On or Off", always = true,
                 choices = { { value = 0, label = "Auto" }, { value = 1, label = "On" }, { value = 2, label = "Off" } },

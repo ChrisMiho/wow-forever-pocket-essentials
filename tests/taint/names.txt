@@ -829,6 +829,7 @@ GoodNumber	-
 Graphics	-
 GridHeight	-
 Group	-
+GroupNow	-
 GroupOf	-
 GroupOfBar	-
 Grow	-
@@ -872,6 +873,7 @@ HideOne	-
 HidePanel	-
 HidePin	-
 HideStrip	-
+HintsDown	-
 Hold	-
 Hook	-
 HookAvailable	-
@@ -949,6 +951,7 @@ IsPlayerMoving	-
 IsPoint	-
 IsProtectedNow	-
 IsQuestInLog	-
+IsRaid	-
 IsRect	-
 IsResting	-
 IsRestingNow	-
@@ -987,6 +990,7 @@ LeftCenteredAnchor	-
 LeftClassAction	-
 LeftInputPrompt	-
 LeftShoulderBackground	-
+Legend	-
 LiftStrip	-
 Line	-
 Line23	-
@@ -1284,6 +1288,7 @@ PlaceFight	-
 PlaceGuard	-
 PlaceGuards	-
 PlaceLabel	-
+PlaceLegend	-
 PlaceLive	-
 PlaceMapPin	-
 PlaceNow	-
@@ -1415,6 +1420,15 @@ ROWS23	-
 ROWS24	-
 ROWS25	-
 Raid	-
+RaidActive	-
+RaidBack	-
+RaidCorner	-
+RaidEvent	-
+RaidHints	-
+RaidKeep	-
+RaidKept	-
+RaidListen	-
+RaidRow	-
 RaidShown	-
 RaiseTestError	-
 RangeIndicator	-
@@ -1580,6 +1594,7 @@ Say	-
 SayMarks	-
 SayMissing	-
 SayPvp	-
+SayRaid	-
 Scale	-
 ScaleFactor	-
 ScaleTo100	-
@@ -1592,6 +1607,7 @@ Screen	-
 ScreenById	-
 ScreenIds	-
 ScreenPicture	-
+ScreenPlaced	-
 ScreenRect	-
 ScreenShown	-
 ScreenY	-
@@ -1609,6 +1625,7 @@ SellReport	-
 SellStep	-
 SellStop	-
 SendBox	-
+SeparateGroupsVertical	-
 SessionAverageTime	-
 SessionSize	-
 SetAlphaFromBoolean	-
@@ -2122,6 +2139,7 @@ b25Party	-
 b25PartyBefore	-
 b25Quests	-
 b25Raid	-
+b25RaidBefore	-
 b25Text	-
 b25Timers	-
 back	-
@@ -2477,6 +2495,8 @@ menuLift	-
 message	-
 mid	-
 min	-
+minH	-
+minW	-
 mini	-
 minimap	-
 minimapShowPlayerCoords	-
@@ -2672,6 +2692,7 @@ r3	-
 rad	-
 raid	-
 raidGraphicsOutlineMode	-
+raidHints	-
 raidTex	-
 ran	-
 rangeIn	-
@@ -2912,6 +2933,7 @@ ty	-
 type	-
 ui	-
 unconscious	-
+under	-
 undo	-
 undoSignals	-
 unit	-

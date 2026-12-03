@@ -1427,7 +1427,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         "Pet power and attacking", "Totems", "In combat and other states", "Your debuffs on the target",
         "The game's bars above the map (reload)", "Step aside without the Gamepad UI",
         -- 0.25.0 (Batch.lua): the next heading and its nine rows, all Off
-        "heading 0.25.0", "Everything in 0.25.0", "Teammate boxes", "Raid frames in the top corner", "Timers by side",
+        "heading 0.25.0", "Everything in 0.25.0", "Teammate boxes", "Raid frames in the top corner", "Controls reminder in a raid", "Timers by side",
         "Your debuffs: bigger, with numbers", "Your debuffs: Auto, On or Off", "Quest list off, quest timer", "Map size", "Text at 16 (reload)",
         "Marks at 16 (reload)", "Chat in a fight",
         "Mark a test section", "Save a snapshot" })
@@ -7584,7 +7584,7 @@ test("0.25 spots: each new rectangle at its spot", function()
     eq({ B.pvp, B.targetPvp, B.castIcon, B.edge }, { { w = 16, h = 16 }, { w = 16, h = 16, gap = 3 }, 18, { big = 3, small = 2 } })
     eq(B.debuffs, { size = 40, gap = 2, perRow = 6, up = 4 })
     eq(B.team, { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 }) -- the inside: Task 5
-    eq(B.raid, { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36 })
+    eq(B.raid, { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36, minW = 72, minH = 36, gap = 4 }) -- the slider minimums and the hint box's gap: Task 6
     eq(B.timers, { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 })
     eq(B.map, { min = 50, max = 200, step = 10 })
     eq(B.questTimer, { w = 150, h = 24 })
@@ -7712,9 +7712,11 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
     for _, size in ipairs(T23.SIZES) do
         for _, side in ipairs({ 0, 1 }) do
             for _, look in ipairs({ 0, 1 }) do
-                for _, group in ipairs({ "party", "raid" }) do
+                for _, group in ipairs({ "party", "raid", "raid, the hint box under the raid frames" }) do
                     local what = size .. "% side " .. side .. " look " .. look .. " " .. group
-                    local o = TM.opts(size, side, { mapLook = look, group = group })
+                    -- Task 6: the hint box's setting Under (raidHints 1) moves it and the PE button.
+                    local o = TM.opts(size, side, { mapLook = look, group = group == "party" and "party" or "raid",
+                        raidHints = group == "raid" and 0 or 1 })
                     M24.set(PE, "ROWS25", 1)
                     local on = Plan.Rects(o)
                     M24.set(PE, "ROWS25", 0)
@@ -8249,6 +8251,277 @@ test("0.25 party: a layout built with the row On holds the party frames there, a
     c3:advance(1)
     eq(#c3:callsTo("C_EditMode.SaveLayouts"), 0, "in step: nothing more")
     eq(#PE2.errors, 0)
+end)
+
+-- Task 6 (row b25Raid, spec item 2): the game's raid frames in the top left corner, at the
+-- smallest frame size, one column per group; the controls reminder hides in a raid unless its
+-- setting puts it under the raid frames, and the PE button stays under both.
+function B25.raid(c)
+    local layout = OL.find(c, NAME, 1)
+    return layout and TM.entry(layout, 3, 5)
+end
+
+-- A layout client with the game's hint box (shown, "1"), the Controls reminder row On, the rows
+-- given, switched on.
+function B25.raidClient(extra, setup)
+    local ctrl = { b22OwnLayout = 0, slim = 1, b22Timers = 0, hints = 1 }
+    for k, v in pairs(extra or {}) do ctrl[k] = v end
+    local c, PE = OL.client({ saved = { options = { ctrlLayout = ctrl } }, setup = function(c2)
+        c2.world.cvars[HINTS] = "1"
+        c2:addHintBox()
+        if setup then setup(c2) end
+    end })
+    switchOn(c, PE)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    return c, PE, PE:GetModule("ctrlLayout")
+end
+
+function B25.raidLines(c)
+    local out = {}
+    for _, t in ipairs(logTexts(c, "ctrlLayout")) do if t:match("^raid: ") then out[#out + 1] = t end end
+    return out
+end
+
+-- The frames ControllerLayout.lua made that hold an event.
+function B25.layoutHolds(c, event)
+    for _, rec in ipairs(c:frames()) do
+        if rec.addonFile and tostring(rec.addonFile):find("ControllerLayout") and rec.events[event] then return true end
+    end
+    return false
+end
+
+test("raid: the Raid piece is written at the top left, smallest frames, groups in columns", function()
+    -- The plan: whatever the group and the Slim bars, while the row is On.
+    local Plan, c0, PE0 = T23.plan({ b25Raid = 1 })
+    eq(Plan.B25.raid, { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36, minW = 72, minH = 36, gap = 4 })
+    for _, o in ipairs({ { slim = 0 }, { slim = 1 }, { slim = 1, group = "raid" }, { slim = 0, group = "party" } }) do
+        local p = piece(Plan.Pieces(o), "UnitFrame", "Raid")
+        check(p ~= nil, "no Raid piece")
+        eq({ p.anchor.point, p.anchor.relativeTo, p.anchor.relativePoint, p.anchor.x, p.anchor.y },
+            { "TOPLEFT", "UIParent", "TOPLEFT", 7, -7 })
+        -- Stored as steps from the slider's least (EditModeSettingDisplayInfo.lua:16-22, 277-298):
+        -- 72 wide and 36 high are 0 and 0.
+        eq(p.settings, { FrameWidth = 0, FrameHeight = 0, RaidGroupDisplayType = "SeparateGroupsVertical" })
+        eq(p.moved, true)
+    end
+    -- Apply turns the group columns into the game's number (Enum.RaidGroupDisplayType).
+    local e = fakeEnums()
+    e.index.UnitFrame.Raid = 5
+    e.setting.UnitFrame.FrameWidth, e.setting.UnitFrame.FrameHeight, e.setting.UnitFrame.RaidGroupDisplayType = 10, 11, 13
+    e.value = { RaidGroupDisplayType = { SeparateGroupsVertical = 0 } }
+    local layout = { systems = { { system = e.system.UnitFrame, systemIndex = 5, settings = { { setting = 13, value = 2 } } } } }
+    eq(Plan.Apply(layout, { piece(Plan.Pieces({}), "UnitFrame", "Raid") }, e), 1)
+    eq({ settingValue(layout.systems[1], 10), settingValue(layout.systems[1], 11), settingValue(layout.systems[1], 13) }, { 0, 0, 0 })
+    -- The layout: one write each way, the player's own sizes put back exactly.
+    for _, timers in ipairs({ 1, 0 }) do
+        local what = timers == 1 and "with the timers placed: " or "without the timers: "
+        local c, PE, mod = B25.raidClient({ b22Timers = timers })
+        local entry = B25.raid(c)
+        check(type(entry) == "table", what .. "the preset holds no raid frames")
+        eq(entry.anchorInfo.relativeTo, "CompactRaidFrameManager", what .. "the preset's spot")
+        entry.settings = { { setting = 10, value = 26 }, { setting = 11, value = 8 }, { setting = 13, value = 2 } } -- made larger in Edit Mode
+        local before = deepCopy(entry)
+        local saves = #c:callsTo("C_EditMode.SaveLayouts")
+        PE.db.options.ctrlLayout.b25Raid = 1
+        PE.Batch.Changed("b25Raid")
+        c:advance(0.1)
+        eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, what .. "one write")
+        eq(reloadReason(PE), RELOAD, what .. "the reload")
+        local a = B25.raid(c).anchorInfo
+        eq({ a.point, a.relativeTo, a.relativePoint, a.offsetX, a.offsetY }, { "TOPLEFT", "UIParent", "TOPLEFT", 7, -7 }, what)
+        eq(B25.raid(c).isInDefaultPosition, false, what)
+        eq({ settingValue(B25.raid(c), 10), settingValue(B25.raid(c), 11), settingValue(B25.raid(c), 13) }, { 0, 0, 0 },
+            what .. "72 by 36, separate groups in columns")
+        eq(mod.opts.b22Wrote.raid, 1, what .. "the record")
+        check(type(mod.opts.b25RaidBefore) == "table", what .. "what was there is kept")
+        mod:CancelReload()
+        saves = #c:callsTo("C_EditMode.SaveLayouts")
+        PE.db.options.ctrlLayout.b25Raid = 0
+        PE.Batch.Changed("b25Raid")
+        c:advance(0.1)
+        eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, what .. "one write to put back")
+        eq(B25.raid(c), before, what .. "put back")
+        eq(mod.opts.b25RaidBefore, nil, what)
+        eq(type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.raid or nil, nil, what .. "the record")
+        eq(#PE.errors, 0, what)
+        c:assertClean()
+    end
+    -- Turn all on and off: one write each, Slim bars On or Off.
+    for _, slim in ipairs({ 1, 0 }) do
+        local c, PE = B25.raidClient({ slim = slim, b22Timers = slim })
+        local saves = #c:callsTo("C_EditMode.SaveLayouts")
+        PE.Batch.SetAll(true, PE.Batch.ROWS25)
+        c:advance(0.1)
+        eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Turn all on, Slim bars " .. slim .. ": one write")
+        eq(B25.raid(c).anchorInfo.relativeTo, "UIParent", "Turn all on, Slim bars " .. slim)
+        saves = #c:callsTo("C_EditMode.SaveLayouts")
+        PE.Batch.SetAll(false, PE.Batch.ROWS25)
+        c:advance(0.1)
+        eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Turn all off, Slim bars " .. slim .. ": one write")
+        eq(B25.raid(c).anchorInfo.relativeTo, "CompactRaidFrameManager", "Turn all off, Slim bars " .. slim)
+        eq(#PE.errors, 0)
+    end
+    -- Built with the row On, then saved Off unheard: the next login puts them back, once.
+    local c, PE = B25.raidClient({ b25Raid = 1 })
+    eq(B25.raid(c).anchorInfo.relativeTo, "UIParent", "built there")
+    eq(PE.db.options.ctrlLayout.b22Wrote.raid, 1, "the record")
+    PE.db.options.ctrlLayout.b25Raid = 0
+    local c2, PE2 = OL.relogin(c)
+    c2:advance(1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write at the login")
+    eq(B25.raid(c2).anchorInfo.relativeTo, "CompactRaidFrameManager", "put back at the login")
+    PE2:GetModule("ctrlLayout"):CancelReload()
+    local c3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(#c3:callsTo("C_EditMode.SaveLayouts"), 0, "in step: nothing more")
+    eq(#PE2.errors, 0)
+    c0:assertClean()
+end)
+
+test("raid: in a raid the reminder hides; with the row's setting Under, it sits under the raid frames and the PE button below it", function()
+    for _, timers in ipairs({ 0, 1 }) do
+        local what = timers == 1 and "with the timers placed: " or "without the timers: "
+        local c, PE, mod = B25.raidClient({ b25Raid = 1, b22Timers = timers }, function(c2) c2.world.group = "raid" end)
+        local Plan = PE.LayoutPlan
+        local legend = c.env.GamepadPersistentInputLegend
+        local UI = c.env.UIParent
+        eq(c.world.cvars[HINTS], "0", what .. "hidden in a raid, with the Controls reminder row On")
+        eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -5 } }, what .. "not moved")
+        eq(B25.raidLines(c), { "raid: frames in the top left corner, reminder hidden (setting Off)" }, what)
+        local r = Plan.Rects(mod:View())
+        B25.nearRect(r["raid corner"], { B25.LEFT + 7, 573, B25.LEFT + 383, 761 }, what .. "raid corner")
+        eq(r["hint box"], nil, what .. "no hint box")
+        check(r["round button"][4] <= 573 + 1e-9, what .. "the PE button reaches into the raid frames")
+        -- The setting row, shown only with the row On.
+        local row = optRow(PE, "raidHints")
+        check(row ~= nil, "no row raidHints")
+        eq(row.label, "Controls reminder in a raid")
+        eq(row.choices, { { value = 0, label = "Off" }, { value = 1, label = "Under the raid frames" } })
+        eq(row.shown(mod), true)
+        eq(mod.opts.raidHints, 0, "the default is Off")
+        eq(Plan.DEFAULTS.raidHints, 0)
+        -- Under the raid frames: shown, 192 lower (the corner's 188 and 4), and the PE button under it.
+        choose(c, PE, "raidHints", 1)
+        eq(c.world.cvars[HINTS], "1", what .. "shown")
+        eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -197 } }, what .. "under the raid frames")
+        r = Plan.Rects(mod:View())
+        B25.nearRect(r["hint box"], { B25.LEFT + 5, 471, B25.LEFT + 205, 571 }, what .. "hint box")
+        if timers == 0 then
+            check(r["round button"][4] <= 471 + 1e-9, what .. "the PE button reaches into the reminder: " .. r["round button"][4])
+        else
+            -- No room between the hint box and the chat: beside the hint box, under the raid frames.
+            near(r["round button"][1], B25.LEFT + 209, what .. "the PE button beside the hint box")
+            check(r["round button"][4] <= 573 + 1e-9, what .. "the PE button reaches into the raid frames")
+        end
+        for _, size in ipairs({ 100, 110, 120 }) do
+            local o = TM.opts(size, 0, { group = "raid", raidHints = 1 })
+            local q = Plan.Rects(o)
+            for _, name in ipairs({ "hint box", "raid corner", "chat" }) do
+                check(not overlapArea(q["round button"], q[name]), what .. size .. "%: the PE button overlaps the " .. name)
+            end
+        end
+        local _, hx, hy = mod:HubSpot()
+        local hub = { B25.LEFT + hx, hy, B25.LEFT + hx + 72 * 768 / 720, hy + 72 * 768 / 720 }
+        eq(overlapArea(hub, r["hint box"]), false, what .. "the PE button's spot and the hint box")
+        eq(B25.raidLines(c)[2], "raid: frames in the top left corner, reminder under them (setting Under the raid frames)", what)
+        -- Shown in a raid even with the Controls reminder row Off; outside a raid the row counts.
+        choose(c, PE, "hints", 0)
+        eq(c.world.cvars[HINTS], "1", what .. "the raid setting counts in a raid")
+        c.world.group = "party"
+        c:fire("GROUP_ROSTER_UPDATE")
+        c:advance(0.1)
+        eq(c.world.cvars[HINTS], "0", what .. "out of the raid: the Controls reminder row (Off)")
+        eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -5 } }, what .. "back at its own spot")
+        r = Plan.Rects(mod:View())
+        eq(r["raid corner"], nil, what)
+        eq(B25.raidLines(c)[3], "raid: out of the raid, the reminder as the Controls reminder row has it", what)
+        -- Back in, then the row Off: everything as 0.24.0.
+        c.world.group = "raid"
+        c:fire("GROUP_ROSTER_UPDATE")
+        c:advance(0.1)
+        eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -197 } }, what .. "under again")
+        PE.db.options.ctrlLayout.b25Raid = 0
+        PE.Batch.Changed("b25Raid")
+        c:advance(0.1)
+        eq(c.world.cvars[HINTS], "0", what .. "row Off: the Controls reminder row")
+        eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -5 } }, what .. "row Off: its own spot")
+        eq(row.shown(mod), false, "the setting row hides with the row Off")
+        eq(B25.layoutHolds(c, "GROUP_ROSTER_UPDATE"), false, what .. "row Off: no group event held")
+        -- Switched off: the player's own value and spot.
+        PE.db.options.ctrlLayout.b25Raid = 1
+        PE.Batch.Changed("b25Raid")
+        c:advance(0.1)
+        switchOff(c, PE)
+        eq(c.world.cvars[HINTS], "1", what .. "switched off: the player's value")
+        eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -5 } }, what .. "switched off: its own spot")
+        eq(#PE.errors, 0, what)
+        c:assertClean()
+    end
+end)
+
+test("raid: row Off, the Raid piece and the reminder are 0.24.0's", function()
+    local asked = 0
+    local c, PE, mod = B25.raidClient({ raidHints = 1 }, function(c2)
+        c2.world.group = "raid"
+        for _, name in ipairs({ "IsInRaid" }) do
+            local real = rawget(c2.env, name)
+            rawset(c2.env, name, function(...) asked = asked + 1 return real(...) end)
+        end
+    end)
+    local Plan = PE.LayoutPlan
+    eq(piece(Plan.Pieces({ slim = 1 }), "UnitFrame", "Raid"), nil, "no Raid piece")
+    eq(B25.raid(c).anchorInfo.relativeTo, "CompactRaidFrameManager", "the preset's spot")
+    eq(c.world.cvars[HINTS], "1", "the Controls reminder row, in a raid too")
+    eq(pointsOf(c, c.env.GamepadPersistentInputLegend), { { "TOPLEFT", c.env.UIParent, "TOPLEFT", 5, -5 } })
+    eq(#c:callsTo("GamepadPersistentInputLegend:SetPoint") + #c:callsTo("GamepadPersistentInputLegend:ClearAllPoints"), 0, "never moved")
+    eq(B25.raidLines(c), {})
+    eq(asked, 0, "the group asked with the row Off")
+    eq(B25.layoutHolds(c, "GROUP_ROSTER_UPDATE"), false, "no group event held")
+    eq(Plan.RaidHints({ raidHints = 1, group = "raid" }), 0, "the setting counts only with the row On")
+    for _, group in ipairs({ "raid", "party" }) do
+        for _, timers in ipairs({ 0, 1 }) do
+            local o = TM.opts(100, 0, { group = group, b22Timers = timers, raidHints = 1 })
+            local r = Plan.Rects(o)
+            local plain = Plan.Rects(TM.opts(100, 0, { b22Timers = timers }))
+            eq(r["hint box"], plain["hint box"], group .. ": the hint box")
+            eq(r["round button"], plain["round button"], group .. ": the PE button")
+            eq(r["raid corner"], nil)
+            eq({ Plan.HubSpot(o) }, { Plan.HubSpot(TM.opts(100, 0, { b22Timers = timers })) }, group .. ": HubSpot")
+        end
+    end
+    eq(optRow(PE, "raidHints").shown(mod), false, "the setting row hidden")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("raid: joining in a fight changes nothing until the fight ends, then once", function()
+    local c, PE, mod = B25.raidClient({ b25Raid = 1, raidHints = 1, hints = 0 })
+    local legend = c.env.GamepadPersistentInputLegend
+    eq(c.world.cvars[HINTS], "0", "in a party: the Controls reminder row (Off)")
+    local writes, moves = hintWrites(c), #c:callsTo("GamepadPersistentInputLegend:SetPoint")
+    c:enterCombat()
+    c.world.group = "raid"
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    eq(hintWrites(c), writes, "a write in the fight")
+    eq(#c:callsTo("GamepadPersistentInputLegend:SetPoint"), moves, "a move in the fight")
+    eq(c.world.cvars[HINTS], "0")
+    eq(#c.blocked, 0)
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(hintWrites(c) - writes, 1, "one write when the fight ends")
+    eq(#c:callsTo("GamepadPersistentInputLegend:SetPoint") - moves, 1, "one move when the fight ends")
+    eq(c.world.cvars[HINTS], "1")
+    eq(pointsOf(c, legend), { { "TOPLEFT", c.env.UIParent, "TOPLEFT", 5, -197 } })
+    eq(B25.raidLines(c), { "raid: frames in the top left corner, reminder under them (setting Under the raid frames)" })
+    -- A roster change inside the raid changes nothing.
+    writes = hintWrites(c)
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    eq(hintWrites(c), writes, "a roster change in the raid")
+    eq(#PE.errors, 0)
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

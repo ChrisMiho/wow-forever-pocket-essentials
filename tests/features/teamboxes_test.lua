@@ -637,4 +637,54 @@ test("party: boxes that cannot be made leave the game's party frames as the game
     eq(Slim2.view.guards.party == nil or not shown(c2, Slim2.view.guards.party), true, "no guard")
 end)
 
+-- Task 6 (row b25Raid): a raid shows no teammate boxes, with the raid row On too; the layout's view
+-- knows the group while either row is On.
+test("raid: a raid shows no teammate boxes; leaving it brings them back", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo") } })
+    setRow(PE, "b25Raid", true)
+    eq(Team.Shown(), 2)
+    c.world.group = "raid"
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 0)
+    for i = 1, 4 do eq(shown(c, box(Team, i).frame), false, "box " .. i) end
+    eq(PE.LayoutPlan.RaidShown(PE:GetModule("ctrlLayout"):View()), true, "the raid corner")
+    eq(PE.LayoutPlan.TeamShown(PE:GetModule("ctrlLayout"):View()), false)
+    c.world.group = "party"
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 2, "back in a party")
+    eq(PE.LayoutPlan.RaidShown(PE:GetModule("ctrlLayout"):View()), false)
+    -- The raid row alone: the view knows the group.
+    local c2, PE2 = new({ on = false, group = "raid", mates = { mate("Ana") } })
+    PE2.db.options.ctrlLayout.b25Raid = 1
+    eq(PE2:GetModule("ctrlLayout"):View().group, "raid", "the raid row alone")
+    eq(#PE.errors, 0)
+    c:assertClean()
+    c2:assertClean()
+end)
+
+-- Carried from Task 5's review: a dead or offline teammate's bar is full and grey (its health is 0),
+-- and a percent the game cannot work out leaves no old percent behind.
+test("party: a dead or offline box is full grey; a failed hidden percent clears the text", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana", { dead = true, health = 0 }), mate("Bo", { offline = true, health = 0 }), mate("Cy") } })
+    for i = 1, 2 do
+        local s = st(c, box(Team, i).health)
+        eq(s.barColor, GREY, "box " .. i)
+        eq({ s.barMin, s.barMax, s.barValue }, { 0, 1, 1 }, "box " .. i .. " full")
+    end
+    -- Ana is raised: her health counts again.
+    c.world.units.party1.dead, c.world.units.party1.health = nil, 50
+    c:fire("UNIT_HEALTH", "party1")
+    eq({ st(c, box(Team, 1).health).barMax, st(c, box(Team, 1).health).barValue }, { 100, 50 })
+    -- Cy's percent, then hidden health and a percent the game cannot give.
+    eq(box(Team, 3).value:GetText(), "75%")
+    c:enterCombat()
+    c.world.unitSecret = true
+    rawset(c.env, "UnitHealthPercent", function() error("not now") end)
+    c.world.units.party3.health = 40
+    c:fire("UNIT_HEALTH", "party3")
+    eq(box(Team, 3).value:GetText(), "", "no old percent")
+    c:leaveCombat()
+    eq(#PE.errors, 0)
+end)
+
 return { known = KNOWN_FAILURES }

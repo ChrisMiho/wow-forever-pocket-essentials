@@ -1951,6 +1951,16 @@ function Client.new(opts)
     --     mark (MinimapCluster.IndicatorFrame) and the two zoom buttons (Minimap.ZoomIn, ZoomOut).
     -- Mutating calls on the strip, the clock, the map's frame and the coordinates go into
     -- c.calls. Returns { cluster, box, strip, clock, coords }.
+    -- 0.25.0 (row b25Raid): the game's controller hint box, a plain frame on UIParent, TOPLEFT 5, -5
+    -- (Blizzard_Gamepad/UI/PersistentInputLegend/GamepadPersistentInputLegend.xml:38-42). A test calls
+    -- this in its setup; without it the stand-in has no such frame. Its moves go into c.calls.
+    function c:addHintBox()
+        local legend = Blizz("Frame", "GamepadPersistentInputLegend", UIParent)
+        legend:SetSize(10, 10)
+        legend:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 5, -5)
+        LogBlizzardMutations(legend, "GamepadPersistentInputLegend")
+        return legend
+    end
     function c:addMapParts(o)
         o = o or {}
         local scale = o.scale or 1
@@ -2331,7 +2341,10 @@ function Client.new(opts)
         EditModeCooldownViewerSystemIndices = { Essential = 1, Utility = 2, BuffIcon = 3, BuffBar = 4 },
         EditModeMinimapSetting = { HeaderUnderneath = 0, RotateMinimap = 1, Size = 2, IconScale = 3 },
         EditModeUnitFrameSetting = { HidePortrait = 0, CastBarUnderneath = 1, BuffsOnTop = 2, UseLargerFrame = 3,
-            UseRaidStylePartyFrames = 4 },
+            UseRaidStylePartyFrames = 4, FrameWidth = 10, FrameHeight = 11, RaidGroupDisplayType = 13 },
+        -- 0.25.0 (row b25Raid): EditModeManagerConstantsDocumentation.lua:985-995.
+        RaidGroupDisplayType = { SeparateGroupsVertical = 0, SeparateGroupsHorizontal = 1, CombineGroupsVertical = 2,
+            CombineGroupsHorizontal = 3 },
         EditModeChatFrameSetting = { WidthHundreds = 0, WidthTensAndOnes = 1, HeightHundreds = 2, HeightTensAndOnes = 3 },
         EditModeObjectiveTrackerSetting = { Height = 0, Opacity = 1, TextSize = 2 },
         EditModeStatusTrackingBarSetting = { Height = 0, Width = 1, TextSize = 2, Size = 3 },
@@ -2397,6 +2410,11 @@ function Client.new(opts)
             -- (Mainline/EditModePresetLayouts.lua:1337-1349; UseRaidStylePartyFrames 4 from the Modern map, :292-294)
             { system = 3, systemIndex = 4, isInDefaultPosition = true, settings = { { setting = 4, value = 0 } },
               anchorInfo = { point = "TOPLEFT", relativeTo = "CompactRaidFrameManager", relativePoint = "TOPRIGHT", offsetX = 30, offsetY = -170 } },
+            -- 0.25.0 (row b25Raid): the raid frames as the Gamepad preset has them (Mainline/EditModePresetLayouts.lua:1352-1365:
+            -- FrameHeight and FrameWidth 0 over the Modern map's settings, :317-338, which group them in columns, 13 = 0)
+            { system = 3, systemIndex = 5, isInDefaultPosition = true,
+              settings = { { setting = 13, value = 0 }, { setting = 11, value = 0 }, { setting = 10, value = 0 } },
+              anchorInfo = { point = "TOPLEFT", relativeTo = "CompactRaidFrameManager", relativePoint = "TOPRIGHT", offsetX = 30, offsetY = -150 } },
             -- 0.22.0: the game's four timer pieces, as the preset has them (Mainline/EditModePresetLayouts.lua:780-870;
             -- settings: IconSize 3, IconLimit 1, IconPadding 4, BarWidthScale 11, Orientation 0)
             { system = 20, systemIndex = 1, isInDefaultPosition = true,

@@ -343,6 +343,8 @@ end
 
 -- 0.25.0: the mode of your debuffs, saved at its default (Plan.DEFAULTS) whatever the rows are.
 NEW_ROW_OFF["PocketEssentialsDB.options.ctrlLayout.debuffMode=0.0000"] = true
+-- 0.25.0: the hint box in a raid (row b25Raid's setting), saved at its default the same way.
+NEW_ROW_OFF["PocketEssentialsDB.options.ctrlLayout.raidHints=0.0000"] = true
 
 local SKIP_STATE = { frame = true, children = true, regions = true, anims = true, hooks = true }
 

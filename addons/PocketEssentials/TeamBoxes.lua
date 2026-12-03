@@ -291,29 +291,42 @@ local function Colour(b)
 end
 
 -- The percent while the health is hidden: the game works it out (UnitHealthPercent with the curve
--- that scales it to 100) and the font string takes it as it came.
+-- that scales it to 100) and the font string takes it as it came. When it cannot, the text is
+-- cleared, so no older percent stays behind.
 local function HiddenPercent(b)
     local curves = CurveConstants
     local curve = type(curves) == "table" and curves["ScaleTo100"] or nil -- a field of the game's table (CurveConstants.lua:9)
     if curve == nil then
         Once("CurveConstants.ScaleTo100 is missing on this client: no percent while the health is hidden")
+        b.value:SetText("")
         return
     end
     local ok, percent = Call("UnitHealthPercent", UnitHealthPercent, b.unit, true, curve)
-    if not ok or Nothing(percent) then return end
+    if not ok or Nothing(percent) then
+        b.value:SetText("")
+        return
+    end
     local done, err = pcall(b.value.SetFormattedText, b.value, "%.0f%%", percent)
-    if not done then Once("FontString:SetFormattedText (a percent) failed: " .. tostring(err)) end
+    if not done then
+        Once("FontString:SetFormattedText (a percent) failed: " .. tostring(err))
+        b.value:SetText("")
+    end
 end
 
 local function UpdateHealth(b)
+    -- Dead or offline: the health is 0, so the bar is filled whole, in grey (Colour), with the word.
+    if b.state then
+        Widget("StatusBar:SetMinMaxValues (a teammate's grey bar)", b.health, "SetMinMaxValues", 0, 1)
+        Widget("StatusBar:SetValue (a teammate's grey bar)", b.health, "SetValue", 1)
+        b.value:SetText(WORD[b.state])
+        return
+    end
     local slim = Slim()
     local most, now = slim["HealthOf"](b.unit)
     if Nothing(most) then return end -- most may be a hidden value: never compared
     Widget("StatusBar:SetMinMaxValues (a teammate's health)", b.health, "SetMinMaxValues", 0, most)
     Widget("StatusBar:SetValue (a teammate's health)", b.health, "SetValue", now)
-    if b.state then
-        b.value:SetText(WORD[b.state])
-    elseif PlainNumber(most) and PlainNumber(now) then
+    if PlainNumber(most) and PlainNumber(now) then
         b.value:SetText((most > 0 and ceil(100 * now / most) or 0) .. "%")
     else
         HiddenPercent(b)
