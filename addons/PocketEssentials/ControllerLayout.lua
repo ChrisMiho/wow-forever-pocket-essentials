@@ -1115,6 +1115,18 @@ function Plan.TimersBySide()
     return Plan.B25On("b25Timers") or Plan.B25On("b25Party") or Plan.B25On("b25Debuffs")
 end
 
+-- Whether the timers stand by side for v: one of the three rows On and the timers placed.
+function Plan.BySideActive(v)
+    return Plan.TimersBySide() and Plan.TimersActive(v)
+end
+
+-- The rows of the 0.24.0 debuffs (row b24Debuffs) for v: one while the game's buff timer bars stand
+-- on the Right, and one by side (0.25.0: at your debuffs' spot, sharing the large icons' room).
+function Plan.DebuffRows(v)
+    if Plan.BySideActive(v) or (Plan.TimersActive(v) and Plan.TimersSide(v) == 1) then return 1 end
+    return Plan.MARKS.debuffs.rows
+end
+
 -- Your debuffs' mode for v: 0 Auto, 1 On, 2 Off (the option debuffMode; 0 when not saved). v.debuffMode
 -- when v is an options table that has it, otherwise the saved options.
 function Plan.DebuffMode(v)
@@ -1199,9 +1211,12 @@ function Plan.SlimRects(v)
         out["target debuffs"] = { left, bottom, left + D.perRow * D.size + (D.perRow - 1) * D.gap, bottom + D.size }
     elseif Plan.MarkOn("b24Debuffs") then
         local D, room = M.debuffs, out["target boxes room"]
-        local rows = (Plan.TimersActive(v) and Plan.TimersSide(v) == 1) and 1 or D.rows
-        out["target debuffs"] = { room[1], room[2], room[1] + D.perRow * D.size + (D.perRow - 1) * D.gap,
-            room[2] + rows * D.size + (rows - 1) * D.gap }
+        local rows = Plan.DebuffRows(v)
+        local left, bottom = room[1], room[2]
+        -- 0.25.0: by side, one row at your debuffs' spot, in the large icons' room.
+        if Plan.BySideActive(v) then left, bottom = Plan.DebuffSpot(l, t, row + S.small.h, S) end
+        out["target debuffs"] = { left, bottom, left + D.perRow * D.size + (D.perRow - 1) * D.gap,
+            bottom + rows * D.size + (rows - 1) * D.gap }
     end
     local lift = Plan.SlimLift(v) -- 0.22.0: the whole group, before the saved offsets
     if lift ~= 0 then
@@ -1736,12 +1751,14 @@ function Plan.Rects(v)
         end
     end
     -- 0.25.0: the large timer icons and your debuffs share one room (the debuff mode Auto or Off,
-    -- nothing moved apart in Arrange): listed once, as your debuffs.
+    -- nothing moved apart in Arrange): your debuffs inside the large icons' rectangle (the same one
+    -- for the 0.25.0 debuffs, one row of the smaller 0.24.0 ones from its bottom left) are listed
+    -- once, as your debuffs, the size of that room.
     local e, d = r["large timer icons"], r["target debuffs"]
-    if e and d and Plan.DebuffMode(v) ~= 1 then
-        local same = true
-        for i = 1, 4 do if math.abs(e[i] - d[i]) > 1e-9 then same = false end end
-        if same then r["large timer icons"] = nil end
+    if e and d and Plan.DebuffMode(v) ~= 1 and d[1] >= e[1] - 1e-9 and d[2] >= e[2] - 1e-9
+        and d[3] <= e[3] + 1e-9 and d[4] <= e[4] + 1e-9 then
+        r["target debuffs"] = { e[1], e[2], e[3], e[4] }
+        r["large timer icons"] = nil
     end
     return r
 end
@@ -4463,7 +4480,8 @@ end
 --           with them their side, the Spell panel size (sizes up to 100% place them alike, so they
 --           count as 100) and the row b22Panels where it moves them (Plan.SlimLift above 0: 120%);
 --           0.23.0: and the version of their spots (spots, Plan.CDM.version). A record of 0.22.0
---           has none, so its layout is written again once, with the 0.23.0 spots
+--           has none, so its layout is written again once, with the 0.23.0 spots;
+--           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
@@ -4472,7 +4490,8 @@ end
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
 Snap.WROTE_ORDER = { "menuLift", "more", "timers" }
-Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" }, timers = { "timers", "side", "size", "panels", "spots" } }
+Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
+    timers = { "timers", "side", "size", "panels", "spots", "bySide" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
@@ -4484,6 +4503,7 @@ Snap.WroteNow = function(o)
         size = timers and math.max(Plan.PanelSize(o), Plan.PANEL_SIZE_DEFAULT) or 0,
         panels = (timers and Plan.SlimLift(o) > 0) and 1 or 0,
         spots = timers and Plan.CDM.version or 0,
+        bySide = (timers and Plan.TimersBySide()) and 1 or 0, -- 0.25.0: by side (Plan.TimerSpots)
     }
 end
 Snap.WroteSet = function(done)
@@ -4614,7 +4634,8 @@ local function RunRewrites()
         for _, r in ipairs(list) do
             if r.key == "b22Menu" then done.menuLift = true end
             if r.key == "b22More" then done.more = true end
-            if r.key == "b22Timers" or r.key == "b22BarsSide" then done.timers = true end
+            if r.key == "b22Timers" or r.key == "b22BarsSide" or r.key == "b25Timers" or r.key == "b25Party"
+                or r.key == "b25Debuffs" then done.timers = true end
             for part in pairs(type(r.parts) == "table" and r.parts or {}) do done[part] = true end
         end
         Snap.WroteSet(done)
@@ -4873,13 +4894,15 @@ do
     batchRows.Listen("b22Timers", function() Snap.TimersRow("b22Timers") end)
     -- 0.25.0: the timers by side while any of three rows is On; only the first one On, or the
     -- last one Off, moves them.
+    -- A change is written when the by-side state differs from what our layout was last written
+    -- with (opts.b22Wrote.bySide, Snap.WroteNow): so "Turn all on", which saves all three rows before
+    -- it tells any of them, writes too, and a row whose change leaves the state as it is writes nothing.
     for _, key in ipairs({ "b25Timers", "b25Party", "b25Debuffs" }) do
         batchRows.Listen(key, function()
-            local others = 0
-            for _, other in ipairs({ "b25Timers", "b25Party", "b25Debuffs" }) do
-                if other ~= key and Plan.B25On(other) then others = others + 1 end
-            end
-            if others == 0 then Snap.TimersRow(key) end
+            local o = mod.opts
+            if type(o) ~= "table" then return end
+            local wrote = type(o.b22Wrote) == "table" and o.b22Wrote.bySide or 0
+            if Snap.WroteNow(o).bySide ~= wrote then Snap.TimersRow(key) end
         end)
     end
     -- 0.25.0 (row b25Text, counts from the reload): the tooltip's corner and the large icons are

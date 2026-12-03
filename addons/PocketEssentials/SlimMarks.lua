@@ -1991,7 +1991,9 @@ local function PlaceDebuffs()
     local D = plan.MARKS.debuffs
     local rects = plan.SlimRects(opts)
     local room, bar = rects["target debuffs"] or rects["target boxes room"], rects["target bar"]
-    local rows = (plan.TimersActive(opts) and plan.TimersSide(opts) == 1) and 1 or D.rows
+    -- 0.25.0: one row by side too (Plan.DebuffRows).
+    local rows = type(plan.DebuffRows) == "function" and plan.DebuffRows(opts)
+        or ((plan.TimersActive(opts) and plan.TimersSide(opts) == 1) and 1 or D.rows)
     local f = debuffs.room
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", debuffs.bar, "BOTTOMLEFT", room[1] - bar[1], room[2] - bar[2])

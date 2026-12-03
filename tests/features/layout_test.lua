@@ -7727,6 +7727,29 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
             end
         end
     end
+    -- Review fix 2: the 0.24.0 debuffs with each by-side row alone (b25Debuffs Off).
+    for _, row in ipairs({ "b25Timers", "b25Party" }) do
+        for _, size in ipairs(T23.SIZES) do
+            for _, side in ipairs({ 0, 1 }) do
+                for _, look in ipairs({ 0, 1 }) do
+                    local what = row .. " alone with the 0.24.0 debuffs, " .. size .. "% side " .. side .. " look " .. look
+                    local o = TM.opts(size, side, { mapLook = look, group = "party" })
+                    M24.set(PE, "ROWS25", 0)
+                    PE.db.options.ctrlLayout.b24Debuffs = 1
+                    local off = Plan.Rects(o)
+                    PE.db.options.ctrlLayout[row] = 1
+                    local on = Plan.Rects(o)
+                    for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
+                        if size <= 100 then
+                            bad[#bad + 1] = what .. ": new overlap " .. pair
+                        elseif not M24.warned(pair) then
+                            bad[#bad + 1] = what .. ": " .. pair .. ", which Arrange does not warn about"
+                        end
+                    end
+                end
+            end
+        end
+    end
     check(#bad == 0, table.concat(bad, "\n"))
     check(checked >= 40 * 5, "too few new rectangles checked: " .. checked)
     c:assertClean()
@@ -7858,6 +7881,95 @@ test("0.25 timers: the large icons and your debuffs share one room in Auto and O
     o.offsets = { ["timer icons"] = { x = 0, y = 60 } }
     local apart = Plan.Rects(o)
     check(apart["large timer icons"] ~= nil and apart["target debuffs"] ~= nil, "moved apart, one is not listed")
+    c:assertClean()
+end)
+
+-- Review fix 1: the timers by side are written by "Turn all on" and "Turn all off" (which save
+-- every row before telling any), and a login brings a layout written before a by-side change in step
+-- (opts.b22Wrote.bySide).
+function B25.timersClient(extra)
+    local ctrl = { b22OwnLayout = 0, slim = 1, b22Timers = 1 }
+    for k, v in pairs(extra or {}) do ctrl[k] = v end
+    local c, PE = OL.client({ saved = { options = { ctrlLayout = ctrl } } })
+    switchOn(c, PE)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    return c, PE
+end
+
+function B25.essential(c)
+    local a = TM.entry(OL.find(c, NAME, 1), 20, 1).anchorInfo
+    return a.point, a.offsetX, a.offsetY
+end
+
+test("0.25 timers: Turn all on writes the timers by side once, and Turn all off puts them back once", function()
+    -- The three by-side rows at once, Text at 16 Off: the large icons 176 up.
+    local c, PE = B25.timersClient()
+    eq({ B25.essential(c) }, { "BOTTOMRIGHT", 291, 35 }, "before")
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    local three = {}
+    for _, r in ipairs(PE.Batch.ROWS25) do
+        if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" then three[#three + 1] = r end
+    end
+    PE.Batch.SetAll(true, three)
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Turn all on: one write")
+    local point, x, y = B25.essential(c)
+    eq({ point, y }, { "BOTTOMLEFT", 176 })
+    near(x, TM.HALF + 236, "the large icons at the target bar's left")
+    eq(PE.db.options.ctrlLayout.b22Wrote.bySide, 1, "the record")
+    saves = #c:callsTo("C_EditMode.SaveLayouts")
+    PE.Batch.SetAll(false, PE.Batch.ROWS25)
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Turn all off: one write")
+    eq({ B25.essential(c) }, { "BOTTOMRIGHT", 291, 35 }, "put back")
+    eq(PE.db.options.ctrlLayout.b22Wrote.bySide, nil, "the record")
+    -- The 0.25.0 Turn all on row with Text at 16 already On: 187 up.
+    local c2, PE2 = B25.timersClient({ b25Text = 1 })
+    local mod = PE2:GetModule("ctrlLayout")
+    local row
+    for _, o in ipairs(mod.options) do if o.label == "Everything in 0.25.0" then row = o end end
+    saves = #c2:callsTo("C_EditMode.SaveLayouts")
+    PE2:Safe("ctrlLayout", row.buttons[1].action, mod)
+    c2:advance(0.1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Turn all on with Text at 16 On: one write")
+    point, x, y = B25.essential(c2)
+    eq({ point, y }, { "BOTTOMLEFT", 187 })
+    near(x, TM.HALF + 236)
+    eq(#PE2.errors, 0)
+end)
+
+test("0.25 timers: a login after a by-side change not yet written brings the layout in step, once", function()
+    local c, PE = B25.timersClient()
+    -- Saved On without its change being heard (a reload cut it short).
+    PE.db.options.ctrlLayout.b25Party = 1
+    local c2, PE2 = OL.relogin(c)
+    c2:advance(1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write at the login")
+    local point, _, y = B25.essential(c2)
+    eq({ point, y }, { "BOTTOMLEFT", 176 })
+    eq(PE2.db.options.ctrlLayout.b22Wrote.bySide, 1)
+    PE2:GetModule("ctrlLayout"):CancelReload()
+    local c3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(#c3:callsTo("C_EditMode.SaveLayouts"), 0, "in step: nothing more")
+end)
+
+-- Review fix 2: the 0.24.0 debuffs by side, one row at your debuffs' spot, in the large icons' room.
+test("0.25 timers: by side, the 0.24.0 debuffs stand in one row in the large icons' room", function()
+    local Plan, c, PE = T23.plan({ b22Timers = 1, b24Debuffs = 1 })
+    for _, row in ipairs({ "b25Timers", "b25Party" }) do
+        M24.set(PE, "ROWS25", 0)
+        PE.db.options.ctrlLayout[row] = 1
+        local o = TM.opts(100, 1)
+        eq(Plan.DebuffRows(o), 1, row)
+        eq(Plan.SlimRects(o)["target debuffs"], { 236, 176, 372, 197 }, row .. ": one row of 21 at the spot")
+        local r = Plan.Rects(o)
+        eq(r["target debuffs"], { 236, 176, 486, 216 }, row .. ": listed as the shared room")
+        eq(r["large timer icons"], nil, row .. ": listed twice")
+    end
+    M24.set(PE, "ROWS25", 0)
+    eq(Plan.DebuffRows(TM.opts(100, 0)), 2, "not by side: two rows")
+    eq(Plan.SlimRects(TM.opts(100, 0))["target debuffs"], { 236, 156, 372, 200 })
     c:assertClean()
 end)
 

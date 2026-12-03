@@ -194,6 +194,7 @@ Off, then (in brackets) On.
 | The tooltip with "Text at 16": its corner 6 lower, clear of the taller cast bar | 1155.3 | [664] | 200 | 100 | "Text at 16" |
 | The game's large timer icons by side, at your debuffs' spot (one room for both while the debuff mode is Auto or Off; with it On a row higher, top 508 [497]) | 918.7 | 552 [541] | 250 | 40 | any of "Timers by side", "Teammate boxes", "Your debuffs: bigger, with numbers", with "Place the game's timers" |
 | The game's small timer icons by side, under the teammate boxes, never longer than the four boxes | 17 | 736 | 180 | 24 | the same |
+| The 0.24.0 debuffs by side (bigger debuffs Off): one row of 21 at your debuffs' spot, inside the large icons' room, which `Plan.Rects` lists once as your debuffs | 918.7 | 571 [560] | 136 | 21 | "Your debuffs on the target" with a by-side row |
 | The game's buff timer bars by side: at the left wall, as with "Left, at the wall", whatever the "Buff timer bars" row says | 9 | as on the Left | 149.6 | 82 | the same |
 
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).

@@ -436,6 +436,7 @@ ButtonDown	-
 ButtonOf	-
 ButtonUp	-
 ButtonsWanted	-
+BySideActive	-
 CANT_TELL	-
 CDM	-
 CVarOn	-
@@ -580,6 +581,7 @@ DebuffButton	-
 DebuffFrame	-
 DebuffMode	-
 DebuffReadFailed	-
+DebuffRows	-
 DebuffSaid	-
 DebuffSpot	-
 DebuffsHidden	-
@@ -2096,6 +2098,7 @@ buttons	-
 bx	-
 by	-
 byMap	-
+bySide	-
 bySource	-
 byte	-
 c	-
