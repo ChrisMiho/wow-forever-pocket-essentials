@@ -4506,6 +4506,8 @@ end
 --           0.23.0: and the version of their spots (spots, Plan.CDM.version). A record of 0.22.0
 --           has none, so its layout is written again once, with the 0.23.0 spots;
 --           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide)
+--   text    0.25.0: 1 when the tooltip's corner and the large icons were written for Text at 16 (the
+--           row as it was at the login, Plan.Text16On, with Slim bars On: Plan.TooltipSpot)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
@@ -4513,10 +4515,11 @@ end
 --   Snap.InStep()  once a login, where Snap.ArrangeBack runs (the layout placed, out of a fight):
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
-Snap.WROTE_ORDER = { "menuLift", "more", "timers" }
+Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
-    timers = { "timers", "side", "size", "panels", "spots", "bySide" } }
-Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers" }
+    timers = { "timers", "side", "size", "panels", "spots", "bySide" }, text = { "text16" } }
+Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
+    text = "the tooltip's corner" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
     return {
@@ -4528,6 +4531,7 @@ Snap.WroteNow = function(o)
         panels = (timers and Plan.SlimLift(o) > 0) and 1 or 0,
         spots = timers and Plan.CDM.version or 0,
         bySide = (timers and Plan.TimersBySide()) and 1 or 0, -- 0.25.0: by side (Plan.TimerSpots)
+        text16 = (type(o) == "table" and Fill(o).slim == 1 and Plan.Text16On()) and 1 or 0, -- 0.25.0: Text at 16
     }
 end
 Snap.WroteSet = function(done)
@@ -4574,7 +4578,7 @@ Snap.InStep = function()
     end
     local filter = function(p)
         return (parts.menuLift and REWRITES.b22Menu(p)) or (parts.more and REWRITES.b22More(p))
-            or (parts.timers and REWRITES.b22Timers(p)) or false
+            or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.b25Text(p)) or false
     end
     -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
@@ -4654,6 +4658,7 @@ local function RunRewrites()
             if p.system == "UnitFrame" and p.index == "Target" then done.menuLift = true end
             if REWRITES.b22More(p) then done.more = true end
             if p.system == "CooldownViewer" then done.timers = true end
+            if p.system == "HudTooltip" then done.text = true end -- written with the latched Text at 16
         end
         for _, r in ipairs(list) do
             if r.key == "b22Menu" then done.menuLift = true end
@@ -4929,15 +4934,9 @@ do
             if Snap.WroteNow(o).bySide ~= wrote then Snap.TimersRow(key) end
         end)
     end
-    -- 0.25.0 (row b25Text, counts from the reload): the tooltip's corner and the large icons are
-    -- written again while Slim bars are On.
-    batchRows.Listen("b25Text", function()
-        local o = mod.opts
-        if type(o) ~= "table" or Fill(o).slim ~= 1 then return end
-        if Snap.RewritePieces(REWRITES.b25Text, "b25Text") and PE.debugOn then
-            PE:Debug("ctrlLayout", "text at 16: the tooltip and the timers are written again; they follow the next reload")
-        end
-    end)
+    -- 0.25.0 (row b25Text, counts from the reload): no listener. The tooltip's corner and the large
+    -- icons follow the value at the login (Plan.Text16On), and the record of what the rows wrote
+    -- (text16, Snap.WroteNow) has Snap.InStep write them once at the next login.
     -- 0.22.0 (spec item 7): the cast bar and the focus frame join the layout, or are put back.
     batchRows.Listen("b22More", function() Snap.MoreRow() end)
     -- 0.22.0 (spec item 6): the game's target frame higher while Slim bars are On.

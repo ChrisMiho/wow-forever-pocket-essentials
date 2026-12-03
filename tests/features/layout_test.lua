@@ -8010,4 +8010,41 @@ test("text at 16 and marks at 16 count from the reload: turning a row On leaves 
     eq(Plan2.TotemSpec().size, 24)
 end)
 
+-- Review fix 1 (Task 1): the tooltip's corner and the large icons are written into the layout at
+-- the login after Text at 16 changes (the written record's text16), once, and put back the same way.
+test("0.25 text: Text at 16 On then a reload writes the tooltip 6 lower and the large icons up once; Off then a reload puts them back", function()
+    local c, PE = B25.timersClient({ b25Timers = 1 })
+    local function tip(cl) return TM.entry(OL.find(cl, NAME, 1), SYS.HudTooltip).anchorInfo.offsetY end
+    local before = tip(c)
+    eq(select(3, B25.essential(c)), 176)
+    -- Saved On without a reload: nothing is written by the tap itself.
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    PE.db.options.ctrlLayout.b25Text = 1
+    PE.Batch.Changed("b25Text")
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 0, "no write before the reload")
+    eq(tip(c), before)
+    local c2, PE2 = OL.relogin(c)
+    c2:advance(1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write at the login")
+    eq(tip(c2), before - 6, "the tooltip 6 lower")
+    eq(select(3, B25.essential(c2)), 187, "the large icons at their Text at 16 spot")
+    eq(PE2.db.options.ctrlLayout.b22Wrote.text16, 1, "the record")
+    PE2:GetModule("ctrlLayout"):CancelReload()
+    local c3, PE3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(#c3:callsTo("C_EditMode.SaveLayouts"), 0, "a second login writes nothing")
+    PE3.db.options.ctrlLayout.b25Text = 0
+    local c4, PE4 = OL.relogin(c3)
+    c4:advance(1)
+    eq(#c4:callsTo("C_EditMode.SaveLayouts"), 1, "Off: one write at the login")
+    eq(tip(c4), before, "the tooltip back")
+    eq(select(3, B25.essential(c4)), 176, "the large icons back")
+    eq(PE4.db.options.ctrlLayout.b22Wrote.text16, nil, "the record")
+    PE4:GetModule("ctrlLayout"):CancelReload()
+    local c5 = OL.relogin(c4)
+    c5:advance(1)
+    eq(#c5:callsTo("C_EditMode.SaveLayouts"), 0, "in step again")
+end)
+
 return { known = KNOWN_FAILURES }
