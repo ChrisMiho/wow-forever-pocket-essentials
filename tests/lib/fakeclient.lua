@@ -88,7 +88,7 @@ local M_MINIMAP = list([[GetZoom SetMaskTexture SetQuestBlobInsideAlpha SetQuest
     SetQuestBlobRingScalar SetTaskBlobInsideAlpha SetTaskBlobOutsideAlpha SetTaskBlobRingAlpha SetTaskBlobRingScalar]])
 -- FrameAPICooldownDocumentation.lua (SetCooldown is added to each Cooldown frame by
 -- CreateFrame below, so that a call is recorded rather than raising).
-local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge SetSwipeTexture SetSwipeColor")
+local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge SetSwipeTexture SetSwipeColor SetCountdownFont")
 -- SimpleStatusBarAPIDocumentation.lua:229, 282, 318, 355 (0.17.0, the slim bars).
 local M_STATUSBAR = list("SetMinMaxValues SetValue SetStatusBarTexture SetStatusBarColor GetStatusBarTexture")
 -- SimpleAnimGroupAPIDocumentation.lua:316 SetLooping (0.24.0, the pet's attack pulse).
@@ -232,6 +232,7 @@ function Client.new(opts)
         cvars = { combinedBags = "0", rotateMinimap = "0", outlineModeShowLootEffectWhenDisabled = "0",
                   graphicsQuality = "3", raidGraphicsQuality = "3" },
         chatLockdown = false,
+        cdm = { available = true, sets = {} }, -- the Cooldown Manager (C_CooldownViewer); sets[category] = { cooldownIDs }
         layouts = { layouts = {}, activeLayout = 1 },        -- C_EditMode.GetLayouts(); presets not included
         layoutImport = nil,          -- what C_EditMode.ConvertStringToLayoutInfo returns (a layout table), or nil
         layoutsBroken = false,       -- true: C_EditMode.GetLayouts raises an error
@@ -1050,6 +1051,13 @@ function Client.new(opts)
         SetShownState(self, false)
     end
     function METHODS:SetHideCountdownNumbers(v) St(self).hideNumbers = v and true or false end
+    -- FrameAPICooldownDocumentation.lua:359: the font's name (a string), kept as st.countdownFont and
+    -- recorded in c.cdCalls. world.noCountdownFont: a Cooldown frame without the method (CreateFrame).
+    function METHODS:SetCountdownFont(fontName)
+        c.cdCalls[#c.cdCalls + 1] = { frame = self, method = "SetCountdownFont", args = Pack(fontName) }
+        if type(fontName) ~= "string" then error("SetCountdownFont(): string expected", 2) end
+        St(self).countdownFont = fontName
+    end
     -- The star flash and the edge (FrameAPICooldownDocumentation.lua:390, 401); both on by
     -- default with CooldownFrameTemplate (Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3-10).
     function METHODS:SetDrawBling(v) St(self).drawBling = v and true or false end
@@ -2280,6 +2288,8 @@ function Client.new(opts)
         ItemQuality = { Poor = 0, Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Artifact = 6, Heirloom = 7 },
         BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8,
             ClassJunk = 16, ClassQuestItems = 32, ExcludeJunkSell = 64, ClassReagents = 128 },
+        -- CooldownViewerConstantsDocumentation / CooldownViewerDocumentation: the four categories.
+        CooldownViewerCategory = { Essential = 0, Utility = 1, TrackedBuff = 2, TrackedBar = 3 },
         EditModeLayoutType = { Preset = 0, Account = 1, Character = 2, Override = 3 },
         EditModePresetLayouts = { Modern = 0, Classic = 1, Gamepad = 2 },
         EditModePresetLayoutsMeta = { MinValue = 0, MaxValue = 2, NumValues = 3 },
@@ -2701,6 +2711,22 @@ function Client.new(opts)
         end,
     }, { SetCVar = true })
 
+    -- CooldownViewerDocumentation.lua:11 and :76. world.cdm = { available = true, sets = { [category] = { ids } } }.
+    Namespace("C_CooldownViewer", {
+        IsCooldownViewerAvailable = function()
+            local cdm = world.cdm or {}
+            if cdm.available == false then return false, "not available" end
+            return true, ""
+        end,
+        GetCooldownViewerCategorySet = function(category)
+            local cdm = world.cdm or {}
+            local set = cdm.sets and cdm.sets[category]
+            if cdm.failCall then error("GetCooldownViewerCategorySet failed", 2) end
+            if world.secrets[set] then return set end
+            return set or {}
+        end,
+    })
+
     Namespace("C_ChatInfo", { InChatMessagingLockdown = function() return world.chatLockdown and true or false end })
 
     -- The mount journal (MountJournalDocumentation.lua: GetMountIDs 264, GetMountInfoByID 273,
@@ -2981,6 +3007,7 @@ function Client.new(opts)
                 end
                 W[self].cooldown = { start = start, duration = duration }
             end)
+            if world.noCountdownFont then rawset(w, "SetCountdownFont", false) end
             if cooldownTemplate then
                 W[w].shown = false
                 W[w].drawBling, W[w].drawEdge = true, true

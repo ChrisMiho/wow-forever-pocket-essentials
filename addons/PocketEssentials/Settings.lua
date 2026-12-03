@@ -561,6 +561,7 @@ function Drawer:OptionList(mod, opts)
     for _, opt in ipairs(type(mod.options) == "table" and mod.options or {}) do
         if type(opt) == "table"
             and (not onlyAlways or opt.always == true)
+            and (type(opt.shown) ~= "function" or opt.shown(mod) == true) -- 0.25.0: a row that shows only while something holds
             and (not only or (opt.key ~= nil and only[opt.key]) or (opt.key == nil and opt.label ~= nil and only[opt.label]))
             and not (opts.setup and (opt.page ~= nil or opt.guide == false)) then
             rows[#rows + 1] = opt

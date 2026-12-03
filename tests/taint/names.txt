@@ -336,6 +336,7 @@ AnyDown	-
 AnyShown	-
 AnyUp	-
 Api	-
+ApplyDebuffs	-
 ApplyGuided	-
 ApplyOption	-
 ApplyScaleNow	-
@@ -350,6 +351,7 @@ ArrangeApply	-
 ArrangeBack	-
 ArrangeBuild	-
 ArrangeCall	-
+ArrangeDebuff	-
 ArrangeFilter	-
 ArrangePlace	-
 ArrangeReady	-
@@ -370,6 +372,7 @@ AuraFrameName	-
 AuraIds	-
 Auto	-
 AutoOn	-
+AutoReason	-
 B25	-
 B25On	-
 Back	-
@@ -582,13 +585,19 @@ DEFAULTS	-
 DashedBox	-
 Dead	-
 DebuffButton	-
+DebuffFont	-
 DebuffFrame	-
 DebuffMode	-
+DebuffNumbers	-
 DebuffReadFailed	-
 DebuffRows	-
 DebuffSaid	-
+DebuffSpec	-
 DebuffSpot	-
+Debuffs25	-
 DebuffsHidden	-
+DebuffsMayChange	-
+DebuffsShown	-
 DebugBatchLine	-
 DebugCard	-
 DebugCompact	-
@@ -603,6 +612,7 @@ DebugStamp	-
 DebugState	-
 DebugWatchFights	-
 DebugWrite	-
+DecideDebuffs	-
 DecodeIdMap	-
 DeepCopy	-
 Def	-
@@ -771,6 +781,7 @@ GetContainerItemInfo	-
 GetContainerNumSlots	-
 GetContentDifficultyCreatureForPlayer	-
 GetCooldownDuration	-
+GetCooldownViewerCategorySet	-
 GetCurrentStyle	-
 GetEffectiveAlpha	-
 GetFramerate	-
@@ -843,6 +854,7 @@ HiddenForRest	-
 HideBig	-
 HideCast	-
 HideCustom	-
+HideDebuffs	-
 HideDisplay	-
 HideGame	-
 HideGameCoords	-
@@ -903,6 +915,7 @@ InputDeviceInterfaceType	-
 IsAddOnLoaded	-
 IsAddOnRestrictionActive	-
 IsChoiceRow	-
+IsCooldownViewerAvailable	-
 IsDesaturated	-
 IsEmptyArt	-
 IsEventRegistered	-
@@ -1015,6 +1028,7 @@ MakePin	-
 MakeRestMark	-
 MakeTab	-
 ManaKind	-
+ManagerInUse	-
 Map	-
 MapBox	-
 MapLevel	-
@@ -1285,6 +1299,7 @@ PocketEssentialsChatFontSmall	-
 PocketEssentialsChatFontTitle	-
 PocketEssentialsChatKeyOwner	-
 PocketEssentialsChatPanel	-
+PocketEssentialsDebuffNumbers	-
 PocketEssentialsFace	-
 PocketEssentialsFont	-
 PocketEssentialsFontSmall	-
@@ -1589,6 +1604,7 @@ SetCombat	-
 SetContentHeight	-
 SetCooldownFromDurationObject	-
 SetCooldownFromExpirationTime	-
+SetCountdownFont	-
 SetDebug	-
 SetDot	-
 SetDrawBling	-
@@ -1935,6 +1951,7 @@ Waiting	-
 WaitingLabels	-
 Walk	-
 WantCombined	-
+Wanted	-
 WantedAtLogin	-
 WantsSquare	-
 Watch	-
@@ -2169,6 +2186,7 @@ contractVersion	-
 controller	-
 cooldown	-
 cooldownViewerEnabled	-
+cooldownviewerenabled	-
 coords	-
 core	-
 corner	-
@@ -2198,6 +2216,8 @@ date	-
 db	-
 dbgState	-
 dead	-
+debuffMode	-
+debuffUp	-
 debuffs	-
 debug	-
 debugOn	-
@@ -2559,6 +2579,7 @@ peTabPush	-
 peText	-
 peTitle	-
 peWidth	-
+pending	-
 perRow	-
 perf	-
 petPower	-

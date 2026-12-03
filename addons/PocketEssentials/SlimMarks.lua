@@ -157,7 +157,10 @@ end
 
 local function Register(part)
     local f, def = part.frame, part.def
-    for _, event in ipairs(type(def.events) == "table" and def.events or {}) do
+    -- events: a list, or (0.25.0) a function that answers the list for the rows as they are now.
+    local events = def.events
+    if type(events) == "function" then events = events() end
+    for _, event in ipairs(type(events) == "table" and events or {}) do
         local ok, err = pcall(f.RegisterEvent, f, event)
         if not ok then Once(def.row .. ": the event " .. tostring(event) .. " could not be registered: " .. tostring(err)) end
     end
@@ -182,8 +185,18 @@ local function Register(part)
     end
 end
 
+-- Whether the part is wanted: its row is On, or (0.25.0, def.rows) any of its rows.
+local function Wanted(part)
+    local rows = part.def.rows
+    if type(rows) ~= "table" then return RowOn(part.def.row) end
+    for _, row in ipairs(rows) do
+        if RowOn(row) then return true end
+    end
+    return false
+end
+
 local function StartPart(part)
-    if part.dead or part.active or not started or not RowOn(part.def.row) or not Fits(part) then return end
+    if part.dead or part.active or not started or not Wanted(part) or not Fits(part) then return end
     local view = View()
     if not part.frame then
         part.frame = CreateFrame("Frame")
@@ -238,8 +251,24 @@ Marks["Part"] = function(def)
                 if on then Once(def.row .. ": Slim bars is off, the game's own frame shows it") end
                 return
             end
+            if type(def.rows) == "table" then
+                if part.active then RunPart(StopPart, part) end
+                if Wanted(part) then RunPart(StartPart, part) end
+                return
+            end
             RunPart(on and StartPart or StopPart, part)
         end)
+        -- 0.25.0: a part with more rows (def.rows) starts when any is On, stops when none is, and
+        -- starts again when another row changes while it runs (its numbers and events follow the rows).
+        for _, row in ipairs(type(def.rows) == "table" and def.rows or {}) do
+            if row ~= def.row then
+                batch.Listen(row, function(on)
+                    if part.dead or not started then return end
+                    if part.active then RunPart(StopPart, part) end
+                    if Wanted(part) then RunPart(StartPart, part) end
+                end)
+            end
+        end
     end
     if started then RunPart(StartPart, part) end
     return true
@@ -2170,11 +2199,45 @@ end
 -- values. Nothing tests, compares or adds one. The buttons sit on the plan's "target debuffs"
 -- (Plan.SlimRects): six to a row from its bottom left, a second row above, one row while the
 -- game's buff timer bars stand on the Right (Plan.TimersSide).
+--
+-- 0.25.0 (row b25Debuffs, spec item 3): the same part, running while b24Debuffs or b25Debuffs is On.
+-- With b25Debuffs On the icons are Plan.B25.debuffs.size, one row of perRow, and show the game's
+-- own countdown numbers. New game calls and where they are documented (DOC/ as above):
+--   * Cooldown:SetCountdownFont(fontName) (DOC/FrameAPICooldownDocumentation.lua:359, a font's
+--     name): a CreateFont object of ours, at the stack count's size (Plan.SlimText().count).
+--   * C_CooldownViewer.IsCooldownViewerAvailable() (DOC/CooldownViewerDocumentation.lua:76) and
+--     C_CooldownViewer.GetCooldownViewerCategorySet(category) (:11, a list of cooldown IDs), with
+--     Enum.CooldownViewerCategory.Essential: the game's large timer row. C_CVar.GetCVar
+--     ("cooldownViewerEnabled") is the game's switch for its timers
+--     (Blizzard_CooldownViewer/CooldownViewer.lua:1628).
+--   * COOLDOWN_VIEWER_DATA_LOADED (DOC/CooldownViewerDocumentation.lua:102) and CVAR_UPDATE
+--     (DOC/ConsoleDocumentation.lua:174-183, the name compared in lower case as LootSparkles.lua).
+-- The mode (Plan.DebuffMode): Off hides ours and On shows them. Auto hides ours when the switch is
+-- "1", the manager is available and its large row holds a spell; a hidden or failed answer counts
+-- as not in use. Auto is worked out out of a fight only: a change in a fight is held until
+-- PLAYER_REGEN_ENABLED.
 ---------------------------------------------------------------------------
 
 local DEBUFF_FILTER = "HARMFUL|PLAYER"
 local DEBUFF_GROUND = { 0, 0, 0, 0.6 } -- as a totem slot
-local debuffs = { room = nil, bar = nil, buttons = {}, list = {}, limit = 0, shown = nil, hiddenSaid = false }
+local debuffs = { room = nil, bar = nil, buttons = {}, list = {}, limit = 0, shown = nil, hiddenSaid = false,
+    on = false, hidden = false, pending = false, decision = nil, reason = "", fontName = nil }
+local DEBUFF_FONT = "PocketEssentialsDebuffNumbers"
+
+-- Whether the 0.25.0 icons are wanted (row b25Debuffs).
+local function Debuffs25() return RowOn("b25Debuffs") end
+
+-- The icon size, the gap, the icons to a row, the rows, and whether these are the 0.25.0 icons:
+-- Plan.MARKS.debuffs (0.24.0), or with b25Debuffs On Plan.B25.debuffs and one row.
+local function DebuffSpec()
+    local D = MarksPlan().debuffs
+    local B = B25()
+    if Debuffs25() and B then return B.debuffs.size, B.debuffs.gap, B.debuffs.perRow, 1, true end
+    return D.size, D.gap, D.perRow, D.rows, false
+end
+
+local ArrangeDebuff -- defined with the buttons, below
+local DebuffSaid -- defined below
 
 -- The room's place on the target bar and the number of rows, from the plan (the timers' side may
 -- have changed since the last time).
@@ -2182,21 +2245,26 @@ local function PlaceDebuffs()
     local plan = PE.LayoutPlan
     local layout = PE.ControllerLayout
     local opts = type(layout) == "table" and layout.opts or nil
-    local D = plan.MARKS.debuffs
+    local size, gap, perRow, specRows, big = DebuffSpec()
     local rects = plan.SlimRects(opts)
     local room, bar = rects["target debuffs"] or rects["target boxes room"], rects["target bar"]
-    -- 0.25.0: one row by side too (Plan.DebuffRows).
-    local rows = type(plan.DebuffRows) == "function" and plan.DebuffRows(opts)
-        or ((plan.TimersActive(opts) and plan.TimersSide(opts) == 1) and 1 or D.rows)
+    -- 0.25.0: one row by side too (Plan.DebuffRows), and always with the bigger icons.
+    local rows = 1
+    if not big then
+        rows = type(plan.DebuffRows) == "function" and plan.DebuffRows(opts)
+            or ((plan.TimersActive(opts) and plan.TimersSide(opts) == 1) and 1 or specRows)
+    end
     local f = debuffs.room
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", debuffs.bar, "BOTTOMLEFT", room[1] - bar[1], room[2] - bar[2])
-    f:SetSize(D.perRow * D.size + (D.perRow - 1) * D.gap, rows * D.size + (rows - 1) * D.gap)
-    debuffs.limit = rows * D.perRow
+    f:SetSize(perRow * size + (perRow - 1) * gap, rows * size + (rows - 1) * gap)
+    debuffs.limit = rows * perRow
+    -- The buttons made already take the icon size and the numbers of the rows as they are now.
+    for i, b in ipairs(debuffs.buttons) do ArrangeDebuff(b, i, big) end
 end
 
 -- A widget call that may be refused: said once, never swallowed.
-local function DebuffSaid(what, ok, err)
+DebuffSaid = function(what, ok, err)
     if not ok then Once("debuffs: " .. what .. " was refused: " .. tostring(err)) end
     return ok
 end
@@ -2208,15 +2276,48 @@ local function DebuffsHidden()
     Note("debuffs: hidden by the game")
 end
 
+-- The font object for the game's countdown numbers (0.25.0), made once at the stack count's size;
+-- nil when the game would not make one.
+local function DebuffFont()
+    if debuffs.fontName then return debuffs.fontName end
+    local ok, font = pcall(CreateFont, DEBUFF_FONT)
+    if not ok or type(font) ~= "table" or type(font.SetFont) ~= "function" then return nil end
+    local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
+    if not DebuffSaid("making the number font", pcall(font.SetFont, font, file, SlimText().count, "OUTLINE")) then return nil end
+    debuffs.fontName = DEBUFF_FONT
+    return DEBUFF_FONT
+end
+
+-- The countdown numbers of one icon: hidden as 0.24.0 has them, or (b25Debuffs) the game's own, in
+-- our font where the game takes one. Only when the setting changed for that icon.
+local function DebuffNumbers(b, big)
+    if not b.cd or b.numbers == big then return end
+    b.numbers = big
+    DebuffSaid("the countdown numbers", pcall(b.cd.SetHideCountdownNumbers, b.cd, not big))
+    if not big then return end
+    local font = DebuffFont()
+    if type(b.cd.SetCountdownFont) ~= "function" or not font then
+        Once("debuffs: the game sets the number size")
+    else
+        DebuffSaid("the number font", pcall(b.cd.SetCountdownFont, b.cd, font))
+    end
+end
+
+-- Button i's size, place and numbers for the rows as they are now (big: the 0.25.0 icons).
+ArrangeDebuff = function(b, i, big)
+    local size, gap, perRow = DebuffSpec()
+    local col, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
+    b.frame:SetSize(size, size)
+    b.frame:ClearAllPoints()
+    b.frame:SetPoint("BOTTOMLEFT", debuffs.room, "BOTTOMLEFT", col * (size + gap), row * (size + gap))
+    DebuffNumbers(b, big)
+end
+
 -- Button i, made the first time it is needed.
 local function DebuffButton(i)
     local b = debuffs.buttons[i]
     if b then return b end
-    local D = MarksPlan().debuffs
     local f = CreateFrame("Frame", nil, debuffs.room)
-    f:SetSize(D.size, D.size)
-    local col, row = (i - 1) % D.perRow, math.floor((i - 1) / D.perRow)
-    f:SetPoint("BOTTOMLEFT", debuffs.room, "BOTTOMLEFT", col * (D.size + D.gap), row * (D.size + D.gap))
     f:EnableMouse(false)
     local ground = f:CreateTexture(nil, "BACKGROUND")
     ground:SetAllPoints(f)
@@ -2231,7 +2332,6 @@ local function DebuffButton(i)
         Once("debuffs: no Cooldown frame on this client, the time left is not shown")
     else
         cd:EnableMouse(false)
-        DebuffSaid("hiding the countdown numbers", pcall(cd.SetHideCountdownNumbers, cd, true))
     end
     -- The count over the sweep, at the bottom right.
     local top = CreateFrame("Frame", nil, f)
@@ -2246,6 +2346,8 @@ local function DebuffButton(i)
     count:SetText("")
     f:Hide()
     b = { frame = f, icon = icon, cd = cd, count = count }
+    local _, _, _, _, big = DebuffSpec()
+    ArrangeDebuff(b, i, big)
     debuffs.buttons[i] = b
     debuffs.list[i] = f
     return b
@@ -2298,7 +2400,20 @@ local function FillDebuff(b, aura)
     return answered
 end
 
+-- Every button hidden and its sweep cleared (the part Off, or ours stepping back).
+local function HideDebuffs()
+    for _, b in ipairs(debuffs.buttons) do
+        b.frame:Hide()
+        ClearTime(b)
+    end
+end
+
 local function ReadDebuffs()
+    if debuffs.hidden then -- Off, or Auto with the game's large row there: nothing is read
+        HideDebuffs()
+        debuffs.shown = nil
+        return
+    end
     local n, hidden = 0, false
     local api = C_UnitAuras
     local get = type(api) == "table" and api.GetAuraDataByIndex or nil
@@ -2333,8 +2448,92 @@ local function ReadDebuffs()
     end
 end
 
+-- Whether the game's large timer row is in use, and why: true or false, and the reason's text
+-- (the log line's part after "Auto, "). Any hidden or failed answer counts as not in use.
+-- The three reads are each guarded; the call names stand in the text for the audit.
+local function ManagerInUse()
+    local ok, value = pcall(function() return C_CVar.GetCVar("cooldownViewerEnabled") end)
+    if not ok or IsSecret(value) or value ~= "1" then return false, "Cooldown Manager off, ours show" end
+    local ok2, available = pcall(function() return C_CooldownViewer.IsCooldownViewerAvailable() end)
+    if not ok2 or IsSecret(available) or available ~= true then return false, "Cooldown Manager off, ours show" end
+    local ok3, set = pcall(function()
+        return C_CooldownViewer.GetCooldownViewerCategorySet(Enum.CooldownViewerCategory.Essential)
+    end)
+    if not ok3 or IsSecret(set) or type(set) ~= "table" or #set == 0 then return false, "large row empty, ours show" end
+    return true, "Cooldown Manager on and its large row has " .. #set .. " spells, ours step back"
+end
+
+-- The mode (Plan.DebuffMode) and the game's row decide whether ours are hidden; each new decision
+-- is said once.
+local function DecideDebuffs()
+    local plan = PE.LayoutPlan
+    local layout = PE.ControllerLayout
+    local opts = type(layout) == "table" and layout.opts or nil
+    local mode = type(plan) == "table" and type(plan.DebuffMode) == "function" and plan.DebuffMode(opts) or 0
+    local line
+    if not Debuffs25() then
+        debuffs.hidden = false -- 0.24.0's icons: always shown
+        debuffs.decision = nil
+        return
+    elseif mode == 1 then
+        debuffs.hidden, line = false, "debuffs: On"
+    elseif mode == 2 then
+        debuffs.hidden, line = true, "debuffs: Off"
+    else
+        local inUse, reason = ManagerInUse()
+        debuffs.hidden, debuffs.reason, line = inUse, reason, "debuffs: Auto, " .. reason
+    end
+    if line ~= debuffs.decision then
+        debuffs.decision = line
+        Note(line)
+    end
+end
+
+-- The icons shown or hidden as decided, and read when they show.
+local function ApplyDebuffs()
+    if debuffs.hidden then
+        debuffs.room:Hide()
+        HideDebuffs()
+        debuffs.shown = nil
+    else
+        debuffs.room:Show()
+        debuffs.shown = nil
+        ReadDebuffs()
+    end
+end
+
+-- A change that may move the decision (a game event, or the mode row): out of a fight at once, in
+-- one held until PLAYER_REGEN_ENABLED.
+local function DebuffsMayChange()
+    if not debuffs.on or not Debuffs25() then return end
+    if PE:InCombat() then
+        debuffs.pending = true
+        return
+    end
+    debuffs.pending = false
+    local was = debuffs.hidden
+    DecideDebuffs()
+    if debuffs.hidden ~= was then ApplyDebuffs() end
+end
+
+-- True while your debuffs show: ours (0.24.0 or 0.25.0) are on and not stepping back.
+Marks["DebuffsShown"] = function()
+    return debuffs.on == true and debuffs.hidden ~= true
+end
+
+-- The reason part of the log text for Auto, as last worked out ("" before it has been).
+Marks["AutoReason"] = function()
+    return debuffs.reason
+end
+
+-- The mode row changed (Controller layout): worked out again, out of a fight.
+Marks["DebuffMode"] = function()
+    DebuffsMayChange()
+end
+
 Marks["Part"]({
     row = "b24Debuffs",
+    rows = { "b24Debuffs", "b25Debuffs" },
     build = function(view)
         local target = view.bars.target
         -- On the target bar (it moves and hides with it), one level over it.
@@ -2347,28 +2546,54 @@ Marks["Part"]({
     end,
     on = function()
         debuffs.shown, debuffs.hiddenSaid = nil, false
+        debuffs.on, debuffs.pending, debuffs.decision = true, false, nil
+        DecideDebuffs() -- also in a fight: nothing was decided before this start
         PlaceDebuffs()
-        debuffs.room:Show()
-        ReadDebuffs()
+        if debuffs.hidden then
+            debuffs.room:Hide()
+            HideDebuffs()
+        else
+            debuffs.room:Show()
+            ReadDebuffs()
+        end
     end,
     off = function()
+        debuffs.on, debuffs.hidden, debuffs.pending = false, false, false
         debuffs.room:Hide()
-        for _, b in ipairs(debuffs.buttons) do
-            b.frame:Hide()
-            ClearTime(b)
-        end
+        HideDebuffs()
     end,
     -- Placed again by the layout (out of a fight): the timers' side may have changed.
     placed = function()
         local limit = debuffs.limit
         PlaceDebuffs()
-        if debuffs.limit ~= limit then ReadDebuffs() end
+        if debuffs.limit ~= limit and not debuffs.hidden then ReadDebuffs() end
     end,
-    events = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED" },
+    -- 0.25.0: with b25Debuffs On also the game's timers (Auto): their data, their switch, a fight's end.
+    events = function()
+        local list = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED" }
+        if Debuffs25() then
+            list[#list + 1] = "COOLDOWN_VIEWER_DATA_LOADED"
+            list[#list + 1] = "CVAR_UPDATE"
+            list[#list + 1] = "PLAYER_REGEN_ENABLED"
+        end
+        return list
+    end,
     unitEvents = { target = { "UNIT_AURA" } },
-    onEvent = function(event)
+    onEvent = function(event, name)
         if event == "PLAYER_REGEN_DISABLED" then
             debuffs.hiddenSaid = false
+            return
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            if debuffs.pending then DebuffsMayChange() end
+            return
+        elseif event == "COOLDOWN_VIEWER_DATA_LOADED" then
+            DebuffsMayChange()
+            return
+        elseif event == "CVAR_UPDATE" then
+            -- The game's switch for its timers; the name compared in lower case (as LootSparkles.lua).
+            if type(name) == "string" and not IsSecret(name) and name:lower() == "cooldownviewerenabled" then
+                DebuffsMayChange()
+            end
             return
         end
         ReadDebuffs()

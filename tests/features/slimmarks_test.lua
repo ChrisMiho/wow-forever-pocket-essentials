@@ -3361,4 +3361,213 @@ test("marks 0.25: Marks at 16 Off gives 0.24.0's marks back after a reload", fun
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.25.0 item 3: your debuffs, bigger, with the game's numbers, Auto, On or Off (row b25Debuffs)
+---------------------------------------------------------------------------
+
+local AUTO_ON = "debuffs: Auto, Cooldown Manager on and its large row has 4 spells, ours step back"
+local AUTO_OFF = "debuffs: Auto, Cooldown Manager off, ours show"
+local AUTO_EMPTY = "debuffs: Auto, large row empty, ours show"
+
+-- A started warrior with b25Debuffs On (b24Debuffs Off) and the Cooldown Manager as `cdm` says:
+-- cdm.cvar (default "1"), cdm.available, cdm.set (the large row's spells, default four), cdm.fail.
+local function modeClient(rows, cdm, more)
+    cdm = cdm or {}
+    local all = { b24Debuffs = 0, b25Debuffs = 1, b25Text = 1 }
+    for k, v in pairs(rows or {}) do all[k] = v end
+    return debuffClient(all, function(x)
+        if cdm.cvar ~= false then x.world.cvars.cooldownViewerEnabled = cdm.cvar or "1" end
+        x.world.cdm.available = cdm.available ~= false
+        x.world.cdm.failCall = cdm.fail
+        x.world.cdm.sets[0] = cdm.set or { 11, 22, 33, 44 }
+        if more then more(x) end
+    end)
+end
+
+-- The mode row as the settings screen calls it: the option saved, then its OnChange.
+local function chooseMode(PE, v)
+    local mod = PE:GetModule("ctrlLayout")
+    mod.opts.debuffMode = v
+    for _, o in ipairs(mod.options) do
+        if o.key == "debuffMode" then PE:Safe("ctrlLayout", o.OnChange, mod, v) end
+    end
+end
+
+test("debuffs 0.25: icons are 40 in one row of six, with the game's numbers shown", function()
+    local c, PE, Slim = modeClient({ debuffMode = 1 })
+    setTarget(c, hostile({ auras = bites(8) }))
+    local buttons = debuffButtons(Slim)
+    eq(#buttons, 6, "one row of six at most")
+    eq(shownDebuffs(Slim), 6)
+    local rect = PE.LayoutPlan.SlimRects(PE.ControllerLayout.opts)["target debuffs"]
+    local first = placeOf(c, buttons[1])
+    sameRect(first, { rect[1], rect[2], rect[1] + 40, rect[2] + 40 }, "the first icon")
+    for i, f in ipairs(buttons) do
+        local r = placeOf(c, f)
+        sameRect(r, { first[1] + (i - 1) * 42, first[2], first[1] + (i - 1) * 42 + 40, first[4] }, "icon " .. i)
+        within(r, rect, "icon " .. i .. " in the rectangle")
+        local cd = cooldownOf(c, f)
+        eq(stOf(c, cd).hideNumbers, false, "icon " .. i .. ": the game's numbers")
+        local font = stOf(c, cd).countdownFont
+        eq(type(font), "string", "icon " .. i .. ": its number font")
+        eq(stOf(c, c.env[font]).font[2], 16, "icon " .. i .. ": the number size")
+    end
+    eq(stOf(c, countOf(c, buttons[1])).font[2], 16, "the stack count")
+    c:assertClean()
+end)
+
+test("debuffs 0.25: Auto steps back when the Cooldown Manager is on and its large row has spells, and says why", function()
+    local c, PE, Slim = modeClient()
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(shownDebuffs(Slim), 0, "ours step back")
+    eq(Slim.view and PE.SlimMarks.DebuffsShown(), false)
+    eq(PE.SlimMarks.AutoReason(), "Cooldown Manager on and its large row has 4 spells, ours step back")
+    eq(noted(c, AUTO_ON), 1)
+    -- Said once for a decision: more events, the same line.
+    aurasAre(c, bites(2))
+    setTarget(c, hostile({ auras = bites(2) }))
+    eq(noted(c, AUTO_ON), 1)
+    -- The manager's data arrives with an empty row: ours show.
+    c.world.cdm.sets[0] = {}
+    c:fire("COOLDOWN_VIEWER_DATA_LOADED")
+    eq(shownDebuffs(Slim), 2)
+    eq(PE.SlimMarks.DebuffsShown(), true)
+    eq(noted(c, AUTO_EMPTY), 1)
+    -- The game's switch goes off: still shown, said as the manager being off.
+    c.world.cdm.sets[0] = { 1 }
+    c:fire("COOLDOWN_VIEWER_DATA_LOADED")
+    eq(shownDebuffs(Slim), 0)
+    eq(noted(c, "debuffs: Auto, Cooldown Manager on and its large row has 1 spells, ours step back"), 1)
+    c.world.cvars.cooldownViewerEnabled = "0"
+    c:fire("CVAR_UPDATE", "COOLDOWNVIEWERENABLED", "0")
+    eq(shownDebuffs(Slim), 2)
+    eq(noted(c, AUTO_OFF), 1)
+    eq(PE.SlimMarks.AutoReason(), "Cooldown Manager off, ours show")
+    c:assertClean()
+end)
+
+test("debuffs 0.25: Auto shows ours when the manager is off, unavailable, empty or unreadable", function()
+    local cases = {
+        { "off", { cvar = "0" }, AUTO_OFF },
+        { "no cvar", { cvar = false }, AUTO_OFF },
+        { "unavailable", { available = false }, AUTO_OFF },
+        { "empty", { set = {} }, AUTO_EMPTY },
+        { "the call raises", { fail = true }, AUTO_EMPTY },
+    }
+    for _, case in ipairs(cases) do
+        local c, PE, Slim = modeClient(nil, case[2])
+        setTarget(c, hostile({ auras = bites(2) }))
+        eq(shownDebuffs(Slim), 2, case[1])
+        eq(PE.SlimMarks.DebuffsShown(), true, case[1])
+        check(noted(c, case[3]) == 1, case[1] .. ": the line " .. case[3])
+        c:assertClean()
+    end
+    -- A hidden answer is never read: ours show.
+    local c, PE, Slim = modeClient()
+    c.world.cdm.sets[0] = c:secret({ 1, 2 })
+    c:fire("COOLDOWN_VIEWER_DATA_LOADED")
+    setTarget(c, hostile({ auras = bites(2) }))
+    eq(shownDebuffs(Slim), 2, "a secret set")
+    c:assertClean()
+end)
+
+test("debuffs 0.25: On and Off override Auto", function()
+    local c, PE, Slim = modeClient({ debuffMode = 1 })
+    setTarget(c, hostile({ auras = bites(2) }))
+    eq(shownDebuffs(Slim), 2, "On with the manager's row full")
+    eq(noted(c, "debuffs: On"), 1)
+    chooseMode(PE, 2)
+    eq(shownDebuffs(Slim), 0, "Off")
+    eq(PE.SlimMarks.DebuffsShown(), false)
+    eq(noted(c, "debuffs: Off"), 1)
+    c.world.cvars.cooldownViewerEnabled = "0"
+    c:fire("CVAR_UPDATE", "cooldownViewerEnabled", "0")
+    eq(shownDebuffs(Slim), 0, "Off with the manager off")
+    chooseMode(PE, 0)
+    eq(shownDebuffs(Slim), 2, "Auto with the manager off")
+    eq(noted(c, AUTO_OFF), 1)
+    c.world.cvars.cooldownViewerEnabled = "1"
+    c:fire("CVAR_UPDATE", "cooldownViewerEnabled", "1")
+    eq(shownDebuffs(Slim), 0, "Auto, the manager on again")
+    chooseMode(PE, 1)
+    eq(shownDebuffs(Slim), 2)
+    c:assertClean()
+end)
+
+test("debuffs 0.25: a change in a fight waits for the fight's end", function()
+    local c, PE, Slim = modeClient()
+    setTarget(c, hostile({ auras = bites(2) }))
+    eq(shownDebuffs(Slim), 0)
+    c:enterCombat()
+    c.world.cvars.cooldownViewerEnabled = "0"
+    c:fire("CVAR_UPDATE", "cooldownViewerEnabled", "0")
+    c.world.cdm.sets[0] = {}
+    c:fire("COOLDOWN_VIEWER_DATA_LOADED")
+    aurasAre(c, bites(3))
+    eq(shownDebuffs(Slim), 0, "nothing changes in the fight")
+    eq(PE.SlimMarks.DebuffsShown(), false)
+    eq(noted(c, AUTO_OFF), 0)
+    c:leaveCombat()
+    eq(shownDebuffs(Slim), 3, "the fight's end brings it")
+    eq(noted(c, AUTO_OFF) + noted(c, AUTO_EMPTY), 1, "one decision")
+    c:assertClean()
+end)
+
+test("debuffs 0.25: the number size is 16 where the game allows it, and said once where it does not", function()
+    local c, PE, Slim = modeClient({ debuffMode = 1 })
+    setTarget(c, hostile({ auras = bites(3) }))
+    local n = 0
+    for _, call in ipairs(c.cdCalls) do
+        if call.method == "SetCountdownFont" then n = n + 1 end
+    end
+    eq(n, 3, "one call for each icon")
+    eq(noted(c, "debuffs: the game sets the number size"), 0)
+    local c2, PE2, Slim2 = modeClient({ debuffMode = 1 }, nil, function(x) x.world.noCountdownFont = true end)
+    setTarget(c2, hostile({ auras = bites(3) }))
+    eq(shownDebuffs(Slim2), 3)
+    eq(noted(c2, "debuffs: the game sets the number size"), 1)
+    for i, f in ipairs(debuffButtons(Slim2)) do
+        eq(stOf(c2, cooldownOf(c2, f)).hideNumbers, false, "icon " .. i .. ": the numbers still show")
+    end
+    c2:assertClean()
+end)
+
+test("debuffs 0.25: only HARMFUL|PLAYER is read", function()
+    local c, PE, Slim = modeClient({ debuffMode = 1 })
+    setTarget(c, hostile({ auras = bites(4) }))
+    aurasAre(c, bites(2))
+    local reads = auraReads(c)
+    check(#reads > 0, "no read")
+    for _, call in ipairs(reads) do eq(call.args[3], "HARMFUL|PLAYER") end
+end)
+
+test("debuffs 0.25: b24Debuffs with b25Debuffs Off keeps 0.24.0's icons, and the mode row alone changes nothing", function()
+    local c, PE, Slim = debuffClient({ debuffMode = 2 })
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(shownDebuffs(Slim), 3, "the mode is read only with Your debuffs On")
+    local buttons = debuffButtons(Slim)
+    local r = placeOf(c, buttons[1])
+    close(r[3] - r[1], 21, "0.24.0's size")
+    eq(stOf(c, cooldownOf(c, buttons[1])).hideNumbers, true)
+    eq(PE.SlimMarks.DebuffsShown(), true)
+    c:assertClean()
+end)
+
+test("debuffs 0.25: turning b25Debuffs On and Off re-sizes and re-places the buttons, no reload", function()
+    local c, PE, Slim = debuffClient({ b25Text = 1 })
+    setTarget(c, hostile({ auras = bites(8) }))
+    eq(shownDebuffs(Slim), 8, "0.24.0: two rows")
+    setRow(PE, "b25Debuffs", true)
+    eq(shownDebuffs(Slim), 6, "one row of six")
+    local r = placeOf(c, debuffButtons(Slim)[1])
+    close(r[3] - r[1], 40, "40 wide")
+    eq(stOf(c, cooldownOf(c, debuffButtons(Slim)[1])).hideNumbers, false)
+    setRow(PE, "b25Debuffs", false)
+    eq(shownDebuffs(Slim), 8, "0.24.0 again")
+    r = placeOf(c, debuffButtons(Slim)[1])
+    close(r[3] - r[1], 21, "21 wide")
+    eq(stOf(c, cooldownOf(c, debuffButtons(Slim)[1])).hideNumbers, true)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

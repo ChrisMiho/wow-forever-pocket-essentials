@@ -169,6 +169,8 @@ Plan.DEFAULTS = {
     arrange = 0,
     -- 0.19.0: the map's look: 0 Round (as 0.18.0 has it), 1 Square, bigger (MapLook.lua).
     mapLook = 0,
+    -- 0.25.0 (row b25Debuffs): your debuffs on the target: 0 Auto, 1 On, 2 Off (Plan.DebuffMode).
+    debuffMode = 0,
 }
 -- 0.20.0: option keys of rows that are gone; a value an older version saved is removed at
 -- load (OnLoad). The seven "Part: ..." rows: 0.16.2's testing rows that left a part of the
@@ -1036,7 +1038,8 @@ end
 --   raid       the game's raid frames (row b25Raid) from the screen's top left, at the game's
 --              smallest frame size: five groups in 376 by 188
 --   timers     the game's timers by side (row b25Timers): the small icons from the left and
---              bottom edges, the large icons `essentialUp` over the target's marks
+--              bottom edges. essentialUp is unused since the shared-room ruling: the large icons
+--              (Essential) stand at Plan.DebuffSpot, one debuff row higher with the debuff mode On
 --   map        the map size row (b25Map): the game's Minimap Size range and step, in percent
 --   questTimer our quest timer box (row b25Quests), at the quest list's old top right (TRACKER)
 --   totems     a shaman's totems with Text at 16 (Plan.TotemSpec): each this many wide and high
@@ -1151,9 +1154,11 @@ function Plan.DebuffRows(v)
     return Plan.MARKS.debuffs.rows
 end
 
--- Your debuffs' mode for v: 0 Auto, 1 On, 2 Off (the option debuffMode; 0 when not saved). v.debuffMode
--- when v is an options table that has it, otherwise the saved options.
+-- Your debuffs' mode for v: 0 Auto, 1 On, 2 Off (the option debuffMode, Plan.DEFAULTS; 0 when not
+-- saved yet, and 0 while the row b25Debuffs is Off). v.debuffMode when v is an options table that has
+-- it, otherwise the saved options.
 function Plan.DebuffMode(v)
+    if not Plan.B25On("b25Debuffs") then return 0 end
     local m = type(v) == "table" and v.debuffMode or nil
     if m == nil then
         local db = PE.db
@@ -4505,7 +4510,8 @@ end
 --           count as 100) and the row b22Panels where it moves them (Plan.SlimLift above 0: 120%);
 --           0.23.0: and the version of their spots (spots, Plan.CDM.version). A record of 0.22.0
 --           has none, so its layout is written again once, with the 0.23.0 spots;
---           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide)
+--           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide), and 1 when the
+--           large icons were written one debuff row higher (debuffUp, the debuff mode On)
 --   text    0.25.0: 1 when the tooltip's corner and the large icons were written for Text at 16 (the
 --           row as it was at the login, Plan.Text16On, with Slim bars On: Plan.TooltipSpot)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
@@ -4517,7 +4523,7 @@ end
 --          fight, the reload asked for once); nothing when they match
 Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
-    timers = { "timers", "side", "size", "panels", "spots", "bySide" }, text = { "text16" } }
+    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp" }, text = { "text16" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
     text = "the tooltip's corner" }
 Snap.WroteNow = function(o)
@@ -4531,6 +4537,8 @@ Snap.WroteNow = function(o)
         panels = (timers and Plan.SlimLift(o) > 0) and 1 or 0,
         spots = timers and Plan.CDM.version or 0,
         bySide = (timers and Plan.TimersBySide()) and 1 or 0, -- 0.25.0: by side (Plan.TimerSpots)
+        -- 0.25.0: the large icons one debuff row higher (the debuff mode On, Plan.DebuffMode)
+        debuffUp = (timers and Plan.TimersBySide() and Plan.DebuffMode(o) == 1) and 1 or 0,
         text16 = (type(o) == "table" and Fill(o).slim == 1 and Plan.Text16On()) and 1 or 0, -- 0.25.0: Text at 16
     }
 end
@@ -4930,8 +4938,9 @@ do
         batchRows.Listen(key, function()
             local o = mod.opts
             if type(o) ~= "table" then return end
-            local wrote = type(o.b22Wrote) == "table" and o.b22Wrote.bySide or 0
-            if Snap.WroteNow(o).bySide ~= wrote then Snap.TimersRow(key) end
+            local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
+            local now = Snap.WroteNow(o)
+            if now.bySide ~= (was.bySide or 0) or now.debuffUp ~= (was.debuffUp or 0) then Snap.TimersRow(key) end
         end)
     end
     -- 0.25.0 (row b25Text, counts from the reload): no listener. The tooltip's corner and the large
@@ -5001,6 +5010,23 @@ do
         local key = row.key
         OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
             OnChange = function() PE.Batch.Changed(key) end }
+        -- 0.25.0 (row b25Debuffs): which debuffs the target shows, shown only while that row is On. Auto
+        -- steps back when the game's large timer row is in use; On moves the large icons one row up,
+        -- so the game's timers are written again (when that differs from what was last written).
+        if key == "b25Debuffs" then
+            OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs on the target", always = true,
+                choices = { { value = 0, label = "Auto" }, { value = 1, label = "On" }, { value = 2, label = "Off" } },
+                shown = function() return PE.Batch.On("b25Debuffs") end,
+                OnChange = function()
+                    local o = mod.opts
+                    if type(o) == "table" then
+                        local was = type(o.b22Wrote) == "table" and o.b22Wrote.debuffUp or 0
+                        if Snap.WroteNow(o).debuffUp ~= was then Snap.TimersRow("b25Debuffs") end
+                    end
+                    local marks = PE.SlimMarks
+                    if type(marks) == "table" and type(marks["DebuffMode"]) == "function" then marks["DebuffMode"]() end
+                end }
+        end
     end
 end
 -- 0.16.4, for the device test (spec 2026-11-24-0.16.4-cleanup.md, 6 and 7): a numbered mark

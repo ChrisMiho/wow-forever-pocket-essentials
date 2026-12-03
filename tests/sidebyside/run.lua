@@ -341,6 +341,9 @@ for _, key in ipairs(ROW_KEYS) do
     if ROW_LIST[key] == "ROWS24" or ROW_LIST[key] == "ROWS25" then NEW_ROW_OFF["PocketEssentialsDB.options.ctrlLayout." .. key .. "=0.0000"] = true end
 end
 
+-- 0.25.0: the mode of your debuffs, saved at its default (Plan.DEFAULTS) whatever the rows are.
+NEW_ROW_OFF["PocketEssentialsDB.options.ctrlLayout.debuffMode=0.0000"] = true
+
 local SKIP_STATE = { frame = true, children = true, regions = true, anims = true, hooks = true }
 
 local function record(c, PE)

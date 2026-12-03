@@ -1428,7 +1428,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         "The game's bars above the map (reload)", "Step aside without the Gamepad UI",
         -- 0.25.0 (Batch.lua): the next heading and its nine rows, all Off
         "heading 0.25.0", "Everything in 0.25.0", "Teammate boxes", "Raid frames in the top corner", "Timers by side",
-        "Your debuffs: bigger, with numbers", "Quest list off, quest timer", "Map size", "Text at 16 (reload)",
+        "Your debuffs: bigger, with numbers", "Your debuffs on the target", "Quest list off, quest timer", "Map size", "Text at 16 (reload)",
         "Marks at 16 (reload)", "Chat in a fight",
         "Mark a test section", "Save a snapshot" })
     eq(list[1].key, "panelSize")
@@ -7950,6 +7950,47 @@ test("0.25 timers: Turn all on writes the timers by side once, and Turn all off 
     eq({ point, y }, { "BOTTOMLEFT", 187 })
     near(x, TM.HALF + 236)
     eq(#PE2.errors, 0)
+end)
+
+-- Carried review (a) to (c): the debuff mode row rewrites the large icons through the same record.
+test("0.25 debuffs: the mode row writes the large icons one row up for On and back for Auto, once each", function()
+    local c, PE = B25.timersClient({ b25Debuffs = 1 })
+    local mod = PE:GetModule("ctrlLayout")
+    eq(mod.opts.debuffMode, 0, "the default is Auto")
+    eq(PE.LayoutPlan.DEFAULTS.debuffMode, 0, "Plan.DEFAULTS carries it")
+    local row
+    for _, o in ipairs(mod.options) do if o.key == "debuffMode" then row = o end end
+    check(row ~= nil, "no row debuffMode")
+    check(type(row.shown) == "function" and row.shown(mod) == true, "the row is shown while Your debuffs is On")
+    local function choose(v)
+        mod.opts.debuffMode = v
+        PE:Safe("ctrlLayout", row.OnChange, mod, v)
+        c:advance(0.1)
+    end
+    local point, _, y = B25.essential(c)
+    eq({ point, y }, { "BOTTOMLEFT", 176 }, "Auto: in the debuffs' room")
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    choose(1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "On: one write")
+    eq(select(3, B25.essential(c)), 220, "On: one row higher")
+    eq(PE.db.options.ctrlLayout.b22Wrote.debuffUp, 1, "the record")
+    saves = #c:callsTo("C_EditMode.SaveLayouts")
+    choose(1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 0, "On again: nothing")
+    choose(2)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Off: one write")
+    eq(select(3, B25.essential(c)), 176, "Off: back in the room")
+    eq(PE.db.options.ctrlLayout.b22Wrote.debuffUp, nil, "the record")
+    saves = #c:callsTo("C_EditMode.SaveLayouts")
+    choose(1)
+    choose(0)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 2, "On then Auto: one write each")
+    eq(select(3, B25.essential(c)), 176)
+    -- Hidden with Your debuffs Off; and a saved On with the row Off raises nothing.
+    PE.db.options.ctrlLayout.b25Debuffs = 0
+    check(row.shown(mod) == false, "the row is hidden while Your debuffs is Off")
+    eq(PE.LayoutPlan.DebuffMode({ debuffMode = 1 }), 0, "Your debuffs Off: Auto")
+    eq(#PE.errors, 0)
 end)
 
 test("0.25 timers: a login after a by-side change not yet written brings the layout in step, once", function()
