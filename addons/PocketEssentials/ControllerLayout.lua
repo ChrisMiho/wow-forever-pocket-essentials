@@ -4303,6 +4303,7 @@ Snap.TimersLog = function(layout, e)
             end
         end
     end
+    if Plan.TimersBySide() then D("by side (large by the target, small under the team)") end
     D("bars on the " .. (Plan.TimersSide(o) == 1 and "right" or "left"))
     local rise = Rising(o)
     D("chat ends at " .. N(rise.chatY) .. ", its normal spot")
@@ -4660,6 +4661,7 @@ local function RunRewrites()
     Plan.MarkWritten(mod.opts, pieces, all) -- 0.18.0: which offsets our layout holds now
     -- 0.22.0: the record of what the rows wrote (Snap.WroteSet): the parts this write touched, the
     -- ones it put back, and the ones a request named (a row's own change, or Snap.InStep).
+    local hadBySide = type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.bySide == 1 -- before this write's record
     do
         local done = { timers = timersBack, more = moreBack }
         for _, p in ipairs(pieces) do
@@ -4685,6 +4687,9 @@ local function RunRewrites()
     for _, p in ipairs(pieces) do
         if p.system == "CooldownViewer" then
             Snap.TimersLog(state.saved[pos], e)
+            if hadBySide and not Plan.TimersBySide() and PE.debugOn then
+                PE:Debug("ctrlLayout", "timers: not by side: the 0.23.0 spots")
+            end
             break
         end
     end
@@ -5014,7 +5019,7 @@ do
         -- steps back when the game's large timer row is in use; On moves the large icons one row up,
         -- so the game's timers are written again (when that differs from what was last written).
         if key == "b25Debuffs" then
-            OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs on the target", always = true,
+            OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs: Auto, On or Off", always = true,
                 choices = { { value = 0, label = "Auto" }, { value = 1, label = "On" }, { value = 2, label = "Off" } },
                 shown = function() return PE.Batch.On("b25Debuffs") end,
                 OnChange = function()

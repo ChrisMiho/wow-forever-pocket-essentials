@@ -1428,7 +1428,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         "The game's bars above the map (reload)", "Step aside without the Gamepad UI",
         -- 0.25.0 (Batch.lua): the next heading and its nine rows, all Off
         "heading 0.25.0", "Everything in 0.25.0", "Teammate boxes", "Raid frames in the top corner", "Timers by side",
-        "Your debuffs: bigger, with numbers", "Your debuffs on the target", "Quest list off, quest timer", "Map size", "Text at 16 (reload)",
+        "Your debuffs: bigger, with numbers", "Your debuffs: Auto, On or Off", "Quest list off, quest timer", "Map size", "Text at 16 (reload)",
         "Marks at 16 (reload)", "Chat in a fight",
         "Mark a test section", "Save a snapshot" })
     eq(list[1].key, "panelSize")
@@ -8026,6 +8026,96 @@ test("0.25 timers: by side, the 0.24.0 debuffs stand in one row in the large ico
     eq(Plan.DebuffRows(TM.opts(100, 0)), 2, "not by side: two rows")
     eq(Plan.SlimRects(TM.opts(100, 0))["target debuffs"], { 236, 156, 372, 200 })
     c:assertClean()
+end)
+
+-- Task 4 (brief names): the four pieces at their sides, at 100% and 120%.
+test("timers 0.25: each of the four at its side, at 100% and 120%", function()
+    local Plan, c, PE = T23.plan({ b22Timers = 1 })
+    for _, size in ipairs({ 100, 120 }) do
+        for _, side in ipairs({ 0, 1 }) do
+            local what = size .. "% side " .. side
+            M24.set(PE, "ROWS25", 0)
+            local o = TM.opts(size, side)
+            local plain = Plan.TimerSpots(o)
+            PE.db.options.ctrlLayout.b25Timers = 1
+            local cdm = Plan.TimerSpots(o)
+            local e, u = cdm.Essential, cdm.Utility
+            eq(e.point, "BOTTOMLEFT", what)
+            near(e.rect[1], Plan.SlimRects(o)["target bar"][1], what .. ": large icons at the target bar's left")
+            eq(u.point, "BOTTOMLEFT", what)
+            near(u.x, Plan.B25.timers.utilityLeft, what .. ": small icons x")
+            eq(u.y, Plan.B25.timers.utilityBottom, what .. ": small icons y")
+            eq(cdm.BuffBar.point, "BOTTOMLEFT", what)
+            eq(cdm.BuffBar, Plan.TimerSpots(TM.opts(size, 0)).BuffBar, what .. ": the bars at the wall, whatever the side")
+            eq(cdm.BuffIcon, plain.BuffIcon, what .. ": tracked buff icons as today")
+        end
+    end
+    c:assertClean()
+end)
+
+test("timers 0.25: with mode On and ours shown, the large row sits one row higher", function()
+    local Plan, c = T23.plan({ b22Timers = 1, b25Timers = 1, b25Debuffs = 1 })
+    local D = Plan.B25.debuffs
+    local auto = Plan.TimerSpots(TM.opts(100, 0, { debuffMode = 0 })).Essential
+    local on = Plan.TimerSpots(TM.opts(100, 0, { debuffMode = 1 })).Essential
+    eq(on.y, auto.y + D.size + D.up, "one row higher")
+    eq(on.x, auto.x)
+    c:assertClean()
+end)
+
+test("timers 0.25: rows Off, the spots are 0.24.0's", function()
+    local Plan, c, PE = T23.plan({ b22Timers = 1 })
+    for _, side in ipairs({ 0, 1 }) do
+        local o = TM.opts(100, side)
+        local off = Plan.TimerSpots(o)
+        eq(Plan.TimersBySide(), false)
+        eq({ off.Essential.point, off.Essential.x, off.Essential.y, off.Utility.x, off.Utility.y },
+            { "BOTTOMRIGHT", 291 - 0, 35, 291, 8 }, "side " .. side)
+        PE.db.options.ctrlLayout.b25Timers = 1
+        eq(Plan.TimerSpots(o).Essential.point, "BOTTOMLEFT", "On: by side")
+        PE.db.options.ctrlLayout.b25Timers = 0
+        eq(Plan.TimerSpots(o), off, "side " .. side .. ": back to the same")
+    end
+    c:assertClean()
+end)
+
+test("timers 0.25: the small row never runs past the teammate boxes", function()
+    local Plan, c = T23.plan({ b22Timers = 1, b25Timers = 1 })
+    local B = Plan.B25
+    local width = 4 * B.team.w + 3 * B.team.gap
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            local u = Plan.TimerSpots(TM.opts(size, side)).Utility
+            check(u.rect[3] - u.rect[1] <= width + 1e-9, size .. "% side " .. side .. ": wider than the boxes")
+            eq(u.settings.IconLimit, u.limit, size .. "%: the setting follows the cap")
+        end
+    end
+    c:assertClean()
+end)
+
+-- Task 4: the debug line when the spots are written by side and when they go back.
+test("timers 0.25: the log names the by-side spots when written, and the 0.23.0 spots when they go back", function()
+    local c, PE = B25.timersClient()
+    PE.debugOn = true
+    local function count(text)
+        local n = 0
+        for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines or {}) do
+            if tostring(line):find(text, 1, true) then n = n + 1 end
+        end
+        return n
+    end
+    local BY = "timers: by side (large by the target, small under the team)"
+    PE.db.options.ctrlLayout.b25Timers = 1
+    PE.Batch.Changed("b25Timers")
+    c:advance(0.1)
+    eq(count(BY), 1, "written once")
+    local back = count("timers: not by side: the 0.23.0 spots")
+    PE.db.options.ctrlLayout.b25Timers = 0
+    PE.Batch.Changed("b25Timers")
+    c:advance(0.1)
+    eq(count(BY), 1, "not again when put back")
+    eq(count("timers: not by side: the 0.23.0 spots") - back, 1, "put back, once")
+    PE:GetModule("ctrlLayout"):CancelReload()
 end)
 
 test("text at 16 and marks at 16 count from the reload: turning a row On leaves the bars at 28, 17 and 12", function()
