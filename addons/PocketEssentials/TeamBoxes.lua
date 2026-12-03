@@ -1,0 +1,551 @@
+local ADDON_NAME, PE = ...
+
+-- Your four teammates (0.25.0, row b25Party; spec docs/superpowers/specs/2026-12-03-0.25.0-layout.md,
+-- item 1): in a party, not a raid, four plain boxes in the lower left corner, one per teammate
+-- (party1 to party4, never you), each with the name, the health as a fill with its percent, and
+-- a thin strip in the power's colour; grey with "Dead" or "Offline" when that is so.
+--
+--   PE.TeamBoxes.Start()   called by SlimBars.lua at the end of its start: with the row On the
+--                          boxes are made (once), placed, and follow the game's events.
+--   PE.TeamBoxes.Stop()    called by SlimBars.lua when the bars stop: every event dropped, the
+--                          boxes hidden.
+--   PE.TeamBoxes.Shown()   how many boxes show now.
+--   PE.TeamBoxes.Place()   each box to its spot again (an Arrange step, Arrange.lua).
+--   PE.TeamBoxes.Rect()    the union of the boxes that show, in UIParent's units from the screen's
+--                          bottom left (left, bottom, width, height), or nil when none shows: where
+--                          SlimBars.lua lays the game's party frames' tap guard.
+--
+-- It is part of Controller layout (error key "ctrlLayout"; debug lines under "party") and runs
+-- only while Slim bars run: SlimBars.lua starts and stops it, and the game's own party frames are
+-- made invisible and guarded there (its GAME list) while the row is On. Nothing is made, held or
+-- called while the row is Off; the row counts at once both ways (Batch.Listen below).
+--
+-- Display only: plain frames of ours on UIParent, never a secure template, no click handler. Over
+-- each box lies one plain frame of ours that takes the mouse and does nothing with it (its tap
+-- guard, as the slim bars' guards), so a tap on a box never targets anyone. Tapping a box to
+-- target a teammate is left for a later round (spec item 1: display only, for now).
+--
+-- Each box's spot is Plan.B25.team (ControllerLayout.lua) plus its own Arrange offset
+-- ("teammate 1" to "teammate 4", live pieces saved per character), read through Plan.Moved, the
+-- way Plan.Rects lists them; every size is a field of Plan.B25.
+--
+-- Values the game hides in a fight go straight into the widget calls that take them (SetValue,
+-- SetMinMaxValues, SetText, SetFormattedText) and are never compared, added or joined here. A
+-- hidden dead or offline answer changes nothing: the box keeps its last plain state.
+--
+-- Where the facts come from (paths under Interface/AddOns/ of the forever branch, build
+-- 1.60.1.71091; DOC/ = Blizzard_APIDocumentationGenerated/):
+--   * UnitExists, UnitHealth, UnitHealthMax, UnitPower, UnitPowerMax, UnitPowerType, UnitName:
+--     as SlimBars.lua reads them (its header gives the lines). The health and the power's colour
+--     come from SlimBars.lua (Slim.HealthOf, Slim.PowerColour).
+--   * UnitIsDeadOrGhost (DOC/UnitDocumentation.lua:1931) and UnitIsConnected (:1855): plain
+--     answers by the documentation; checked anyway.
+--   * UnitHealthPercent (DOC/UnitDocumentation.lua:1506-1522): the percent of health left, worked
+--     out by the game, hidden when the health is; with the curve CurveConstants.ScaleTo100
+--     (Blizzard_SharedXMLBase/CurveConstants.lua:9-12) from 0 to 100. Used only while the
+--     health is hidden; a plain health is worked out here as the game's own frames do
+--     (math.ceil of 100 times health over its most, U/Shared/CompactUnitFrame.lua:1111-1113).
+--   * FontString:SetFormattedText takes a hidden value from an addon
+--     (DOC/SimpleFontStringAPIDocumentation.lua:539-548, "AllowedWhenTainted").
+--   * IsInGroup and IsInRaid: the game's own test for its party frames is "in a group and not in
+--     a raid" (Blizzard_UnitFrame/Shared/GroupFrameVisibility.lua:5-7).
+--   * Events: GROUP_ROSTER_UPDATE (DOC/PartyInfoDocumentation.lua:680), UNIT_CONNECTION
+--     (DOC/UnitDocumentation.lua:4185), and UNIT_HEALTH, UNIT_MAXHEALTH, UNIT_POWER_UPDATE,
+--     UNIT_MAXPOWER, UNIT_DISPLAYPOWER, UNIT_NAME_UPDATE as SlimBars.lua lists them. The unit
+--     events are held for party1 to party4 only: RegisterUnitEvent takes any number of units
+--     (DOC/SimpleFrameAPIDocumentation.lua:1064-1078).
+
+local type, ipairs, pcall, tostring, unpack = type, ipairs, pcall, tostring, unpack
+local ceil = math.ceil
+
+local Team = {}
+PE.TeamBoxes = Team
+
+local KEY = "ctrlLayout" -- the error key: the boxes are part of Controller layout
+local LOG = "party"      -- the debug lines' key
+local ROW = "b25Party"
+local ERROR_LIMIT = 3     -- errors in a session before the boxes turn themselves off
+local GROUND_ALPHA = 0.6  -- the dark see-through ground of a box, as the slim bars'
+local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
+
+local UNITS = { "party1", "party2", "party3", "party4" }
+local INDEX = { party1 = 1, party2 = 2, party3 = 3, party4 = 4 }
+local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+    "UNIT_CONNECTION", "UNIT_NAME_UPDATE" }
+local GREEN = { 0.10, 0.65, 0.20 } -- the slim bars' friend colour
+local GREY = { 0.50, 0.50, 0.50 }  -- dead or offline
+local WORD = { dead = "Dead", offline = "Offline" }
+
+local started = false -- between Start and Stop: the slim bars run
+local active = false  -- started with the row On: the boxes follow the game
+local built = false
+local broken = false  -- turned off after errors, or could not be made, until a reload
+local errors = 0
+local said            -- the last group line said (so each is said once per change)
+local logged = {}     -- [text] = true: that line is in the debug log this session
+local holder, listener
+local boxes = {}      -- [i] = { unit, frame, guard, health, power, name, value, shown, state, colour, powerColour }
+
+-- Read only, for the offline tests and for looking around in /dump.
+Team.view = { boxes = boxes }
+
+local function IsSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v) == true
+end
+
+local function PlainNumber(v)
+    return not IsSecret(v) and type(v) == "number"
+end
+
+-- True for a plain nil (a hidden value is never compared, not even with nil).
+local function Nothing(v)
+    return not IsSecret(v) and v == nil
+end
+
+local function Note(text)
+    if PE.debugOn then PE:Debug(LOG, text) end
+end
+
+local function Once(text)
+    if logged[text] then return end
+    logged[text] = true
+    Note(text)
+end
+
+local function RowOn()
+    local batch = PE.Batch
+    return type(batch) == "table" and type(batch.On) == "function" and batch.On(ROW) == true
+end
+
+local function Plan() return PE.LayoutPlan end
+local function Slim() return PE.SlimBars end
+
+local function Answer(name, ok, ...)
+    if ok then return true, ... end
+    Once(name .. " failed: " .. tostring((...)))
+    return false
+end
+
+-- One of the game's functions: true and its answers, or false (said once: missing, or what it raised).
+local function Call(name, fn, ...)
+    if type(fn) ~= "function" then
+        Once(name .. " is missing on this client")
+        return false
+    end
+    return Answer(name, pcall(fn, ...))
+end
+
+-- One widget call on a region of ours; its arguments may be hidden values, passed on as they came.
+local function Widget(what, region, method, ...)
+    local fn = region[method]
+    if type(fn) ~= "function" then
+        Once(what .. " is missing on this client")
+        return false
+    end
+    local ok, err = pcall(fn, region, ...)
+    if not ok then Once(what .. " failed: " .. tostring(err)) end
+    return ok
+end
+
+---------------------------------------------------------------------------
+-- Errors: every handler runs through PE:Wrap; the third error turns the boxes off
+---------------------------------------------------------------------------
+
+local StopNow -- below
+
+local function Failed()
+    errors = errors + 1
+    if errors < ERROR_LIMIT or broken then return end
+    broken = true
+    Note("turned off after " .. errors .. " errors")
+    pcall(StopNow, "an error")
+end
+
+local function Guard(fn)
+    local inner = PE:Wrap(KEY, function(...)
+        fn(...)
+        return true
+    end)
+    return function(...)
+        if inner(...) ~= true then Failed() end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Building (once)
+---------------------------------------------------------------------------
+
+local function Text(parent, size)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
+    pcall(fs.SetFont, fs, file, size, "OUTLINE")
+    fs:SetWordWrap(false)
+    return fs
+end
+
+local function Fill(parent, w, up, h, colour)
+    local sb = CreateFrame("StatusBar", nil, parent)
+    sb:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, up)
+    sb:SetSize(w - 2, h)
+    sb:SetStatusBarTexture(BAR_TEXTURE)
+    sb:SetStatusBarColor(colour[1], colour[2], colour[3])
+    sb:SetMinMaxValues(0, 1)
+    sb:SetValue(0)
+    return sb
+end
+
+-- One box: a dark ground with a black line 1 wide around it; at the bottom the power strip, over
+-- it the health fill with the percent, at the top the name, cut to the box. Its guard lies over it.
+local function MakeBox(i, T, size)
+    local f = CreateFrame("Frame", nil, holder)
+    f:SetFrameStrata("MEDIUM")
+    f:SetFrameLevel(holder:GetFrameLevel() + 1)
+    f:SetSize(T.w, T.h)
+    local ground = f:CreateTexture(nil, "BACKGROUND")
+    ground:SetAllPoints(f)
+    ground:SetColorTexture(0, 0, 0, GROUND_ALPHA)
+    for _, edge in ipairs({ { "TOPLEFT", "TOPRIGHT", T.w, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", T.w, 1 },
+        { "TOPLEFT", "BOTTOMLEFT", 1, T.h }, { "TOPRIGHT", "BOTTOMRIGHT", 1, T.h } }) do
+        local line = f:CreateTexture(nil, "BORDER")
+        line:SetColorTexture(0, 0, 0, 1)
+        line:SetPoint(edge[1], f, edge[1], 0, 0)
+        line:SetPoint(edge[2], f, edge[2], 0, 0)
+        if edge[3] == 1 then line:SetWidth(1) else line:SetHeight(1) end
+    end
+    local b = { unit = UNITS[i], frame = f, colour = GREEN, powerColour = nil }
+    b.power = Fill(f, T.w, 1, T.power, GREEN)
+    b.health = Fill(f, T.w, 1 + T.power + 1, T.h - 2 - T.power - 1 - T.name, GREEN)
+    b.value = Text(b.health, size)
+    b.value:SetPoint("CENTER", b.health, "CENTER", 0, 0)
+    b.name = Text(f, size)
+    b.name:SetPoint("TOPLEFT", f, "TOPLEFT", T.pad, -(T.name - size) / 2)
+    b.name:SetWidth(T.w - 2 * T.pad)
+    b.name:SetJustifyH("LEFT")
+    -- The tap guard: takes a tap and does nothing with it (no click handler, no template).
+    local guard = CreateFrame("Frame", nil, f)
+    guard:SetAllPoints(f)
+    guard:EnableMouse(true)
+    b.guard = guard
+    f:Hide()
+    return b
+end
+
+local function Build()
+    local plan = Plan()
+    local T, size = plan.B25.team, plan.B25.text.small -- the boxes are new: 16 whatever Text at 16 says
+    holder = CreateFrame("Frame", nil, UIParent)
+    holder:SetAllPoints(UIParent)
+    holder:SetFrameStrata("MEDIUM")
+    holder:Hide()
+    for i = 1, #UNITS do boxes[i] = MakeBox(i, T, size) end
+    listener = CreateFrame("Frame")
+end
+
+-- Each box to its spot: from the screen's bottom left, Plan.B25.team, plus its Arrange offset.
+local function Place()
+    local plan = Plan()
+    local T = plan.B25.team
+    for i, b in ipairs(boxes) do
+        local dx, dy = plan.Moved(nil, "teammate " .. i)
+        b.frame:ClearAllPoints()
+        b.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", T.left + (i - 1) * (T.w + T.gap) + dx, T.bottom + dy)
+    end
+end
+
+---------------------------------------------------------------------------
+-- What a box shows
+---------------------------------------------------------------------------
+
+-- "dead", "offline" or false; the box's last state when either answer is hidden (or unreadable).
+local function ReadState(b)
+    local okC, connected = Call("UnitIsConnected", UnitIsConnected, b.unit)
+    local okD, dead = Call("UnitIsDeadOrGhost", UnitIsDeadOrGhost, b.unit)
+    if (okC and IsSecret(connected)) or (okD and IsSecret(dead)) then
+        Once("a teammate's dead or offline state is hidden: the box keeps its state")
+        return b.state
+    end
+    if not (okC and okD) then return b.state end
+    if connected == false then return "offline" end
+    if dead == true then return "dead" end
+    return false
+end
+
+local function Colour(b)
+    local c = b.state and GREY or GREEN
+    if b.colour ~= c then
+        b.colour = c
+        b.health:SetStatusBarColor(c[1], c[2], c[3])
+    end
+end
+
+-- The percent while the health is hidden: the game works it out (UnitHealthPercent with the curve
+-- that scales it to 100) and the font string takes it as it came.
+local function HiddenPercent(b)
+    local curves = CurveConstants
+    local curve = type(curves) == "table" and curves["ScaleTo100"] or nil -- a field of the game's table (CurveConstants.lua:9)
+    if curve == nil then
+        Once("CurveConstants.ScaleTo100 is missing on this client: no percent while the health is hidden")
+        return
+    end
+    local ok, percent = Call("UnitHealthPercent", UnitHealthPercent, b.unit, true, curve)
+    if not ok or Nothing(percent) then return end
+    local done, err = pcall(b.value.SetFormattedText, b.value, "%.0f%%", percent)
+    if not done then Once("FontString:SetFormattedText (a percent) failed: " .. tostring(err)) end
+end
+
+local function UpdateHealth(b)
+    local slim = Slim()
+    local most, now = slim["HealthOf"](b.unit)
+    if most == nil then return end
+    Widget("StatusBar:SetMinMaxValues (a teammate's health)", b.health, "SetMinMaxValues", 0, most)
+    Widget("StatusBar:SetValue (a teammate's health)", b.health, "SetValue", now)
+    if b.state then
+        b.value:SetText(WORD[b.state])
+    elseif PlainNumber(most) and PlainNumber(now) then
+        b.value:SetText((most > 0 and ceil(100 * now / most) or 0) .. "%")
+    else
+        HiddenPercent(b)
+    end
+end
+
+-- colour: also read the power's kind (at a start, and when the kind changes).
+local function UpdatePower(b, colour)
+    if colour then
+        local c = Slim()["PowerColour"](b.unit)
+        if b.powerColour ~= c then
+            b.powerColour = c
+            b.power:SetStatusBarColor(c[1], c[2], c[3])
+        end
+    end
+    local okMax, most = Call("UnitPowerMax", UnitPowerMax, b.unit)
+    local okNow, now = Call("UnitPower", UnitPower, b.unit)
+    if not (okMax and okNow) or Nothing(most) or Nothing(now) then return end
+    Widget("StatusBar:SetMinMaxValues (a teammate's power)", b.power, "SetMinMaxValues", 0, most)
+    Widget("StatusBar:SetValue (a teammate's power)", b.power, "SetValue", now)
+end
+
+-- The first name as it came (it may be hidden); the font string, which does not wrap, cuts it to the box.
+local function UpdateName(b)
+    local ok, name = Call("UnitName", UnitName, b.unit)
+    if not ok or Nothing(name) then return end
+    Widget("FontString:SetText (a teammate's name)", b.name, "SetText", name)
+end
+
+-- State, colour and health together (a health or connection change may be a death or a return).
+local function UpdateLife(b)
+    b.state = ReadState(b)
+    Colour(b)
+    UpdateHealth(b)
+end
+
+local function ReadBox(b)
+    UpdateName(b)
+    UpdateLife(b)
+    UpdatePower(b, true)
+end
+
+-- true or false; nil when the game's answer cannot be used (the box then stays as it is).
+local function Exists(unit)
+    local ok, there = Call("UnitExists", UnitExists, unit)
+    if not ok then return nil end
+    if IsSecret(there) then
+        Once("UnitExists's answer is hidden: a box keeps its state")
+        return nil
+    end
+    return there == true
+end
+
+local function ShowBox(b, show)
+    if show == nil or b.shown == show then return end
+    b.shown = show
+    if show then b.frame:Show() else b.frame:Hide() end
+end
+
+-- "party", "raid", or nil (alone, or the game does not tell).
+local function Group()
+    local okRaid, raid = Call("IsInRaid", IsInRaid)
+    if okRaid and not IsSecret(raid) and raid == true then return "raid" end
+    local okGroup, group = Call("IsInGroup", IsInGroup)
+    if okGroup and not IsSecret(group) and group == true then return "party" end
+    return nil
+end
+
+local function Say(text)
+    if said == text then return end
+    said = text
+    Note(text)
+end
+
+local function Count()
+    local n = 0
+    for _, b in ipairs(boxes) do if b.shown == true then n = n + 1 end end
+    return n
+end
+
+-- Every box again: shown while in a party (not a raid) and its unit is there.
+local function RefreshAll()
+    local group = Group()
+    if group ~= "party" then
+        for _, b in ipairs(boxes) do ShowBox(b, false) end
+        Say(group == "raid" and "hidden, in a raid" or "hidden, not in a group")
+        return
+    end
+    for _, b in ipairs(boxes) do
+        ShowBox(b, Exists(b.unit))
+        -- After a change in the group another teammate may be behind the same unit: all read again.
+        if b.shown then ReadBox(b) end
+    end
+    local n = Count()
+    Say(n == 0 and "hidden, no teammate there" or (n == 1 and "1 teammate shown" or (n .. " teammates shown")))
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+-- The game's party frames' tap guard (SlimBars.lua) laid again over the boxes that show; our own
+-- frames only, so also in a fight.
+local function PartyGuard()
+    local slim = Slim()
+    if type(slim) == "table" and type(slim["PartyGuard"]) == "function" then slim["PartyGuard"]() end
+end
+
+local function OnEvent(_, event, unit)
+    if not active then return end
+    if event == "GROUP_ROSTER_UPDATE" then
+        RefreshAll()
+        PartyGuard() -- the party frames' guard follows the boxes that show
+        return
+    end
+    if IsSecret(unit) or type(unit) ~= "string" then return end
+    local b = boxes[INDEX[unit] or 0]
+    if not (b and b.shown) then return end
+    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_CONNECTION" then
+        UpdateLife(b)
+    elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
+        UpdatePower(b, false)
+    elseif event == "UNIT_DISPLAYPOWER" then
+        UpdatePower(b, true)
+    elseif event == "UNIT_NAME_UPDATE" then
+        UpdateName(b)
+    end
+end
+
+local function Register()
+    local ok, err = pcall(listener.RegisterEvent, listener, "GROUP_ROSTER_UPDATE")
+    if not ok then Once("the event GROUP_ROSTER_UPDATE could not be registered: " .. tostring(err)) end
+    for _, event in ipairs(UNIT_EVENTS) do
+        ok, err = pcall(listener.RegisterUnitEvent, listener, event, unpack(UNITS))
+        if not ok then Once("the event " .. event .. " could not be registered: " .. tostring(err)) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Start, Stop
+---------------------------------------------------------------------------
+
+StopNow = function(why)
+    if not active then return end
+    active = false
+    if listener then listener:UnregisterAllEvents() end
+    for _, b in ipairs(boxes) do
+        b.shown, b.state = nil, nil
+        b.frame:Hide()
+    end
+    if holder then holder:Hide() end
+    said = nil
+    Note("off: " .. tostring(why))
+end
+
+local function StartNow()
+    if active or broken or not started or not RowOn() then return end
+    if not built then
+        local ok, err = pcall(Build)
+        if not ok then
+            broken = true
+            PE:LogError(KEY, "The teammate boxes could not be made: " .. tostring(err))
+            if holder then pcall(holder.Hide, holder) end
+            return
+        end
+        built = true
+        listener:SetScript("OnEvent", Guard(OnEvent))
+        -- "Save a snapshot" (ControllerLayout.lua) lists the four boxes with the other pieces.
+        local layout = PE.ControllerLayout
+        if type(layout) == "table" and type(layout.AddSnapshotSource) == "function" then
+            pcall(layout.AddSnapshotSource, layout, function(add)
+                for i, b in ipairs(boxes) do add("teammate " .. i, b.frame) end
+            end)
+        end
+    end
+    Place()
+    Register()
+    active = true
+    holder:Show()
+    Note("on")
+    RefreshAll()
+end
+
+-- The public functions are set by string key, as in SlimBars.lua ("Start" and "Stop" are also
+-- names of the game's own).
+Team["Start"] = function()
+    started = true
+    if PE:Safe(KEY, StartNow) ~= true then Failed() end
+end
+
+Team["Stop"] = function()
+    started = false
+    StopNow("stopped")
+end
+
+Team["Shown"] = function()
+    return Count()
+end
+
+Team["Place"] = function()
+    if not active then return end
+    Place()
+    PartyGuard()
+end
+
+Team["Rect"] = function()
+    if not active then return nil end
+    local rectOf = Slim()["RectOf"]
+    local L, B, R, T
+    for _, b in ipairs(boxes) do
+        if b.shown == true then
+            local l, bottom, w, h = rectOf(b.frame)
+            if l then
+                if not L then
+                    L, B, R, T = l, bottom, l + w, bottom + h
+                else
+                    if l < L then L = l end
+                    if bottom < B then B = bottom end
+                    if l + w > R then R = l + w end
+                    if bottom + h > T then T = bottom + h end
+                end
+            end
+        end
+    end
+    if not L then return nil end
+    return L, B, R - L, T - B
+end
+
+-- The row counts at once, both ways, while the slim bars run; otherwise the next start reads it.
+if PE.Batch and PE.Batch.Listen then
+    PE.Batch.Listen(ROW, function(on)
+        if not started then
+            if on then Once("Slim bars is off, the game's own party frames show") end
+            return
+        end
+        if on then
+            if PE:Safe(KEY, StartNow) ~= true then Failed() end
+        else
+            StopNow("the row is Off")
+        end
+        -- The guard over the boxes follows at once; the game's party frames follow the row (out of a
+        -- fight, SlimBars.lua).
+        PartyGuard()
+        local slim = Slim()
+        if type(slim) == "table" and type(slim["PartyFrames"]) == "function" then slim["PartyFrames"]() end
+    end)
+end

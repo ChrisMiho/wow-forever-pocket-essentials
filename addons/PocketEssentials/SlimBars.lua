@@ -25,6 +25,17 @@ local ADDON_NAME, PE = ...
 --   PE.SlimBars.Rest()    0.24.0: the zzz reads its state again (the in-combat swords came or went).
 --   PE.SlimBars.RectOf(frame)  0.24.0: a frame's rectangle in UIParent's units, or nil.
 --   PE.SlimBars.POWER     0.24.0: the power colours by the game's token (read only).
+--   PE.SlimBars.HealthOf(unit)  0.25.0: a unit's most and present health as the game gave them
+--                         (either may be hidden), or nil.
+--   PE.SlimBars.PowerColour(unit)  0.25.0: the colour of a unit's power (read only), mana's
+--                         when the game does not tell.
+--   PE.SlimBars.PartyFrames()  0.25.0 (row b25Party): the game's party frames follow the row,
+--                         out of a fight: invisible and guarded while it is On, back while Off.
+--
+-- 0.25.0 (row b25Party): the teammate boxes (TeamBoxes.lua) start at the end of a Start and stop
+-- with the bars, as the marks do; while the row is On the game's party frames are a fifth frame
+-- made invisible, with their own tap guard. With the row Off they are never read or touched and
+-- no guard is made for them.
 --
 -- 0.24.0: the marks (SlimMarks.lua) start at the end of a Start and stop with the bars; the
 -- health number and the health colour ask them first (Marks.Word, Marks.Colour).
@@ -51,6 +62,13 @@ local ADDON_NAME, PE = ...
 -- Where the facts come from (paths under Interface/AddOns/ of the forever branch, build
 -- 1.60.1.71091; U/ = Blizzard_UnitFrame/, E/ = Blizzard_EditMode/Shared/,
 -- DOC/ = Blizzard_APIDocumentationGenerated/):
+--   * 0.25.0: PartyFrame (U/Shared/PartyFrame.xml:3, LOW, an Edit Mode system like the others,
+--     EditModeUnitFrameSystemTemplate). The game's party member frames are its children
+--     (PartyFrame.lua:21), and so are the raid-style ones it uses under the Gamepad UI, which
+--     always uses those (Blizzard_EditMode/Shared/EditModeManager.lua:468-471;
+--     U/Shared/CompactPartyFrame.lua:5): its see-through hides both. It grows with its members
+--     (VerticalLayoutFrame) upward into the chat, so its guard covers only our teammate boxes
+--     (their union), and a tap on the rest of it may target a teammate, which is harmless.
 --   * The four frames: PlayerFrame (U/Mainline/PlayerFrame.xml:14), PetFrame
 --     (U/Mainline/PetFrame.xml:11), TargetFrame (U/Mainline/TargetFrame.xml:549) and its
 --     totFrame (U/Mainline/TargetFrame.lua:732-737, the target frame's child, as is the
@@ -177,7 +195,13 @@ local GAME = {
     { key = "target", label = "the game's target frame", get = function() return TargetFrame end },
     { key = "tot", label = "the game's target of target frame",
       get = function() local t = TargetFrame return type(t) == "table" and t.totFrame or nil end },
+    -- 0.25.0: only while its row is On (`row`). Its guard lies over the teammate boxes that show
+    -- (`boxes`: TeamBoxes.lua's Rect), never over the game frame's own rectangle: under the Gamepad UI
+    -- its raid-style members stand in a tall column that would reach the chat.
+    { key = "party", label = "the game's party frames", row = "b25Party", boxes = true, get = function() return PartyFrame end },
 }
+
+local PARTY_KEY = "party" -- 0.25.0: the GAME entry whose guard follows the teammate boxes
 
 -- The unit events, and which of our two listening frames gets them.
 local OWN_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
@@ -250,6 +274,22 @@ end
 
 local function RefreshPanel()
     if PE.RefreshSettings then pcall(PE.RefreshSettings, PE) end
+end
+
+-- 0.25.0: whether a game frame of GAME is wanted now (one with a `row` only while it is On).
+local function GameOn(g)
+    if g.row == nil then return true end
+    local batch = PE.Batch
+    return type(batch) == "table" and type(batch.On) == "function" and batch.On(g.row) == true
+end
+
+-- 0.25.0: the teammate boxes' functions (TeamBoxes.lua, which loads after this file), looked up at
+-- call time and run through PE:Safe; false when the file is not there.
+local function TeamCall(name, ...)
+    local team = PE.TeamBoxes
+    local fn = type(team) == "table" and team[name] or nil
+    if type(fn) ~= "function" then return false end
+    return PE:Safe(KEY, fn, ...)
 end
 
 ---------------------------------------------------------------------------
@@ -413,9 +453,7 @@ local function UpdatePower(bar, colour)
     if not bar.power then return end
     local unit = bar.def.unit
     if colour then
-        local ok, _, token = Game("UnitPowerType", unit)
-        local c = POWER.MANA
-        if ok and not IsSecret(token) and type(token) == "string" and POWER[token] then c = POWER[token] end
+        local c = Slim["PowerColour"](unit)
         if bar.powerColour ~= c then
             bar.powerColour = c
             if not bar.stopped.power then bar.power:SetStatusBarColor(c[1], c[2], c[3]) end
@@ -427,6 +465,23 @@ local function UpdatePower(bar, colour)
     local ok = Widget("StatusBar:SetMinMaxValues (power)", bar.power, "SetMinMaxValues", 0, most)
     ok = Widget("StatusBar:SetValue (power)", bar.power, "SetValue", now) and ok
     Mark(bar, "power", ok)
+end
+
+-- 0.25.0: the colour of a unit's power by the game's token (UnitPowerType's second answer), mana's
+-- when the game does not tell or the token is hidden. Shared with the teammate boxes; read only.
+Slim["PowerColour"] = function(unit)
+    local ok, _, token = Game("UnitPowerType", unit)
+    if ok and not IsSecret(token) and type(token) == "string" and POWER[token] then return POWER[token] end
+    return POWER.MANA
+end
+
+-- 0.25.0: a unit's most and present health as the game gave them (either may be hidden: they go
+-- into widgets only), or nil when a call failed or gave nothing. For the teammate boxes.
+Slim["HealthOf"] = function(unit)
+    local okMax, most = Game("UnitHealthMax", unit)
+    local okNow, now = Game("UnitHealth", unit)
+    if not (okMax and okNow) or Nothing(most) or Nothing(now) then return nil end
+    return most, now
 end
 
 -- 0.20.0: the game's surname separator, read once (a constant of the engine's; the tables
@@ -692,30 +747,36 @@ end
 -- The game's four frames: invisible, and back
 ---------------------------------------------------------------------------
 
--- Out of a fight only. again: a later check (the debug log then says "again").
+-- Out of a fight only. again: a later check (the debug log then says "again" for a frame made
+-- invisible before). 0.25.0: a frame whose row is Off is passed over (never read).
+local function HideOne(g, again)
+    local ok, f = pcall(g.get)
+    if not ok or type(f) ~= "table" or type(f.SetAlpha) ~= "function" or type(f.GetAlpha) ~= "function" then
+        Once(g.label .. " was not found: it stays as it is")
+        return
+    end
+    local okRead, alpha = pcall(f.GetAlpha, f)
+    local known = okRead and PlainNumber(alpha)
+    local seen = gameAlpha[f] ~= nil
+    if not seen then
+        gameAlpha[f] = known and alpha or 1
+        gameOrder[#gameOrder + 1] = f
+    end
+    if not (known and alpha == 0) then
+        local okSet, err = pcall(f.SetAlpha, f, 0)
+        if okSet then
+            Note(g.label .. " made invisible" .. ((again and seen) and " again" or "")
+                .. " (its see-through was " .. (known and format("%.2f", alpha) or "not readable") .. ")")
+        else
+            PE:LogError(KEY, "SetAlpha on " .. g.label .. " failed: " .. tostring(err))
+            Once("SetAlpha on " .. g.label .. " failed: it stays visible")
+        end
+    end
+end
+
 local function HideGame(again)
     for _, g in ipairs(GAME) do
-        local ok, f = pcall(g.get)
-        if not ok or type(f) ~= "table" or type(f.SetAlpha) ~= "function" or type(f.GetAlpha) ~= "function" then
-            Once(g.label .. " was not found: it stays as it is")
-        else
-            local okRead, alpha = pcall(f.GetAlpha, f)
-            local known = okRead and PlainNumber(alpha)
-            if gameAlpha[f] == nil then
-                gameAlpha[f] = known and alpha or 1
-                gameOrder[#gameOrder + 1] = f
-            end
-            if not (known and alpha == 0) then
-                local okSet, err = pcall(f.SetAlpha, f, 0)
-                if okSet then
-                    Note(g.label .. " made invisible" .. (again and " again" or "")
-                        .. " (its see-through was " .. (known and format("%.2f", alpha) or "not readable") .. ")")
-                else
-                    PE:LogError(KEY, "SetAlpha on " .. g.label .. " failed: " .. tostring(err))
-                    Once("SetAlpha on " .. g.label .. " failed: it stays visible")
-                end
-            end
-        end
+        if GameOn(g) then HideOne(g, again) end
     end
 end
 
@@ -728,6 +789,19 @@ ShowGame = function()
     end
     if #gameOrder > 0 then Note("the game's " .. #gameOrder .. " unit frames have their see-through back") end
     gameAlpha, gameOrder = {}, {}
+end
+
+-- 0.25.0: out of a fight only: one frame's see-through as it was read, and it is no longer
+-- counted as made invisible. label: for the debug log.
+local function ShowOne(f, label)
+    if gameAlpha[f] == nil then return end
+    local ok, err = pcall(f.SetAlpha, f, gameAlpha[f])
+    if not ok then PE:LogError(KEY, "A unit frame of the game's could not be shown again: " .. tostring(err)) end
+    gameAlpha[f] = nil
+    for i = #gameOrder, 1, -1 do
+        if gameOrder[i] == f then table.remove(gameOrder, i) end
+    end
+    Note(label .. " has its see-through back")
 end
 
 -- 0.24.0: a frame's rectangle in UIParent's units: left, bottom, width and height, or nil when it
@@ -765,27 +839,86 @@ Slim["POWER"] = POWER
 -- COLOUR.enemy, Marks.Colour). Read only.
 Slim["COLOUR"] = COLOUR
 
+-- A tap guard: a plain frame of ours that takes the mouse and does nothing with it. Made in Build
+-- for the four frames, and (0.25.0) the first time the party frames' row is On.
+local function MakeGuard(key)
+    local guard = CreateFrame("Frame", nil, holder)
+    guard:SetFrameStrata("MEDIUM")
+    guard:SetFrameLevel(holder:GetFrameLevel() + 1)
+    guard:EnableMouse(true) -- takes a tap and does nothing with it
+    guard:Hide()
+    guards[key] = guard
+    return guard
+end
+
 -- The tap guards: each on the rectangle read from its game frame, in UIParent's units.
--- Out of a fight only (the game may hide a frame's place in a fight).
+-- Out of a fight only (the game may hide a frame's place in a fight). 0.25.0: a frame whose row
+-- is Off has no guard up (and none is made for it); one with no bar (the party frames) shows its
+-- guard whenever it is placed: the frame is invisible all that time.
+local partySaid -- 0.25.0: the party guard's last debug line (it is said again only when it changes)
+
+-- 0.25.0: the party frames' guard over the teammate boxes that show (their union, from our own
+-- frames, so this also runs in a fight), or hidden while none shows. Its debug line gives the
+-- game frame's own rectangle too, read out of a fight only.
+local function PlacePartyGuard(g, guard)
+    local okRect, l, b, w, h = TeamCall("Rect")
+    local text
+    if okRect and l then
+        guard:ClearAllPoints()
+        guard:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l, b)
+        guard:SetSize(w, h)
+        guardPlaced[g.key] = true
+        guard:Show()
+        local game = "not read in a fight"
+        if not PE:InCombat() then
+            local ok, f = pcall(g.get)
+            local gl, gb, gw, gh
+            if ok then gl, gb, gw, gh = Slim["RectOf"](f) end
+            game = gl and format("BOTTOMLEFT x %.1f y %.1f, %.1f by %.1f", gl, gb, gw, gh) or "its place cannot be read"
+        end
+        text = format("tap guard over %s: over the teammate boxes, BOTTOMLEFT x %.1f y %.1f, %.1f by %.1f (the game's party frames: %s)",
+            g.label, l, b, w, h, game)
+    else
+        guardPlaced[g.key] = false
+        guard:Hide()
+        text = "no tap guard over " .. g.label .. ": no teammate box shows"
+    end
+    if text ~= partySaid then
+        partySaid = text
+        Note(text)
+    end
+end
+
+local function PlaceGuard(g)
+    local guard = guards[g.key] or MakeGuard(g.key)
+    if g.boxes then return PlacePartyGuard(g, guard) end
+    local ok, f = pcall(g.get)
+    local l, b, w, h
+    if ok then l, b, w, h = Slim["RectOf"](f) end
+    if l then
+        guard:ClearAllPoints()
+        guard:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l, b)
+        guard:SetSize(w, h)
+        if not guardPlaced[g.key] then
+            Note(format("tap guard over %s: BOTTOMLEFT x %.1f y %.1f, %.1f by %.1f", g.label, l, b, w, h))
+        end
+        guardPlaced[g.key] = true
+        if bars[g.key].shown then guard:Show() else guard:Hide() end
+    else
+        guardPlaced[g.key] = false
+        guard:Hide()
+        Once("no tap guard over " .. g.label .. ": its place cannot be read")
+    end
+end
+
 local function PlaceGuards()
     for _, g in ipairs(GAME) do
-        local guard = guards[g.key]
-        local ok, f = pcall(g.get)
-        local l, b, w, h
-        if ok then l, b, w, h = Slim["RectOf"](f) end
-        if l then
-            guard:ClearAllPoints()
-            guard:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l, b)
-            guard:SetSize(w, h)
-            if not guardPlaced[g.key] then
-                Note(format("tap guard over %s: BOTTOMLEFT x %.1f y %.1f, %.1f by %.1f", g.label, l, b, w, h))
-            end
-            guardPlaced[g.key] = true
-            if bars[g.key].shown then guard:Show() else guard:Hide() end
-        else
-            guardPlaced[g.key] = false
-            guard:Hide()
-            Once("no tap guard over " .. g.label .. ": its place cannot be read")
+        if GameOn(g) then
+            PlaceGuard(g)
+        elseif guards[g.key] then
+            guardPlaced[g.key] = nil
+            guards[g.key]:Hide()
+            if g.boxes then partySaid = nil end
         end
     end
     -- 0.24.0: a mark's own guard (the totems', over the game's totem buttons under the player
@@ -880,12 +1013,7 @@ local function Build(S, T)
     cast.text:SetJustifyH("LEFT")
     Slim.view.cast = cast
     for _, g in ipairs(GAME) do
-        local guard = CreateFrame("Frame", nil, holder)
-        guard:SetFrameStrata("MEDIUM")
-        guard:SetFrameLevel(holder:GetFrameLevel() + 1)
-        guard:EnableMouse(true) -- takes a tap and does nothing with it
-        guard:Hide()
-        guards[g.key] = guard
+        if g.row == nil then MakeGuard(g.key) end
     end
     plainFrame, ownFrame, targetFrame = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
 end
@@ -953,7 +1081,9 @@ end
 local function SnapshotSource(add)
     for _, def in ipairs(BARS) do add(def.label, bars[def.key] and bars[def.key].frame) end
     add("cast bar", cast and cast.frame)
-    for _, g in ipairs(GAME) do add("tap guard, " .. g.key .. " frame", guards[g.key], { skip = true }) end
+    for _, g in ipairs(GAME) do
+        if g.row == nil or guards[g.key] then add("tap guard, " .. g.key .. " frame", guards[g.key], { skip = true }) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1062,6 +1192,8 @@ StopNow = function(why, keepGame)
         -- 0.24.0: every mark's events dropped, its frames hidden; with keepGame a mark's own
         -- guard stays up with ours.
         MarksCall("Stop", keepGame == true)
+        TeamCall("Stop") -- 0.25.0: the teammate boxes (our own frames) hide and drop their events
+        partySaid = nil
         if restMark then restMark:Hide() end
         restShown, restSaid = false, REST_NO
         if cast then
@@ -1080,9 +1212,10 @@ StopNow = function(why, keepGame)
     end
     if keepGame then
         -- The game's four frames are still invisible: every guard that has a place shows
-        -- (whatever its bar did), in the holder, which stays up for them.
+        -- (whatever its bar did), in the holder, which stays up for them. 0.25.0: not the party
+        -- frames' guard, which lies only over teammate boxes that show (none now).
         for key, guard in pairs(guards) do
-            if guardPlaced[key] then guard:Show() end
+            if guardPlaced[key] and key ~= PARTY_KEY then guard:Show() elseif key == PARTY_KEY then guard:Hide() end
         end
     elseif holder then
         holder:Hide()
@@ -1132,6 +1265,7 @@ local function StartNow(plan)
     RefreshAll()
     RefreshRest()
     MarksCall("Start") -- 0.24.0: the marks whose row is On (SlimMarks.lua)
+    TeamCall("Start") -- 0.25.0: the teammate boxes, while their row is On (TeamBoxes.lua)
     -- Only now, with our bars showing, do the game's frames go.
     HideGame(false)
     PlaceGuards()
@@ -1240,6 +1374,41 @@ Slim["SetNames"] = function(_, mode)
             if bar.shown then UpdateName(bar, true) end
         end
     end)
+end
+
+-- 0.25.0 (row b25Party): the game's party frames follow the row, and their guard their size, out of
+-- a fight (in a fight it waits for the end; the guard keeps its place till then). Called by
+-- TeamBoxes.lua when the row changes and when the group changes. Nothing while stopped.
+local PARTY_GAME = GAME[#GAME]
+local function PartyNow()
+    if not running or stopping then return end
+    if GameOn(PARTY_GAME) then
+        HideGame(true)
+        PlaceGuards()
+        return
+    end
+    local ok, f = pcall(PARTY_GAME.get)
+    if ok and type(f) == "table" then ShowOne(f, PARTY_GAME.label) end
+    PlaceGuards()
+end
+Slim["PartyFrames"] = function()
+    if not running or stopping then return end
+    PE:RunOutOfCombat("ctrlLayout:slimParty", Guard(PartyNow))
+end
+
+-- 0.25.0: the party frames' guard follows the teammate boxes at once (a box came or went, or moved in
+-- Arrange). Only our own frames are moved or read, so this also runs in a fight; with the row Off the
+-- guard hides at once (the game frame's see-through comes back through Slim.PartyFrames).
+Slim["PartyGuard"] = function()
+    if not running or not built then return end
+    local guard = guards[PARTY_GAME.key]
+    if GameOn(PARTY_GAME) then
+        PlaceGuard(PARTY_GAME)
+    elseif guard then
+        guardPlaced[PARTY_GAME.key] = nil
+        guard:Hide()
+        partySaid = nil
+    end
 end
 
 -- 0.23.0: the row b23Rest changed (no reload). While the bars run, the event and the mark follow it

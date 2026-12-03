@@ -198,6 +198,7 @@ SetEndPoint	Blizzard_SharedXML/MixinUtil.lua:80
 SetFocus	Blizzard_HousingTemplates/Blizzard_HousingCatalogCategories.lua:169
 SetFont	Blizzard_SharedXML/FontableFrameMixin.lua:20
 SetFontObject	Blizzard_MoneyFrame/Shared/MoneyFrame.lua:398
+SetFormattedText	Blizzard_SharedXML/SecureUtil.lua:37
 SetFrameLevel	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:606
 SetFrameStrata	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:610
 SetHeaderUnderneath	Blizzard_Minimap/Camelot/Minimap.lua:68
@@ -746,6 +747,7 @@ GameFontHighlightSmall	-
 GameFontNormal	-
 GameFontNormalLarge	-
 GameMenuFrame	-
+GameOn	-
 GamePoints	-
 GameSizes	-
 GameVersion	-
@@ -845,12 +847,14 @@ Has	-
 HasLegacy	-
 HasOldEntry	-
 HasPlaces	-
+HealthOf	-
 Height	-
 HeightHundreds	-
 HeightTensAndOnes	-
 Here	-
 Hidden	-
 HiddenForRest	-
+HiddenPercent	-
 HideBig	-
 HideCast	-
 HideCustom	-
@@ -862,6 +866,7 @@ HideHappyTip	-
 HideLabel	-
 HideMapPins	-
 HideMiniPins	-
+HideOne	-
 HidePanel	-
 HidePin	-
 HideStrip	-
@@ -936,6 +941,7 @@ IsNumber	-
 IsNumberRow	-
 IsOpen	-
 IsOursActive	-
+IsParty	-
 IsPlainString	-
 IsPlayerMoving	-
 IsPoint	-
@@ -1022,6 +1028,7 @@ MainStatusTrackingBarContainer	-
 MakeArrow	-
 MakeBox	-
 MakeButton	-
+MakeGuard	-
 MakeHandlers	-
 MakePicture	-
 MakePin	-
@@ -1165,6 +1172,7 @@ ObjectiveTrackerFrame	-
 Off	-
 OffHand	-
 OffStatus	-
+Offline	-
 OfflinePlayer	-
 Offset	-
 OffsetLines	-
@@ -1241,6 +1249,13 @@ PanelsOn	-
 ParentOf	-
 Part	-
 Party	-
+PartyActive	-
+PartyBack	-
+PartyFrames	-
+PartyGuard	-
+PartyKeep	-
+PartyKept	-
+PartyRow	-
 PassDone	-
 PassOver	-
 PassResults	-
@@ -1264,12 +1279,14 @@ PlaceDistText	-
 PlaceEdge	-
 PlaceExtras	-
 PlaceFight	-
+PlaceGuard	-
 PlaceGuards	-
 PlaceLabel	-
 PlaceLive	-
 PlaceMapPin	-
 PlaceNow	-
 PlaceOutline	-
+PlacePartyGuard	-
 PlaceQuick	-
 PlaceRing	-
 PlaceRound	-
@@ -1345,6 +1362,7 @@ Poor	-
 PortraitUnit	-
 PosKey	-
 PositionOf	-
+PowerColour	-
 Preset	-
 Presets	-
 Press	-
@@ -1406,6 +1424,7 @@ ReadActive	-
 ReadAggro	-
 ReadAllDim	-
 ReadApi	-
+ReadBox	-
 ReadCVar	-
 ReadCastLook	-
 ReadCombo	-
@@ -1561,6 +1580,7 @@ SayMissing	-
 SayPvp	-
 Scale	-
 ScaleFactor	-
+ScaleTo100	-
 Scaled	-
 ScaledMetrics	-
 ScanJunk	-
@@ -1677,6 +1697,7 @@ ShowEmptyBars	-
 ShowFooter	-
 ShowGame	-
 ShowLabel	-
+ShowOne	-
 ShowOutline	-
 ShowPin	-
 ShowRecording	-
@@ -1697,6 +1718,7 @@ SizeRow	-
 SizeStep	-
 Skip	-
 SlashCommand	-
+Slim	-
 SlimBars	-
 SlimCall	-
 SlimComing	-
@@ -1826,6 +1848,7 @@ TargetFrame	-
 TargetState	-
 TargetThere	-
 TargetWord	-
+TeamCall	-
 TeamShown	-
 TemplateBase	-
 Text	-
@@ -1899,6 +1922,9 @@ UnitChannelInfo	-
 UnitFrame	-
 UnitHealth	-
 UnitHealthMax	-
+UnitHealthPercent	-
+UnitIsConnected	-
+UnitIsDeadOrGhost	-
 UnitIsTapDenied	-
 UnitLevel	-
 UnitPowerMax	-
@@ -1912,6 +1938,7 @@ UpdateBadge	-
 UpdateColour	-
 UpdateFightButton	-
 UpdateLevel	-
+UpdateLife	-
 UpdateLogoutWatch	-
 UpdateMinimap	-
 UpdateQuest	-
@@ -2090,6 +2117,7 @@ b25Debuffs	-
 b25Map	-
 b25Marks	-
 b25Party	-
+b25PartyBefore	-
 b25Quests	-
 b25Raid	-
 b25Text	-
@@ -2548,6 +2576,10 @@ parkedY	-
 particle	-
 parts	-
 party	-
+party1	-
+party2	-
+party3	-
+party4	-
 passable	-
 passes	-
 path	-
@@ -2828,6 +2860,7 @@ taken	-
 target	-
 targettarget	-
 tconcat	-
+team	-
 template	-
 tex	-
 text16	-

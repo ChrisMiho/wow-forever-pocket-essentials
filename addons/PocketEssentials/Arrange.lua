@@ -332,6 +332,9 @@ Arrange["Placed"] = function()
     local face = PE.FaceBars
     if type(face) == "table" and type(face.Place) == "function" then PE:Safe(KEY, face.Place, face) end
     PE:Safe(KEY, PlaceSlim)
+    -- 0.25.0: the teammate boxes (TeamBoxes.lua, our own frames), each at its spot plus its offset.
+    local team = PE.TeamBoxes
+    if type(team) == "table" and type(team["Place"]) == "function" then PE:Safe(KEY, team["Place"]) end
     if Refresh then Refresh() end
 end
 

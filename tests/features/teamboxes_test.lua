@@ -1,0 +1,560 @@
+-- Rules for the teammate boxes of 0.25.0 (TeamBoxes.lua, row b25Party).
+-- Source: docs/superpowers/specs/2026-12-03-0.25.0-layout.md, item 1, and the plan's Task 5.
+-- Fresh client and addon per test; PE.SlimBars is started directly (it starts the boxes at the
+-- end of its own start, as it starts the marks). These prove the logic against the stand-in
+-- client; whether the game's party frames take the see-through only the device can show.
+local T = ...
+local test, eq, check = T.test, T.eq, T.check
+
+local KNOWN_FAILURES = {
+}
+
+local GREEN, GREY = { 0.10, 0.65, 0.20, 1 }, { 0.50, 0.50, 0.50, 1 }
+local MANA, RAGE, ENERGY = { 0.20, 0.40, 1.00, 1 }, { 1.00, 0.00, 0.00, 1 }, { 1.00, 1.00, 0.00, 1 }
+local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+    "UNIT_CONNECTION", "UNIT_NAME_UPDATE" }
+
+local function near(a, b, msg)
+    check(type(a) == "number" and math.abs(a - b) < 1e-6, (msg or "number") .. ": expected " .. tostring(b) .. ", got " .. tostring(a))
+end
+
+local function saved(rows)
+    local ctrl = {}
+    for k, v in pairs(rows or {}) do ctrl[k] = v end
+    return { options = { ctrlLayout = ctrl } }
+end
+
+local function setRow(PE, key, on)
+    PE.db.options.ctrlLayout[key] = on and 1 or 0
+    PE.Batch.Changed(key)
+end
+
+local function mate(name, extra)
+    local u = { name = name, level = 10, health = 75, healthMax = 100, power = 40, powerMax = 100, powerToken = "MANA" }
+    for k, v in pairs(extra or {}) do u[k] = v end
+    return u
+end
+
+-- A client with the game's unit frames, in a party with `mates` (party1, party2, ...), the row
+-- as `on` says (default On), the Debug log on. Returns c, PE, Slim, Team.
+local function new(o)
+    o = o or {}
+    local rows = { b25Party = o.on == false and 0 or 1 }
+    local c, PE = T.new({ saved = saved(rows), setup = function(c)
+        c:addUnitFrames()
+        c.world.group = o.group or "party"
+        for i, u in ipairs(o.mates or {}) do c.world.units["party" .. i] = u end
+        if o.setup then o.setup(c) end
+    end })
+    PE:SetDebug(true)
+    return c, PE, PE.SlimBars, PE.TeamBoxes
+end
+
+local function started(o)
+    local c, PE, Slim, Team = new(o)
+    check(type(Team) == "table", "PE.TeamBoxes is missing")
+    local ok, why = Slim:Start()
+    check(ok == true, "Slim bars did not start: " .. tostring(why))
+    return c, PE, Slim, Team
+end
+
+local function st(c, region) return c._state(region) end
+local function shown(c, region) return st(c, region).shown == true end
+local function box(Team, i) return Team.view.boxes[i] end
+
+-- What a widget was given: the plain value, or what a secret one stands for (and that it was secret).
+local function given(c, v)
+    if c.world.secrets[v] then return c.secretValue[v], true end
+    return v, false
+end
+
+-- A region's rectangle from the screen's bottom left: { left, bottom, width, height }.
+local function rectOf(c, region)
+    local l, r, t, b = c._rect(region)
+    return { l, b, r - l, t - b }
+end
+
+-- Every frame TeamBoxes.lua made.
+local function teamFrames(c)
+    local out = {}
+    for _, rec in ipairs(c:frames()) do
+        if rec.addonFile == "TeamBoxes.lua" then out[#out + 1] = rec end
+    end
+    return out
+end
+
+local function eventsHeld(c)
+    local n, names = 0, {}
+    for _, rec in ipairs(teamFrames(c)) do
+        for event in pairs(rec.events) do
+            n = n + 1
+            names[event] = true
+        end
+    end
+    return n, names
+end
+
+-- The boxes' debug lines (after "party: "), in order.
+local function lines(c)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ party: (.*)$")
+        if text then out[#out + 1] = text end
+    end
+    return out
+end
+
+local function noted(c, text)
+    local n = 0
+    for _, l in ipairs(lines(c)) do if l == text then n = n + 1 end end
+    return n
+end
+
+---------------------------------------------------------------------------
+-- Off does nothing
+---------------------------------------------------------------------------
+
+test("party: row Off, nothing made and no event held", function()
+    local asked = 0
+    local c, PE, Slim, Team = new({ on = false, mates = { mate("Ana"), mate("Bo") }, setup = function(c)
+        for _, name in ipairs({ "IsInGroup", "IsInRaid", "UnitIsConnected", "UnitIsDeadOrGhost" }) do
+            local real = rawget(c.env, name)
+            rawset(c.env, name, function(...) asked = asked + 1 return real(...) end)
+        end
+    end })
+    check(type(Team) == "table", "PE.TeamBoxes is missing")
+    check(Slim:Start() == true, "Slim bars did not start")
+    eq(#teamFrames(c), 0, "frames made")
+    eq(eventsHeld(c), 0, "events held")
+    eq(Team.Shown(), 0)
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:fire("UNIT_HEALTH", "party1")
+    eq(#teamFrames(c), 0, "frames made after the events")
+    -- Nothing of the game's party frames is read or written, and no guard is made for them.
+    eq(#c:callsTo("PartyFrame:GetAlpha"), 0)
+    eq(#c:callsTo("PartyFrame:SetAlpha"), 0)
+    eq(Slim.view.guards.party, nil)
+    eq(asked, 0, "the group or a teammate's state was asked")
+    eq(#c:callsTo("UnitHealthPercent"), 0)
+    eq(#lines(c), 0, "a party line")
+    Slim:Stop()
+    eq(#teamFrames(c), 0)
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- Where and what
+---------------------------------------------------------------------------
+
+test("party: three teammates show three boxes in the lower left, 66 by 62, 4 apart", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo"), mate("Cy") } })
+    eq(Team.Shown(), 3)
+    local T25 = PE.LayoutPlan.B25.team
+    eq({ T25.w, T25.h, T25.gap, T25.left, T25.bottom }, { 66, 62, 4, 17, 37 })
+    for i = 1, 3 do
+        local b = box(Team, i)
+        check(b ~= nil, "no box " .. i)
+        eq(shown(c, b.frame), true, "box " .. i)
+        check(b.frame:IsVisible(), "box " .. i .. " is not visible")
+        local r = rectOf(c, b.frame)
+        near(r[1], 17 + (i - 1) * 70, "box " .. i .. " left")
+        near(r[2], 37, "box " .. i .. " bottom")
+        near(r[3], 66, "box " .. i .. " width")
+        near(r[4], 62, "box " .. i .. " height")
+        eq(b.frame:GetFrameStrata(), "MEDIUM", "box " .. i)
+        local point, rel, relPoint = b.frame:GetPoint(1)
+        eq({ point, rel == c.UIParent, relPoint }, { "BOTTOMLEFT", true, "BOTTOMLEFT" }, "box " .. i .. " anchor")
+    end
+    eq(shown(c, box(Team, 4).frame), false, "box 4 with no fourth teammate")
+    eq(noted(c, "3 teammates shown"), 1)
+    -- The fourth joins: four boxes, one line.
+    c.world.units.party4 = mate("Di")
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 4)
+    near(rectOf(c, box(Team, 4).frame)[1], 17 + 3 * 70, "box 4 left")
+    eq(noted(c, "4 teammates shown"), 1)
+    -- The party ends: every box hides.
+    c.world.group = "none"
+    for i = 1, 4 do c.world.units["party" .. i] = nil end
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 0)
+    for i = 1, 4 do eq(shown(c, box(Team, i).frame), false, "box " .. i .. " alone") end
+    c:assertClean()
+end)
+
+test("party: names cut to the box, health percent and power strip in the power's colour", function()
+    local c, PE, Slim, Team = started({ mates = {
+        mate("Bartholomew the Unbelievably Long", { health = 80, healthMax = 120, powerToken = "RAGE", power = 20 }),
+        mate("Bo", { powerToken = "ENERGY" }),
+        mate("Cy"),
+    } })
+    local B = PE.LayoutPlan.B25
+    for i = 1, 3 do
+        local b = box(Team, i)
+        local name = st(c, b.name)
+        eq(name.font[2], B.text.small, "box " .. i .. " name size")
+        eq(B.text.small, 16)
+        eq(name.wordWrap, false, "box " .. i .. " name wraps")
+        near(b.name:GetWidth(), B.team.w - 8, "box " .. i .. " name width")
+        eq(st(c, b.value).font[2], 16, "box " .. i .. " percent size")
+        near(rectOf(c, b.power)[4], 4, "box " .. i .. " power strip height")
+        near(rectOf(c, b.power)[3], B.team.w - 2, "box " .. i .. " power strip width")
+        eq(st(c, b.guard).mouse, true, "box " .. i .. " guard")
+    end
+    eq(box(Team, 1).name:GetText(), "Bartholomew the Unbelievably Long", "the whole name, cut by the box's width")
+    eq(box(Team, 1).value:GetText(), "67%", "80 of 120")
+    eq(box(Team, 2).value:GetText(), "75%")
+    eq(st(c, box(Team, 1).health).barColor, GREEN)
+    eq(st(c, box(Team, 1).health).barValue, 80)
+    eq(st(c, box(Team, 1).health).barMax, 120)
+    eq(st(c, box(Team, 1).power).barColor, RAGE)
+    eq(st(c, box(Team, 2).power).barColor, ENERGY)
+    eq(st(c, box(Team, 3).power).barColor, MANA)
+    eq(st(c, box(Team, 1).power).barValue, 20)
+    -- The game's events for each unit: health, power, the power's kind, the name.
+    c.world.units.party1.health = 30
+    c:fire("UNIT_HEALTH", "party1")
+    eq(box(Team, 1).value:GetText(), "25%")
+    eq(st(c, box(Team, 1).health).barValue, 30)
+    c.world.units.party2.power = 70
+    c:fire("UNIT_POWER_UPDATE", "party2", "ENERGY")
+    eq(st(c, box(Team, 2).power).barValue, 70)
+    c.world.units.party3.powerToken = "RAGE"
+    c:fire("UNIT_DISPLAYPOWER", "party3")
+    eq(st(c, box(Team, 3).power).barColor, RAGE)
+    c.world.units.party3.name = "Cyra"
+    c:fire("UNIT_NAME_UPDATE", "party3")
+    eq(box(Team, 3).name:GetText(), "Cyra")
+    -- The events are held for the four teammates only, and an update writes no debug line.
+    local n, names = eventsHeld(c)
+    check(n > 0, "no event held")
+    eq(names.GROUP_ROSTER_UPDATE, true)
+    for _, event in ipairs(UNIT_EVENTS) do eq(names[event], true, event) end
+    local before = #lines(c)
+    c:fire("UNIT_HEALTH", "player")
+    c:fire("UNIT_HEALTH", "party2")
+    eq(#lines(c), before, "a health update wrote a line")
+    c:assertClean()
+end)
+
+test("party: a dead and an offline teammate are grey with the word", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana", { dead = true, health = 0 }), mate("Bo", { offline = true }), mate("Cy") } })
+    eq(st(c, box(Team, 1).health).barColor, GREY)
+    eq(box(Team, 1).value:GetText(), "Dead")
+    eq(st(c, box(Team, 2).health).barColor, GREY)
+    eq(box(Team, 2).value:GetText(), "Offline")
+    eq(st(c, box(Team, 3).health).barColor, GREEN)
+    eq(box(Team, 3).value:GetText(), "75%")
+    -- Bo comes back, Ana is raised, Cy dies.
+    c.world.units.party2.offline = nil
+    c:fire("UNIT_CONNECTION", "party2", true)
+    eq(st(c, box(Team, 2).health).barColor, GREEN)
+    eq(box(Team, 2).value:GetText(), "75%")
+    c.world.units.party1.dead, c.world.units.party1.health = nil, 50
+    c:fire("UNIT_HEALTH", "party1")
+    eq(st(c, box(Team, 1).health).barColor, GREEN)
+    eq(box(Team, 1).value:GetText(), "50%")
+    c.world.units.party3.ghost, c.world.units.party3.health = true, 1
+    c:fire("UNIT_HEALTH", "party3")
+    eq(st(c, box(Team, 3).health).barColor, GREY)
+    eq(box(Team, 3).value:GetText(), "Dead")
+    c:assertClean()
+end)
+
+test("party: in a raid the boxes hide, and the log says so", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo") } })
+    eq(Team.Shown(), 2)
+    c.world.group = "raid"
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 0)
+    for i = 1, 4 do eq(shown(c, box(Team, i).frame), false, "box " .. i) end
+    eq(noted(c, "hidden, in a raid"), 1)
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(noted(c, "hidden, in a raid"), 1, "said once per change")
+    -- Starting in a raid shows nothing either.
+    local c2, PE2, Slim2, Team2 = started({ group = "raid", mates = { mate("Ana") } })
+    eq(Team2.Shown(), 0)
+    eq(noted(c2, "hidden, in a raid"), 1)
+    -- Back to a party of two.
+    c.world.group = "party"
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 2)
+    eq(noted(c, "2 teammates shown"), 2)
+    c:assertClean()
+    c2:assertClean()
+end)
+
+-- Review Focus 3: hidden values in a fight, and a teammate who leaves mid-fight.
+test("party: a secret teammate and one who leaves in a fight", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo"), mate("Cy") } })
+    c:enterCombat()
+    c.world.unitSecret = true
+    c.world.units.party1.health = 40
+    c:fire("UNIT_HEALTH", "party1")
+    local b = box(Team, 1)
+    eq({ given(c, st(c, b.health).barValue) }, { 40, true })
+    eq({ given(c, st(c, b.health).barMax) }, { 100, true })
+    eq({ given(c, st(c, b.value).text) }, { "40%", true }, "the percent, worked out by the game")
+    c:fire("UNIT_NAME_UPDATE", "party1")
+    eq({ given(c, st(c, b.name).text) }, { "Ana", true })
+    c:fire("UNIT_POWER_UPDATE", "party1", "MANA")
+    eq({ given(c, st(c, b.power).barValue) }, { 40, true })
+    -- A hidden dead or offline state changes nothing: Bo, dead before the answer was hidden, stays grey.
+    c.world.units.party2.dead = true
+    c:fire("UNIT_HEALTH", "party2")
+    eq(box(Team, 2).value:GetText(), "Dead")
+    c.world.unitAnswerHidden.UnitIsDeadOrGhost = true
+    c.world.unitAnswerHidden.UnitIsConnected = true
+    c.world.units.party2.dead = nil
+    c:fire("UNIT_HEALTH", "party2")
+    eq(box(Team, 2).value:GetText(), "Dead", "the last plain state stays")
+    eq(st(c, box(Team, 2).health).barColor, GREY)
+    c.world.unitAnswerHidden.UnitIsDeadOrGhost = nil
+    c.world.unitAnswerHidden.UnitIsConnected = nil
+    -- Bo leaves in the fight: box 2 hides, no error, nothing of the game's changed in the fight.
+    c.world.units.party2 = nil
+    c.world.units.party2, c.world.units.party3 = c.world.units.party3, nil
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 2)
+    eq(shown(c, box(Team, 3).frame), false, "box 3 hides: two teammates left")
+    eq({ given(c, st(c, box(Team, 2).name).text) }, { "Cy", true }, "box 2 shows who is party2 now")
+    eq(#PE.errors, 0)
+    eq(#c.blocked, 0, "a call the game refuses in a fight")
+    c:leaveCombat()
+    c.world.unitSecret = false
+    -- The last teammate of box 2 leaves too.
+    c.world.units.party2 = nil
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(shown(c, box(Team, 2).frame), false, "box 2 hides")
+    eq(Team.Shown(), 1)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("party: the boxes take taps and never target", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana") } })
+    for i = 1, 4 do
+        local b = box(Team, i)
+        for _, region in ipairs({ b.frame, b.guard, b.health, b.power }) do
+            local rec = st(c, region)
+            check(rec.type ~= "Button", "box " .. i .. ": a button")
+            eq(rec.addonFile, "TeamBoxes.lua")
+            for _, s in ipairs({ "OnClick", "OnMouseDown", "OnMouseUp", "PreClick", "PostClick" }) do
+                eq(rec.scripts[s], nil, "box " .. i .. " " .. s)
+            end
+            eq(region:IsProtected(), false, "box " .. i .. " protected")
+        end
+        eq(st(c, b.guard).mouse, true, "box " .. i .. " guard takes the tap")
+        local l1, r1, t1, b1 = c._rect(b.guard)
+        local l2, r2, t2, b2 = c._rect(b.frame)
+        eq({ l1, r1, t1, b1 }, { l2, r2, t2, b2 }, "box " .. i .. " guard covers the box")
+        eq(st(c, b.frame).mouse, nil, "box " .. i .. " frame")
+    end
+    eq(#c:callsTo("TargetUnit"), 0)
+    c:assertClean()
+end)
+
+-- The guard ruling: the party frames' guard covers only the teammate boxes that show (their
+-- union), never the game's party frames' own rectangle, which can reach the chat.
+local function union(c, Team)
+    local L, B, R, Tp
+    for i = 1, 4 do
+        local b = box(Team, i)
+        if shown(c, b.frame) then
+            local l, r, t, bt = c._rect(b.frame)
+            L, B = math.min(L or l, l), math.min(B or bt, bt)
+            R, Tp = math.max(R or r, r), math.max(Tp or t, t)
+        end
+    end
+    return { L, R, Tp, B }
+end
+
+local function sameGuard(c, Slim, Team, what)
+    local g = Slim.view.guards.party
+    check(g ~= nil, what .. ": no guard")
+    eq(shown(c, g), true, what .. ": the guard is not up")
+    local got, want = { c._rect(g) }, union(c, Team)
+    for i = 1, 4 do near(got[i], want[i], what .. " " .. i) end
+end
+
+-- The chat's rectangle (Plan.Rects, from the bottom centre) and the guard's, in the same units.
+local function clearOfChat(c, PE, Slim, what)
+    local W = 768 * 1280 / 720
+    local chat = PE.LayoutPlan.Rects({ slim = 1, group = "party" }).chat
+    local l, r, t, b = c._rect(Slim.view.guards.party)
+    l, r = l - W / 2, r - W / 2
+    local w = math.min(r, chat[3]) - math.max(l, chat[1])
+    local h = math.min(t, chat[4]) - math.max(b, chat[2])
+    check(not (w > 0 and h > 0), what .. ": the guard reaches the chat")
+end
+
+test("party: the game's party frames are see-through and guarded only while the row is On", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo") } })
+    local party = c.env.PartyFrame
+    eq(st(c, party).alpha, 0, "made invisible")
+    eq(#c:callsTo("PartyFrame:GetAlpha"), 1)
+    eq(#c:callsTo("PartyFrame:SetAlpha"), 1)
+    local guard = Slim.view.guards.party
+    check(guard ~= nil, "no guard over the game's party frames")
+    eq(st(c, guard).mouse, true)
+    sameGuard(c, Slim, Team, "two boxes")
+    local l, r, t, b = c._rect(guard)
+    eq({ l, b, r - l, t - b }, { 17, 37, 66 * 2 + 4, 62 }, "the guard over the two boxes")
+    eq(#c.errors, 0, "an Edit Mode method of the party frame was called")
+    -- The debug line gives the guard's rectangle and the game frame's own.
+    local found = false
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        if line:find("slim bars: tap guard over the game's party frames: over the teammate boxes, BOTTOMLEFT x 17.0 y 37.0, 136.0 by 62.0 (the game's party frames: BOTTOMLEFT x 30.0 y ", 1, true) then found = true end
+    end
+    check(found, "no guard line with both rectangles")
+    -- Row Off: the see-through back as it was read, the guard and the boxes gone, the events dropped.
+    setRow(PE, "b25Party", false)
+    eq(st(c, party).alpha, 1, "see-through back")
+    eq(shown(c, guard), false, "guard after Off")
+    eq(Team.Shown(), 0)
+    eq(eventsHeld(c), 0, "events after Off")
+    -- The other three frames stay invisible.
+    eq(st(c, c.env.PlayerFrame).alpha, 0)
+    -- On again: invisible again, guarded again, the boxes back.
+    setRow(PE, "b25Party", true)
+    eq(st(c, party).alpha, 0)
+    sameGuard(c, Slim, Team, "On again")
+    eq(Team.Shown(), 2)
+    -- Off in a fight: nothing of the game's in the fight, the see-through back once it ends; the
+    -- boxes and their guard (our own frames) go at once.
+    c:enterCombat()
+    setRow(PE, "b25Party", false)
+    eq(st(c, party).alpha, 0, "still invisible in the fight")
+    eq(shown(c, guard), false, "no box shows, so no guard")
+    eq(Team.Shown(), 0, "our own boxes hide at once")
+    eq(#c.blocked, 0)
+    c:leaveCombat()
+    eq(st(c, party).alpha, 1, "back after the fight")
+    eq(shown(c, guard), false)
+    -- Slim bars stop: the party frames back with the others.
+    setRow(PE, "b25Party", true)
+    eq(st(c, party).alpha, 0)
+    Slim:Stop()
+    eq(st(c, party).alpha, 1)
+    eq(shown(c, guard), false)
+    eq(eventsHeld(c), 0)
+    c:assertClean()
+end)
+
+test("party: the guard covers the shown boxes only, with 1, 3 and 4 teammates, in a fight too, and never the chat", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana") } })
+    local party, guard = c.env.PartyFrame, Slim.view.guards.party
+    -- The game's party frames as a tall upright column reaching the chat: the guard ignores them.
+    party:SetHeight(400)
+    sameGuard(c, Slim, Team, "one teammate")
+    clearOfChat(c, PE, Slim, "one teammate")
+    c.world.units.party2, c.world.units.party3 = mate("Bo"), mate("Cy")
+    c:fire("GROUP_ROSTER_UPDATE")
+    sameGuard(c, Slim, Team, "three teammates")
+    clearOfChat(c, PE, Slim, "three teammates")
+    c:enterCombat()
+    c.world.units.party4 = mate("Di")
+    c:fire("GROUP_ROSTER_UPDATE")
+    sameGuard(c, Slim, Team, "four teammates, joined in a fight")
+    clearOfChat(c, PE, Slim, "four teammates")
+    local l, r, t, b = c._rect(guard)
+    eq({ l, b, r - l, t - b }, { 17, 37, 66 * 4 + 4 * 3, 62 }, "the four boxes")
+    eq(#c.blocked, 0)
+    -- Everyone leaves in the fight: no box, no guard.
+    c.world.group = "none"
+    for i = 1, 4 do c.world.units["party" .. i] = nil end
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(shown(c, guard), false, "no box, no guard")
+    c:leaveCombat()
+    eq(shown(c, guard), false)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("party: after an Arrange move of one box the guard is the union of the boxes where they stand", function()
+    local c, PE, Slim, Team = new({ mates = { mate("Ana"), mate("Bo"), mate("Cy") } })
+    local Plan = PE.LayoutPlan
+    local offsets = {}
+    Plan.session = { arrange = 1, offsets = {}, charOffsets = offsets }
+    check(Slim:Start() == true)
+    sameGuard(c, Slim, Team, "before the move")
+    offsets["teammate 3"] = { x = 20, y = 10 }
+    Team.Place()
+    near(rectOf(c, box(Team, 3).frame)[1], 17 + 2 * 70 + 20, "box 3 moved")
+    sameGuard(c, Slim, Team, "after the move")
+    local l, r, t, b = c._rect(Slim.view.guards.party)
+    eq({ l, b, r, t }, { 17, 37, 17 + 2 * 70 + 20 + 66, 37 + 10 + 62 })
+    clearOfChat(c, PE, Slim, "after the move")
+    Plan.session = nil
+    c:assertClean()
+end)
+
+test("party: each box stands at its rectangle plus its own Arrange offset", function()
+    local c, PE, Slim, Team = new({ mates = { mate("Ana"), mate("Bo") } })
+    local Plan = PE.LayoutPlan
+    local offsets = { ["teammate 2"] = { x = 10, y = 5 } }
+    Plan.session = { arrange = 1, offsets = {}, charOffsets = offsets }
+    check(Slim:Start() == true)
+    local r1, r2 = rectOf(c, box(Team, 1).frame), rectOf(c, box(Team, 2).frame)
+    near(r1[1], 17, "box 1 left")
+    near(r1[2], 37, "box 1 bottom")
+    near(r2[1], 17 + 70 + 10, "box 2 left")
+    near(r2[2], 37 + 5, "box 2 bottom")
+    -- A step in Arrange: placed again at once.
+    offsets["teammate 1"] = { x = -4, y = 12 }
+    Team.Place()
+    r1 = rectOf(c, box(Team, 1).frame)
+    near(r1[1], 13, "box 1 left after the step")
+    near(r1[2], 49, "box 1 bottom after the step")
+    -- The plan's own rectangles say the same (Arrange's overlap check reads those).
+    local rects = Plan.Rects({ slim = 1, group = "party", arrange = 1, offsets = {}, charOffsets = offsets })
+    near(rects["teammate 1"][1], -Plan.SCREEN.w / 2 + 13, "the plan's box 1 left")
+    near(rects["teammate 1"][2], 49, "the plan's box 1 bottom")
+    Plan.session = nil
+    c:assertClean()
+end)
+
+test("party: the layout puts the game's party frames at the first box's corner, not raid style, only with the row On", function()
+    local _, PE = T.new({ saved = saved({ b25Party = 1 }) })
+    local Plan = PE.LayoutPlan
+    local function party(o)
+        for _, p in ipairs(Plan.Pieces(o)) do
+            if p.system == "UnitFrame" and p.index == "Party" then return p end
+        end
+        return nil
+    end
+    local p = party({ slim = 1 })
+    check(p ~= nil, "no Party piece with the row On")
+    eq({ p.anchor.point, p.anchor.relativeTo, p.anchor.relativePoint, p.anchor.x, p.anchor.y },
+        { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT", 17, 37 })
+    eq(p.settings, { UseRaidStylePartyFrames = 0 })
+    eq(p.moved, true)
+    eq(party({ slim = 0 }), nil, "without Slim bars the game's party frames stay where the game has them")
+    PE.db.options.ctrlLayout.b25Party = 0
+    eq(party({ slim = 1 }), nil, "row Off")
+end)
+
+test("party: the layout's view knows the group only while the row is On, so Arrange lists the four boxes in a party", function()
+    local c, PE = new({ mates = { mate("Ana") } })
+    local mod = PE:GetModule("ctrlLayout")
+    local view = mod:View()
+    check(type(view) == "table", "no view")
+    eq(view.group, "party")
+    eq(PE.LayoutPlan.TeamShown(view), true)
+    c.world.group = "raid"
+    eq(mod:View().group, "raid")
+    eq(PE.LayoutPlan.TeamShown(mod:View()), false)
+    local asked = 0
+    local c2, PE2 = new({ on = false, mates = { mate("Ana") }, setup = function(c3)
+        for _, name in ipairs({ "IsInGroup", "IsInRaid" }) do
+            local real = rawget(c3.env, name)
+            rawset(c3.env, name, function(...) asked = asked + 1 return real(...) end)
+        end
+    end })
+    eq(PE2:GetModule("ctrlLayout"):View().group, nil, "row Off")
+    eq(asked, 0, "the group was asked with the row Off")
+    c:assertClean()
+    c2:assertClean()
+end)
+
+return { known = KNOWN_FAILURES }

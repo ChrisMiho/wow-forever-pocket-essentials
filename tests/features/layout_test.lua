@@ -7583,7 +7583,7 @@ test("0.25 spots: each new rectangle at its spot", function()
     eq(B.kind, { w = 20, h = 16, gap = 3 })
     eq({ B.pvp, B.targetPvp, B.castIcon, B.edge }, { { w = 16, h = 16 }, { w = 16, h = 16, gap = 3 }, 18, { big = 3, small = 2 } })
     eq(B.debuffs, { size = 40, gap = 2, perRow = 6, up = 4 })
-    eq(B.team, { w = 66, h = 62, gap = 4, left = 17, bottom = 37 })
+    eq(B.team, { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 }) -- the inside: Task 5
     eq(B.raid, { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36 })
     eq(B.timers, { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 })
     eq(B.map, { min = 50, max = 200, step = 10 })
@@ -8176,6 +8176,79 @@ test("0.25 text: Text at 16 On then a reload writes the tooltip 6 lower and the 
     local c5 = OL.relogin(c4)
     c5:advance(1)
     eq(#c5:callsTo("C_EditMode.SaveLayouts"), 0, "in step again")
+end)
+
+-- Task 5 (row b25Party): the game's party frames are written at the first teammate box, out of the
+-- top lines of the chat, and put back exactly as they were when the row goes Off; one write either
+-- way, with the game's timers placed (their by-side write takes the party frames too) or not.
+function B25.party(c)
+    local layout = OL.find(c, NAME, 1)
+    return layout and TM.entry(layout, 3, 4)
+end
+
+test("0.25 party: the row writes the game's party frames at the first box, not raid style, once; Off puts them back", function()
+    for _, timers in ipairs({ 1, 0 }) do
+        local what = timers == 1 and "with the timers placed: " or "without the timers: "
+        local c, PE = B25.timersClient({ b22Timers = timers })
+        local mod = PE:GetModule("ctrlLayout")
+        local before = deepCopy(B25.party(c))
+        check(type(before) == "table", what .. "the preset holds no party frames")
+        eq(before.anchorInfo.relativeTo, "CompactRaidFrameManager", what .. "the preset's spot")
+        local saves = #c:callsTo("C_EditMode.SaveLayouts")
+        PE.db.options.ctrlLayout.b25Party = 1
+        PE.Batch.Changed("b25Party")
+        c:advance(0.1)
+        eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, what .. "one write")
+        eq(reloadReason(PE), RELOAD, what .. "the reload")
+        local a = B25.party(c).anchorInfo
+        eq({ a.point, a.relativeTo, a.relativePoint, a.offsetX, a.offsetY }, { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT", 17, 37 }, what)
+        eq(B25.party(c).isInDefaultPosition, false, what)
+        eq(settingValue(B25.party(c), 4), 0, what .. "not raid style")
+        eq(mod.opts.b22Wrote.party, 1, what .. "the record")
+        check(type(mod.opts.b25PartyBefore) == "table", what .. "what was there is kept")
+        -- Off: exactly as it was, in one write.
+        mod:CancelReload()
+        saves = #c:callsTo("C_EditMode.SaveLayouts")
+        PE.db.options.ctrlLayout.b25Party = 0
+        PE.Batch.Changed("b25Party")
+        c:advance(0.1)
+        eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, what .. "one write to put back")
+        eq(B25.party(c), before, what .. "put back")
+        eq(mod.opts.b25PartyBefore, nil, what)
+        eq(type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.party or nil, nil, what .. "the record")
+        eq(#PE.errors, 0, what)
+        c:assertClean()
+    end
+    -- Without Slim bars the row writes nothing: the game's party frames stay where the game has them.
+    local c, PE = B25.timersClient({ slim = 0, b22Timers = 0 })
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    PE.db.options.ctrlLayout.b25Party = 1
+    PE.Batch.Changed("b25Party")
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 0, "without Slim bars")
+    eq(B25.party(c).anchorInfo.relativeTo, "CompactRaidFrameManager")
+end)
+
+test("0.25 party: a layout built with the row On holds the party frames there, and a login after a change brings it in step", function()
+    local c, PE = B25.timersClient({ b25Party = 1, b22Timers = 0 })
+    local a = B25.party(c).anchorInfo
+    eq({ a.point, a.offsetX, a.offsetY }, { "BOTTOMLEFT", 17, 37 }, "built there")
+    local mod = PE:GetModule("ctrlLayout")
+    eq(mod.opts.b22Wrote.party, 1, "the record")
+    check(type(mod.opts.b25PartyBefore) == "table", "the preset's entry is kept")
+    -- The row saved Off without its change being heard (as after a reload): the next login puts them back.
+    PE.db.options.ctrlLayout.b25Party = 0
+    local c2, PE2 = OL.relogin(c)
+    c2:advance(1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write at the login")
+    eq(B25.party(c2).anchorInfo.relativeTo, "CompactRaidFrameManager", "put back at the login")
+    eq(PE2.db.options.ctrlLayout.b25PartyBefore, nil)
+    eq(type(PE2.db.options.ctrlLayout.b22Wrote) == "table" and PE2.db.options.ctrlLayout.b22Wrote.party or nil, nil)
+    PE2:GetModule("ctrlLayout"):CancelReload()
+    local c3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(#c3:callsTo("C_EditMode.SaveLayouts"), 0, "in step: nothing more")
+    eq(#PE2.errors, 0)
 end)
 
 return { known = KNOWN_FAILURES }

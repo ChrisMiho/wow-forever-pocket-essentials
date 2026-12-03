@@ -76,7 +76,7 @@ local M_REGION = list("GetAlpha SetAlpha SetAlphaFromBoolean SetVertexColorFromB
 local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures SetSpriteSheetCell")
 local M_LINE = list("SetColorTexture SetTexture SetStartPoint SetEndPoint SetThickness")
 local M_FONT_INSTANCE = list("SetFont GetFont SetFontObject SetTextColor SetShadowColor SetShadowOffset SetJustifyH SetJustifyV")
-local M_FONTSTRING = list("SetText GetText SetWordWrap SetMaxLines GetStringHeight GetUnboundedStringWidth SetRotation")
+local M_FONTSTRING = list("SetText SetFormattedText GetText SetWordWrap SetMaxLines GetStringHeight GetUnboundedStringWidth SetRotation")
 local M_FRAME = list([[GetAlpha SetAlpha SetAlphaFromBoolean GetScale SetScale GetEffectiveScale CreateTexture CreateMaskTexture CreateFontString CreateLine
     CreateAnimationGroup RegisterEvent UnregisterEvent UnregisterAllEvents IsEventRegistered SetFrameStrata
     GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetHitRectInsets Raise RegisterUnitEvent]])
@@ -850,6 +850,24 @@ function Client.new(opts)
         end
         if text ~= nil and type(text) ~= "string" and type(text) ~= "number" then error("SetText(): string expected", 2) end
         st.text = text ~= nil and tostring(text) or nil
+    end
+    -- 0.25.0 (SimpleFontStringAPIDocumentation.lua:539-548): the text of string.format(fmt, ...),
+    -- whose arguments may be secret values from addon code ("AllowedWhenTainted"). With one secret
+    -- argument the text is kept as a secret value standing for what it would read.
+    function METHODS:SetFormattedText(fmt, ...)
+        local st = St(self)
+        if type(fmt) ~= "string" then error("SetFormattedText(): string expected", 2) end
+        local args, hidden = { ... }, false
+        for i = 1, select("#", ...) do
+            local v = args[i]
+            if v ~= nil and world.secrets[v] then
+                hidden = true
+                args[i] = c.secretValue[v]
+            end
+        end
+        if hidden and world.textRefusesSecrets then error("SetFormattedText(): Secret values are only allowed during untainted execution", 2) end
+        local text = string.format(fmt, unpack(args, 1, select("#", ...)))
+        st.text = hidden and c:secret(text) or text
     end
     function METHODS:GetText() return St(self).text end
     function METHODS:SetWordWrap(v) St(self).wordWrap = v and true or false end
@@ -1899,8 +1917,15 @@ function Client.new(opts)
             totemFrame:RegisterEvent("PLAYER_TOTEM_UPDATE")
             totemFrame:SetScript("OnEvent", function() c:layoutTotems() end)
         end
+        -- 0.25.0: the game's party frames (Blizzard_UnitFrame/Shared/PartyFrame.xml:3, a LOW Edit Mode
+        -- system on UIParent, anchored TOPLEFT), here at the preset's spot under the top left corner.
+        -- They grow with their members (a VerticalLayoutFrame); a test sets their height.
+        local party = Blizz("Frame", "PartyFrame", UIParent)
+        party:SetSize(144, 90)
+        party:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 30, -170)
         GuardUnitFrame(player, "PlayerFrame")
         GuardUnitFrame(pet, "PetFrame")
+        GuardUnitFrame(party, "PartyFrame")
         local target = rawget(env, "TargetFrame")
         if target then GuardUnitFrame(target, "TargetFrame") end
         return player, pet, target
@@ -2305,7 +2330,8 @@ function Client.new(opts)
             BarWidthScale = 11 },
         EditModeCooldownViewerSystemIndices = { Essential = 1, Utility = 2, BuffIcon = 3, BuffBar = 4 },
         EditModeMinimapSetting = { HeaderUnderneath = 0, RotateMinimap = 1, Size = 2, IconScale = 3 },
-        EditModeUnitFrameSetting = { HidePortrait = 0, CastBarUnderneath = 1, BuffsOnTop = 2, UseLargerFrame = 3 },
+        EditModeUnitFrameSetting = { HidePortrait = 0, CastBarUnderneath = 1, BuffsOnTop = 2, UseLargerFrame = 3,
+            UseRaidStylePartyFrames = 4 },
         EditModeChatFrameSetting = { WidthHundreds = 0, WidthTensAndOnes = 1, HeightHundreds = 2, HeightTensAndOnes = 3 },
         EditModeObjectiveTrackerSetting = { Height = 0, Opacity = 1, TextSize = 2 },
         EditModeStatusTrackingBarSetting = { Height = 0, Width = 1, TextSize = 2, Size = 3 },
@@ -2367,6 +2393,10 @@ function Client.new(opts)
               anchorInfo = { point = "BOTTOM", relativeTo = "GamepadMainActionBarFrame", relativePoint = "TOP", offsetX = 0, offsetY = 20 } },
             { system = 3, systemIndex = 3, isInDefaultPosition = true, settings = {},
               anchorInfo = { point = "BOTTOMLEFT", relativeTo = "UIParent", relativePoint = "BOTTOM", offsetX = 386, offsetY = 316 } },
+            -- 0.25.0 (row b25Party): the party frames as the Gamepad preset has them
+            -- (Mainline/EditModePresetLayouts.lua:1337-1349; UseRaidStylePartyFrames 4 from the Modern map, :292-294)
+            { system = 3, systemIndex = 4, isInDefaultPosition = true, settings = { { setting = 4, value = 0 } },
+              anchorInfo = { point = "TOPLEFT", relativeTo = "CompactRaidFrameManager", relativePoint = "TOPRIGHT", offsetX = 30, offsetY = -170 } },
             -- 0.22.0: the game's four timer pieces, as the preset has them (Mainline/EditModePresetLayouts.lua:780-870;
             -- settings: IconSize 3, IconLimit 1, IconPadding 4, BarWidthScale 11, Orientation 0)
             { system = 20, systemIndex = 1, isInDefaultPosition = true,
@@ -3069,6 +3099,21 @@ function Client.new(opts)
         end, true)
     end
     UnitFn("UnitExists", function(unit) return Open("UnitExists", world.units[unit] ~= nil) end)
+    -- 0.25.0 (UnitDocumentation.lua:1506-1522; CurveConstants.lua:9-12): the health left as a part of
+    -- 1, or from 0 to 100 with the game's curve CurveConstants.ScaleTo100; hidden as the health is.
+    -- Logged in c.calls.
+    if snap.global.CurveConstants then rawset(env, "CurveConstants", { ScaleTo100 = { curve = "ScaleTo100" } }) end
+    if snap.global.UnitHealthPercent then
+        Global("UnitHealthPercent", function(unit, usePredicted, curve)
+            if world.unitCallFails.UnitHealthPercent then error("UnitHealthPercent failed", 2) end
+            local u = world.units[unit]
+            local most = u and u.healthMax or 0
+            local v = most > 0 and (u.health or 0) / most or 0
+            local curves = rawget(env, "CurveConstants")
+            if curve ~= nil and curves and curve == curves.ScaleTo100 then v = v * 100 end
+            return Hid(v)
+        end, true)
+    end
     UnitFn("UnitHealth", function(unit) local u = world.units[unit] return Hid(u and u.health or 0) end)
     UnitFn("UnitHealthMax", function(unit) local u = world.units[unit] return Hid(u and u.healthMax or 0) end)
     -- 0.24.0: with a power type of 0 (Enum.PowerType.Mana) the unit's `mana` when it has one (a

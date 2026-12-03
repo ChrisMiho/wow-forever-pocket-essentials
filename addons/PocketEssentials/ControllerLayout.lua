@@ -1034,7 +1034,9 @@ end
 --              centred on the bar
 --   castIcon   the cast bar's icon; edge the aggro and kind edges inside the big and small bars
 --   debuffs    your debuffs (row b25Debuffs): one row, its bottom `up` above the combo strip's top
---   team       the teammate boxes (row b25Party), from the screen's left and bottom edges
+--   team       the teammate boxes (row b25Party), from the screen's left and bottom edges: each
+--              w by h, gap apart; inside, the power strip `power` high at the bottom, the name's
+--              row `name` high at the top, the name `pad` in from each side (TeamBoxes.lua)
 --   raid       the game's raid frames (row b25Raid) from the screen's top left, at the game's
 --              smallest frame size: five groups in 376 by 188
 --   timers     the game's timers by side (row b25Timers): the small icons from the left and
@@ -1056,7 +1058,7 @@ Plan.B25 = {
     castIcon = 18,
     edge = { big = 3, small = 2 },
     debuffs = { size = 40, gap = 2, perRow = 6, up = 4 },
-    team = { w = 66, h = 62, gap = 4, left = 17, bottom = 37 },
+    team = { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 },
     raid = { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36 },
     timers = { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 },
     map = { min = 50, max = 200, step = 10 },
@@ -1113,6 +1115,12 @@ end
 -- Whether the teammate boxes show for v: the row b25Party On and in a party (not a raid).
 function Plan.TeamShown(v)
     return Plan.B25On("b25Party") and Plan.Group(v) == "party"
+end
+
+-- Whether our layout holds the game's party frames at the first teammate box (row b25Party): the
+-- row On and Slim bars On in o (as Fill reads it), whatever the group; the boxes run on the bars.
+function Plan.PartyActive(o)
+    return Plan.B25On("b25Party") and Fill(type(o) == "table" and o or nil).slim == 1
 end
 
 -- Whether the raid frames stand in the top left corner for v: the row b25Raid On and in a raid.
@@ -1926,6 +1934,15 @@ function Plan.Pieces(opts)
     for _, key in ipairs(Plan.MORE.order) do
         if Plan.MoreActive(opts, key) then add(Plan.MORE[key].system, Plan.MORE[key].index, Plan.MoreAnchor(key), nil, key) end
     end
+    -- 0.25.0 (row b25Party, with Slim bars On): the game's party frames from the first teammate box's
+    -- bottom left corner (Plan.B25.team, before any Arrange move: they are invisible, SlimBars.lua),
+    -- out of the top lines of the chat, and not raid style (EditModeManagerConstantsDocumentation.lua:794;
+    -- the Gamepad UI uses the raid style whatever the setting, Blizzard_EditMode/Shared/EditModeManager.lua:468-471).
+    -- Left out by Plan.Apply on a client without the piece.
+    if Plan.PartyActive(o) then
+        local T = Plan.B25.team
+        add("UnitFrame", "Party", Spot("BOTTOMLEFT", "BOTTOMLEFT", T.left, T.bottom), { UseRaidStylePartyFrames = 0 })
+    end
     return list
 end
 
@@ -2159,6 +2176,9 @@ local function ReadEnums()
             -- whole group too: Plan.Apply then leaves it out.
             UnitFrame = {
                 BuffsOnTop = Optional(function() return Enum.EditModeUnitFrameSetting.BuffsOnTop end),
+                -- 0.25.0 (row b25Party; EditModeManagerConstantsDocumentation.lua:794). May be missing:
+                -- Plan.Apply then leaves it out.
+                UseRaidStylePartyFrames = Optional(function() return Enum.EditModeUnitFrameSetting.UseRaidStylePartyFrames end),
             },
             -- 0.22.0 (EditModeManagerConstantsDocumentation.lua:377-396).
             CooldownViewer = Optional(function()
@@ -2183,6 +2203,8 @@ local function ReadEnums()
                 Pet = Enum.EditModeUnitFrameSystemIndices.Pet,
                 -- 0.22.0 (row b22More): the focus frame (EditModeManagerConstantsDocumentation.lua:825).
                 Focus = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Focus end),
+                -- 0.25.0 (row b25Party): the party frames (EditModeManagerConstantsDocumentation.lua:826).
+                Party = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Party end),
             },
             SwingTimer = {
                 MainHand = Enum.EditModeSwingTimerSystemIndices.MainHand,
@@ -3342,6 +3364,17 @@ Snap.View = function()
     view.b22BarsSide = opts.b22BarsSide -- 0.22.0: the side of the game's buff timer bars
     view.b22MoreAlone = opts.b22MoreAlone -- 0.22.0: the pieces of the row b22More left alone
     view.debuffMode = opts.debuffMode -- 0.25.0: where the large timer icons stand (Plan.DebuffMode)
+    -- 0.25.0 (row b25Party): the group the player is in (Plan.Group), for the teammate boxes' pieces;
+    -- asked of the game only while the row is On (IsInRaid, IsInGroup: as TeamBoxes.lua reads them).
+    view.group = nil
+    if Plan.B25On("b25Party") then
+        local function yes(fn)
+            if type(fn) ~= "function" then return false end
+            local ok, v = pcall(fn)
+            return ok and not (issecretvalue and issecretvalue(v)) and v == true
+        end
+        view.group = (yes(IsInRaid) and "raid") or (yes(IsInGroup) and "party") or nil
+    end
     -- Our spell pictures are off (FaceBars.lua says why): no panel is drawn.
     view.faceOff = FaceStatus() ~= nil and true or nil
     if Snap.arrangeOn and not Snap.arrangeStarted then
@@ -3798,6 +3831,7 @@ local function AddOurs(state, e)
     local kept = Plan.TimersActive(mod.opts) and Snap.TimersKept(base, e) or nil -- 0.22.0, before the build
     mod.opts.b22MoreAlone = nil -- 0.22.0: a new layout holds the preset's spots, so nothing is left alone
     local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
+    local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0, before the build
     local layout = Plan.Build(base, mod.opts, e, own or nil)
     local newIndex = (lastKind or lastAccount or state.numPresets) + 1
     local list = {}
@@ -3834,7 +3868,8 @@ local function AddOurs(state, e)
     Plan.MarkWritten(mod.opts, Plan.Pieces(mod.opts)) -- 0.18.0: the offsets it was built with
     mod.opts.b22TimersBefore = kept -- 0.22.0: what the new layout held for the game's timers
     mod.opts.b22MoreBefore = moreKept -- 0.22.0: and for the cast bar and the focus frame
-    Snap.WroteSet({ menuLift = true, more = true, timers = true }) -- 0.22.0: built whole, as the rows are now
+    mod.opts.b25PartyBefore = partyKept -- 0.25.0: and for the game's party frames
+    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true }) -- 0.22.0: built whole, as the rows are now
     if PE.debugOn then PE:Debug("ctrlLayout", "saved the Pocket Essentials layout at index " .. newIndex) end
     if own then
         local rec = Plan.own.rec
@@ -3883,6 +3918,7 @@ local function Rebuild()
     local kept = Plan.TimersActive(mod.opts) and Snap.TimersKept(base, e) or nil -- 0.22.0, before the build
     mod.opts.b22MoreAlone = nil -- 0.22.0: the layout is the preset's again, so nothing is left alone
     local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
+    local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0
     state.saved[pos] = Plan.Build(base, mod.opts, e, Plan.own and Plan.own.name or nil) -- 0.22.0: the character's own, by its name
     local ok, err = SaveAll(state, state.saved)
     if not ok then
@@ -3894,7 +3930,8 @@ local function Rebuild()
     -- 0.22.0: the layout is the preset's again, so what was kept for the game's timers is its.
     mod.opts.b22TimersBefore = kept
     mod.opts.b22MoreBefore = moreKept
-    Snap.WroteSet({ menuLift = true, more = true, timers = true }) -- built whole, as the rows are now
+    mod.opts.b25PartyBefore = partyKept -- 0.25.0
+    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true }) -- built whole, as the rows are now
     if kept then Snap.TimersLog(state.saved[pos], e) end
     if PE.debugOn then PE:Debug("ctrlLayout", "the Pocket Essentials layout was rebuilt from the template") end
     return true
@@ -4211,10 +4248,11 @@ local REWRITES = {
     b22More = function(p) return p.system == "CastBar" or (p.system == "UnitFrame" and p.index == "Focus") end,
     -- 0.19.0, Map look: the map (its size and spot) and the three swing timers (14 up with Square).
     mapLook = function(p) return p.system == "Minimap" or p.system == "SwingTimer" end,
-    -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs): the game's timers, by side while any is On.
-    b25Timers = function(p) return p.system == "CooldownViewer" end,
-    b25Party = function(p) return p.system == "CooldownViewer" end,
-    b25Debuffs = function(p) return p.system == "CooldownViewer" end,
+    -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs): the game's timers, by side while any is On, and
+    -- the game's party frames (row b25Party), so that "Turn all on" writes both in one go.
+    b25Timers = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) end,
+    b25Party = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) end,
+    b25Debuffs = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) end,
     -- 0.25.0 (row b25Text): the tooltip, lower, and the large icons, which stand over the taller bars.
     b25Text = function(p) return p.system == "HudTooltip" or p.system == "CooldownViewer" end,
 }
@@ -4270,6 +4308,55 @@ Snap.TimersBack = function(layout)
         end
     end
     return true
+end
+-- 0.25.0 (row b25Party): the game's party frames in our layout, kept and put back as the timers are.
+--   Snap.IsParty(p)  whether a piece of Plan.Pieces is the party frames'
+--   Snap.PartyKept(layout, e)  a copy of what the layout holds for them, or nil
+--   Snap.PartyKeep(layout, e, pieces)  before their first write (the piece in pieces): that copy
+--          saved as opts.b25PartyBefore, so the row Off puts back exactly what was there
+--   Snap.PartyBack(layout)  while they are not in our layout (Plan.PartyActive) and a copy is
+--          saved: it goes back into the layout, in place; true when it did
+--   Snap.PartyRow(key)  the row changed and the timers' write did not take them: they are written
+--          (or put back), out of a fight, and the reload asked for
+Snap.IsParty = function(p) return p.system == "UnitFrame" and p.index == "Party" end
+Snap.PartyKept = function(layout, e)
+    local sys = e and e.system and e.system.UnitFrame
+    local group = e and e.index and e.index.UnitFrame
+    local idx = type(group) == "table" and group["Party"] or nil
+    local entry = sys and idx and type(layout) == "table" and FindEntry(layout, sys, idx) or nil
+    return entry and DeepCopy(entry) or nil
+end
+Snap.PartyKeep = function(layout, e, pieces)
+    if type(mod.opts.b25PartyBefore) == "table" then return end
+    for _, p in ipairs(pieces or {}) do
+        if Snap.IsParty(p) then
+            mod.opts.b25PartyBefore = Snap.PartyKept(layout, e)
+            return
+        end
+    end
+end
+Snap.PartyBack = function(layout)
+    local old = mod.opts.b25PartyBefore
+    if type(old) ~= "table" or Plan.PartyActive(mod.opts) or type(layout) ~= "table" or type(layout.systems) ~= "table" then
+        return false
+    end
+    for i, entry in ipairs(layout.systems) do
+        if type(entry) == "table" and entry.system == old.system and entry.systemIndex == old.systemIndex then
+            layout.systems[i] = DeepCopy(old)
+            break
+        end
+    end
+    return true
+end
+Snap.PartyRow = function(key)
+    local o = mod and mod.opts
+    if type(o) ~= "table" then return end
+    if not Snap.RewritePieces(Snap.IsParty, key) then return end
+    if PE.debugOn then
+        PE:Debug("ctrlLayout", "party: the game's party frames " .. (Plan.PartyActive(o) and "written at the first teammate box"
+            or "put back as they were") .. (wanted and "; they follow the next reload"
+            or "; Controller layout is off, so the layout is written once it is on"))
+    end
 end
 Snap.TimersLog = function(layout, e)
     if not PE.debugOn then return end
@@ -4515,18 +4602,21 @@ end
 --           large icons were written one debuff row higher (debuffUp, the debuff mode On)
 --   text    0.25.0: 1 when the tooltip's corner and the large icons were written for Text at 16 (the
 --           row as it was at the login, Plan.Text16On, with Slim bars On: Plan.TooltipSpot)
+--   party   0.25.0: 1 when the game's party frames were written at the first teammate box (the row
+--           b25Party with Slim bars On, Plan.PartyActive)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
---   Snap.WroteSet(done)  after a write: the parts in `done` (menuLift, more, timers) take the rows' values
+--   Snap.WroteSet(done)  after a write: the parts in `done` (menuLift, more, timers, text, party) take the rows' values
 --   Snap.InStep()  once a login, where Snap.ArrangeBack runs (the layout placed, out of a fight):
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
-Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text" }
+Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
-    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp" }, text = { "text16" } }
+    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp" }, text = { "text16" },
+    party = { "party" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
-    text = "the tooltip's corner" }
+    text = "the tooltip's corner", party = "the game's party frames" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
     return {
@@ -4541,6 +4631,7 @@ Snap.WroteNow = function(o)
         -- 0.25.0: the large icons one debuff row higher (the debuff mode On, Plan.DebuffMode)
         debuffUp = (timers and Plan.TimersBySide() and Plan.DebuffMode(o) == 1) and 1 or 0,
         text16 = (type(o) == "table" and Fill(o).slim == 1 and Plan.Text16On()) and 1 or 0, -- 0.25.0: Text at 16
+        party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)
     }
 end
 Snap.WroteSet = function(done)
@@ -4587,7 +4678,8 @@ Snap.InStep = function()
     end
     local filter = function(p)
         return (parts.menuLift and REWRITES.b22Menu(p)) or (parts.more and REWRITES.b22More(p))
-            or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.b25Text(p)) or false
+            or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.b25Text(p))
+            or (parts.party and Snap.IsParty(p)) or false
     end
     -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
@@ -4635,9 +4727,11 @@ local function RunRewrites()
     end
     local menuWasX, menuWasY = Snap.MenuSpot(state.saved[pos], e) -- 0.22.0: for the target menu line, before the write
     Snap.TimersKeep(state.saved[pos], e, pieces) -- 0.22.0: before the game's timers are first written
+    Snap.PartyKeep(state.saved[pos], e, pieces) -- 0.25.0: and the game's party frames
     Plan.Apply(state.saved[pos], pieces, e) -- our entry, in place (GetLayouts gave a copy)
     local timersBack = Snap.TimersBack(state.saved[pos]) -- 0.22.0: the row Off puts them back
     local moreBack = Snap.MoreBack(state.saved[pos]) -- 0.22.0: and so does the row b22More
+    local partyBack = Snap.PartyBack(state.saved[pos]) -- 0.25.0: and the row b25Party
     local ok, err = SaveAll(state, state.saved)
     if not ok then
         PE:LogError("ctrlLayout", err)
@@ -4663,8 +4757,9 @@ local function RunRewrites()
     -- ones it put back, and the ones a request named (a row's own change, or Snap.InStep).
     local hadBySide = type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.bySide == 1 -- before this write's record
     do
-        local done = { timers = timersBack, more = moreBack }
+        local done = { timers = timersBack, more = moreBack, party = partyBack }
         for _, p in ipairs(pieces) do
+            if Snap.IsParty(p) then done.party = true end
             if p.system == "UnitFrame" and p.index == "Target" then done.menuLift = true end
             if REWRITES.b22More(p) then done.more = true end
             if p.system == "CooldownViewer" then done.timers = true end
@@ -4675,10 +4770,12 @@ local function RunRewrites()
             if r.key == "b22More" then done.more = true end
             if r.key == "b22Timers" or r.key == "b22BarsSide" or r.key == "b25Timers" or r.key == "b25Party"
                 or r.key == "b25Debuffs" then done.timers = true end
+            if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" then done.party = true end
             for part in pairs(type(r.parts) == "table" and r.parts or {}) do done[part] = true end
         end
         Snap.WroteSet(done)
     end
+    if partyBack then mod.opts.b25PartyBefore = nil end -- 0.25.0: the party frames are the layout's own again
     -- 0.22.0: the game's timers, written or put back.
     if timersBack then
         mod.opts.b22TimersBefore = nil
@@ -4945,7 +5042,14 @@ do
             if type(o) ~= "table" then return end
             local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
             local now = Snap.WroteNow(o)
-            if now.bySide ~= (was.bySide or 0) or now.debuffUp ~= (was.debuffUp or 0) then Snap.TimersRow(key) end
+            local timersDue = now.bySide ~= (was.bySide or 0) or now.debuffUp ~= (was.debuffUp or 0)
+            if timersDue then Snap.TimersRow(key) end
+            -- 0.25.0 (row b25Party): the game's party frames, when the timers' write above (whose
+            -- filter takes them too) did not run: one write either way.
+            if now.party ~= (was.party or 0)
+                and not (timersDue and (Plan.TimersActive(o) or type(o.b22TimersBefore) == "table")) then
+                Snap.PartyRow(key)
+            end
         end)
     end
     -- 0.25.0 (row b25Text, counts from the reload): no listener. The tooltip's corner and the large

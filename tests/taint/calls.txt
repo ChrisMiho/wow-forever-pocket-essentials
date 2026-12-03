@@ -61,6 +61,7 @@ Close	probe/PocketProbe/Panel.lua	engine	never called: the string is a button la
 CloseAllBags	probe/PocketProbe/Trials.lua	writes-known	Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:2282, called by name through Find: writes the file-local FRAME_THAT_OPENED_BAGS = nil, hides the bag frames through CloseBackpack/CloseBag (their OnHide handlers then run in the caller's name) and fires EventRegistry "ContainerFrame.CloseAllBags" (the probe's deliberate bag trial)
 Count	addons/PocketEssentials/FaceBars.lua	engine	never called: the string is the key of a game button's Count font string, which is read
 Count	addons/PocketEssentials/Settings.lua	ours	the error catcher module's mod:Count (ErrorCatcher.lua)
+Count	addons/PocketEssentials/TeamBoxes.lua	ours	local Count in TeamBoxes.lua: how many teammate boxes show
 Count	probe/PocketProbe/Errors.lua	ours	local Count in probe/PocketProbe/Errors.lua
 CreateButton	*	ours	UI:CreateButton (UI.lua)
 CreateFontString	*	engine	Frame widget method, called on the addon's own frames
@@ -371,6 +372,7 @@ SetEndPoint	addons/PocketEssentials/QuestArrow.lua	engine	Line widget method on 
 SetFocus	probe/PocketProbe/Trials.lua	engine	EditBox widget method on the game's chat edit box (ChatFrameEditBoxMixin defines no SetFocus); the probe's deliberate chat-focus trial
 SetFont	*	engine	Font and FontString widget method on the addon's own font objects (CreateFont) and font strings
 SetFontObject	*	engine	FontString widget method on the addon's own font strings
+SetFormattedText	addons/PocketEssentials/TeamBoxes.lua	engine	FontString widget method on the addon's own percent font string (SimpleFontStringAPIDocumentation.lua:539-548); the Lua function of this name is another mixin's (Blizzard_SharedXML/SecureUtil.lua:37), never reached from here
 SetFrameLevel	*	engine	widget method, called only on the addon's own frames
 SetFrameLevel	addons/PocketEssentials/MapLook.lua	engine	widget method on our own edge and words frames and, by name through the local Call, on MinimapCluster.MinimapContainer.PlayerCoords (a Frame with MinimapPlayerCoordsMixin, which has no SetFrameLevel; not an Edit Mode system): raised over the map while its text sits in the map's corner, put back to the level read before
 SetFrameStrata	*	engine	widget method, called only on the addon's own frames
@@ -383,6 +385,7 @@ SetMaskTexture	addons/PocketEssentials/MapLook.lua	engine	the Minimap widget's o
 SetMaxLines	*	engine	FontString widget method on the addon's own font strings (the Lua SetMaxLines is the chat window's, which is not touched)
 SetMinMaxValues	addons/PocketEssentials/SlimBars.lua	engine	StatusBar widget method on the addon's own status bars (the Lua function of this name is an input box mixin's, Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282); the strings are the same method's name for a guarded call on our own bar
 SetMinMaxValues	addons/PocketEssentials/SlimMarks.lua	engine	StatusBar widget method on the addon's own pet power strip (the Lua function of this name is an input box mixin's, Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282)
+SetMinMaxValues	addons/PocketEssentials/TeamBoxes.lua	engine	StatusBar widget method on the addon's own teammate bars (the Lua function of this name is an input box mixin's, Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282); the strings are the same method's name for a guarded call on our own bar
 SetOwner	addons/PocketEssentials/SlimMarks.lua	engine	GameTooltip widget method on the game's tooltip (no Lua SetOwner in GameTooltipDataMixin or TooltipDataHandlerMixin; the Lua one is AzeriteEmpoweredItemTierMixin's), with the addon's own happiness face as its owner
 SetParent	probe/PocketProbe/Trials.lua	engine	widget method on the probe's own buttons (moved under its own holder or under a game window): the probe's deliberate trial
 SetPoint	*	engine	widget method, called only on the addon's own frames, textures and font strings (some anchored to game frames, which writes nothing on those)
@@ -410,6 +413,7 @@ SetStartPoint	addons/PocketEssentials/QuestArrow.lua	engine	Line widget method o
 SetStatus	*	ours	P.SetStatus and the local SetStatus of probe/PocketProbe/Run.lua
 SetStatusBarColor	addons/PocketEssentials/SlimBars.lua	engine	StatusBar widget method on the addon's own status bars (the Lua function of this name is the damage meter entry's, Blizzard_DamageMeter/DamageMeterEntry.lua:357)
 SetStatusBarColor	addons/PocketEssentials/SlimMarks.lua	engine	StatusBar widget method on the addon's own pet power strip (the Lua function of this name is the damage meter entry's, Blizzard_DamageMeter/DamageMeterEntry.lua:357)
+SetStatusBarColor	addons/PocketEssentials/TeamBoxes.lua	engine	StatusBar widget method on the addon's own teammate bars (the Lua function of this name is the damage meter entry's, Blizzard_DamageMeter/DamageMeterEntry.lua:357)
 SetStyle	*	ours	ButtonMethods:SetStyle (UI.lua), on buttons made by UI:CreateButton
 SetTellTarget	addons/PocketEssentials/Chat.lua	clean	Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:48 calls self:SetAttribute("tellTarget", ...), an engine call; no Lua field or global written
 SetText	*	engine	FontString widget method on the addon's own font strings
@@ -425,6 +429,7 @@ SetTop	*	ours	local SetTop in QuestArrow.lua
 SetUnit	probe/PocketProbe/Trials.lua	writes-known	Blizzard_AuraContainer/Blizzard_AuraContainer.lua:40 AuraContainerSharedMixin:SetUnit, reached through the template's secure delegate: writes self.unitToken on the container, then UpdateEventRegistrations and UpdateAllAuras; the container is one the probe made itself from CustomAuraContainerTemplate (the probe's deliberate trial)
 SetValue	addons/PocketEssentials/SlimBars.lua	engine	StatusBar widget method on the addon's own status bars (the Lua functions of this name belong to other mixins); the strings are the same method's name for a guarded call on our own bar
 SetValue	addons/PocketEssentials/SlimMarks.lua	engine	StatusBar widget method on the addon's own pet power strip (the Lua functions of this name belong to other mixins)
+SetValue	addons/PocketEssentials/TeamBoxes.lua	engine	StatusBar widget method on the addon's own teammate bars (the Lua functions of this name belong to other mixins); the strings are the same method's name for a guarded call on our own bar
 SetVertexColor	*	engine	Texture widget method on the addon's own textures (in FaceBars.lua the name is also given to hooksecurefunc on the game buttons' textures: hooked, never called)
 SetWidth	*	engine	widget method, called only on the addon's own frames, textures and font strings
 Setup	*	ours	local Setup in Bags.lua
@@ -449,8 +454,9 @@ Start	addons/PocketEssentials/Bags.lua	ours	local Start in Bags.lua
 Start	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Start (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Start (SlimBars.lua), looked up by this name through Snap.SlimCall
 Start	addons/PocketEssentials/FaceBars.lua	ours	Public.Start and Face["Start"] in FaceBars.lua
 Start	addons/PocketEssentials/Setup.lua	engine	never called: the string is a button label
-Start	addons/PocketEssentials/SlimBars.lua	ours	Slim["Start"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Start (SlimMarks.lua)
+Start	addons/PocketEssentials/SlimBars.lua	ours	Slim["Start"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Start (SlimMarks.lua); 0.25.0: and the name handed to TeamCall, which calls PE.TeamBoxes' own Start (TeamBoxes.lua)
 Start	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Start"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
+Start	addons/PocketEssentials/TeamBoxes.lua	ours	Team["Start"] is defined here (TeamBoxes.lua); SlimBars.lua calls it by this name through TeamCall
 Start	probe/PocketProbe/Errors.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Trials.lua	engine	never called: the string is a button label
@@ -464,8 +470,9 @@ Status	probe/PocketProbe/Watch.lua	ours	local Status in probe/PocketProbe/Watch.
 Stop	addons/PocketEssentials/Bags.lua	engine	AnimationGroup widget method on the addon's own animation groups
 Stop	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Stop (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Stop (SlimBars.lua), looked up by this name through Snap.SlimCall
 Stop	addons/PocketEssentials/FaceBars.lua	ours	Face["Stop"] is defined here (FaceBars.lua)
-Stop	addons/PocketEssentials/SlimBars.lua	ours	Slim["Stop"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Stop (SlimMarks.lua)
+Stop	addons/PocketEssentials/SlimBars.lua	ours	Slim["Stop"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Stop (SlimMarks.lua); 0.25.0: and the name handed to TeamCall, which calls PE.TeamBoxes' own Stop (TeamBoxes.lua)
 Stop	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Stop"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
+Stop	addons/PocketEssentials/TeamBoxes.lua	ours	Team["Stop"] is defined here (TeamBoxes.lua); SlimBars.lua calls it by this name through TeamCall
 Stop	addons/PocketEssentials/UI.lua	engine	AnimationGroup widget method on the addon's own animation groups
 Stop	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 Stop	probe/PocketProbe/Perf.lua	engine	never called: the string is a button label
@@ -489,9 +496,12 @@ UpdateContainerFrameAnchors	addons/PocketEssentials/Bags.lua	engine	hooked with 
 UpdateFonts	*	ours	local UpdateFonts in Chat.lua
 UpdateHeader	addons/PocketEssentials/Chat.lua	clean	Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:626 ChatFrameEditBoxMixin:UpdateHeader: reads and sets frame attributes (SetChatType, SetTellTarget, SetChannelTarget) and calls engine methods on the header font strings and the box (SetFormattedText, SetWidth, SetTextColor, SetTextInsets) and SetFocusRegionVertexColors (Mainline/ChatFrameEditBoxOverrides.lua:20, SetVertexColor only); no Lua field or global written
 UpdateHealth	addons/PocketEssentials/SlimBars.lua	ours	local UpdateHealth in SlimBars.lua
+UpdateHealth	addons/PocketEssentials/TeamBoxes.lua	ours	local UpdateHealth in TeamBoxes.lua
 UpdateMinimapConfig	addons/PocketEssentials/ControllerLayout.lua	engine	MinimapCluster.UpdateMinimapConfig is hooked with hooksecurefunc only (after a type check), never called
 UpdateName	addons/PocketEssentials/SlimBars.lua	ours	local UpdateName in SlimBars.lua
+UpdateName	addons/PocketEssentials/TeamBoxes.lua	ours	local UpdateName in TeamBoxes.lua
 UpdatePower	addons/PocketEssentials/SlimBars.lua	ours	local UpdatePower in SlimBars.lua
+UpdatePower	addons/PocketEssentials/TeamBoxes.lua	ours	local UpdatePower in TeamBoxes.lua
 UpdateState	addons/PocketEssentials/FaceBars.lua	engine	a game button's UpdateState is hooked with hooksecurefunc only (after a type check), never called
 Wrap	*	ours	PE:Wrap and the modules' Methods:Wrap (Core.lua)
 Write	addons/PocketEssentials/Arrange.lua	ours	local Write in Arrange.lua: saves an offset in the addon's own saved tables

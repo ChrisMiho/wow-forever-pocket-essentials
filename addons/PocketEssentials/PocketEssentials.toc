@@ -33,5 +33,6 @@ MapLook.lua
 FaceBars.lua
 SlimBars.lua
 SlimMarks.lua
+TeamBoxes.lua
 Arrange.lua
 ErrorCatcher.lua
