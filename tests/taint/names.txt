@@ -2144,6 +2144,7 @@ check	-
 child	-
 choices	-
 choose	-
+circleBar	-
 clean	-
 clear	-
 cleared	-

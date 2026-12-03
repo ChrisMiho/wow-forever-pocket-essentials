@@ -3131,17 +3131,27 @@ end)
 -- 0.25.0 item 8: marks at 16 (row b25Marks) and the elite dragon
 ---------------------------------------------------------------------------
 
-local CIRCLE = "Interface\\AddOns\\PocketEssentials\\Icons\\circle"
-local COMBO_LIT, COMBO_DARK = { 0.93, 0.16, 0.12, 1 }, { 0.11, 0.06, 0.05, 1 }
+local COMBO_LIT = { 0.93, 0.16, 0.12, 1 }
 
--- The combo frame's circle textures of one size, in order of making.
+-- The combo frame's circle StatusBars of one size, in order of making (gems 16, glows 22).
 local function circlesOf(c, frame, size)
     local out = {}
-    for _, t in ipairs(stOf(c, frame).regions) do
-        local r = placeOf(c, t)
-        if stOf(c, t).texture == CIRCLE and math.abs(r[3] - r[1] - size) < 1e-6 then out[#out + 1] = t end
+    local function walk(w)
+        for _, child in ipairs(stOf(c, w).children) do
+            if stOf(c, child).type == "StatusBar" then
+                local r = placeOf(c, child)
+                if math.abs(r[3] - r[1] - size) < 1e-6 then out[#out + 1] = child end
+            end
+            walk(child)
+        end
     end
+    walk(frame)
     return out
+end
+
+local function barState(c, bar)
+    local s = stOf(c, bar)
+    return { s.barMin, s.barMax, s.barValue }
 end
 
 test("marks 0.25: combo gems are five 16 circles, 18 apart, lit 3 of 5, a glow only at 5, hidden at 0", function()
@@ -3152,44 +3162,62 @@ test("marks 0.25: combo gems are five 16 circles, 18 apart, lit 3 of 5, a glow o
     eq(frame:IsVisible(), true, "gems with 3 points")
     local f = placeOf(c, frame)
     sameRect(f, PE.LayoutPlan.SlimRects()["combo gems"], "the combo gems")
-    eq(comboBar(c, frame), nil, "the 0.24.0 StatusBar is made")
+    for _, child in ipairs(stOf(c, frame).children) do
+        local r = placeOf(c, child)
+        check(r[3] - r[1] < f[3] - f[1] - 1, "the one wide 0.24.0 StatusBar is made")
+    end
     local gems, glows = circlesOf(c, frame, 16), circlesOf(c, frame, 22)
     eq(#gems, 5, "gems")
     eq(#glows, 5, "glows")
     for i, g in ipairs(gems) do
         local r = placeOf(c, g)
         sameRect(r, { f[1] + (i - 1) * 18, f[2], f[1] + (i - 1) * 18 + 16, f[2] + 16 }, "gem " .. i)
-        eq(stOf(c, g).vertexColor, i <= 3 and COMBO_LIT or COMBO_DARK, "gem " .. i .. " colour")
+        eq(stOf(c, g).barColor, COMBO_LIT, "gem " .. i .. " colour")
+        eq(barState(c, g), { i - 1, i, 3 }, "gem " .. i .. " range and value")
         local gl = placeOf(c, glows[i])
         close((gl[1] + gl[3]) / 2, (r[1] + r[3]) / 2, "glow " .. i .. " centre x")
         close((gl[2] + gl[4]) / 2, (r[2] + r[4]) / 2, "glow " .. i .. " centre y")
-        eq(glows[i]:IsShown(), false, "glow " .. i .. " at 3 points")
+        eq(stOf(c, glows[i]).barColor, { 0.93, 0.16, 0.12, 0.5 }, "glow " .. i .. " colour")
+        eq(barState(c, glows[i]), { 4, 5, 3 }, "glow " .. i .. " range and value (empty below 5)")
     end
     c.world.units.player.comboPoints = 5
     c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
-    for i, g in ipairs(gems) do
-        eq(stOf(c, g).vertexColor, COMBO_LIT, "gem " .. i .. " at 5")
-        eq(glows[i]:IsShown(), true, "glow " .. i .. " at 5")
-        eq(stOf(c, glows[i]).vertexColor, { 0.93, 0.16, 0.12, 0.5 }, "glow " .. i .. " colour")
+    for i = 1, 5 do
+        eq(barState(c, gems[i]), { i - 1, i, 5 }, "gem " .. i .. " at 5")
+        eq(barState(c, glows[i]), { 4, 5, 5 }, "glow " .. i .. " at 5")
     end
-    c.world.units.player.comboPoints = 4
-    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
-    eq(glows[1]:IsShown(), false, "glow at 4")
     c.world.units.player.comboPoints = 0
     c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
     eq(frame:IsVisible(), false, "the row at 0 points")
     c.world.units.player.comboPoints = 2
     c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
     eq(frame:IsVisible(), true, "the row at 2 points")
-    -- A hidden count: nothing is compared; the gems stay and one line says so.
-    c.world.unitSecret = true
-    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
-    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
-    eq(rowLines(c, "^combo: the count is hidden by the game"), 1, "the hidden line, once")
-    eq(stOf(c, gems[2]).vertexColor, COMBO_LIT, "a hidden count moved a gem")
-    c.world.unitSecret = false
     setTarget(c, nil)
     eq(frame:IsVisible(), false, "gems with no target")
+    c:assertClean()
+end)
+
+test("marks 0.25: a fight that starts at 0 with a hidden count shows the row, and the hidden count goes straight into the bars", function()
+    local c, PE, Slim = targetClient("ROGUE", { b24Combo = 1, b25Marks = 1 }, function(x) x.world.units.player.comboPoints = 0 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local frame = marksOf(Slim).combo
+    setTarget(c, hostile())
+    eq(frame:IsVisible(), false, "plain 0 hides the row")
+    c.world.unitSecret = true
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(frame:IsVisible(), true, "a hidden 0 shows the row (empty sockets)")
+    c.world.units.player.comboPoints = 3
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(frame:IsVisible(), true, "a hidden 3")
+    for i, g in ipairs(circlesOf(c, frame, 16)) do
+        local v = stOf(c, g).barValue
+        check(c.world.secrets[v], "gem " .. i .. " did not get the hidden value")
+        eq(c.secretValue[v], 3, "gem " .. i .. " value")
+    end
+    for i, g in ipairs(circlesOf(c, frame, 22)) do
+        check(c.world.secrets[stOf(c, g).barValue], "glow " .. i .. " did not get the hidden value")
+    end
+    c.world.unitSecret = false
     c:assertClean()
 end)
 
@@ -3292,6 +3320,20 @@ test("marks 0.25: the cast icon is 18 and the shield sits on it", function()
     close(s[3], i[3], "the shield's right is the icon's")
     close(s[2], i[2], "the shield's bottom is the icon's")
     eq(textX(c, cast), 22, "the text starts after the icon (4 + 18)")
+    c:assertClean()
+end)
+
+test("marks 0.25: with Text at 16 Off the cast icon fills the 12 high bar and nothing is outside it", function()
+    local c, PE, Slim, cast = castClient({ b24Cast = 1, b25Marks = 1 }, { icon = 135812, notInterruptible = true })
+    local icon, shield = marksOf(Slim).castIcon, marksOf(Slim).castShield
+    local f, i, s = placeOf(c, cast.frame), placeOf(c, icon), placeOf(c, shield)
+    close(f[4] - f[2], 12, "the cast bar's height")
+    close(i[3] - i[1], 12, "the icon's width")
+    close(i[4] - i[2], 12, "the icon's height")
+    within(i, f, "the icon")
+    within(s, f, "the shield")
+    close(s[3] - s[1], 6, "the shield's width (half)")
+    eq(textX(c, cast), 16, "the text starts after the icon (4 + 12)")
     c:assertClean()
 end)
 

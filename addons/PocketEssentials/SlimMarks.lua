@@ -990,15 +990,15 @@ end
 -- Combo points (row b24Combo): a rogue, or a druid in cat form
 ---------------------------------------------------------------------------
 
-local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil, gems = nil, glows = nil, count = nil }
+local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil, gems = nil, glows = nil, zero = false }
 -- Marks at 16: a gem not lit (the dark socket), the circle picture all the gems are drawn from.
 local COMBO_SOCKET = { 0.11, 0.06, 0.05 }
 local COMBO_GLOW_ALPHA = 0.5
 local CIRCLE_TEXTURE = "Interface\\AddOns\\PocketEssentials\\Icons\\circle"
--- Marks at 16 shows the gems only with at least one point; the 0.24.0 bar always while the form fits.
+-- Marks at 16 hides the gems at a plain 0 points; the 0.24.0 bar shows always while the form fits.
 local function ComboShown()
     if not combo.form then return false end
-    if combo.gems then return type(combo.count) == "number" and combo.count > 0 end
+    if combo.gems then return not combo.zero end
     return true
 end
 
@@ -1031,24 +1031,21 @@ local function ComboState()
     end
 end
 
--- The count as the game gave it (it may be hidden), straight into the bar.
+-- Marks at 16: the count as the game gave it (it may be hidden) straight into each gem's own
+-- StatusBar (gem i runs from i - 1 to i, the glow from 4 to 5), so nothing compares it. Only a
+-- plain 0 hides the row; a hidden count leaves it shown.
 local function ReadGems()
     local ok, n = Game(GetComboPoints, "player", "target")
     if not ok or Nothing(n) then return end
-    -- Whether a gem is lit needs the number itself, so a hidden count cannot light them.
-    if IsSecret(n) or type(n) ~= "number" then
-        Once("combo: the count is hidden by the game, the gems stay as they were")
-        return
+    local all = true
+    for _, bar in ipairs(combo.gems) do
+        if not pcall(bar.SetValue, bar, n) then all = false end
     end
-    combo.count = n
-    for i, gem in ipairs(combo.gems) do
-        local c = i <= n and COMBO_RED or COMBO_SOCKET
-        gem:SetVertexColor(c[1], c[2], c[3], 1)
+    for _, bar in ipairs(combo.glows) do
+        if not pcall(bar.SetValue, bar, n) then all = false end
     end
-    local C = B25().combo
-    for _, glow in ipairs(combo.glows) do
-        if n >= C.n then glow:Show() else glow:Hide() end
-    end
+    if not all then Once("combo: the points could not be shown") end
+    combo.zero = (not IsSecret(n)) and type(n) == "number" and n <= 0
     if combo.on and combo.form then
         if ComboShown() then combo.frame:Show() else combo.frame:Hide() end
     end
@@ -1068,28 +1065,42 @@ Marks["Part"]({
         local C, target = MarksPlan().combo, view.bars.target
         if Marks16() then
             -- Plan.SlimRects, "combo gems": five circles in the strip above the target bar, from
-            -- its inner end; a glow circle behind each, shown at 5 points. No StatusBar.
+            -- its inner end; a glow circle behind each, full at 5 points. One StatusBar per circle, not the one wide bar.
             local G = B25().combo
             local gw = (G.n - 1) * G.step + G.size
             local frame = CreateFrame("Frame", nil, target.frame)
             frame:SetSize(gw, G.size)
             frame:SetPoint("BOTTOMLEFT", target.frame, "TOPLEFT", 0, G.gap)
             frame:Hide()
+            -- Three layers: the glow bars, over them each gem's socket (a dark circle) with its fill
+            -- bar on top. Each bar takes the count as it came (a hidden one too).
+            local function circleBar(parent, size, from, to, colour, alpha)
+                local bar = CreateFrame("StatusBar", nil, parent)
+                bar:SetSize(size, size)
+                bar:SetStatusBarTexture(CIRCLE_TEXTURE)
+                bar:SetStatusBarColor(colour[1], colour[2], colour[3], alpha)
+                bar:SetMinMaxValues(from, to)
+                bar:SetValue(0)
+                return bar
+            end
             local glows, gems = {}, {}
             for i = 1, G.n do
                 local x = (i - 1) * G.step + G.size / 2
-                local glow = frame:CreateTexture(nil, "BACKGROUND")
-                glow:SetSize(G.glow, G.glow)
+                local glow = circleBar(frame, G.glow, G.n - 1, G.n, COMBO_RED, COMBO_GLOW_ALPHA)
                 glow:SetPoint("CENTER", frame, "BOTTOMLEFT", x, G.size / 2)
-                glow:SetTexture(CIRCLE_TEXTURE)
-                glow:SetVertexColor(COMBO_RED[1], COMBO_RED[2], COMBO_RED[3], COMBO_GLOW_ALPHA)
-                glow:Hide()
                 glows[i] = glow
-                local gem = frame:CreateTexture(nil, "ARTWORK")
-                gem:SetSize(G.size, G.size)
-                gem:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * G.step, 0)
-                gem:SetTexture(CIRCLE_TEXTURE)
-                gem:SetVertexColor(COMBO_SOCKET[1], COMBO_SOCKET[2], COMBO_SOCKET[3], 1)
+            end
+            for i = 1, G.n do
+                local socket = CreateFrame("Frame", nil, frame)
+                socket:SetSize(G.size, G.size)
+                socket:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * G.step, 0)
+                socket:SetFrameLevel(frame:GetFrameLevel() + 2)
+                local ground = socket:CreateTexture(nil, "BACKGROUND")
+                ground:SetAllPoints(socket)
+                ground:SetTexture(CIRCLE_TEXTURE)
+                ground:SetVertexColor(COMBO_SOCKET[1], COMBO_SOCKET[2], COMBO_SOCKET[3], 1)
+                local gem = circleBar(socket, G.size, i - 1, i, COMBO_RED, 1)
+                gem:SetPoint("CENTER", socket, "CENTER", 0, 0)
                 gems[i] = gem
             end
             target.frame:HookScript("OnShow", PE:Wrap(KEY, ComboState))
@@ -1988,8 +1999,9 @@ end
 -- The cast bar's height (Plan.SlimSize().cast.h: 12, or 18 with Text at 16) and the cast text's
 -- left offset.
 local function CastSize() return SlimSize().cast.h end
--- The icon's side: the cast bar's height; with Marks at 16 Plan.B25.castIcon, square.
-local function CastIconSize() return Marks16() and B25().castIcon or CastSize() end
+-- The icon's side: the cast bar's height; with Marks at 16 Plan.B25.castIcon at most, square (18
+-- with Text at 16, otherwise the bar's 12).
+local function CastIconSize() return Marks16() and math.min(B25().castIcon, CastSize()) or CastSize() end
 local function CastTextX(on) return on and 4 + CastIconSize() or 4 end
 local SHIELD_ATLAS = "ui-castingbar-shield"
 local CAST_GREY = { r = 0.55, g = 0.55, b = 0.55, a = 1 } -- a cast that cannot be interrupted
