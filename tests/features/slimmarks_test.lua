@@ -3103,4 +3103,28 @@ test("pet power and druid mana: a refused strip says so once", function()
     c2:assertClean()
 end)
 
+test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 24", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Debuffs = 1, b25Text = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    setTarget(c, hostile({ auras = { bite(1, { count = 3 }) } }))
+    local buttons = debuffButtons(Slim)
+    eq(#buttons, 1)
+    eq(stOf(c, countOf(c, buttons[1])).font[2], 16)
+    c:assertClean()
+    local c2, PE2, Slim2 = petClient("SHAMAN", { b24Totems = 1, b25Text = 1 })
+    c2:layoutTotems()
+    check(Slim2:Start() == true, "Slim bars did not start")
+    local slots = marksOf(Slim2).totems
+    for i, slot in ipairs(slots) do
+        local r = placeOf(c2, slot)
+        eq({ r[3] - r[1], r[4] - r[2] }, { 24, 24 }, "slot " .. i)
+    end
+    c2:assertClean()
+    -- Off: 10 and 17.
+    local c3, PE3, Slim3 = targetClient("WARRIOR", { b24Debuffs = 1 })
+    check(Slim3:Start() == true, "Slim bars did not start")
+    setTarget(c3, hostile({ auras = { bite(1, { count = 3 }) } }))
+    eq(stOf(c3, countOf(c3, debuffButtons(Slim3)[1])).font[2], 10)
+end)
+
 return { known = KNOWN_FAILURES }

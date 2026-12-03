@@ -413,6 +413,19 @@ local function Bars()
     return PE.SlimBars
 end
 
+-- The slim bars' sizes and text sizes now (Plan.SlimSize, Plan.SlimText: 0.24.0's, or the 0.25.0
+-- ones while Text at 16 is On as at the login); the plain Plan.SLIM before they exist.
+local function SlimSize()
+    local plan = PE.LayoutPlan
+    if type(plan) ~= "table" then return nil end
+    return type(plan.SlimSize) == "function" and plan.SlimSize() or plan.SLIM
+end
+local function SlimText()
+    local plan = PE.LayoutPlan
+    return type(plan) == "table" and type(plan.SlimText) == "function" and plan.SlimText()
+        or { bar = 12, small = 11, cast = 10, rest = 14, count = 10 }
+end
+
 -- One of the game's functions: true and its answers, or false (missing, or it raised).
 local function Game(fn, ...)
     if type(fn) ~= "function" then return false end
@@ -787,7 +800,7 @@ Marks["Part"]({
     classes = { SHAMAN = true },
     build = function(view)
         local M, pet = MarksPlan(), view.bars.pet
-        local T = M.totems
+        local T = PE.LayoutPlan.TotemSpec()
         local holder = pet.frame:GetParent()
         local row = CreateFrame("Frame", nil, holder)
         row:SetFrameLevel(holder:GetFrameLevel() + 2) -- with the bars, above the tap guards
@@ -1320,7 +1333,7 @@ Marks["Part"]({
     row = "b24Marks",
     build = function(view)
         local target = view.bars.target
-        local S = PE.LayoutPlan.SLIM
+        local S = SlimSize()
         -- Plan.SlimRects: the raid marker level with the target of target bar, the quest-boss mark
         -- centred on the target bar.
         local raid, raidTex = MarkFrame(target, "TOPRIGHT", S.small.gap + S.small.h / 2)
@@ -1555,7 +1568,7 @@ end
 Marks["Part"]({
     row = "b24PvP",
     build = function(view)
-        local M, R, S = MarksPlan(), PE.LayoutPlan.REST, PE.LayoutPlan.SLIM
+        local M, R, S = MarksPlan(), PE.LayoutPlan.REST, SlimSize()
         -- Plan.SlimRects: yours past the zzz's room, centred on your bar; the target's past the
         -- target bar's outer end, level with the cast bar (the cast bar's middle is this far under
         -- the target bar's).
@@ -1816,15 +1829,17 @@ end
 -- Marks.Cast(kind) each time it reads the target's cast and Marks.Cast(nil) when the bar hides.
 ---------------------------------------------------------------------------
 
-local CAST_SIZE = 12                                    -- the cast bar's height (Plan.SLIM.cast.h)
-local CAST_TEXT_X = { off = 4, on = 4 + CAST_SIZE }     -- the cast text's left offset
+-- The cast bar's height (Plan.SlimSize().cast.h: 12, or 18 with Text at 16) and the cast text's
+-- left offset.
+local function CastSize() return SlimSize().cast.h end
+local function CastTextX(on) return on and 4 + CastSize() or 4 end
 local SHIELD_ATLAS = "ui-castingbar-shield"
 local CAST_GREY = { r = 0.55, g = 0.55, b = 0.55, a = 1 } -- a cast that cannot be interrupted
 -- The cast text's width: SlimBars.lua's S.w - 10; with the row On two icon widths less, so the text
 -- ends before the shield (the shield's left edge is S.w - 12, the text starts at 17).
 local function CastTextWidth(on)
-    local w = PE.LayoutPlan.SLIM.w - 10
-    if on then w = w - CAST_SIZE * 2 end
+    local w = SlimSize().w - 10
+    if on then w = w - CastSize() * 2 end
     return w
 end
 local cast = { icon = nil, shield = nil, bar = nil, text = nil, tex = nil, on = false, said = nil, gold = nil }
@@ -1905,11 +1920,11 @@ Marks["Part"]({
         -- Both on the bar (above its fill) and anchored to the cast bar's rectangle, its own height.
         local frame = view.cast.frame
         local icon = bar:CreateTexture(nil, "OVERLAY")
-        icon:SetSize(CAST_SIZE, CAST_SIZE)
+        icon:SetSize(CastSize(), CastSize())
         icon:SetPoint("LEFT", frame, "LEFT", 0, 0)
         icon:Hide()
         local shield = bar:CreateTexture(nil, "OVERLAY")
-        shield:SetSize(CAST_SIZE, CAST_SIZE)
+        shield:SetSize(CastSize(), CastSize())
         shield:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
         shield:SetAtlas(SHIELD_ATLAS)
         shield:Hide()
@@ -1920,13 +1935,13 @@ Marks["Part"]({
     end,
     on = function(view)
         cast.on, cast.said = true, nil
-        cast.text:SetPoint("LEFT", cast.bar, "LEFT", CAST_TEXT_X.on, 0)
+        cast.text:SetPoint("LEFT", cast.bar, "LEFT", CastTextX(true), 0)
         cast.text:SetWidth(CastTextWidth(true)) -- room for the icon and the shield
         if view.cast.shown then ShowCastLook(nil) end
     end,
     off = function()
         cast.on = false
-        cast.text:SetPoint("LEFT", cast.bar, "LEFT", CAST_TEXT_X.off, 0)
+        cast.text:SetPoint("LEFT", cast.bar, "LEFT", CastTextX(false), 0)
         cast.text:SetWidth(CastTextWidth(false))
         ClearCastLook()
     end,
@@ -1979,7 +1994,6 @@ end
 
 local DEBUFF_FILTER = "HARMFUL|PLAYER"
 local DEBUFF_GROUND = { 0, 0, 0, 0.6 } -- as a totem slot
-local DEBUFF_COUNT = 10                -- the count's text size
 local debuffs = { room = nil, bar = nil, buttons = {}, list = {}, limit = 0, shown = nil, hiddenSaid = false }
 
 -- The room's place on the target bar and the number of rows, from the plan (the timers' side may
@@ -2046,7 +2060,7 @@ local function DebuffButton(i)
     top:EnableMouse(false)
     local count = top:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
-    pcall(count.SetFont, count, file, DEBUFF_COUNT, "OUTLINE")
+    pcall(count.SetFont, count, file, SlimText().count, "OUTLINE")
     count:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 1)
     count:SetJustifyH("RIGHT")
     count:SetText("")

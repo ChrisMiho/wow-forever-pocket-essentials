@@ -684,6 +684,18 @@ local function FaceNumbers(size)
     return face, spots, FromPlan("FaceStates", GoodStates) or STATES_DEFAULT, size
 end
 
+-- The text size of the trigger tags ("LT", "RT", "LT+RT") in the middle of each diamond: 8 at the
+-- 28 button size, grown with the picture; 0.25.0 (row b25Text, as at the login): the plan's
+-- SlimText().bar, 16, in the picture's own scale like the rest of the half.
+local function TagSize(face)
+    local plan = PE.LayoutPlan
+    if type(plan) == "table" and type(plan.Text16On) == "function" and plan.Text16On() == true
+        and type(plan.SlimText) == "function" then
+        return plan.SlimText().bar
+    end
+    return Scaled(8, face.button)
+end
+
 local function IsRect(r)
     return type(r) == "table" and type(r[1]) == "number" and type(r[2]) == "number"
         and type(r[3]) == "number" and type(r[4]) == "number"
@@ -823,7 +835,7 @@ local function Build(size)
                 g.pics[(half - 1) * 4 + q] = pic
             end
             if def.tag then
-                local tag = SmallText(hf, Scaled(8, face.button))
+                local tag = SmallText(hf, TagSize(face))
                 tag:SetPoint("CENTER", hf, "CENTER", 0, 0)
                 tag:SetText(def.tag)
                 g.tags[#g.tags + 1] = tag

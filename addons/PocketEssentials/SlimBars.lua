@@ -838,7 +838,7 @@ local function Fill(panel, w, up, h, colour)
     return sb
 end
 
-local function Build(S)
+local function Build(S, T)
     holder = CreateFrame("Frame", nil, UIParent)
     holder:SetAllPoints(UIParent)
     holder:SetFrameStrata("MEDIUM")
@@ -850,18 +850,19 @@ local function Build(S)
             bar.power = Fill(bar.frame, w, 1, S.power, POWER.MANA)
             bar.powerColour = POWER.MANA
             bar.health = Fill(bar.frame, w, 1 + S.power + 1, S.health, COLOUR.friend)
-            bar.level = Text(bar.health, 12)
+            bar.level = Text(bar.health, T.bar)
             bar.level:SetPoint("LEFT", bar.health, "LEFT", 4, 0)
-            bar.value = Text(bar.health, 12)
+            bar.value = Text(bar.health, T.bar)
             bar.value:SetPoint("RIGHT", bar.health, "RIGHT", -4, 0)
             bar.value:SetJustifyH("RIGHT")
-            bar.name = Text(bar.health, 12)
+            bar.name = Text(bar.health, T.bar)
             bar.name:SetPoint("LEFT", bar.level, "RIGHT", 4, 0)
-            bar.nameRoom = w - 110 -- room for the level before it and the number after
+            -- room for the level before it and the number after: 110 at 12, in step with the text size
+            bar.nameRoom = w - math.floor(110 * T.bar / 12 + 0.5)
             bar.name:SetWidth(bar.nameRoom)
         else
             bar.health = Fill(bar.frame, w, 1, h - 2, COLOUR.friend)
-            bar.name = Text(bar.health, 11)
+            bar.name = Text(bar.health, T.small)
             bar.name:SetPoint("LEFT", bar.health, "LEFT", 4, 0)
             bar.nameRoom = w - 10
             bar.name:SetWidth(bar.nameRoom)
@@ -873,7 +874,7 @@ local function Build(S)
     local frame = Panel(S.w, S.cast.h)
     cast = { frame = frame, shown = false, since = 0 }
     cast.bar = Fill(frame, S.w, 1, S.cast.h - 2, COLOUR.cast)
-    cast.text = Text(cast.bar, 10)
+    cast.text = Text(cast.bar, T.cast)
     cast.text:SetPoint("LEFT", cast.bar, "LEFT", 4, 0)
     cast.text:SetWidth(S.w - 10)
     cast.text:SetJustifyH("LEFT")
@@ -900,7 +901,7 @@ end
 -- The mark is made the first time it must show, so a session with the row Off makes nothing.
 local function MakeRestMark()
     local R, frame = PE.LayoutPlan.REST, bars.player.frame
-    restMark = Text(frame, 14)
+    restMark = Text(frame, PE.LayoutPlan.SlimText().rest)
     restMark:SetPoint("LEFT", frame, "RIGHT", R.gap, 0)
     restMark:SetText("zzz")
     restMark:SetTextColor(1, 0.88, 0.25) -- the game's resting colour, PlayerFrame.lua:505-507
@@ -1092,7 +1093,7 @@ local function StartNow(plan)
     if not built then
         if buildFailed then return false, buildFailed end
         ReadApi()
-        local ok, err = pcall(Build, plan.SLIM)
+        local ok, err = pcall(Build, plan.SlimSize(), plan.SlimText())
         if not ok then
             buildFailed = TEXT_BUILD
             PE:LogError(KEY, "The slim bars could not be made: " .. tostring(err))
@@ -1153,7 +1154,8 @@ Slim["Start"] = function()
         return true
     end
     local plan = PE.LayoutPlan
-    if type(plan) ~= "table" or type(plan.SLIM) ~= "table" or type(plan.SlimRects) ~= "function" then
+    if type(plan) ~= "table" or type(plan.SLIM) ~= "table" or type(plan.SlimRects) ~= "function"
+        or type(plan.SlimSize) ~= "function" or type(plan.SlimText) ~= "function" then
         status = TEXT_NO_PLAN
         return false, status
     end

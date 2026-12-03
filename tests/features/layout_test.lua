@@ -7019,6 +7019,15 @@ M24.SLIM_23 = { "cast bar", "pet bar", "pet boxes room", "player bar", "target b
 -- Every row of a list (ROWS, ROWS23, ROWS24) set to `value` in the saved options, as Batch.On reads them.
 function M24.set(PE, list, value)
     for _, r in ipairs(PE.Batch[list]) do PE.db.options.ctrlLayout[r.key] = value end
+    M24.sync(PE)
+end
+
+-- Text at 16 and Marks at 16 are reload rows (read once at the login). A test that flips them in
+-- the saved options stands in for the next login: the plan's two latches follow the saved rows.
+function M24.sync(PE)
+    local Plan = PE.LayoutPlan
+    Plan.textAtLogin = PE.Batch.On("b25Text") == true
+    Plan.marksAtLogin = PE.Batch.On("b25Marks") == true
 end
 
 -- One key per overlapping pair: the two names joined with " + ".
@@ -7547,6 +7556,7 @@ test("0.25 spots: rows Off, Plan.SlimRects and Plan.Rects are 0.24.0's", functio
                         local o = TM.opts(size, side, { mapLook = look, group = group ~= "none" and group or nil })
                         o.charOffsets = { ["player bar"] = { x = 6, y = 4 }, ["target bar"] = { x = -6, y = 4 } }
                         for _, r in ipairs(PE.Batch.ROWS25) do PE.db.options.ctrlLayout[r.key] = nil end
+                        M24.sync(PE)
                         local slim, all = Plan.SlimRects(o), Plan.Rects(o)
                         M24.set(PE, "ROWS25", 0)
                         eq(Plan.SlimRects(o), slim, what .. ": SlimRects")
@@ -7581,6 +7591,7 @@ test("0.25 spots: each new rectangle at its spot", function()
     eq(B.tooltipDown, 6)
     M24.set(PE, "ROWS25", 1)
     PE.db.options.ctrlLayout.b25Text = 0
+    M24.sync(PE)
     eq(Plan.B25On("b25Party"), true)
     eq(Plan.B25On("b25Text"), false)
     local party = Plan.Rects({ slim = 1, hints = 1, group = "party" })
@@ -7621,6 +7632,7 @@ test("0.25 spots: each new rectangle at its spot", function()
         M24.set(PE, "ROWS25", 0)
         local before = { party = Plan.Rects({ slim = 1, group = "party" }), raid = Plan.Rects({ slim = 1, group = "raid" }) }
         PE.db.options.ctrlLayout[row] = 1
+        M24.sync(PE)
         for _, name in ipairs(names) do
             local where = name == "raid corner" and "raid" or "party"
             local got = Plan.Rects({ slim = 1, group = where })[name]
@@ -7667,6 +7679,7 @@ test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks
     eq(r["druid mana"], { -516, 119, -236, 123 })
     -- With the marks and the debuffs of 0.25.0 too.
     PE.db.options.ctrlLayout.b25Marks, PE.db.options.ctrlLayout.b25Debuffs = 1, 1
+    M24.sync(PE)
     r = Plan.SlimRects()
     eq(r["combo gems"], { 236, 162, 324, 178 })
     eq(r["kind mark"], { 213, 134, 233, 150 })
@@ -7685,6 +7698,7 @@ test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks
     eq({ tip.anchor.point, tip.anchor.x, tip.anchor.y }, { "BOTTOMRIGHT", -10, 4 })
     -- Off again: 0.24.0's bars and tooltip.
     PE.db.options.ctrlLayout.b25Text = 0
+    M24.sync(PE)
     eq(Plan.SlimRects()["player bar"], { -516, 125, -236, 153 })
     eq(Plan.SlimSize(), Plan.SLIM)
     eq({ Plan.TooltipSpot() }, { -10, 10 })
@@ -7971,6 +7985,29 @@ test("0.25 timers: by side, the 0.24.0 debuffs stand in one row in the large ico
     eq(Plan.DebuffRows(TM.opts(100, 0)), 2, "not by side: two rows")
     eq(Plan.SlimRects(TM.opts(100, 0))["target debuffs"], { 236, 156, 372, 200 })
     c:assertClean()
+end)
+
+test("text at 16 and marks at 16 count from the reload: turning a row On leaves the bars at 28, 17 and 12", function()
+    local Plan, _, PE = BH.plan(false)
+    PE.db.options.ctrlLayout.b25Text, PE.db.options.ctrlLayout.b25Marks = 1, 1
+    PE.Batch.Changed("b25Text")
+    PE.Batch.Changed("b25Marks")
+    eq({ Plan.Text16On(), Plan.Marks16On() }, { false, false })
+    local S = Plan.SlimSize()
+    eq({ S.h, S.small.h, S.cast.h }, { 28, 17, 12 })
+    eq(Plan.SlimText(), { bar = 12, small = 11, cast = 10, rest = 14, count = 10 })
+    eq(Plan.SlimRects()["player bar"], { -516, 125, -236, 153 })
+    eq({ Plan.TooltipSpot() }, { -10, 10 })
+    eq(Plan.TotemSpec().size, 17)
+    check(Plan.SlimRects()["combo gems"] == nil, "the gems before the reload")
+    -- On at the login, then Off: still 34 until the reload.
+    local Plan2, _, PE2 = T23.plan({ b25Text = 1, b25Marks = 1 })
+    PE2.db.options.ctrlLayout.b25Text, PE2.db.options.ctrlLayout.b25Marks = 0, 0
+    PE2.Batch.Changed("b25Text")
+    eq({ Plan2.Text16On(), Plan2.Marks16On() }, { true, true })
+    eq(Plan2.SlimSize().h, 34)
+    eq(Plan2.SlimText().bar, 16)
+    eq(Plan2.TotemSpec().size, 24)
 end)
 
 return { known = KNOWN_FAILURES }

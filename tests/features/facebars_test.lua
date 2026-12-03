@@ -2080,4 +2080,23 @@ test("wheels: row On, without ControllerLayout's numbers the fallback gives the 
     c2:assertClean()
 end)
 
+test("faces 0.25: with Text at 16, the LB + LT and RB + RT prompts' text is 16 and fits its box", function()
+    local c, PE, Face = started({ saved = { options = { ctrlLayout = { b25Text = 1 } } } })
+    local face = PE.LayoutPlan.FACE
+    for g = 2, 4 do
+        for _, tag in ipairs(Face.view[g].tags) do
+            local _, size = tag:GetFont()
+            eq(size, 16, "tag font, group " .. g)
+            -- The empty middle of the diamond: the gap between the left and right pictures wide,
+            -- one picture high.
+            check(tag:GetUnboundedStringWidth() <= 2 * face.dx - face.button, "tag " .. tag:GetText() .. " too wide")
+            check(tag:GetStringHeight() <= face.button, "tag " .. tag:GetText() .. " too high")
+        end
+    end
+    -- Off: 0.24.0's 12.
+    local c2, PE2, Face2 = started()
+    local _, size = Face2.view[2].tags[1]:GetFont()
+    eq(size, 12)
+end)
+
 return { known = KNOWN_FAILURES }

@@ -1039,6 +1039,7 @@ end
 --              bottom edges, the large icons `essentialUp` over the target's marks
 --   map        the map size row (b25Map): the game's Minimap Size range and step, in percent
 --   questTimer our quest timer box (row b25Quests), at the quest list's old top right (TRACKER)
+--   totems     a shaman's totems with Text at 16 (Plan.TotemSpec): each this many wide and high
 --   tooltipDown  with Text at 16 the tooltip's corner (Plan.SLIM.tooltip) stands this much lower,
 --              so the taller cast bar stays clear of it (Plan.TooltipSpot)
 Plan.B25 = {
@@ -1058,7 +1059,11 @@ Plan.B25 = {
     map = { min = 50, max = 200, step = 10 },
     questTimer = { w = 150, h = 24 },
     tooltipDown = 6,
+    totems = { size = 24 },
 }
+
+-- 0.24.0's text sizes: the big bars, the small bars, the cast bar, the zzz, the debuff stack count.
+Plan.TEXT = { bar = 12, small = 11, cast = 10, rest = 14, count = 10 }
 
 -- Whether a 0.25.0 row of Batch.lua is On (false before Batch.lua is there).
 function Plan.B25On(key)
@@ -1066,10 +1071,22 @@ function Plan.B25On(key)
     return type(batch) == "table" and type(batch.On) == "function" and batch.On(key) == true
 end
 
+-- Rows b25Text and b25Marks are reload rows: whether each was On at the login (set once by the
+-- module's OnLoad; nil before), the way Plan.barsHighAtLogin is. Every reader uses these.
+Plan.textAtLogin, Plan.marksAtLogin = nil, nil
+function Plan.Text16On() return Plan.textAtLogin == true end
+function Plan.Marks16On() return Plan.marksAtLogin == true end
+
+-- The text sizes now: Plan.B25.text while Text at 16 is On (as at the login), otherwise 0.24.0's.
+function Plan.SlimText()
+    if Plan.Text16On() then return Plan.B25.text end
+    return Plan.TEXT
+end
+
 -- The slim bars' sizes now: Plan.B25.bars over Plan.SLIM while Text at 16 is On (a fresh table),
 -- otherwise Plan.SLIM itself. Only read.
 function Plan.SlimSize()
-    if not Plan.B25On("b25Text") then return Plan.SLIM end
+    if not Plan.Text16On() then return Plan.SLIM end
     local out = {}
     for k, x in pairs(Plan.SLIM) do out[k] = x end
     for k, x in pairs(Plan.B25.bars) do out[k] = x end
@@ -1081,6 +1098,13 @@ end
 function Plan.Group(v)
     local g = type(v) == "table" and v.group or nil
     return (g == "party" or g == "raid") and g or nil
+end
+
+-- A shaman's totems: Plan.MARKS.totems, each B25.totems.size with Text at 16 (a fresh table then).
+function Plan.TotemSpec()
+    local T = Plan.MARKS.totems
+    if not Plan.Text16On() then return T end
+    return { n = T.n, size = Plan.B25.totems.size, gap = T.gap }
 end
 
 -- Whether the teammate boxes show for v: the row b25Party On and in a party (not a raid).
@@ -1097,7 +1121,7 @@ end
 -- right. With Text at 16, B25.tooltipDown lower.
 function Plan.TooltipSpot()
     local tip = Plan.SLIM.tooltip
-    return tip.x, tip.y - (Plan.B25On("b25Text") and Plan.B25.tooltipDown or 0)
+    return tip.x, tip.y - (Plan.Text16On() and Plan.B25.tooltipDown or 0)
 end
 
 -- Your debuffs' spot with the 0.25.0 numbers (row b25Debuffs), and the large timer icons' by side:
@@ -1168,7 +1192,7 @@ function Plan.SlimRects(v)
     -- 0.24.0: the marks, each only while its row is On (Plan.MARKS).
     local M, mid, smallMid = Plan.MARKS, (b + t) / 2, row + S.small.h / 2
     local function centred(left, w, h, y) return { left, y - h / 2, left + w, y + h / 2 } end
-    local B, marks16 = Plan.B25, Plan.B25On("b25Marks")
+    local B, marks16 = Plan.B25, Plan.Marks16On()
     if Plan.MarkOn("b24PvP") then
         local P = marks16 and B.pvp or M.pvp
         out["pvp mark"] = centred(-l + R.gap + R.w + M.gap, P.w, P.h, mid)
@@ -5158,6 +5182,9 @@ mod = PE:RegisterModule({
         Plan.wheelsAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b23Wheels") == true
         -- 0.24.0 (row b24BarsHigh): the same, read once.
         Plan.barsHighAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b24BarsHigh") == true
+        -- 0.25.0 (rows b25Text, b25Marks, both reload rows): the same, read once.
+        Plan.textAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b25Text") == true
+        Plan.marksAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b25Marks") == true
         if type(self.opts) ~= "table" then return end
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.OwnStart() -- 0.22.0 (row b22OwnLayout): before anything reads the options

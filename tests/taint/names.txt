@@ -452,7 +452,9 @@ Cast	-
 CastBar	-
 CastInfo	-
 CastSaid	-
+CastSize	-
 CastTextWidth	-
+CastTextX	-
 CastTick	-
 Cell	-
 CenterDisc	-
@@ -1026,6 +1028,7 @@ MarkPart	-
 MarkSection	-
 MarkWhole	-
 MarkWritten	-
+Marks16On	-
 MarksCall	-
 MarksPlan	-
 Measure	-
@@ -1679,6 +1682,7 @@ SlimComing	-
 SlimLift	-
 SlimRects	-
 SlimSize	-
+SlimText	-
 SlotOf	-
 Small	-
 SmallText	-
@@ -1785,6 +1789,7 @@ TabIsOn	-
 TabShowable	-
 TabWanted	-
 TabWidth	-
+TagSize	-
 TagText	-
 Take	-
 TakeOver	-
@@ -1803,6 +1808,7 @@ TargetWord	-
 TeamShown	-
 TemplateBase	-
 Text	-
+Text16On	-
 TextHeight	-
 TextOf	-
 TextSizeAvailable	-
@@ -1841,6 +1847,7 @@ TopAnchor	-
 TopCenteredAnchor	-
 Total	-
 TotemRowShown	-
+TotemSpec	-
 Totems	-
 TotemsFailed	-
 Touch	-
@@ -2792,6 +2799,7 @@ targettarget	-
 tconcat	-
 template	-
 tex	-
+textAtLogin	-
 texture	-
 that	-
 thin	-

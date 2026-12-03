@@ -1620,4 +1620,53 @@ test("rest: with b24States Off the zzz is exactly 0.23.0's", function()
     c:assertClean()
 end)
 
+
+---------------------------------------------------------------------------
+-- 0.25.0 (row b25Text): text at 16 and taller bars
+---------------------------------------------------------------------------
+
+local function fontSizeOf(c, region)
+    local f = st(c, region).font
+    return f and f[2]
+end
+
+local function textSizes(c, Slim)
+    local b, out = Slim.view.bars, {}
+    out.player = { fontSizeOf(c, b.player.level), fontSizeOf(c, b.player.value), fontSizeOf(c, b.player.name) }
+    out.target = { fontSizeOf(c, b.target.level), fontSizeOf(c, b.target.value), fontSizeOf(c, b.target.name) }
+    out.pet, out.tot = fontSizeOf(c, b.pet.name), fontSizeOf(c, b.tot.name)
+    out.cast = fontSizeOf(c, Slim.view.cast.text)
+    return out
+end
+
+test("slim 0.25: with Text at 16 every bar text is 16 and the bars are 34, 22 and 18 high", function()
+    local c, PE, Slim = started({ saved = { options = { ctrlLayout = { b25Text = 1 } } } })
+    local t = textSizes(c, Slim)
+    eq(t.player, { 16, 16, 16 })
+    eq(t.target, { 16, 16, 16 })
+    eq({ t.pet, t.tot, t.cast }, { 16, 16, 16 })
+    local b = Slim.view.bars
+    local function height(region) local r = rectOf(c, region) return r[4] - r[2] end
+    eq({ height(b.player.frame), height(b.target.frame) }, { 34, 34 })
+    eq({ height(b.pet.frame), height(b.tot.frame) }, { 22, 22 })
+    eq(height(Slim.view.cast.frame), 18)
+    -- The name's room follows the text: 110 at 12, 147 at 16.
+    eq(b.player.nameRoom, 280 - 147)
+    eq(b.pet.nameRoom, 136 - 10)
+    c:assertClean()
+end)
+
+test("slim 0.25: with Text at 16 Off, sizes are 0.24.0's", function()
+    local c, PE, Slim = started()
+    local t = textSizes(c, Slim)
+    eq(t.player, { 12, 12, 12 })
+    eq(t.target, { 12, 12, 12 })
+    eq({ t.pet, t.tot, t.cast }, { 11, 11, 10 })
+    local b = Slim.view.bars
+    local function height(region) local r = rectOf(c, region) return r[4] - r[2] end
+    eq({ height(b.player.frame), height(b.pet.frame), height(Slim.view.cast.frame) }, { 28, 17, 12 })
+    eq(b.player.nameRoom, 170)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }
