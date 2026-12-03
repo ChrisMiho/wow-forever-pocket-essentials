@@ -24,26 +24,26 @@ piece updates this page in the same change** (the note beside `Plan.BASE_2` in
 
 There is one mockup page for the playing screen, and new screens are added to it, never to a
 new page: https://claude.ai/artifact/B6emNUJNYkzyeQPghzaMAH (a private Design canvas on the
-owner's account; its source files are not in this repo). Each screen is 1280 by 720, so a
-number on this page times 0.9375 is a pixel there. The owner decides layout changes on that
-page before any spec is written.
+owner's account). It has two pages, "Today" and "Still open". A screen 1280 wide is the whole
+screen, so a number on this page times 0.9375 is a pixel there (a 1920 by 1080 screenshot
+times 0.667). The owner decides layout changes on that page before any spec is written.
+
+Cleaned up 2026-12-03: the ten screens of rounds already built (both Timers screens and both
+0.23.0 timer proposals, the three direction-mark screens, both shape screens, the target menu,
+the first ornaments proposal) and the first "Option 1" screen were taken off the page. Their
+sources, and the deleted map page ("the map, three looks", square chosen and built in 0.19.0),
+are in `docs/ui-review/mockup-archive-2026-12-03/`. The 0.8.1 page is in git at `ca84a19^`.
+What each removed screen decided is in this page's tables and in `docs/TESTING.md`.
 
 | Screen on the page | What it shows | State |
 |---|---|---|
-| Option 1: map stays bottom middle | The playing screen as first designed (2026-11-24) | Built, 0.16.0 to 0.21.0 (0.19.0 to 0.21.0 reported working) |
-| Option 2: map in the top corner | The same with the map top right | Wanted later |
-| Timers: icons bottom left, bars on the right | The Cooldown Manager placed, bars by the target (`#artboard-Timers`) | Approved 2026-11-27; built in 0.22.0 as the row "Buff timer bars: Right, by the target", not yet tested |
-| Timers: bars on the left, by your name | The same with the bars above your slim bars and the chat ending higher (`#artboard-TimersLeft`) | Built in 0.22.0 (row "Place the game's timers", the default side), redone in 0.23.0 (the next screens), not yet tested. Drawn at the game's real sizes: icons and bars at Icon Size 80%, bar width 100%, one row of six large icons and seven small ones, the tracked buff icons beside the bars, room kept above for a second row of large ones |
-| Direction marks on the spell pictures | Today's mark and two options, at true size and three times larger (`#artboard-Marks`) | Option A picked 2026-11-27; built in 0.22.0 (row "Bigger direction marks") and taken out in 0.23.0, where the same row is now "Round and square pictures" (next two screens). It was built with squares: five touching squares in a cross for the D-pad, four separate square dots for the face buttons, the pressed part gold, 24 units |
-| Target menu: opens above the tooltip corner | The bottom right quarter of the screen: where the target's menu opens today (over the tooltip) and where it is proposed (the same right edge, one menu height higher) (`#artboard-TargetMenu`) | Approved 2026-11-27; built in 0.22.0 (row "Target menu above the tooltip", needs Slim bars On), not yet tested. The lift of 174 comes from this mockup |
-| 0.23.0 proposal: buff icons above your bars, timer bars on the right, zzz | After the owner's 0.22.0 test: the tracked buff icons as a row right above the player's slim bars, the buff timer bars on the right by default, the chat at its normal height, a "zzz" resting mark past the player bar's inner end (`#artboard-Timers23`) | Built in 0.23.0 (the timers redone, the resting zzz), not yet tested |
-| 0.23.0: direction marks over spell art | After the owner's 0.22.0 test ("completely covering up the icon of the spell"): today's 0.22.0 mark (24 units, dark square at 85%) beside A (the same shapes at 15 units, dark square at 60%), B (15 units, no dark square, each part on a black edge one unit wide) and C (one gold piece on the picture's own side: a strip for the D-pad, a dot for a face button), over painted multi-coloured pictures, at true size and three times larger (`#artboard-Marks23`) | B liked best 2026-11-30 ("the black outline really helps distinguish the shape"), but its gold part was hard to see; see the next screen |
-| 0.23.0: option B, ways to make your button's part stand out | B as drawn beside B1 (the lit part white, the rest dark grey #6b6b66), B2 (the lit part bright blue #3fe6ff, the rest dark grey) and B3 (as B1, the lit part also bigger: the d-pad arm 6 by 7 not 5 by 5, the face dot 6 not 4, the other face dots 3; 19 units with the edges) (`#artboard-Marks23B`) | Set aside 2026-11-30: the owner chose the game's own shapes instead (next screen) |
-| 0.23.0: the game's own shapes | Every picture square with the small mark (before 0.22.0, and with the row Off) beside the proposal: D-pad pictures square, face button pictures round, no mark on any picture, the cooldown sweep and glow taking the round shape (`#artboard-Shapes23`). From the game's "left square, right circle" style (`Blizzard_GamepadActionBars/ActionBarStyles.lua:10, 220, 233`; the round mask atlas "CircleMask" at `ActionBarButton.xml:18`; `SetShapeToCircle` at `ActionBarButton.lua:235-255`; the folder loads for camelot) | Drawn 2026-11-30 after the owner: "lets scrap the overlay button icon for now ... the buttons circles or squares to differentiate between the sides ... lets steal that". Approved 2026-11-30 ("this looks soooo much better"); built in 0.23.0 (row "Round and square pictures"), not yet tested |
-| 0.23.0: the shapes while a trigger is held | The four states of the spell panels (nothing held, LT, RT, LT and RT) with each picture's shape, from `FaceBars.lua:136-155`: the shape follows the buttons, so holding LT gives the left side a square panel (LT d-pad, outer left) and a round one (LT face buttons, inner left), and holding RT gives the right side a square one (RT d-pad, inner right) and a round one (RT face buttons, outer right) (`#artboard-ShapesStates23`) | Drawn 2026-11-30 after the owner: "when the triggers are clicked, the left or right side should morph into both, requiring both sets of buttons"; in the 0.23.0 spec, item 6. Approved 2026-11-30 ("this mock up is perfect"); built in 0.23.0, not yet tested |
-| 0.24.0: what the slim bars lost | The marks the game's own unit frames show and the slim bars hid, drawn on the slim bars: combo points past the target bar's inner end, pet happiness past the pet bar's, the aggro and kind edges, the PvP circles, the raid marker and quest-boss mark past the target bar's outer end, the cast bar's icon and shield, the pet's power strip, a shaman's totems in the pet's row, the in-combat swords on the zzz's spot, the druid mana strip and your debuffs above the target bar (`Ornaments24`) | "All of these mock ups look great" (2026-11-30); built in 0.24.0 (rows "Combo points" to "Your debuffs on the target"), not yet tested. Where the build differs (the edges inside the bars, a thicker edge in place of the wings, the target's PvP circle level with the cast bar), the 0.24.0 table below and the spec's "As built" say so |
-
-Since 2026-11-30 every playing-screen mockup (Option 1, Option 2, both Timers screens and both 0.23.0 proposals) draws the face button pictures round and the D-pad pictures square, as the approved shapes have them. Those screens show the state with nothing held; the trigger states are on `#artboard-ShapesStates23`; the spots and sizes on those screens did not change.
+| Today: what's really on screen (`#artboard-Main`) | The owner's screenshot of 2026-12-01 (0.23.0, in a group) with every piece outlined and numbered by who draws it: ours, the game's at our layout's spot, the game's own spot, other addons (RestedXP), the handheld's overlay. Rough share of the screen for each | Drawn 2026-12-03 for the "losing screen space" talk |
+| Today: every spot our layout uses (`#artboard-OursOnly`) | The same screen with only the spots from this page's tables (0.24.0, every row On): solid when always shown, dashed when only shown with something to show | Drawn 2026-12-03, same talk |
+| Today: idea, more room (`#artboard-IdeaRoom`) | The owner's ideas of 2026-12-03 on the "every spot" screen (the party part moved to the party screen): the quest list off (RestedXP in its spot) with the quest timer shown only while one runs (the game parents `QuestTimerFrame` to `ObjectiveTrackerFrame`, `Blizzard_QuestTimer/Mainline/Blizzard_QuestTimer.xml:4`), the map at 90% (80% dotted; Edit Mode's minimap Size is 50 to 200 in steps of 10) | Drawn 2026-12-03, not decided |
+| Today: proposal, who's where (`#artboard-PartySlim`) | The owner's four teammates (not the owner) as four boxes of our own in the lower left corner, in a row from the chat's left edge (left 17) to just short of the outer left spell panel, tops level with the spell panels (top 669), each about 66 by 62 with a 4 gap; name, health, power strip, grey when dead; each its own Arrange piece. In a raid or battleground the boxes hide and the game's raid frames take the top left corner (one column per group, 5 to 375 across, 5 to 185 down: five groups fit above the PE button) and the controls reminder hides there (a settings row brings it back; the owner's is already Off). Timers, the game's own four by side (from the owner's warlock screenshots of 11-27 and 11-30): A the large icons (Essential, the owner's damage spells, counting down on the target) beside the target above its bars (about left 918.7, top 522, 250 by 40); B the small icons (Utility) in a row under the teammate boxes (about left 17, top 736, 180 by 24); C the tracked buff icons above the player's bars, as now; D the tracked bars (Edit Mode "Tracked Bars", Demon Armor) at the left wall, as now. Which spell shows where is set in the game's Cooldown Manager settings. Open: 0.24.0's "Your debuffs on the target" shows the same damage as small icons | Drawn 2026-12-03, not decided |
+| Still open: map in the top corner (`#artboard-MapCorner`) | Option 2 of 2026-11-24 | Wanted later |
+| Still open: every slim-bar mark (`#artboard-Ornaments24`) | The 0.24.0 marks at true size and twice the size | Built in 0.24.0, waits on TESTING 39 |
+| Still open: combo points, bigger gems (`#artboard-Combo25`) | Today's combo points beside option A | Drawn 2026-12-01, not decided |
 
 To add or change a screen: read the page's `project/canvas.json` and the screen's file with the
 Artifact tool, edit the copies, and publish back to the same link.
@@ -171,6 +171,30 @@ Small Arrange moves can put a mark on another piece, and Arrange warns each time
 - with the buff timer bars on the Right, the target bar moved up by more than 4: your debuffs under
   the bars (the same move reached the target boxes room in 0.23.0, which is not warned about).
 A move of 20 outward, or 10 up with the buff timer bars on the Left, puts no mark on anything.
+
+### 0.25.0 rows
+
+Pieces that exist only **while a 0.25.0 row is On** (spec `2026-12-03-0.25.0-layout.md`, items 1 to
+8; none tested on a device). Every size is a number of `Plan.B25`; the slim-bar ones are in
+`Plan.SlimRects` (they need Slim bars and move with the target bar in Arrange), the others in
+`Plan.Rects`. The numbers are at 100% with every 0.24.0 and 0.25.0 row On, first with "Text at 16"
+Off, then (in brackets) On.
+
+| Piece | Left | Top | Width | Height | Row |
+|---|---|---|---|---|---|
+| The slim bars with "Text at 16": you and the target 34 high, the pet and target of target 22, the target's cast bar 18; the group grows up from the same bottom, and every mark above rises with it | 166.7 and 918.7 | [609; small bars 584; cast bar 645] | 280, 136 | [34, 22, 18] | "Text at 16" (reload) |
+| Combo gems (five of 16, 18 apart), 3 over the target bar's top, from its inner end; in place of the 0.24.0 combo points | 918.7 | 596 [590] | 88 | 16 | "Marks at 16" (reload) |
+| The kind mark (the elite dragon), its right edge 3 short of the target bar's inner end, centred on the bar | 895.7 | 621 [618] | 20 | 16 | "Marks at 16" |
+| Your PvP mark at 16, where the 15 was | 480.7 | 621 [618] | 16 | 16 | "Marks at 16" with "PvP flag" |
+| The target's PvP mark, 3 past the quest-boss mark's outer side, centred on the bar | 1223.7 | 621 [618] | 16 | 16 | "Marks at 16" with "PvP flag" |
+| Your debuffs, bigger: six of 40 in one row, 2 apart, 4 over the combo strip's top, and at least 3 over the target of target bar's top | 918.7 | 552 [541] | 250 | 40 | "Your debuffs: bigger, with numbers" |
+| Teammate boxes 1 to 4, 4 apart, from 17 in, 37 up from the bottom edge; only in a party, not a raid; each its own Arrange piece ("Teammate 1" to "Teammate 4") | 17, 87, 157, 227 | 669 | 66 | 62 | "Teammate boxes" |
+| The game's raid frames in the top left corner, only in a raid; the controls reminder is not listed there | 7 | 7 | 376 | 188 | "Raid frames in the top corner" |
+| Our quest timer, at the quest list's old top right; the quest list itself is not listed | 1210.3 | 5 | 150 | 24 | "Quest list off, quest timer" |
+| The tooltip with "Text at 16": its corner 6 lower, clear of the taller cast bar | 1155.3 | [664] | 200 | 100 | "Text at 16" |
+| The game's large timer icons by side, at your debuffs' spot (one room for both while the debuff mode is Auto or Off; with it On a row higher, top 508 [497]) | 918.7 | 552 [541] | 250 | 40 | any of "Timers by side", "Teammate boxes", "Your debuffs: bigger, with numbers", with "Place the game's timers" |
+| The game's small timer icons by side, under the teammate boxes, never longer than the four boxes | 17 | 736 | 180 | 24 | the same |
+| The game's buff timer bars by side: at the left wall, as with "Left, at the wall", whatever the "Buff timer bars" row says | 9 | as on the Left | 149.6 | 82 | the same |
 
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).
 

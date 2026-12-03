@@ -493,7 +493,8 @@ end
 --   when   listed only then: "slim" (Slim bars On), "noslim" (Off),
 --          "face" (our spell pictures show: with them off nothing is drawn at the panels' spots),
 --          "timers" (0.22.0: the game's timers are placed, Plan.TimersActive),
---          "more" (0.22.0: the cast bar and the focus frame have joined the layout, Plan.MoreActive)
+--          "more" (0.22.0: the cast bar and the focus frame have joined the layout, Plan.MoreActive),
+--          "party" (0.25.0: the teammate boxes show, Plan.TeamShown)
 --   axis   "y": moves up and down only
 --   note   a line the Arrange window shows while the piece is picked
 Plan.ARRANGE = {
@@ -524,7 +525,7 @@ Plan.ARRANGE = {
       rects = { "player bar", "pet bar", "pet boxes room", "pvp mark", "pet happiness", "druid mana", "resting mark" } },
     { key = "target bar", label = "Slim bars, target", kind = "live", twin = "player bar", pair = "player bar", when = "slim",
       rects = { "target bar", "cast bar", "target of target bar", "target boxes room", "combo points", "quest boss mark",
-        "raid marker", "target pvp mark", "target debuffs" } },
+        "raid marker", "target pvp mark", "target debuffs", "combo gems", "kind mark" } },
     -- Both sub-menu buttons, their prompts and where both wheels open hang on one frame of
     -- the game's (PageUnit.BottomCenteredAnchor: Blizzard_GamepadActionBars/MainActionBarFrame.xml:94-135,
     -- FlyoutRadial.lua:218-220), which the layout already places: so one piece, and up and
@@ -544,6 +545,12 @@ Plan.ARRANGE = {
     -- in our layout (Plan.MoreActive; one the player moved in Edit Mode is left out).
     { key = "your cast bar", label = "Your cast bar", kind = "apply", when = "more", rects = { "your cast bar" } },
     { key = "focus frame", label = "Focus frame", kind = "apply", when = "more", rects = { "focus frame" } },
+    -- 0.25.0 (row b25Party): the four teammate boxes, each its own piece, listed only while they
+    -- show ("party": the row On and in a party, not a raid, Plan.TeamShown).
+    { key = "teammate 1", label = "Teammate 1", kind = "live", when = "party", rects = { "teammate 1" } },
+    { key = "teammate 2", label = "Teammate 2", kind = "live", when = "party", rects = { "teammate 2" } },
+    { key = "teammate 3", label = "Teammate 3", kind = "live", when = "party", rects = { "teammate 3" } },
+    { key = "teammate 4", label = "Teammate 4", kind = "live", when = "party", rects = { "teammate 4" } },
 }
 Plan.ARRANGE_BY = {}
 for i = 1, #Plan.ARRANGE do Plan.ARRANGE_BY[Plan.ARRANGE[i].key] = Plan.ARRANGE[i] end
@@ -663,7 +670,7 @@ Plan.PANEL_CAST_CLEAR = 2
 function Plan.SlimLift(v)
     if not Plan.PanelsOn() then return 0 end
     if v == nil then v = Plan.size end -- the session's size, as Plan.PanelLift
-    local S = Plan.SLIM
+    local S = Plan.SlimSize() -- 0.25.0: the taller cast bar while Text at 16 is On
     local _, dby = Plan.Base("inner left diamond")
     local face = Plan.Face(v)
     local top = Plan.FACE_Y + dby + Plan.PanelLift(v) + face.dy + face.button / 2
@@ -1008,15 +1015,127 @@ function Plan.MarkOn(key)
     return type(batch) == "table" and type(batch.On) == "function" and batch.On(key) == true
 end
 
+-- 0.25.0 (spec 2026-12-03-0.25.0-layout.md, items 1 to 8): every new size and spot, each read only
+-- while its row is On (Batch.lua). UI units at UI scale 1; x from the screen's bottom centre unless
+-- named. On a table, not locals. Later rounds can add an adjuster for any of these numbers.
+--   bars       the slim bars with Text at 16 (row b25Text): these replace Plan.SLIM's sizes; x, y,
+--              the boxes and the tooltip stay Plan.SLIM's (Plan.SlimSize). The group grows upward
+--              and the marks above it rise with it
+--   text       the text sizes with Text at 16 (today 12, 11, 10, 14 and 10): the big bars, the
+--              small bars, the cast bar, the zzz, the debuff stack count
+--   combo      Marks at 16 (row b25Marks): the five gems, from the target bar's inner (left) end,
+--              `gap` above the bar's top. Your debuffs (row b25Debuffs) stand over this strip with
+--              Marks at 16 Off too
+--   kind       the elite dragon, past the target bar's inner end (its right edge `gap` from the
+--              bar), centred on the bar
+--   pvp        your PvP mark at 16; targetPvp the target's, `gap` right of the quest-boss mark,
+--              centred on the bar
+--   castIcon   the cast bar's icon; edge the aggro and kind edges inside the big and small bars
+--   debuffs    your debuffs (row b25Debuffs): one row, its bottom `up` above the combo strip's top
+--   team       the teammate boxes (row b25Party), from the screen's left and bottom edges
+--   raid       the game's raid frames (row b25Raid) from the screen's top left, at the game's
+--              smallest frame size: five groups in 376 by 188
+--   timers     the game's timers by side (row b25Timers): the small icons from the left and
+--              bottom edges, the large icons `essentialUp` over the target's marks
+--   map        the map size row (b25Map): the game's Minimap Size range and step, in percent
+--   questTimer our quest timer box (row b25Quests), at the quest list's old top right (TRACKER)
+--   tooltipDown  with Text at 16 the tooltip's corner (Plan.SLIM.tooltip) stands this much lower,
+--              so the taller cast bar stays clear of it (Plan.TooltipSpot)
+Plan.B25 = {
+    bars = { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 },
+        small = { w = 136, h = 22, gap = 3 } },
+    text = { bar = 16, small = 16, cast = 16, rest = 16, count = 16 },
+    combo = { n = 5, size = 16, step = 18, gap = 3 },
+    kind = { w = 20, h = 16, gap = 3 },
+    pvp = { w = 16, h = 16 },
+    targetPvp = { w = 16, h = 16, gap = 3 },
+    castIcon = 18,
+    edge = { big = 3, small = 2 },
+    debuffs = { size = 40, gap = 2, perRow = 6, up = 4 },
+    team = { w = 66, h = 62, gap = 4, left = 17, bottom = 37 },
+    raid = { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36 },
+    timers = { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 },
+    map = { min = 50, max = 200, step = 10 },
+    questTimer = { w = 150, h = 24 },
+    tooltipDown = 6,
+}
+
+-- Whether a 0.25.0 row of Batch.lua is On (false before Batch.lua is there).
+function Plan.B25On(key)
+    local batch = PE.Batch
+    return type(batch) == "table" and type(batch.On) == "function" and batch.On(key) == true
+end
+
+-- The slim bars' sizes now: Plan.B25.bars over Plan.SLIM while Text at 16 is On (a fresh table),
+-- otherwise Plan.SLIM itself. Only read.
+function Plan.SlimSize()
+    if not Plan.B25On("b25Text") then return Plan.SLIM end
+    local out = {}
+    for k, x in pairs(Plan.SLIM) do out[k] = x end
+    for k, x in pairs(Plan.B25.bars) do out[k] = x end
+    return out
+end
+
+-- The group the player is in for v: "party", "raid" or nil (alone, or not known). v.group is set
+-- by whoever asks for the plan; the plan itself makes no game call.
+function Plan.Group(v)
+    local g = type(v) == "table" and v.group or nil
+    return (g == "party" or g == "raid") and g or nil
+end
+
+-- Whether the teammate boxes show for v: the row b25Party On and in a party (not a raid).
+function Plan.TeamShown(v)
+    return Plan.B25On("b25Party") and Plan.Group(v) == "party"
+end
+
+-- Whether the raid frames stand in the top left corner for v: the row b25Raid On and in a raid.
+function Plan.RaidShown(v)
+    return Plan.B25On("b25Raid") and Plan.Group(v) == "raid"
+end
+
+-- The tooltip's corner while Slim bars are On: x, y of its BOTTOMRIGHT from the screen's bottom
+-- right. With Text at 16, B25.tooltipDown lower.
+function Plan.TooltipSpot()
+    local tip = Plan.SLIM.tooltip
+    return tip.x, tip.y - (Plan.B25On("b25Text") and Plan.B25.tooltipDown or 0)
+end
+
+-- Your debuffs' spot with the 0.25.0 numbers (row b25Debuffs), and the large timer icons' by side:
+-- left, bottom, from the target bar's left and top and the target of target bar's top (S: the
+-- slim sizes). Its bottom stands `up` over the combo strip's top, and a small bars' gap over the
+-- target of target bar's top, which the six icons reach over.
+function Plan.DebuffSpot(left, top, totTop, S)
+    local D, C = Plan.B25.debuffs, Plan.B25.combo
+    return left, math.max(top + C.gap + C.size + D.up, totTop + S.small.gap)
+end
+
+-- 0.25.0: the game's timers by side (Plan.TimerSpots) while any of the rows b25Timers, b25Party or
+-- b25Debuffs is On: they all want the room the timers stood in.
+function Plan.TimersBySide()
+    return Plan.B25On("b25Timers") or Plan.B25On("b25Party") or Plan.B25On("b25Debuffs")
+end
+
+-- Your debuffs' mode for v: 0 Auto, 1 On, 2 Off (the option debuffMode; 0 when not saved). v.debuffMode
+-- when v is an options table that has it, otherwise the saved options.
+function Plan.DebuffMode(v)
+    local m = type(v) == "table" and v.debuffMode or nil
+    if m == nil then
+        local db = PE.db
+        local saved = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout
+        m = type(saved) == "table" and saved.debuffMode or nil
+    end
+    return (m == 1 or m == 2) and m or 0
+end
+
 -- The rectangles of Plan.SlimRects that are there only while their row is On.
 Plan.OPTIONAL_SLIM = {
     ["resting mark"] = true, ["pvp mark"] = true, ["target pvp mark"] = true, ["pet happiness"] = true,
     ["combo points"] = true, ["raid marker"] = true, ["quest boss mark"] = true, ["druid mana"] = true,
-    ["target debuffs"] = true,
+    ["target debuffs"] = true, ["combo gems"] = true, ["kind mark"] = true,
 }
 
 function Plan.SlimRects(v)
-    local S = Plan.SLIM
+    local S = Plan.SlimSize() -- 0.25.0: the taller bars while Text at 16 is On
     local l, r, b, t = S.x, S.x + S.w, S.y, S.y + S.h
     local row = t + S.small.gap
     local petBoxes = row + S.small.h + S.boxes.gap
@@ -1037,10 +1156,18 @@ function Plan.SlimRects(v)
     -- 0.24.0: the marks, each only while its row is On (Plan.MARKS).
     local M, mid, smallMid = Plan.MARKS, (b + t) / 2, row + S.small.h / 2
     local function centred(left, w, h, y) return { left, y - h / 2, left + w, y + h / 2 } end
+    local B, marks16 = Plan.B25, Plan.B25On("b25Marks")
     if Plan.MarkOn("b24PvP") then
-        out["pvp mark"] = centred(-l + R.gap + R.w + M.gap, M.pvp.w, M.pvp.h, mid)
-        local cast = out["cast bar"]
-        out["target pvp mark"] = centred(r + M.targetPvp.gap, M.targetPvp.w, M.targetPvp.h, (cast[2] + cast[4]) / 2)
+        local P = marks16 and B.pvp or M.pvp
+        out["pvp mark"] = centred(-l + R.gap + R.w + M.gap, P.w, P.h, mid)
+        if marks16 then
+            -- 0.25.0: beside the quest-boss mark, on its outer side, centred on the bar.
+            local T = B.targetPvp
+            out["target pvp mark"] = centred(r + M.marker.gap + M.marker.size + T.gap, T.w, T.h, mid)
+        else
+            local cast = out["cast bar"]
+            out["target pvp mark"] = centred(r + M.targetPvp.gap, M.targetPvp.w, M.targetPvp.h, (cast[2] + cast[4]) / 2)
+        end
     end
     if Plan.MarkOn("b24Happy") then
         out["pet happiness"] = centred(-r + S.small.w + M.gap, M.happy.w, M.happy.h, smallMid)
@@ -1048,7 +1175,13 @@ function Plan.SlimRects(v)
     if Plan.MarkOn("b24States") then
         out["druid mana"] = { -r, b - M.mana.gap - M.mana.h, -l, b - M.mana.gap }
     end
-    if Plan.MarkOn("b24Combo") then
+    if marks16 then
+        -- 0.25.0: the gems in the strip above the target bar, from its inner end, in place of the
+        -- combo points; the dragon past that end, centred on the bar.
+        local C, K = B.combo, B.kind
+        out["combo gems"] = { l, t + C.gap, l + (C.n - 1) * C.step + C.size, t + C.gap + C.size }
+        out["kind mark"] = centred(l - K.gap - K.w, K.w, K.h, mid)
+    elseif Plan.MarkOn("b24Combo") then
         local C = M.combo
         local w = (C.n - 1) * C.step + C.size
         out["combo points"] = centred(l - C.gap - w, w, C.size, mid)
@@ -1058,7 +1191,13 @@ function Plan.SlimRects(v)
         out["quest boss mark"] = centred(r + K.gap, K.size, K.size, mid)
         out["raid marker"] = centred(r + K.gap, K.size, K.size, smallMid)
     end
-    if Plan.MarkOn("b24Debuffs") then
+    if Plan.B25On("b25Debuffs") then
+        -- 0.25.0: one row of bigger icons, over the combo strip (its numbers count with Marks at
+        -- 16 Off too, so the row does not move when that row changes).
+        local D = B.debuffs
+        local left, bottom = Plan.DebuffSpot(l, t, row + S.small.h, S)
+        out["target debuffs"] = { left, bottom, left + D.perRow * D.size + (D.perRow - 1) * D.gap, bottom + D.size }
+    elseif Plan.MarkOn("b24Debuffs") then
         local D, room = M.debuffs, out["target boxes room"]
         local rows = (Plan.TimersActive(v) and Plan.TimersSide(v) == 1) and 1 or D.rows
         out["target debuffs"] = { room[1], room[2], room[1] + D.perRow * D.size + (D.perRow - 1) * D.gap,
@@ -1179,7 +1318,9 @@ function Plan.TimersActive(v)
 end
 
 -- The side of the buff timer bars for v (the row b22BarsSide): 0 left, by your name; 1 right.
+-- 0.25.0: always 0 while the timers stand by side (Plan.TimersBySide).
 function Plan.TimersSide(v)
+    if Plan.TimersBySide() then return 0 end
     return type(v) == "table" and v.b22BarsSide == 1 and 1 or 0
 end
 
@@ -1212,6 +1353,31 @@ function Plan.TimerSpots(v)
             rect = { right - w - half, y, right - half, y + icon },
             settings = { IconSize = stored, IconLimit = limit, IconPadding = pad, Orientation = C.horizontal,
                 IconDirection = C.rightward } }
+    end
+    if Plan.TimersBySide() then
+        -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs; spec item 3): the large icons above the target
+        -- bar, at your debuffs' spot (one room for both while the debuff mode is Auto or Off; one
+        -- row higher while it is On), and the small icons under the teammate boxes, never longer
+        -- than the four boxes. Both from a left point, growing right.
+        local B, size = Plan.B25, Plan.SlimSize()
+        local tb, tot = slim["target bar"], slim["target of target bar"]
+        local dl, db = Plan.DebuffSpot(tb[1], tb[4], tot[4], size)
+        if Plan.DebuffMode(v) == 1 then db = db + B.debuffs.size + B.debuffs.up end
+        local T, team = B.timers, B.team
+        local teamW = 4 * team.w + 3 * team.gap
+        for _, name in ipairs({ "Essential", "Utility" }) do
+            local icon, pad = C.icon[name] * s, C.pad.icons
+            local x, y, limit = half + dl, db, C.limit[name]
+            if name == "Utility" then
+                x, y = T.utilityLeft, T.utilityBottom
+                limit = math.min(limit, math.floor((teamW + pad) / (icon + pad) + 1e-9))
+            end
+            local w = limit * icon + (limit - 1) * pad
+            local e = out[name]
+            e.point, e.x, e.y, e.limit = "BOTTOMLEFT", x, y, limit
+            e.rect = { x - half, y, x - half + w, y + icon }
+            e.settings.IconLimit = limit
+        end
     end
     local e = out.Essential.rect
     out.room = { e[1], e[4], e[3], e[4] + (e[4] - e[2]) }
@@ -1347,8 +1513,11 @@ function Plan.Pending(opts)
     for _, def in ipairs(Plan.ARRANGE) do
         -- 0.22.0: the timer pieces only while they are placed (Plan.TimersActive), the cast bar
         -- and the focus frame only while they are in the layout (Plan.MoreActive).
+        -- 0.25.0: a piece listed only in a party, only then (the teammate boxes are live pieces,
+        -- so none of them waits for Apply today).
         if def.kind == "apply" and (def.when ~= "timers" or Plan.TimersActive(opts))
-            and (def.when ~= "more" or Plan.MoreActive(opts, def.key)) then
+            and (def.when ~= "more" or Plan.MoreActive(opts, def.key))
+            and (def.when ~= "party" or Plan.TeamShown(opts)) then
             local dx, dy = Plan.Moved(type(opts) == "table" and opts or { arrange = 0 }, def.key)
             local w = written[def.key]
             local wx = type(w) == "table" and type(w.x) == "number" and w.x or 0
@@ -1511,14 +1680,40 @@ function Plan.Rects(v)
         -- 0.24.0 (row b24Debuffs): your debuffs fill the room kept for the target's boxes, so it
         -- is not listed twice. Plan.SlimRects keeps it (Plan.TimerSpots reads it).
         if Plan.MarkOn("b24Debuffs") then r["target boxes room"] = nil end
-        local tip = Plan.SLIM.tooltip
-        r.tooltip = { W / 2 + tip.x - TOOLTIP.w, tip.y, W / 2 + tip.x, tip.y + TOOLTIP.h }
+        local tipX, tipY = Plan.TooltipSpot() -- 0.25.0: lower with Text at 16
+        r.tooltip = { W / 2 + tipX - TOOLTIP.w, tipY, W / 2 + tipX, tipY + TOOLTIP.h }
     end
     -- 0.22.0 (row b22Timers): the game's four timer pieces and the room over the large icons.
     local cdm = Plan.TimerSpots(v)
     if cdm then
         for _, name in ipairs(Plan.CDM.order) do r[Plan.CDM.names[name]] = cdm[name].rect end
         r["large timer icons room"] = cdm.room
+    end
+    -- 0.25.0: the new pieces, each only while its row is On.
+    local B = Plan.B25
+    if Plan.TeamShown(v) then
+        -- Row b25Party: the four teammate boxes from the left edge, each its own live piece (its
+        -- offset added here, as for the other live pieces).
+        local T = B.team
+        for i = 1, 4 do
+            local name = "teammate " .. i
+            local dx, dy = Plan.Moved(v, name)
+            local tl = -W / 2 + T.left + (i - 1) * (T.w + T.gap) + dx
+            r[name] = { tl, T.bottom + dy, tl + T.w, T.bottom + T.h + dy }
+        end
+    end
+    if Plan.RaidShown(v) then
+        -- Row b25Raid: the game's raid frames in the top left corner. The controls reminder hides
+        -- in a raid (spec item 2), so its box is not listed.
+        local Q = B.raid
+        r["raid corner"] = { -W / 2 + Q.left, H - Q.top - Q.h, -W / 2 + Q.left + Q.w, H - Q.top }
+        r["hint box"] = nil
+    end
+    if Plan.B25On("b25Quests") then
+        -- Row b25Quests: the game's quest list is off; our quest timer at its old top right.
+        local Q = B.questTimer
+        r["quest tracker"] = nil
+        r["quest timer"] = { tr - Q.w, H + TRACKER.y - Q.h, tr, H + TRACKER.y }
     end
     -- 0.22.0 (row b22More): the cast bar and the focus frame, where the preset has them.
     for _, key in ipairs(Plan.MORE.order) do
@@ -1539,6 +1734,14 @@ function Plan.Rects(v)
                 end
             end
         end
+    end
+    -- 0.25.0: the large timer icons and your debuffs share one room (the debuff mode Auto or Off,
+    -- nothing moved apart in Arrange): listed once, as your debuffs.
+    local e, d = r["large timer icons"], r["target debuffs"]
+    if e and d and Plan.DebuffMode(v) ~= 1 then
+        local same = true
+        for i = 1, 4 do if math.abs(e[i] - d[i]) > 1e-9 then same = false end end
+        if same then r["large timer icons"] = nil end
     end
     return r
 end
@@ -1651,7 +1854,8 @@ function Plan.Pieces(opts)
     -- when the game has no such system. 0.17.0: in the bottom right corner while the slim
     -- bars are on (Plan.SLIM.tooltip).
     if o.slim == 1 then
-        add("HudTooltip", nil, Spot("BOTTOMRIGHT", "BOTTOMRIGHT", Plan.SLIM.tooltip.x, Plan.SLIM.tooltip.y), nil, "tooltip")
+        local tipX, tipY = Plan.TooltipSpot() -- 0.25.0: lower with Text at 16
+        add("HudTooltip", nil, Spot("BOTTOMRIGHT", "BOTTOMRIGHT", tipX, tipY), nil, "tooltip")
     else
         add("HudTooltip", nil, Spot("BOTTOMRIGHT", "BOTTOMRIGHT", rise.tipX, rise.tipY), nil, "tooltip")
     end
@@ -3091,6 +3295,7 @@ Snap.View = function()
     view.slim = (Snap.slimOn == true or (Snap.slimOn == nil and opts.slim == 1)) and 1 or 0
     view.b22BarsSide = opts.b22BarsSide -- 0.22.0: the side of the game's buff timer bars
     view.b22MoreAlone = opts.b22MoreAlone -- 0.22.0: the pieces of the row b22More left alone
+    view.debuffMode = opts.debuffMode -- 0.25.0: where the large timer icons stand (Plan.DebuffMode)
     -- Our spell pictures are off (FaceBars.lua says why): no panel is drawn.
     view.faceOff = FaceStatus() ~= nil and true or nil
     if Snap.arrangeOn and not Snap.arrangeStarted then
@@ -3960,6 +4165,12 @@ local REWRITES = {
     b22More = function(p) return p.system == "CastBar" or (p.system == "UnitFrame" and p.index == "Focus") end,
     -- 0.19.0, Map look: the map (its size and spot) and the three swing timers (14 up with Square).
     mapLook = function(p) return p.system == "Minimap" or p.system == "SwingTimer" end,
+    -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs): the game's timers, by side while any is On.
+    b25Timers = function(p) return p.system == "CooldownViewer" end,
+    b25Party = function(p) return p.system == "CooldownViewer" end,
+    b25Debuffs = function(p) return p.system == "CooldownViewer" end,
+    -- 0.25.0 (row b25Text): the tooltip, lower, and the large icons, which stand over the taller bars.
+    b25Text = function(p) return p.system == "HudTooltip" or p.system == "CooldownViewer" end,
 }
 
 -- 0.22.0 (rows b22Timers and b22BarsSide, spec item 8): the game's timers in our layout. On a
@@ -4660,6 +4871,26 @@ do
     end
     local batchRows = PE.Batch
     batchRows.Listen("b22Timers", function() Snap.TimersRow("b22Timers") end)
+    -- 0.25.0: the timers by side while any of three rows is On; only the first one On, or the
+    -- last one Off, moves them.
+    for _, key in ipairs({ "b25Timers", "b25Party", "b25Debuffs" }) do
+        batchRows.Listen(key, function()
+            local others = 0
+            for _, other in ipairs({ "b25Timers", "b25Party", "b25Debuffs" }) do
+                if other ~= key and Plan.B25On(other) then others = others + 1 end
+            end
+            if others == 0 then Snap.TimersRow(key) end
+        end)
+    end
+    -- 0.25.0 (row b25Text, counts from the reload): the tooltip's corner and the large icons are
+    -- written again while Slim bars are On.
+    batchRows.Listen("b25Text", function()
+        local o = mod.opts
+        if type(o) ~= "table" or Fill(o).slim ~= 1 then return end
+        if Snap.RewritePieces(REWRITES.b25Text, "b25Text") and PE.debugOn then
+            PE:Debug("ctrlLayout", "text at 16: the tooltip and the timers are written again; they follow the next reload")
+        end
+    end)
     -- 0.22.0 (spec item 7): the cast bar and the focus frame join the layout, or are put back.
     batchRows.Listen("b22More", function() Snap.MoreRow() end)
     -- 0.22.0 (spec item 6): the game's target frame higher while Slim bars are On.
@@ -4710,6 +4941,17 @@ do
         { label = "Turn all off", action = function() PE.Batch.SetAll(false, PE.Batch.ROWS24) mod:RefreshPanel() end },
     } }
     for _, row in ipairs(PE.Batch.ROWS24) do
+        local key = row.key
+        OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
+            OnChange = function() PE.Batch.Changed(key) end }
+    end
+    -- 0.25.0 (Batch.lua): nine more rows, under their own heading, with their own Turn all.
+    OPTIONS[#OPTIONS + 1] = { heading = PE.Batch.VERSION25, always = true }
+    OPTIONS[#OPTIONS + 1] = { label = "Everything in " .. PE.Batch.VERSION25, always = true, buttons = {
+        { label = "Turn all on", action = function() PE.Batch.SetAll(true, PE.Batch.ROWS25) mod:RefreshPanel() end },
+        { label = "Turn all off", action = function() PE.Batch.SetAll(false, PE.Batch.ROWS25) mod:RefreshPanel() end },
+    } }
+    for _, row in ipairs(PE.Batch.ROWS25) do
         local key = row.key
         OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
             OnChange = function() PE.Batch.Changed(key) end }
@@ -4801,6 +5043,7 @@ for _, row in ipairs(PE.Batch.ROWS) do defaults[row.key] = 0 end
 defaults.b22BarsSide = 0
 for _, row in ipairs(PE.Batch.ROWS23) do defaults[row.key] = 0 end -- 0.23.0 rows, all Off
 for _, row in ipairs(PE.Batch.ROWS24) do defaults[row.key] = 0 end -- 0.24.0 rows, all Off
+for _, row in ipairs(PE.Batch.ROWS25) do defaults[row.key] = 0 end -- 0.25.0 rows, all Off
 -- (opts.prevs, 0.11.1's entries by character name, is only read: Migrate. Each
 -- character's entry now lives in its own saved file, PE.charDB.ctrlLayoutPrev.)
 

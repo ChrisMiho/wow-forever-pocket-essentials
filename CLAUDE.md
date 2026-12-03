@@ -30,7 +30,7 @@
 - Reusable procedures (API checks, offline harness, device-test handoff, CurseForge release) come from the `wow-addon-skills` plugin: https://github.com/ChrisMiho/wow-addon-skills
 
 # Gotchas
-- The client's internal name is "Camelot".
+- The game is World of Warcraft: Forever, its own client (internal name "Camelot"), not retail Midnight and not Classic Era. Its UI shares code with Midnight, but art, options and behaviour can differ. Web guides, addon pages and screenshots for Midnight or Classic are hints only; check facts in the `forever` branch of wow-ui-source or on the device.
 - The QuestieDB folder name must stay exactly `QuestieDB`.
 - There is no game client off the device, so tests prove logic, not behaviour.
 - The owner is a player, not an addon developer. Explain in plain language.

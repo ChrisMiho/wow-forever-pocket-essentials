@@ -304,6 +304,7 @@ local function DebugSessionStart()
         PE:Debug("core", PE.Batch.Line())
         PE:Debug("core", PE.Batch.Line23())
         DebugBatchLine(PE.Batch.Line24())
+        DebugBatchLine(PE.Batch.Line25())
     end
 end
 
@@ -336,6 +337,7 @@ function PE:SetDebug(on)
             PE:Debug("core", PE.Batch.Line())
             PE:Debug("core", PE.Batch.Line23())
             DebugBatchLine(PE.Batch.Line24())
+            DebugBatchLine(PE.Batch.Line25())
         end
     end
     self:RefreshSettings()

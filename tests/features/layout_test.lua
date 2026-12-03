@@ -1426,6 +1426,10 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         "Elite, rare and level colour", "PvP flag", "Raid marker, quest boss, Dead", "Cast bar icon and shield",
         "Pet power and attacking", "Totems", "In combat and other states", "Your debuffs on the target",
         "The game's bars above the map (reload)", "Step aside without the Gamepad UI",
+        -- 0.25.0 (Batch.lua): the next heading and its nine rows, all Off
+        "heading 0.25.0", "Everything in 0.25.0", "Teammate boxes", "Raid frames in the top corner", "Timers by side",
+        "Your debuffs: bigger, with numbers", "Quest list off, quest timer", "Map size", "Text at 16 (reload)",
+        "Marks at 16 (reload)", "Chat in a fight",
         "Mark a test section", "Save a snapshot" })
     eq(list[1].key, "panelSize")
     local n = list[1].number
@@ -1602,8 +1606,13 @@ test("layout: the settings window's Controller tab draws the rows while on, and 
     for _, label in ipairs({ "Spell panel size", "Ranged timer", "Main hand timer", "Off hand timer", "Rebuild the layout" }) do
         check(texts[label], "no row " .. label)
     end
-    for _, gone in ipairs({ "Main bar", "Map size", "Player and target frames", "Spell button size", "Swing timers" }) do
+    for _, gone in ipairs({ "Main bar", "Player and target frames", "Spell button size", "Swing timers" }) do
         check(not texts[gone], "a removed row is drawn: " .. gone)
+    end
+    -- 0.25.0: "Map size" is a batch row's name again (b25Map, On or Off); the old row of 60, 70 or
+    -- 80% is still gone.
+    for _, o in ipairs(PE:GetModule("ctrlLayout").options) do
+        if o.label == "Map size" then eq(o.key, "b25Map", "a removed row is drawn: Map size") end
     end
     check(buttons["Start over"], "no Start over button")
     check(buttons["Always"], "no Always button")
@@ -7115,8 +7124,8 @@ test("marks 0.24: each mark's rectangle at its spot", function()
         { 4, { w = 15, h = 15 }, { w = 12, h = 12, gap = 5 }, { w = 17, h = 17 }, { n = 5, size = 8, step = 10, gap = 5 },
           { size = 17, gap = 5 }, { h = 4, gap = 2 }, { size = 21, gap = 2, perRow = 6, rows = 2 }, { n = 4, size = 17, gap = 2 },
           { h = 3 }, { thin = 2, thick = 3 }, { w = 160, h = 45 } })
-    eq(M24.names(Plan.OPTIONAL_SLIM), { "combo points", "druid mana", "pet happiness", "pvp mark", "quest boss mark",
-        "raid marker", "resting mark", "target debuffs", "target pvp mark" })
+    eq(M24.names(Plan.OPTIONAL_SLIM), { "combo gems", "combo points", "druid mana", "kind mark", "pet happiness", "pvp mark",
+        "quest boss mark", "raid marker", "resting mark", "target debuffs", "target pvp mark" }) -- 0.25.0: the gems and the dragon
     eq(Plan.MarkOn("b24Combo"), true)
     PE.db.options.ctrlLayout.b24Combo = 0
     eq(Plan.MarkOn("b24Combo"), false)
@@ -7492,6 +7501,364 @@ test("layout 0.24: switch-off with ours active, nothing remembered found and no 
     end
     eq(out, { 'layout off: remembered "Mine" (type 2, preset none), none found, no Gamepad preset, nothing set' })
     eq(#c2:callsTo("C_EditMode.SetActiveLayout"), 0, "a layout was set")
+end)
+
+---------------------------------------------------------------------------
+-- 0.25.0 (spec 2026-12-03-0.25.0-layout.md, plan Task 0): every new spot. Each new rectangle is in
+-- Plan.SlimRects or Plan.Rects only while its row is On; the overlap check covers them all at
+-- once (the plan's Review Focus 1). Numbers at 100% with the built-in arrangement (the target
+-- bar 236 to 516 across, its bottom 125 up; the screen 1365.33 by 768).
+---------------------------------------------------------------------------
+local B25 = { LEFT = -1365.33 / 2, TOP = 768 }
+
+-- A client with every 0.22.0, 0.23.0 and 0.24.0 row On and every 0.25.0 row set to `rows25`.
+function B25.client(rows25)
+    local rows = {}
+    local _, _, PE0 = T23.plan({})
+    for _, list in ipairs({ "ROWS", "ROWS23", "ROWS24" }) do
+        for _, r in ipairs(PE0.Batch[list]) do rows[r.key] = 1 end
+    end
+    for _, r in ipairs(PE0.Batch.ROWS25) do rows[r.key] = rows25 end
+    return T23.plan(rows)
+end
+
+function B25.nearRect(got, want, what)
+    check(type(got) == "table", what .. ": no rectangle")
+    for i = 1, 4 do near(got[i], want[i], what .. " " .. i) end
+end
+
+-- The overlapping pairs Arrange warns about (the rooms left out, Arrange.lua IsRoom).
+function B25.warnedPairs(rects, Plan)
+    local out = {}
+    for k in pairs(M24.pairs(rects, Plan)) do if M24.warned(k) then out[k] = true end end
+    return out
+end
+
+test("0.25 spots: rows Off, Plan.SlimRects and Plan.Rects are 0.24.0's", function()
+    local Plan, c, PE = M24.client(1)
+    eq(Plan.B25On("b25Party"), false)
+    for _, rows24 in ipairs({ 0, 1 }) do
+        M24.set(PE, "ROWS24", rows24)
+        for _, size in ipairs(T23.SIZES) do
+            for _, side in ipairs({ 0, 1 }) do
+                for _, look in ipairs({ 0, 1 }) do
+                    for _, group in ipairs({ "none", "party", "raid" }) do
+                        local what = "0.24.0 rows " .. rows24 .. ", " .. size .. "% side " .. side .. " look " .. look .. " " .. group
+                        local o = TM.opts(size, side, { mapLook = look, group = group ~= "none" and group or nil })
+                        o.charOffsets = { ["player bar"] = { x = 6, y = 4 }, ["target bar"] = { x = -6, y = 4 } }
+                        for _, r in ipairs(PE.Batch.ROWS25) do PE.db.options.ctrlLayout[r.key] = nil end
+                        local slim, all = Plan.SlimRects(o), Plan.Rects(o)
+                        M24.set(PE, "ROWS25", 0)
+                        eq(Plan.SlimRects(o), slim, what .. ": SlimRects")
+                        eq(Plan.Rects(o), all, what .. ": Rects")
+                        for _, name in ipairs({ "combo gems", "kind mark", "teammate 1", "teammate 4", "raid corner", "quest timer" }) do
+                            eq(all[name], nil, what .. ": " .. name)
+                        end
+                        check(all["quest tracker"] ~= nil, what .. ": no quest tracker")
+                    end
+                end
+            end
+        end
+    end
+    eq(Plan.SlimSize(), Plan.SLIM, "the slim bars' sizes with Text at 16 Off")
+    c:assertClean()
+end)
+
+test("0.25 spots: each new rectangle at its spot", function()
+    local Plan, c, PE = T23.plan({ b24PvP = 1, b24Marks = 1, b24Combo = 1 })
+    local B = Plan.B25
+    eq(B.bars, { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 }, small = { w = 136, h = 22, gap = 3 } })
+    eq(B.text, { bar = 16, small = 16, cast = 16, rest = 16, count = 16 })
+    eq(B.combo, { n = 5, size = 16, step = 18, gap = 3 })
+    eq(B.kind, { w = 20, h = 16, gap = 3 })
+    eq({ B.pvp, B.targetPvp, B.castIcon, B.edge }, { { w = 16, h = 16 }, { w = 16, h = 16, gap = 3 }, 18, { big = 3, small = 2 } })
+    eq(B.debuffs, { size = 40, gap = 2, perRow = 6, up = 4 })
+    eq(B.team, { w = 66, h = 62, gap = 4, left = 17, bottom = 37 })
+    eq(B.raid, { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36 })
+    eq(B.timers, { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 })
+    eq(B.map, { min = 50, max = 200, step = 10 })
+    eq(B.questTimer, { w = 150, h = 24 })
+    eq(B.tooltipDown, 6)
+    M24.set(PE, "ROWS25", 1)
+    PE.db.options.ctrlLayout.b25Text = 0
+    eq(Plan.B25On("b25Party"), true)
+    eq(Plan.B25On("b25Text"), false)
+    local party = Plan.Rects({ slim = 1, hints = 1, group = "party" })
+    -- Combo gems: 4 x 18 + 16 = 88 wide, 3 over the target bar's top (153), from its left end.
+    eq(party["combo gems"], { 236, 156, 324, 172 })
+    eq(party["combo points"], nil, "the gems take the combo points' place")
+    -- The dragon: its right edge 3 left of the target bar, centred on the bar (139).
+    eq(party["kind mark"], { 213, 131, 233, 147 })
+    -- Your debuffs: 6 x 40 + 5 x 2 = 250 by 40, 4 over the combo strip's top (172).
+    eq(party["target debuffs"], { 236, 176, 486, 216 })
+    -- The target's PvP mark: 3 right of the quest boss mark (521 to 538), centred on the bar.
+    eq(party["quest boss mark"], { 521, 130.5, 538, 147.5 })
+    eq(party["target pvp mark"], { 541, 131, 557, 147 })
+    -- Yours: 16 now, where the 15 was.
+    eq(party["pvp mark"], { -202, 131, -186, 147 })
+    -- The four teammate boxes: 17 from the left edge, 70 apart, 37 up, 66 by 62.
+    for i = 1, 4 do
+        local l = B25.LEFT + 17 + (i - 1) * 70
+        B25.nearRect(party["teammate " .. i], { l, 37, l + 66, 99 }, "teammate " .. i)
+    end
+    eq(party["raid corner"], nil, "no raid corner in a party")
+    -- The quest timer at the quest list's old top right, and the list gone.
+    B25.nearRect(party["quest timer"], { 682.665 - 5 - 150, 739, 682.665 - 5, 763 }, "quest timer")
+    eq(party["quest tracker"], nil, "the quest list is off")
+    check(party["hint box"] ~= nil, "the hint box is there out of a raid")
+    -- In a raid: the corner, 7 from the top left, 376 by 188, and no teammate box; the controls
+    -- reminder hides there (spec item 2).
+    local raid = Plan.Rects({ slim = 1, hints = 1, group = "raid" })
+    B25.nearRect(raid["raid corner"], { B25.LEFT + 7, 573, B25.LEFT + 383, 761 }, "raid corner")
+    for i = 1, 4 do eq(raid["teammate " .. i], nil, "a teammate box in a raid") end
+    eq(raid["hint box"], nil, "the hint box in a raid")
+    -- Alone: neither.
+    local alone = Plan.Rects({ slim = 1, hints = 1 })
+    eq({ alone["teammate 1"], alone["raid corner"] }, {}, "alone")
+    -- Each row alone brings its own.
+    for row, names in pairs({ b25Party = { "teammate 1" }, b25Raid = { "raid corner" }, b25Quests = { "quest timer" },
+        b25Debuffs = { "target debuffs" }, b25Marks = { "combo gems", "kind mark" } }) do
+        M24.set(PE, "ROWS25", 0)
+        local before = { party = Plan.Rects({ slim = 1, group = "party" }), raid = Plan.Rects({ slim = 1, group = "raid" }) }
+        PE.db.options.ctrlLayout[row] = 1
+        for _, name in ipairs(names) do
+            local where = name == "raid corner" and "raid" or "party"
+            local got = Plan.Rects({ slim = 1, group = where })[name]
+            check(got ~= nil, row .. ": no " .. name)
+            check(name == "target debuffs" or before[where][name] == nil, row .. ": " .. name .. " with the row Off")
+        end
+    end
+    -- Your debuffs keep the combo strip's numbers with Marks at 16 Off, and stand there without
+    -- the 0.24.0 row.
+    M24.set(PE, "ROWS25", 0)
+    PE.db.options.ctrlLayout.b25Debuffs = 1
+    eq(Plan.SlimRects()["target debuffs"], { 236, 176, 486, 216 })
+    eq(Plan.SlimRects()["combo points"], { 183, 135, 231, 143 }, "the 0.24.0 combo points with Marks at 16 Off")
+    -- Without Slim bars there is no slim mark at all; the corner pieces stay.
+    M24.set(PE, "ROWS25", 1)
+    local noSlim = Plan.Rects({ slim = 0, group = "party" })
+    eq({ noSlim["combo gems"], noSlim["kind mark"], noSlim["target debuffs"] }, {})
+    check(noSlim["teammate 1"] ~= nil and noSlim["quest timer"] ~= nil, "the teammate boxes and the quest timer")
+    c:assertClean()
+end)
+
+test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks above rise with them", function()
+    local Plan, c, PE = T23.plan({ b24PvP = 1, b24Marks = 1, b24Happy = 1, b24Debuffs = 1, b24States = 1, b25Text = 1 })
+    eq(Plan.B25On("b25Text"), true)
+    local S = Plan.SlimSize()
+    eq({ S.x, S.y, S.w, S.h, S.health, S.power }, { 218, 141, 280, 34, 25, 7 })
+    eq({ S.cast, S.small, S.boxes, S.tooltip }, { { h = 18, gap = 2 }, { w = 136, h = 22, gap = 3 }, Plan.SLIM.boxes, Plan.SLIM.tooltip })
+    eq(Plan.SLIM.h, 28, "Plan.SLIM itself is unchanged")
+    local r = Plan.SlimRects()
+    eq(r["player bar"], { -516, 125, -236, 159 })
+    eq(r["target bar"], { 236, 125, 516, 159 })
+    eq(r["cast bar"], { 236, 105, 516, 123 })
+    eq(r["pet bar"], { -516, 162, -380, 184 })
+    eq(r["target of target bar"], { 380, 162, 516, 184 })
+    eq(r["pet boxes room"], { -516, 187, -236, 208 })
+    eq(r["target boxes room"], { 236, 162, 376, 183 })
+    -- The marks above the bars rise with them; those level with a bar stay centred on it.
+    eq(r["raid marker"], { 521, 164.5, 538, 181.5 })
+    eq(r["pet happiness"], { -376, 164.5, -359, 181.5 })
+    eq(r["quest boss mark"], { 521, 133.5, 538, 150.5 })
+    eq(r["target debuffs"], { 236, 162, 372, 206 }, "the 0.24.0 debuffs in the room")
+    -- Nothing else changes: the zzz's room and the druid's mana.
+    eq(r["resting mark"], { -232, 125, -206, 153 })
+    eq(r["druid mana"], { -516, 119, -236, 123 })
+    -- With the marks and the debuffs of 0.25.0 too.
+    PE.db.options.ctrlLayout.b25Marks, PE.db.options.ctrlLayout.b25Debuffs = 1, 1
+    r = Plan.SlimRects()
+    eq(r["combo gems"], { 236, 162, 324, 178 })
+    eq(r["kind mark"], { 213, 134, 233, 150 })
+    eq(r["target pvp mark"], { 541, 134, 557, 150 })
+    -- Your debuffs 3 over the target of target bar's top (184), as wide as six icons reach.
+    eq(r["target debuffs"], { 236, 187, 486, 227 })
+    -- Plan.Rects lists the same.
+    local all = Plan.Rects({ slim = 1 })
+    for _, name in ipairs({ "player bar", "cast bar", "pet bar", "combo gems", "target debuffs" }) do eq(all[name], r[name], name) end
+    -- The tooltip's corner 6 lower, so the taller cast bar (bottom 105) stays clear of its top.
+    eq({ Plan.TooltipSpot() }, { -10, 4 })
+    eq(all.tooltip[2], 4)
+    eq(all.tooltip[4], 104)
+    check(all.tooltip[4] < all["cast bar"][2], "the tooltip reaches the cast bar")
+    local tip = piece(Plan.Pieces({ slim = 1 }), "HudTooltip", nil)
+    eq({ tip.anchor.point, tip.anchor.x, tip.anchor.y }, { "BOTTOMRIGHT", -10, 4 })
+    -- Off again: 0.24.0's bars and tooltip.
+    PE.db.options.ctrlLayout.b25Text = 0
+    eq(Plan.SlimRects()["player bar"], { -516, 125, -236, 153 })
+    eq(Plan.SlimSize(), Plan.SLIM)
+    eq({ Plan.TooltipSpot() }, { -10, 10 })
+    eq(piece(Plan.Pieces({ slim = 1 }), "HudTooltip", nil).anchor.y, 10)
+    c:assertClean()
+end)
+
+test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap at 110% or 120% is one Arrange reports", function()
+    local Plan, c, PE = B25.client(1)
+    local checked, bad = 0, {}
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            for _, look in ipairs({ 0, 1 }) do
+                for _, group in ipairs({ "party", "raid" }) do
+                    local what = size .. "% side " .. side .. " look " .. look .. " " .. group
+                    local o = TM.opts(size, side, { mapLook = look, group = group })
+                    M24.set(PE, "ROWS25", 1)
+                    local on = Plan.Rects(o)
+                    M24.set(PE, "ROWS25", 0)
+                    local off = Plan.Rects(o)
+                    -- At 100% and under nothing new may overlap (the rooms too); at 110% and 120% an
+                    -- overlap is allowed only where Arrange's warning names it (not a room).
+                    for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
+                        if size <= 100 then
+                            bad[#bad + 1] = what .. ": new overlap " .. pair
+                        elseif not M24.warned(pair) then
+                            bad[#bad + 1] = what .. ": " .. pair .. ", which Arrange does not warn about"
+                        end
+                    end
+                    for name, q in pairs(on) do
+                        if not off[name] then
+                            check(M24.inside(Plan, q), what .. ": " .. name .. " is off the screen")
+                            checked = checked + 1
+                        end
+                    end
+                    for _, name in ipairs({ "combo gems", "kind mark", "quest timer", group == "party" and "teammate 1" or "raid corner" }) do
+                        check(on[name] ~= nil, what .. ": no " .. name)
+                    end
+                end
+            end
+        end
+    end
+    check(#bad == 0, table.concat(bad, "\n"))
+    check(checked >= 40 * 5, "too few new rectangles checked: " .. checked)
+    c:assertClean()
+end)
+
+test("0.25 spots: each teammate box moves on its own in Arrange", function()
+    local Plan, c, PE = T23.plan({ b25Party = 1 })
+    for i = 1, 4 do
+        local def = Plan.ARRANGE_BY["teammate " .. i]
+        check(def ~= nil, "no piece teammate " .. i)
+        eq({ def.kind, def.when, def.rects, def.twin }, { "live", "party", { "teammate " .. i } }, "teammate " .. i)
+        eq({ Plan.Base(def.key) }, { 0, 0 }, "no built-in amount")
+    end
+    -- Listed in Arrange only in a party with the row On.
+    eq(Plan.TeamShown({ group = "party" }), true)
+    eq(Plan.TeamShown({ group = "raid" }), false)
+    eq(Plan.TeamShown({}), false)
+    eq(Plan.TeamShown(nil), false)
+    PE.db.options.ctrlLayout.b25Party = 0
+    eq(Plan.TeamShown({ group = "party" }), false)
+    PE.db.options.ctrlLayout.b25Party = 1
+    local base = Plan.Rects(TM.opts(100, 0, { group = "party" }))
+    for i = 1, 4 do
+        local o = TM.opts(100, 0, { group = "party" })
+        o.charOffsets = { ["teammate " .. i] = { x = 10, y = -6 } }
+        local got = Plan.Rects(o)
+        for name, q in pairs(base) do
+            if name == "teammate " .. i then
+                B25.nearRect(got[name], { q[1] + 10, q[2] - 6, q[3] + 10, q[4] - 6 }, "teammate " .. i .. " moved")
+            else
+                eq(got[name], q, "teammate " .. i .. " moved " .. name)
+            end
+        end
+    end
+    -- Arrange Off: the saved offset counts for nothing.
+    local o = TM.opts(100, 0, { group = "party", arrange = 0 })
+    o.charOffsets = { ["teammate 1"] = { x = 10, y = -6 } }
+    eq(Plan.Rects(o)["teammate 1"], base["teammate 1"])
+    -- A live piece: never waiting for Apply.
+    eq(Plan.Pending({ arrange = 1, offsets = {}, charOffsets = { ["teammate 1"] = { x = 10, y = 0 } }, group = "party" }),
+        Plan.Pending({ arrange = 1, offsets = {}, charOffsets = {}, group = "party" }))
+    c:assertClean()
+end)
+
+test("0.25 timers: by side with Timers by side, Teammate boxes or Your debuffs bigger alone", function()
+    local Plan, c, PE = T23.plan({ b22Timers = 1 })
+    -- None of the three On: the 0.23.0 spots.
+    local before = { [0] = Plan.TimerSpots(TM.opts(100, 0)), [1] = Plan.TimerSpots(TM.opts(100, 1)) }
+    eq(before[1].Essential.point, "BOTTOMRIGHT")
+    eq(Plan.TimersBySide(), false)
+    for _, row in ipairs({ "b25Timers", "b25Party", "b25Debuffs" }) do
+        M24.set(PE, "ROWS25", 0)
+        PE.db.options.ctrlLayout[row] = 1
+        eq(Plan.TimersBySide(), true, row)
+        for _, side in ipairs({ 0, 1 }) do
+            local what = row .. " side " .. side
+            local o = TM.opts(100, side)
+            local cdm = Plan.TimerSpots(o)
+            -- The large icons at your debuffs' spot: from the target bar's left, 176 up.
+            local e = cdm.Essential
+            eq({ e.point, e.y, e.limit, e.settings.IconLimit }, { "BOTTOMLEFT", 176, 6, 6 }, what .. ": large icons")
+            near(e.x, TM.HALF + 236, what .. ": large icons x")
+            B25.nearRect(e.rect, { 236, 176, 486, 216 }, what .. ": large icons rectangle")
+            -- The small icons under the teammate boxes, 17 in and 8 up, no longer than the four boxes.
+            local u = cdm.Utility
+            eq({ u.point, u.x, u.y, u.limit, u.settings.IconLimit }, { "BOTTOMLEFT", 17, 8, 7, 7 }, what .. ": small icons")
+            B25.nearRect(u.rect, { 17 - TM.HALF, 8, 17 - TM.HALF + 180, 32 }, what .. ": small icons rectangle")
+            check(u.rect[3] <= 17 - TM.HALF + 4 * 66 + 3 * 4 + 1e-9, what .. ": the small icons run past the boxes")
+            check(u.rect[4] <= Plan.B25.team.bottom, what .. ": the small icons reach the boxes")
+            -- The tracked buff icons as before; the bars at the left wall whatever the side.
+            eq(cdm.BuffIcon, before[side].BuffIcon, what .. ": tracked buff icons")
+            eq(cdm.BuffBar, before[0].BuffBar, what .. ": the bars at the wall")
+            eq(Plan.TimersSide(o), 0, what)
+            -- What the layout is written with.
+            local p = piece(Plan.Pieces(o), "CooldownViewer", "Essential")
+            eq(p.anchor.point, "BOTTOMLEFT", what)
+            near(p.anchor.x, TM.HALF + 236, what .. ": written x")
+            eq(p.anchor.y, 176, what .. ": written y")
+        end
+    end
+    -- Back Off: the 0.23.0 spots again.
+    M24.set(PE, "ROWS25", 0)
+    eq(Plan.TimerSpots(TM.opts(100, 1)), before[1])
+    c:assertClean()
+end)
+
+test("0.25 timers: the large icons and your debuffs share one room in Auto and Off; with On the icons stand a row higher", function()
+    local Plan, c, PE = B25.client(1)
+    eq(Plan.DebuffMode({}), 0, "the default")
+    eq(Plan.DebuffMode({ debuffMode = 5 }), 0)
+    PE.db.options.ctrlLayout.debuffMode = 1
+    eq(Plan.DebuffMode({}), 1, "the saved option")
+    eq(Plan.DebuffMode(nil), 1)
+    eq(Plan.DebuffMode({ debuffMode = 2 }), 2, "the options handed over")
+    PE.db.options.ctrlLayout.debuffMode = nil
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            for _, look in ipairs({ 0, 1 }) do
+                for _, mode in ipairs({ 0, 1, 2 }) do
+                    local what = size .. "% side " .. side .. " look " .. look .. " mode " .. mode
+                    local o = TM.opts(size, side, { mapLook = look, group = "party", debuffMode = mode })
+                    local r = Plan.Rects(o)
+                    local e, d = Plan.TimerSpots(o).Essential.rect, r["target debuffs"]
+                    if mode == 1 then
+                        local D = Plan.B25.debuffs
+                        B25.nearRect(e, { d[1], d[2] + D.size + D.up, d[3], d[4] + D.size + D.up }, what .. ": one row higher")
+                        B25.nearRect(r["large timer icons"], e, what .. ": listed")
+                        if size == 100 then
+                            for _, ov in ipairs(Plan.Overlaps(r)) do
+                                for _, n in ipairs({ ov.a, ov.b }) do
+                                    check(n ~= "large timer icons" and n ~= "large timer icons room", what .. ": " .. ov.a .. " + " .. ov.b)
+                                end
+                            end
+                        end
+                    else
+                        B25.nearRect(e, d, what .. ": one room")
+                        eq(r["large timer icons"], nil, what .. ": listed twice")
+                        check(r["large timer icons room"] ~= nil, what .. ": no room above")
+                    end
+                end
+            end
+        end
+    end
+    -- At 100% with Text at 16: your debuffs 187 up, the large icons 231 with On.
+    local on = Plan.Rects(TM.opts(100, 0, { debuffMode = 1 }))
+    eq(on["large timer icons"], { 236, 231, 486, 271 })
+    -- Moved apart in Arrange: both listed.
+    local o = TM.opts(100, 0)
+    o.offsets = { ["timer icons"] = { x = 0, y = 60 } }
+    local apart = Plan.Rects(o)
+    check(apart["large timer icons"] ~= nil and apart["target debuffs"] ~= nil, "moved apart, one is not listed")
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

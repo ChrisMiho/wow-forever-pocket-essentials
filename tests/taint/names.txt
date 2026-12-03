@@ -370,6 +370,8 @@ AuraFrameName	-
 AuraIds	-
 Auto	-
 AutoOn	-
+B25	-
+B25On	-
 Back	-
 BackFill	-
 BackFromMove	-
@@ -576,8 +578,10 @@ DashedBox	-
 Dead	-
 DebuffButton	-
 DebuffFrame	-
+DebuffMode	-
 DebuffReadFailed	-
 DebuffSaid	-
+DebuffSpot	-
 DebuffsHidden	-
 DebugBatchLine	-
 DebugCard	-
@@ -803,6 +807,7 @@ Gold	-
 GoodNumber	-
 Graphics	-
 GridHeight	-
+Group	-
 GroupOf	-
 GroupOfBar	-
 Grow	-
@@ -958,6 +963,7 @@ LiftStrip	-
 Line	-
 Line23	-
 Line24	-
+Line25	-
 LineHeight	-
 LineOf	-
 List	-
@@ -1363,7 +1369,9 @@ REST	-
 ROWS	-
 ROWS23	-
 ROWS24	-
+ROWS25	-
 Raid	-
+RaidShown	-
 RaiseTestError	-
 RangeIndicator	-
 Ranged	-
@@ -1668,6 +1676,7 @@ SlimCall	-
 SlimComing	-
 SlimLift	-
 SlimRects	-
+SlimSize	-
 SlotOf	-
 Small	-
 SmallText	-
@@ -1789,6 +1798,7 @@ TargetFrame	-
 TargetState	-
 TargetThere	-
 TargetWord	-
+TeamShown	-
 TemplateBase	-
 Text	-
 TextHeight	-
@@ -1807,6 +1817,7 @@ TimerSpots	-
 Timers	-
 TimersActive	-
 TimersBack	-
+TimersBySide	-
 TimersHub	-
 TimersKeep	-
 TimersKept	-
@@ -1822,6 +1833,7 @@ ToggleSettings	-
 ToggleStep	-
 ToggleTwins	-
 Tooltip	-
+TooltipSpot	-
 Top	-
 TopAnchor	-
 TopCenteredAnchor	-
@@ -1884,6 +1896,7 @@ Utility	-
 VERSION	-
 VERSION23	-
 VERSION24	-
+VERSION25	-
 ValidPin	-
 Value	-
 Values	-
@@ -2041,6 +2054,15 @@ b24Questie	-
 b24States	-
 b24StepAside	-
 b24Totems	-
+b25ChatFight	-
+b25Debuffs	-
+b25Map	-
+b25Marks	-
+b25Party	-
+b25Quests	-
+b25Raid	-
+b25Text	-
+b25Timers	-
 back	-
 backing	-
 backingRects	-
@@ -2826,6 +2848,7 @@ upDim	-
 usable	-
 useCompactLayout	-
 userSeparate	-
+utilityLeft	-
 v	-
 value	-
 values	-

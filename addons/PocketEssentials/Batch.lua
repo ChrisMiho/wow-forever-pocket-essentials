@@ -59,6 +59,22 @@ Batch.ROWS24 = {
     { key = "b24StepAside", label = "Step aside without the Gamepad UI", reload = false },
 }
 
+-- 0.25.0 (spec 2026-12-03-0.25.0-layout.md): nine more rows, under their own heading, Off until
+-- tried on the device. Text at 16 and Marks at 16 rebuild frames already made, so they count from
+-- the next reload.
+Batch.VERSION25 = "0.25.0"
+Batch.ROWS25 = {
+    { key = "b25Party", label = "Teammate boxes", reload = false },
+    { key = "b25Raid", label = "Raid frames in the top corner", reload = false },
+    { key = "b25Timers", label = "Timers by side", reload = false },
+    { key = "b25Debuffs", label = "Your debuffs: bigger, with numbers", reload = false },
+    { key = "b25Quests", label = "Quest list off, quest timer", reload = false },
+    { key = "b25Map", label = "Map size", reload = false },
+    { key = "b25Text", label = "Text at 16", reload = true },
+    { key = "b25Marks", label = "Marks at 16", reload = true },
+    { key = "b25ChatFight", label = "Chat in a fight", reload = false },
+}
+
 local listeners = {} -- [key] = { fn, ... }
 
 local function Saved()
@@ -123,3 +139,6 @@ function Batch.Line23() return LineOf(Batch.VERSION23, Batch.ROWS23) end
 -- 214 characters with the fourteen rows, longer than a debug line: Core.lua writes it with a
 -- limit of its own (DebugBatchLine).
 function Batch.Line24() return LineOf(Batch.VERSION24, Batch.ROWS24) end
+
+-- 0.25.0: the fourth line, written with the same limit (DebugBatchLine).
+function Batch.Line25() return LineOf(Batch.VERSION25, Batch.ROWS25) end

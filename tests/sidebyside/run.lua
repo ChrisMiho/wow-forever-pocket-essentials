@@ -21,11 +21,11 @@
 --   screen   every frame and region the addon made: its state, place and whether it shows
 --   saved    both saved files, field by field (not the debug lines, not the version)
 -- The two must match, apart from:
---   - the debug lines of ALLOWED below (the 0.24.0 rows' own login line, and the two lines of
---     item 15, which only read), each matched by its whole text;
+--   - the debug lines of ALLOWED below (the 0.24.0 and 0.25.0 rows' own login lines, and the two
+--     lines of item 15, which only read), each matched by its whole text;
 --   - the addon version in a session header line (addon=...);
---   - a 0.24.0 row saved Off (0, the default) counts as not saved: a 0.23.0 saved file gets
---     the new rows written as Off;
+--   - a 0.24.0 or 0.25.0 row saved Off (0, the default) counts as not saved: an older saved file
+--     gets the new rows written as Off;
 --   - a scenario's `differs` sections (the Controller tab, which draws the 0.24.0 rows' switches).
 --
 -- Prints "Rows Off: same as <label> in N scenarios (M plays)" and exits 0, or the first
@@ -66,6 +66,15 @@ local SETUPS = {
 -- Debug lines that may differ (after the time stamp), each matched by its whole text.
 local function yesNo(s) return s == "yes" or s == "no" end
 local ALLOWED = {
+    -- 0.25.0: the fourth login line (Batch.Line25), the 0.25.0 rows', each "=on" or "=off".
+    function(text)
+        local rows = text:match("^core: batch: 0%.25%.0 rows: (.+)$")
+        if not rows then return false end
+        for part in (rows .. " "):gmatch("(%S*) ") do
+            if not part:match("^b25%w+=on$") and not part:match("^b25%w+=off$") then return false end
+        end
+        return true
+    end,
     -- The 0.24.0 rows' login line (Batch.Line24): every row "=on" or "=off".
     function(text)
         local rows = text:match("^core: batch: 0%.24%.0 rows: (.+)$")
@@ -104,7 +113,7 @@ local ROW_KEYS, ROW_LIST = {}, {}
 do
     local c = Client.new({ root = root, addonDir = newDir, saved = { setup = "skipped" } })
     local PE = c:loadAddon()
-    for _, list in ipairs({ "ROWS", "ROWS23", "ROWS24" }) do
+    for _, list in ipairs({ "ROWS", "ROWS23", "ROWS24", "ROWS25" }) do
         for _, r in ipairs(type(PE.Batch) == "table" and PE.Batch[list] or {}) do
             ROW_KEYS[#ROW_KEYS + 1] = r.key
             ROW_LIST[r.key] = list
@@ -119,7 +128,7 @@ end
 
 -- extra.ctrl: the Controller layout options to save (over every row Off), or "ALL_OLD_ON" for
 -- every 0.22.0 and 0.23.0 row On (b22BarsSide is a side, kept at 0) with Slim bars.
--- extra.noB24: no 0.24.0 key at all, as a 0.23.0 saved file. extra.controller: a controller
+-- extra.noB24: no 0.24.0 or 0.25.0 key at all, as a 0.23.0 saved file. extra.controller: a controller
 -- player in every setup. extra.setupState, extra.enabled, extra.options: as saved.
 local function savedFile(extra, setup)
     extra = extra or {}
@@ -127,14 +136,14 @@ local function savedFile(extra, setup)
     for _, key in ipairs(ROW_KEYS) do ctrl[key] = 0 end
     if extra.ctrl == "ALL_OLD_ON" then
         for _, key in ipairs(ROW_KEYS) do
-            if ROW_LIST[key] ~= "ROWS24" and key ~= "b22BarsSide" then ctrl[key] = 1 end
+            if ROW_LIST[key] ~= "ROWS24" and ROW_LIST[key] ~= "ROWS25" and key ~= "b22BarsSide" then ctrl[key] = 1 end
         end
         ctrl.slim = 1
     else
         for k, v in pairs(extra.ctrl or {}) do ctrl[k] = v end
     end
     if extra.noB24 then
-        for k in pairs(ctrl) do if k:match("^b24") then ctrl[k] = nil end end
+        for k in pairs(ctrl) do if k:match("^b24") or k:match("^b25") then ctrl[k] = nil end end
     end
     local file = { setup = extra.setupState or "skipped", debug = { on = setup.debug, lines = {}, next = 1 },
         options = { ctrlLayout = ctrl } }
@@ -326,10 +335,10 @@ local function allowed(text)
     return false
 end
 
--- A 0.24.0 row saved Off: the same as no such field (the new copy writes the new rows' defaults).
+-- A 0.24.0 or 0.25.0 row saved Off: the same as no such field (the new copy writes the new rows' defaults).
 local NEW_ROW_OFF = {}
 for _, key in ipairs(ROW_KEYS) do
-    if ROW_LIST[key] == "ROWS24" then NEW_ROW_OFF["PocketEssentialsDB.options.ctrlLayout." .. key .. "=0.0000"] = true end
+    if ROW_LIST[key] == "ROWS24" or ROW_LIST[key] == "ROWS25" then NEW_ROW_OFF["PocketEssentialsDB.options.ctrlLayout." .. key .. "=0.0000"] = true end
 end
 
 local SKIP_STATE = { frame = true, children = true, regions = true, anims = true, hooks = true }

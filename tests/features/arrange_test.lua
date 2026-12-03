@@ -317,6 +317,8 @@ test("arrange plan: the list of pieces, their kinds and their twins", function()
         ["timer icons"] = "apply", ["tracked buff icons"] = "apply", ["buff timer bars"] = "apply",
         -- 0.22.0 (row b22More): the game's cast bar and focus frame, listed only while the row is On.
         ["your cast bar"] = "apply", ["focus frame"] = "apply",
+        -- 0.25.0 (row b25Party): the four teammate boxes, listed only in a party.
+        ["teammate 1"] = "live", ["teammate 2"] = "live", ["teammate 3"] = "live", ["teammate 4"] = "live",
     })
     eq(twins, {
         player = "target", target = "player",

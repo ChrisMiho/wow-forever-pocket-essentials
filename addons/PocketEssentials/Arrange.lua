@@ -141,6 +141,11 @@ local function IsListed(view, def)
         local plan = Plan()
         return plan ~= nil and type(plan.MoreActive) == "function" and plan.MoreActive(view, def.key) == true
     end
+    -- 0.25.0: the teammate boxes, while they show (the row b25Party On, in a party).
+    if def.when == "party" then
+        local plan = Plan()
+        return plan ~= nil and type(plan.TeamShown) == "function" and plan.TeamShown(view) == true
+    end
     return true
 end
 
