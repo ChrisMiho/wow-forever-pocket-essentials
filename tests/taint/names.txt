@@ -1055,6 +1055,7 @@ MapOf	-
 MapParts	-
 MapPortrait	-
 MapScale	-
+MapSize	-
 Mark	-
 MarkAll	-
 MarkFrame	-
@@ -2493,6 +2494,7 @@ mainHand	-
 map	-
 mapButtons	-
 mapLook	-
+mapSize	-
 mappedButtonKey	-
 mark	-
 match	-
