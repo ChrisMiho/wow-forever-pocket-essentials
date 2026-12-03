@@ -8524,4 +8524,46 @@ test("raid: joining in a fight changes nothing until the fight ends, then once",
     c:assertClean()
 end)
 
+-- Task 6 review fix 1: the game keeps the hint box setting between sessions, so the raid state it was
+-- written for is saved with it (opts.hintsRaid): a login with another raid state, or with the row now
+-- Off, writes the right value once; the next login writes nothing.
+test("raid: a login out of the raid, or with the row Off, after a raid write writes the reminder's value once", function()
+    local function relogin(c, group, value)
+        return OL.relogin(c, { setup = function(c2)
+            c2.world.cvars[HINTS] = value -- the setting as the game kept it (relogin does not carry it)
+            c2.world.group = group
+            c2:addHintBox()
+        end })
+    end
+    for _, case in ipairs({
+        { what = "out of the raid: ", row = 1, raidHints = 0, want = "1" },
+        { what = "Under, the Controls reminder Off, out of the raid: ", row = 1, raidHints = 1, hints = 0, want = "0" },
+        { what = "the row now Off: ", row = 0, raidHints = 0, want = "1" },
+    }) do
+        local c, PE = B25.raidClient({ b25Raid = 1, raidHints = case.raidHints, hints = case.hints or 1 },
+            function(c2) c2.world.group = "raid" end)
+        local raidValue = case.raidHints == 1 and "1" or "0"
+        eq(c.world.cvars[HINTS], raidValue, case.what .. "the raid's value")
+        eq(PE.db.options.ctrlLayout.hintsRaid, 1, case.what .. "saved for a raid")
+        PE.db.options.ctrlLayout.b25Raid = case.row
+        local group = case.row == 0 and "raid" or "none" -- the row Off: still in the raid
+        local c2, PE2 = relogin(c, group, raidValue)
+        c2:advance(1)
+        eq(hintWrites(c2), 1, case.what .. "one write at the login")
+        eq(c2.world.cvars[HINTS], case.want, case.what .. "the Controls reminder row's value")
+        eq(PE2.db.options.ctrlLayout.hintsRaid, nil, case.what .. "saved for no raid")
+        eq(pointsOf(c2, c2.env.GamepadPersistentInputLegend), { { "TOPLEFT", c2.env.UIParent, "TOPLEFT", 5, -5 } }, case.what)
+        PE2:GetModule("ctrlLayout"):CancelReload()
+        local c3 = relogin(c2, group, case.want)
+        c3:advance(1)
+        eq(hintWrites(c3), 0, case.what .. "a second login writes nothing")
+        eq(#PE2.errors, 0, case.what)
+    end
+    -- Switched off: the player's value back, and nothing saved for a raid.
+    local c, PE = B25.raidClient({ b25Raid = 1 }, function(c2) c2.world.group = "raid" end)
+    switchOff(c, PE)
+    eq(c.world.cvars[HINTS], "1")
+    eq(PE.db.options.ctrlLayout.hintsRaid, nil)
+end)
+
 return { known = KNOWN_FAILURES }

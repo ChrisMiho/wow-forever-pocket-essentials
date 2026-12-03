@@ -2868,12 +2868,14 @@ local hintsTapped = false -- the Controls reminder row was tapped since the valu
 -- or with the setting "Controls reminder in a raid" Under shows under the raid frames; the box
 -- itself, a plain frame of the game's on UIParent (GamepadPersistentInputLegend.xml:38-42), is moved
 -- there and back (its points read first, as for the extras above). A change of the raid state is
--- written even when the value is saved (raidWritten), so a login in a raid or a group change takes
--- effect; with the row Off the state never changes and all is as 0.24.0.
+-- written even when the value is saved. The raid state the value was written for is saved with it
+-- (opts.hintsRaid: 1 for a raid, nil otherwise; cleared with opts.hintsWas), as the game keeps the
+-- setting between sessions: a login in a raid, out of one after a raid write, or with the row now
+-- Off, writes the right value once. With the row Off and nothing written in a raid, opts.hintsRaid
+-- is nil, the state never changes and all is as 0.24.0.
 local PlaceHints, ShowHints
 do
     local said           -- the last raid line said: "hidden", "under", or nil (not in a raid)
-    local raidWritten = false -- the raid state the value was last written for
     local legendFound    -- the hint box's points before its first move, or nil
     local legendDown = 0 -- how much lower than its own spot it stands now
 
@@ -2945,12 +2947,12 @@ do
         SayRaid(inRaid, down > 0)
         local value = opts.hints == 1 and "1" or "0"
         if inRaid then value = down > 0 and "1" or "0" end
-        local force = inRaid ~= raidWritten
+        local force = inRaid ~= (opts.hintsRaid == 1)
         if opts.hintsWas ~= nil then
             if not (hintsTapped or force) then return end
             if WriteHints(value) then
                 hintsTapped = false
-                raidWritten = inRaid
+                opts.hintsRaid = inRaid and 1 or nil
                 if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box set to " .. value .. (force and " (the raid)" or " (the row)")) end
             elseif PE.debugOn then
                 PE:Debug("ctrlLayout", "the game's hint box setting could not be changed")
@@ -2965,7 +2967,7 @@ do
         end
         opts.hintsWas = was
         hintsTapped = false
-        raidWritten = inRaid
+        opts.hintsRaid = inRaid and 1 or nil
         if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box set to " .. value .. " (it was " .. was .. ")") end
     end
 
@@ -2973,7 +2975,7 @@ do
         local opts = mod and mod.opts
         hintsTapped = false -- nothing saved after this: the next placement writes the row's value anyway
         PlaceLegend(0) -- 0.25.0: the box back at its own spot
-        said, raidWritten = nil, false
+        said = nil
         if type(opts) ~= "table" or type(opts.hintsWas) ~= "string" then return end
         if not WriteHints(opts.hintsWas) then
             -- Kept: the next put-back tries again.
@@ -2981,6 +2983,7 @@ do
             return
         end
         opts.hintsWas = nil
+        opts.hintsRaid = nil -- 0.25.0: the player's own value again, for no raid
         if PE.debugOn then PE:Debug("ctrlLayout", "the game's hint box setting put back") end
     end
 end
