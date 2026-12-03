@@ -2056,4 +2056,81 @@ test("arrows 0.23: chat, controller player, row Off, as 0.21.0", function()
     c:assertClean("chat arrows off")
 end)
 
+-- 0.25.0 item 9 (row b25ChatFight): a pick in a fight with the Gamepad UI on lends A when the fight ends.
+local function fightChat(on)
+    local c = T.new({ on = { "chat" }, gamepadUI = true })
+    local PE = c.PE
+    if on ~= false then PE.db.options.ctrlLayout.b25ChatFight = 1 end
+    PE:SetDebug(true)
+    return c, PE, rawget(c.env, "PocketEssentialsChatKeyOwner")
+end
+local function saidLine(c, text)
+    for _, line in ipairs(T.chatLines(c)) do
+        if line:find(text, 1, true) then return true end
+    end
+    return false
+end
+local function hasLine(c, text)
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line == text then return true end
+    end
+    return false
+end
+
+test("chat fight: a pick in a fight says so in chat and lends A when the fight ends", function()
+    local c, PE, owner = fightChat()
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    check(saidLine(c, "In a fight: A types once the fight ends."), "no chat line: " .. table.concat(T.chatLines(c), " / "))
+    eq(c._state(owner).bindings, nil)
+    check(hasLine(c, "in a fight, A waits"), "no waits line")
+    c:leaveCombat()
+    check(c._state(owner).bindings ~= nil, "A not lent")
+    check(hasLine(c, "fight over, A lent"), "no lent line")
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat fight: the box opened before the fight ends lends nothing", function()
+    local c, PE, owner = fightChat()
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    c.env.ChatFrameUtil.OpenChat(nil, c.chatFrame)
+    c:leaveCombat()
+    eq(c._state(owner).bindings, nil)
+    check(hasLine(c, "fight over, box open, A not lent"), "no box open line")
+    check(not hasLine(c, "fight over, A lent"), "lent anyway")
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat fight: two picks in one fight lend once, for the last one", function()
+    local c, PE, owner = fightChat()
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Yell"))
+    c:leaveCombat()
+    local lent = 0
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line == "fight over, A lent" then lent = lent + 1 end
+    end
+    eq(lent, 1)
+    local _, lines = promptLines(c)
+    eq(lines, { "Press A to type", "Chat is set to Yell" })
+end)
+
+test("chat fight: row Off, a pick in a fight is 0.24.0's", function()
+    local c, PE, owner = fightChat(false)
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    check(saidLine(c, "Open chat to type your message."), "0.24.0 line missing")
+    check(not saidLine(c, "A types once"), "new line with row Off")
+    c:leaveCombat()
+    eq(c._state(owner).bindings, nil)
+    check(not hasLine(c, "in a fight, A waits"), "waits line with row Off")
+end)
+
 return { known = KNOWN_FAILURES }

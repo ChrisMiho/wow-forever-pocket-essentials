@@ -979,6 +979,23 @@ local function TargetClicked(btn)
         lent = TypeKeyArm(name)
         if lent then
             mod:Print("Chat is set to " .. name .. ". Press A to type.")
+        elseif PE.Batch and PE.Batch.On("b25ChatFight") and PE:GamepadUI() and PE:InCombat() then
+            -- 0.25.0 (row b25ChatFight): bindings cannot change in a fight, so A is
+            -- lent when it ends. Two picks in one fight share the key: the last one wins.
+            mod:Print("Chat is set to " .. name .. ". In a fight: A types once the fight ends.")
+            if PE.debugOn then PE:Debug("chat", "in a fight, A waits") end
+            PE:RunOutOfCombat("chat:lendA", function()
+                local util = ChatFrameUtil
+                if type(util) ~= "table" then return end
+                local choose, active = util.ChooseBoxForSend, util.GetActiveWindow
+                if type(choose) ~= "function" or type(active) ~= "function" then return end
+                -- Open (the player opened it): nothing to lend. Still closed: A is needed.
+                if choose() == active() then
+                    if PE.debugOn then PE:Debug("chat", "fight over, box open, A not lent") end
+                    return
+                end
+                if TypeKeyArm(name) and PE.debugOn then PE:Debug("chat", "fight over, A lent") end
+            end)
         else
             mod:Print("Chat is set to " .. name .. ". Open chat to type your message.")
         end
