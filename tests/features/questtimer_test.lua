@@ -229,7 +229,50 @@ test("quests: a hidden timer value shows no timer", function()
     c:fire("QUEST_LOG_UPDATE")
     eq(QT.view.frame ~= nil and QT.view.frame:IsShown(), false, "the timer")
     eq(tickers(c), 0, "tickers")
+    eq(noted(c, "a quest timer's time is hidden: it is not shown"), 1, "the hidden line")
     c:assertClean()
+end)
+
+-- Review fix 1: the stand-in's hidden value is a table, which allows a comparison with nil that
+-- the game refuses; so the file itself is read. A value from GetQuestTimers (the list, an entry,
+-- its seconds) or the list's IsInDefaultPosition answer is compared, added or joined only after a
+-- test that rules a hidden one out: on the same line before the operator ("PlainNumber(v) and
+-- v > 0"), or on an earlier line of the same function that returns ("if IsSecret(v) then return").
+-- An earlier "if PlainNumber(v) then" does not count: its elseif and else branches get the hidden one.
+test("quests: QuestTimer.lua never compares or adds a value the game may hide", function()
+    local f = assert(io.open(T.addonDir .. "/QuestTimer.lua", "rb"))
+    local lines = {}
+    for line in f:lines() do lines[#lines + 1] = " " .. (line:gsub("%-%-.*$", "")) .. " " end
+    f:close()
+    local WATCHED = { "seconds", "info", "list", "default" }
+    local OPS = { "==", "~=", "<=", ">=", "<", ">", "%+", "%-", "%*", "/", "%.%." }
+    local bad = {}
+    for i, line in ipairs(lines) do
+        for _, v in ipairs(WATCHED) do
+            local hit = false
+            for _, op in ipairs(OPS) do
+                if line:find("[^%.%w_]" .. v .. "%s*" .. op) or line:find(op .. "%s*" .. v .. "[^%w_]") then hit = true end
+            end
+            if hit then
+                local guard = "PlainNumber%(" .. v .. "%)"
+                local secret = "IsSecret%(" .. v .. "%)"
+                local tested = false
+                for k = i, 1, -1 do
+                    -- A test on the line itself counts only before the operator (as "PlainNumber(v) and v > 0").
+                    local l = lines[k]
+                    if k == i then
+                        local at = l:find("[^%.%w_]" .. v .. "%s*[=~<>%+%-%*/%.]") or l:find("[=~<>%+%-%*/%.]%s*" .. v .. "[^%w_]")
+                        l = l:sub(1, (at or #l + 1) - 1)
+                    end
+                    local test = l:find(guard) or l:find(secret)
+                    if test and (k == i or l:find("[^%w_]return[^%w_]")) then tested = true break end
+                    if k < i and lines[k]:find("[^%w_]function[^%w_]") then break end
+                end
+                if not tested then bad[#bad + 1] = "QuestTimer.lua:" .. i .. ": " .. v .. " in" .. line end
+            end
+        end
+    end
+    eq(bad, {}, "a value the game may hide is compared or used in a sum")
 end)
 
 test("quests: no ticker runs while no timed quest runs", function()

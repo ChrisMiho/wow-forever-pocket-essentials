@@ -198,7 +198,7 @@ local function ReadTimers()
         if PlainNumber(seconds) then
             n = n + 1
             if not first then first = seconds end
-        elseif seconds ~= nil then
+        elseif IsSecret(seconds) then -- never compared, not even with nil
             Once("a quest timer's time is hidden: it is not shown")
         end
     end
