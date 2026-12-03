@@ -37,8 +37,10 @@ Attach	*	ours	local Attach in MenuBackground.lua
 Begin	*	ours	local Begin (ControllerLayout.lua, probe Perf.lua) and the list drawer's Drawer:Begin (Settings.lua)
 Build	*	ours	Plan.Build and Snap.Build (ControllerLayout.lua) and the local Build of FaceBars.lua and QuestArrow.lua
 Build	addons/PocketEssentials/SlimBars.lua	ours	local Build in SlimBars.lua
+Cancel	addons/PocketEssentials/QuestTimer.lua	engine	ticker:Cancel() on the ticker returned by C_Timer.NewTicker (UITimerDocumentation.lua:22-37), an engine object, as Blizzard_Menu/Compositor.lua:350 stops one (the Lua Cancel functions belong to other mixins)
 Cancel	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 Cancel	probe/PocketProbe/Perf.lua	engine	t:Cancel() on the ticker returned by C_Timer.NewTicker, an engine object (the source has no Lua ticker; the Lua Cancel functions belong to other mixins)
+Check	addons/PocketEssentials/QuestTimer.lua	ours	local Check in QuestTimer.lua: our quest timer read again (also handed to C_Timer.NewTicker and our own event frame)
 ChooseBoxForSend	addons/PocketEssentials/Chat.lua	clean	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua:572 picks and returns an edit box (reads LAST_ACTIVE_CHAT_EDIT_BOX, the chatStyle setting, DEFAULT_CHAT_FRAME.editBox, the dock's selected window); no write
 Clear	addons/PocketEssentials/FaceBars.lua	engine	Cooldown widget method on the addon's own cooldown frames (CooldownFrameTemplate has no mixin: Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3)
 Clear	addons/PocketEssentials/SlimMarks.lua	engine	Cooldown widget method on the addon's own totem cooldown frames (CooldownFrameTemplate has no mixin: Blizzard_FrameXMLUtil/Mainline/Cooldown.xml:3)
@@ -216,6 +218,7 @@ Hide	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on our ow
 Hide	addons/PocketEssentials/ErrorCatcher.lua	engine	never called: the string is a choice label
 Hide	addons/PocketEssentials/FaceBars.lua	engine	widget method on our own frames and textures; the strings are names given to hooksecurefunc on the game buttons' textures (hooked, never called)
 Hide	addons/PocketEssentials/MapLook.lua	engine	widget method on our own frames and textures and on three game frames with no Lua Hide and no OnHide script: MinimapCluster.ZoneTextButton (MinimapZoneTextButtonMixin and ButtonStateBehaviorMixin define none: Blizzard_Minimap/Mainline/Minimap.lua:83-121, Camelot/MinimapZoneTextButton.lua, Blizzard_SharedXMLBase/ButtonStateBehavior.lua; scripts at Camelot/MinimapZoneTextButton.xml:27-37), TimeManagerClockButton (a plain Button, Blizzard_TimeManager/Mainline/Blizzard_TimeManager.xml:178-203) and MinimapCluster.MinimapContainer.PlayerCoords (MinimapPlayerCoordsMixin). None is an Edit Mode system (those get a Lua Hide, EditModeSystemTemplates.lua:36)
+Hide	addons/PocketEssentials/QuestTimer.lua	clean	widget method on our own frame, and ObjectiveTrackerFrame:Hide (row b25Quests): the list is an Edit Mode system, so its Hide is EditModeSystemMixin:HideOverride (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:33-36, 158-164), which reads ShouldBreakSnappedFramesOnHide (:714-717; the list is no LayoutFrame, Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerContainer.xml:63, so BreakSnappedFrames is not reached) and calls the engine Hide; no write. Its OnHide scripts are the game's; called only out of a fight, while the list is out of its default spot (out of the managed column, ManagedFrameSystem.lua:62-64, 94-96) and not picked in Edit Mode (OnSystemHide, :39-47): QuestTimer.lua's header
 Hide	addons/PocketEssentials/SlimMarks.lua	engine	widget method on the addon's own frames, and on GameTooltip when the pointer leaves the happiness face (no Lua Hide in GameTooltip's mixins; its OnHide script, GameTooltip_OnHide, is the game's, run as for any tooltip an addon hides)
 Hide	probe/PocketProbe/Errors.lua	engine	widget method on ScriptErrorsFrame (its mixin has no Lua Hide; not an Edit Mode system)
 Hide	probe/PocketProbe/Trials.lua	engine	widget method on the probe's own frames and on the aura container it made from CustomAuraContainerTemplate (no Lua Hide in that mixin)
@@ -228,6 +231,7 @@ IsEditModeActive	probe/PocketProbe/Trials.lua	clean	Blizzard_EditMode/Shared/Edi
 IsEnabled	*	ours	Methods:IsEnabled (Core.lua), a method of the addon's own module objects
 IsEnabled	addons/PocketEssentials/UI.lua	engine	Button widget method on the addon's own buttons
 IsInInstance	*	engine	the C global IsInInstance (the Lua function of this name is AdventureGuideUtil.IsInInstance, another table's)
+IsInDefaultPosition	addons/PocketEssentials/QuestTimer.lua	clean	EditModeSystemMixin:IsInDefaultPosition on ObjectiveTrackerFrame (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:882-884): returns IsInitialized() (:428-430, self.systemInfo ~= nil) and self.systemInfo.isInDefaultPosition; no write. The name also matches MainActionBar.lua:90, a mixin the list does not have
 IsInitialized	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_EditMode/Shared/EditModeManager.lua:216 returns self.layoutInfo ~= nil; no write
 IsOnQuest	addons/PocketEssentials/QuestData.lua	engine	C_QuestLog.IsOnQuest
 IsProtected	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags (read only)
@@ -242,6 +246,7 @@ IsShown	addons/PocketEssentials/Hub.lua	engine	widget method on WorldMapFrame an
 IsShown	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.ZoneTextButton, TimeManagerClockButton, PlayerCoords and, for the debug log, the pieces the game hangs on the map (see GetBottom); none has a Lua IsShown; read only
 IsShown	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's open menu frame (MenuProxyMixin has no IsShown); read only
 IsShown	addons/PocketEssentials/QuestIcons.lua	engine	widget method on our own frames and on WorldMapFrame (read only)
+IsShown	addons/PocketEssentials/QuestTimer.lua	engine	widget method on ObjectiveTrackerFrame (none of its mixins has a Lua IsShown); read only
 IsShown	addons/PocketEssentials/Vendor.lua	engine	widget method on MerchantFrame and TradeFrame (read only)
 IsShown	probe/PocketProbe/Errors.lua	engine	widget method on ScriptErrorsFrame (read only)
 IsShown	probe/PocketProbe/Perf.lua	engine	widget method on the probe's own frames and, by global name, on game windows such as WorldMapFrame (read only)
@@ -438,6 +443,7 @@ Show	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on our ow
 Show	addons/PocketEssentials/ErrorCatcher.lua	engine	never called: the string is a choice label
 Show	addons/PocketEssentials/FaceBars.lua	engine	widget method on our own frames and textures; the strings are names given to hooksecurefunc on the game buttons' textures (hooked, never called)
 Show	addons/PocketEssentials/MapLook.lua	engine	widget method on our own frames and textures and, to put back what was hidden, on three game frames with no Lua Show and no OnShow script: MinimapCluster.ZoneTextButton (ButtonStateBehaviorMixin has an OnShow function, but the button's template sets no OnShow script: Blizzard_Minimap/Camelot/MinimapZoneTextButton.xml:27-37), TimeManagerClockButton (a plain Button) and MinimapCluster.MinimapContainer.PlayerCoords (MinimapPlayerCoordsMixin; its scripts are OnLoad and OnUpdate). The Lua Show of MiniMapTrackingButtonMixin is on another frame
+Show	addons/PocketEssentials/QuestTimer.lua	engine	widget method on our own frame, and ObjectiveTrackerFrame:Show to give the list back (row b25Quests): EditModeSystemMixin replaces only SetShown and Hide (EditModeSystemTemplates.lua:33-36), so Show is the engine's; its OnShow script is the game's (Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerContainer.lua:34-37), called only out of a fight and out of its default spot (QuestTimer.lua's header). Also the name given to hooksecurefunc on the list (hooked)
 Show	addons/PocketEssentials/SlimMarks.lua	engine	widget method on the addon's own frames, and on GameTooltip for the happiness face (no Lua Show in GameTooltip's mixins; its OnShow script, GameTooltip_OnShow, is the game's, run as for any tooltip an addon shows)
 Show	probe/PocketProbe/Trials.lua	engine	widget method on the probe's own frames, on the aura container it made from CustomAuraContainerTemplate, and on the game's chat edit box (EditBox:Show, no Lua Show in its mixin): the probe's deliberate trials
 ShowAlert	addons/PocketEssentials/FaceBars.lua	engine	ActionButtonSpellAlertManager.ShowAlert is hooked with hooksecurefunc only (after a type check), never called
@@ -451,8 +457,9 @@ SmartNavigation_ClearJumpNavigationOverridesInDirection	addons/PocketEssentials/
 SmartNavigation_MarkFrameIgnored	probe/PocketProbe/Trials.lua	writes-known	Blizzard_GamepadSmartNavigation/Utility.lua:46, called by name through Find: SecureHelper:SetSecureValue writes smartNavigationIgnored = true on the probe's own button (through the secure helper's attribute handler); the probe's deliberate trial
 Sort	addons/PocketEssentials/Bags.lua	engine	never called: the string is a button label
 Start	addons/PocketEssentials/Bags.lua	ours	local Start in Bags.lua
-Start	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Start (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Start (SlimBars.lua), looked up by this name through Snap.SlimCall
+Start	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Start (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Start (SlimBars.lua), looked up by this name through Snap.SlimCall; 0.25.0: and the name handed to Snap.QuestCall, which calls PE.QuestTimer's own Start (QuestTimer.lua)
 Start	addons/PocketEssentials/FaceBars.lua	ours	Public.Start and Face["Start"] in FaceBars.lua
+Start	addons/PocketEssentials/QuestTimer.lua	ours	QT["Start"] is defined here (QuestTimer.lua); ControllerLayout.lua calls it by this name through Snap.QuestCall
 Start	addons/PocketEssentials/Setup.lua	engine	never called: the string is a button label
 Start	addons/PocketEssentials/SlimBars.lua	ours	Slim["Start"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Start (SlimMarks.lua); 0.25.0: and the name handed to TeamCall, which calls PE.TeamBoxes' own Start (TeamBoxes.lua)
 Start	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Start"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
@@ -468,8 +475,9 @@ Status	addons/PocketEssentials/Settings.lua	ours	the list drawer's Drawer:Status
 Status	addons/PocketEssentials/SlimBars.lua	ours	Slim["Status"] is defined here (SlimBars.lua)
 Status	probe/PocketProbe/Watch.lua	ours	local Status in probe/PocketProbe/Watch.lua
 Stop	addons/PocketEssentials/Bags.lua	engine	AnimationGroup widget method on the addon's own animation groups
-Stop	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Stop (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Stop (SlimBars.lua), looked up by this name through Snap.SlimCall
+Stop	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Stop (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Stop (SlimBars.lua), looked up by this name through Snap.SlimCall; 0.25.0: and the name handed to Snap.QuestCall, which calls PE.QuestTimer's own Stop (QuestTimer.lua)
 Stop	addons/PocketEssentials/FaceBars.lua	ours	Face["Stop"] is defined here (FaceBars.lua)
+Stop	addons/PocketEssentials/QuestTimer.lua	ours	QT["Stop"] is defined here (QuestTimer.lua); ControllerLayout.lua calls it by this name through Snap.QuestCall
 Stop	addons/PocketEssentials/SlimBars.lua	ours	Slim["Stop"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Stop (SlimMarks.lua); 0.25.0: and the name handed to TeamCall, which calls PE.TeamBoxes' own Stop (TeamBoxes.lua)
 Stop	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Stop"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
 Stop	addons/PocketEssentials/TeamBoxes.lua	ours	Team["Stop"] is defined here (TeamBoxes.lua); SlimBars.lua calls it by this name through TeamCall

@@ -34,5 +34,6 @@ FaceBars.lua
 SlimBars.lua
 SlimMarks.lua
 TeamBoxes.lua
+QuestTimer.lua
 Arrange.lua
 ErrorCatcher.lua

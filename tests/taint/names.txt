@@ -12,6 +12,7 @@ Attach	Blizzard_FrameEffects/EffectFactory.lua:21
 Begin	Blizzard_BoostTutorial/Blizzard_Tutorial.lua:10
 Build	Blizzard_CombatLogBase/CombatLogUtil.lua:165
 Cancel	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseBuyDialog.lua:272
+Check	Blizzard_BoostTutorial/Blizzard_TutorialRangeManager.lua:55
 ChooseBoxForSend	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua:572
 Clear	Blizzard_AchievementUI/Cata/Blizzard_AchievementUI.lua:1167
 ClearAll	Blizzard_SharedXMLBase/Flags.lua:86
@@ -106,6 +107,7 @@ IsAvailable	Blizzard_Collections/Classic/Blizzard_PetCollection.lua:238
 IsComplete	Blizzard_HousingTutorials/Blizzard_HousingTutorialsMisc.lua:49
 IsEditModeActive	Blizzard_EditMode/Shared/EditModeManager.lua:149
 IsEnabled	Blizzard_AccessibilityTemplates/QuestTextContrast.lua:7
+IsInDefaultPosition	Blizzard_ActionBar/Shared/MainActionBar.lua:90
 IsInInstance	Blizzard_FrameXMLUtil/AdventureGuideUtil.lua:36
 IsInitialized	Blizzard_Commentator/Classic/Blizzard_CommentatorModelScene.lua:45
 IsOnQuest	Blizzard_NewPlayerExperience/Blizzard_TutorialTutorials.lua:3451
@@ -867,6 +869,7 @@ HideGame	-
 HideGameCoords	-
 HideHappyTip	-
 HideLabel	-
+HideList	-
 HideMapPins	-
 HideMiniPins	-
 HideOne	-
@@ -905,6 +908,7 @@ IconSize	-
 Idle	-
 IgnoresWords	-
 InBottomRow	-
+InColumn	-
 InCombat	-
 InCombatLockdown	-
 InFight	-
@@ -999,6 +1003,7 @@ Line25	-
 LineHeight	-
 LineOf	-
 List	-
+ListCall	-
 ListIndex	-
 Listed	-
 Listen	-
@@ -1396,9 +1401,11 @@ PvpMark	-
 Px	-
 Quest	-
 QuestBlobPinTemplate	-
+QuestCall	-
 QuestDetails	-
 QuestDots	-
 QuestID	-
+QuestTimerSpot	-
 QuestTitle	-
 QuestieCheck	-
 QuestieDB	-
@@ -1470,6 +1477,7 @@ ReadSetting	-
 ReadState	-
 ReadTags	-
 ReadTargetState	-
+ReadTimers	-
 ReadTotems	-
 Ready	-
 RealBarRects	-
@@ -1595,6 +1603,7 @@ SayMarks	-
 SayMissing	-
 SayPvp	-
 SayRaid	-
+SayState	-
 Scale	-
 ScaleFactor	-
 ScaleTo100	-
@@ -1716,6 +1725,7 @@ ShowEmptyBars	-
 ShowFooter	-
 ShowGame	-
 ShowLabel	-
+ShowList	-
 ShowOne	-
 ShowOutline	-
 ShowPin	-
@@ -2436,6 +2446,7 @@ ipairs	-
 isActive	-
 isHeader	-
 isLocked	-
+isSelected	-
 issecretvalue	-
 itemID	-
 k	-
@@ -2684,6 +2695,7 @@ questData	-
 questDetails	-
 questID	-
 questIcons	-
+questTimer	-
 questie	-
 questieDBReason	-
 quests	-

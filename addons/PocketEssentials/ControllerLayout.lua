@@ -1073,6 +1073,12 @@ Plan.B25 = {
     totems = { size = 24 },
 }
 
+-- 0.25.0 (row b25Quests): where our quest timer box hangs on UIParent, the quest list's old top
+-- right (TRACKER): point, x, y. Its size is Plan.B25.questTimer (QuestTimer.lua).
+function Plan.QuestTimerSpot()
+    return "TOPRIGHT", TRACKER.x, TRACKER.y
+end
+
 -- 0.24.0's text sizes: the big bars, the small bars, the cast bar, the zzz, the debuff stack count.
 Plan.TEXT = { bar = 12, small = 11, cast = 10, rest = 14, count = 10 }
 
@@ -3306,14 +3312,23 @@ do
         PE:Safe("ctrlLayout", PlaceRing, false)
         PE:Safe("ctrlLayout", PlaceButtons)
         PE:Safe("ctrlLayout", Snap.RaidListen) -- 0.25.0: the group followed while the row b25Raid is On
+        PE:Safe("ctrlLayout", Snap.QuestCall, "Start") -- 0.25.0: the quest list off while the row b25Quests is On
     end
 
     -- 0.25.0 (row b25Raid): whether these pieces are placed (Snap.RaidCorner places the hint box again).
     Snap.ScreenPlaced = function() return screenPlaced end
 
+    -- 0.25.0 (row b25Quests): QuestTimer.lua's Start or Stop (it loads after this file, so it is
+    -- looked up at the call). It does nothing while its row is Off.
+    Snap.QuestCall = function(name)
+        local qt = PE.QuestTimer
+        if type(qt) == "table" and type(qt[name]) == "function" then qt[name]() end
+    end
+
     RestoreScreen = function()
         screenPlaced = false
         PE:Safe("ctrlLayout", Snap.RaidListen) -- 0.25.0: the group no longer followed
+        PE:Safe("ctrlLayout", Snap.QuestCall, "Stop") -- 0.25.0: the quest list shown again (QuestTimer.lua)
         PE:Safe("ctrlLayout", ShowHints)
         PE:Safe("ctrlLayout", RestoreChat)
         PE:Safe("ctrlLayout", RestoreRing)

@@ -227,6 +227,14 @@ function Client.new(opts)
         player = { map = nil, x = 0, y = 0, facing = 0 },   -- map nil: no position (loading screen)
         maps = {},                   -- [uiMapID] = { name =, width =, height = } (yards)
         questLog = { quests = {}, focus = nil, watched = {} }, -- quests: { { id, title, complete, objectives, header } }
+        -- 0.25.0 (row b25Quests): the running quest timers, seconds left each; C_QuestLog.GetQuestTimers
+        -- answers them as the game's QuestTimerInfo { questID = 900 + place, questTimer = seconds }
+        -- (QuestLogDocumentation.lua:540-547, 1620-1627). questTimersSecret: each questTimer comes back
+        -- secret. trackerDefault: ObjectiveTrackerFrame stands in its default spot
+        -- (IsInDefaultPosition answers true); false is the spot our layout gives it.
+        questTimers = {},
+        questTimersSecret = false,
+        trackerDefault = false,
         -- outlineModeShowLootEffectWhenDisabled: engine-only (Loot sparkles); the two graphics
         -- presets are what reset it (Blizzard_Settings_Shared/Mainline/GraphicsOverrides.lua).
         cvars = { combinedBags = "0", rotateMinimap = "0", outlineModeShowLootEffectWhenDisabled = "0",
@@ -2112,6 +2120,45 @@ function Client.new(opts)
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
         if f[1] == "GamepadPetActionFlyout" or f[1] == "MainStatusTrackingBarContainer" then W[frame].shown = false end
     end
+    -- 0.25.0 (row b25Quests): the game's quest list, an Edit Mode system (Blizzard_ObjectiveTracker.xml:3).
+    --   * Show and Hide are logged as "ObjectiveTrackerFrame:Show" / ":Hide"; one from the addon in a
+    --     fight is refused and kept in c.blocked, as the slim bars' guarded frames are (nothing of
+    --     the game's may be changed in a fight).
+    --   * IsInDefaultPosition (EditModeSystemTemplates.lua:882-884) answers world.trackerDefault.
+    --   * c:trackerShow() is the game's own Show (its Update, Blizzard_ObjectiveTrackerContainer.lua:117-127),
+    --     never refused; a hook on Show runs after it as the addon's code, refused in a fight as any.
+    do
+        local list = rawget(env, "ObjectiveTrackerFrame")
+        BlizzMethod(list, "IsInDefaultPosition", function() return world.trackerDefault == true end)
+        local gameCall = false
+        local mt = getmetatable(list)
+        local base = mt.__index
+        setmetatable(list, {
+            __index = function(t, k)
+                local f = base(t, k)
+                if (k == "Show" or k == "Hide") and type(f) == "function" then
+                    return function(self, ...)
+                        local fromGame = gameCall
+                        gameCall = false
+                        Log("ObjectiveTrackerFrame:" .. k, ...)
+                        if world.inCombat and not fromGame then
+                            c.blocked[#c.blocked + 1] = { name = "ObjectiveTrackerFrame:" .. k, stack = debug.traceback("", 2) }
+                            return
+                        end
+                        return f(self, ...)
+                    end
+                end
+                return f
+            end,
+            __tostring = mt.__tostring,
+        })
+        function c:trackerShow()
+            gameCall = true
+            local ok, err = pcall(list.Show, list)
+            gameCall = false
+            if not ok then error(err, 2) end
+        end
+    end
     -- C_ActionBar (ActionBarFrameDocumentation.lua): a slot below 1 raises, as RequiresValidActionSlot does.
     local function ActionAt(slot)
         if type(slot) ~= "number" or slot < 1 then error("C_ActionBar: invalid action slot " .. tostring(slot), 3) end
@@ -2725,11 +2772,36 @@ function Client.new(opts)
         timers[#timers + 1] = { due = c.now + max(seconds, 0), fn = fn, seq = timerSeq, addon = CallerFile(3) ~= nil }
     end
     c._timers = timers
+    -- C_Timer.NewTicker (UITimerDocumentation.lua:22-37): fn(ticker) every `seconds`, `iterations`
+    -- times (nil: until cancelled); the ticker's Cancel stops it. c._tickers lists every ticker
+    -- made: { seconds, fn, left, cancelled, addonFile (the addon file that made it, or nil) }.
+    local tickers = {}
+    c._tickers = tickers
+    local function NewTicker(seconds, fn, iterations)
+        if type(seconds) ~= "number" then error("C_Timer.NewTicker(): seconds must be a number", 2) end
+        if type(fn) ~= "function" then error("C_Timer.NewTicker(): callback must be a function", 2) end
+        local t = { seconds = seconds, fn = fn, left = iterations, cancelled = false, addonFile = CallerFile() }
+        local handle = {}
+        function handle:Cancel() t.cancelled = true end
+        function handle:IsCancelled() return t.cancelled end
+        local function Tick()
+            if t.cancelled then return end
+            if t.left then
+                t.left = t.left - 1
+                if t.left <= 0 then t.cancelled = true end
+            end
+            fn(handle)
+            if not t.cancelled then After(seconds, Tick) end
+        end
+        tickers[#tickers + 1] = t
+        After(seconds, Tick)
+        return handle
+    end
 
     -----------------------------------------------------------------------
     -- Namespaces
     -----------------------------------------------------------------------
-    Namespace("C_Timer", { After = After })
+    Namespace("C_Timer", { After = After, NewTicker = NewTicker })
 
     Namespace("C_UI", { Reload = function() c.reloads = c.reloads + 1 end }, { Reload = true })
 
@@ -3019,7 +3091,14 @@ function Client.new(opts)
         GetTitleForQuestID = function(id) local q = FindQuest(id) return q and q.title or nil end,
         GetNumQuestWatches = function() return #(world.questLog.watched or {}) end,
         GetQuestIDForQuestWatchIndex = function(i) return (world.questLog.watched or {})[i] end,
-    })
+        GetQuestTimers = function()
+            local out = {}
+            for i, seconds in ipairs(world.questTimers or {}) do
+                out[i] = { questID = 900 + i, questTimer = world.questTimersSecret and c:secret(seconds) or seconds }
+            end
+            return out
+        end,
+    }, { GetQuestTimers = true })
 
     Namespace("C_SuperTrack", {
         GetSuperTrackedQuestID = function() return world.questLog.focus or 0 end,

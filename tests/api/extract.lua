@@ -168,7 +168,9 @@ local INDIRECT = {
     { "method", "GetActiveInputDeviceIconSet", "../../probe/PocketProbe/Trials.lua", "GetActiveInputDeviceIconSet" },
     { "global", "InputIconTextureSetUtility", "../../probe/PocketProbe/Trials.lua", "InputIconTextureSetUtility" },
     { "method", "GetNormalActiveInputIconButtonTexture", "../../probe/PocketProbe/Trials.lua", "GetNormalActiveInputIconButtonTexture" },
-    { "cvar", "SoftTargetIconEnemy", "../../probe/PocketProbe/Errors.lua", '"SoftTargetIconEnemy"' },}
+    { "cvar", "SoftTargetIconEnemy", "../../probe/PocketProbe/Errors.lua", '"SoftTargetIconEnemy"' },
+    -- 0.25.0 (row b25Quests): the quest list's Edit Mode method, called by name through ListCall.
+    { "method", "IsInDefaultPosition", "QuestTimer.lua", '"IsInDefaultPosition"' },}
 -- Event names held as table keys rather than strings.
 -- Strings that look like events but are other constants.
 -- (SMART_NAV_INPUT_DIRECTION is the name of a Blizzard table, listed in INDIRECT above.)
