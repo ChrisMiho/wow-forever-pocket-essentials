@@ -3421,8 +3421,12 @@ saw.
     picker and pick a channel (**Say**, for example). Chat should say "In a
     fight: A types once the fight ends." When the fight ends, if you have
     not opened the chat box, A should open chat to that channel: tap it and
-    type. If you open or close the box yourself in the fight, nothing is
-    lent. Wrong: A not working after the fight; the line missing.
+    type. This only happens with the game's Gamepad UI on. If the chat box
+    is open when the fight ends, A is not lent (the Debug log says "chat:
+    fight over, box open, A not lent"). Tap **Snapshot** after: the log
+    should say "chat: in a fight, A waits" and then "chat: fight over, A
+    lent". Wrong: A not working after the fight with the box closed; the
+    line missing.
 20. **Everything together at 720p.** With every row On, on the handheld at
     720p with the DroidDeck overlay, take a screenshot standing still, one in
     a party, one in a raid, one in a fight. Does anything overlap, run off
