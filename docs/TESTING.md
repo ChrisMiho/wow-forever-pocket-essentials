@@ -3325,7 +3325,12 @@ Section 56, set up the log, then turn the rows on one group at a time.
    fourth line listing the 0.25.0 rows, every one off.
 4. **Mark** (56). Tap **Turn all on** under 0.25.0. Tap **Save** (it
    reloads). The two reload rows (Text at 16 and Marks at 16) count from this
-   reload. Screenshot the whole playing screen standing still, with a
+   reload. After it, chat says "The controller layout was brought in line
+   with the rows. Open the settings and tap Reload now to finish." (Text at
+   16 moves the game's tooltip and large timer icons, which needs one more
+   reload.) Open the settings and tap **Reload now** before any check below;
+   until then the tooltip and the large icons sit at their old spots.
+   Screenshot the whole playing screen standing still, with a
    target picked. Do not worry yet if something looks different; the checks
    below say what to look for. If a pop-up says "action blocked", tap **Mark**
    at once and say so.
@@ -3356,9 +3361,11 @@ saw.
    Off, the reminder is hidden in the raid. Set it to **Under the raid
    frames**: the reminder should show under the raid frames, even if the
    plain Controls reminder row is Off. The PE button stands beside the
-   reminder. Try moving the reminder in Arrange while in the raid: there
-   must be **no** "action blocked" message. Wrong: any such message; the
-   reminder over the raid frames.
+   reminder. (The reminder has no Arrange piece: it follows the raid frames
+   by itself.) Change the setting while in the raid, and join or leave the
+   raid once in a fight if you can: there must be **no** "action blocked"
+   message, and after the fight the reminder is where the setting says.
+   Wrong: any such message; the reminder over the raid frames.
 9. **The reminder at 110% and 120%.** Set the Spell panel size to 110% and
    then 120% (Settings, Controller tab) and look at the reminder under the
    raid frames. It may reach the chat; and while you hold **LB** or **RB** it
@@ -3368,7 +3375,9 @@ saw.
     frames go, the boxes come back, the reminder goes back to as it was.
     Then log out inside a raid and log in outside it: nothing should stay
     changed.
-11. **Timers by side.** With the game's Cooldown Manager on and some spells
+11. **Timers by side.** This needs the 0.22.0 row **Place the game's
+    timers** On (and Slim bars On); without it the game's timers stay where
+    the game puts them. With the game's Cooldown Manager on and some spells
     chosen in each of its four kinds: the large icons stand above the target's
     bars, by the target's name; the small icons in a row under your teammate
     boxes; the buff icons above your bars; the timer bars at the left wall.
@@ -3379,13 +3388,16 @@ saw.
     row, above the target's bars, with the time left as a number the game
     draws. Other players' debuffs do not show. Wrong: numbers too small to
     read; a debuff that is not yours.
-13. **The setting Your debuffs: Auto, On or Off.** On Auto, with the game's
-    large timer icons showing spells, the large icons stand there and ours
-    step back; with the large row empty (or the Cooldown Manager off), ours
-    show. On **On** ours always show (the large icons stand one row higher).
-    On **Off** none show. Tap **Snapshot** after each: the Debug log says what
-    Auto chose. At Spell panel 110% and 120% with **On**, say whether the large
-    icons reach the focus frame.
+13. **The setting Your debuffs: Auto, On or Off.** Like step 11, this needs
+    **Place the game's timers** (0.22.0) On. On Auto, with the game's large
+    timer icons showing spells, the large icons stand there and ours step
+    back; with the large row empty (or the Cooldown Manager off), ours show.
+    With **Place the game's timers** Off, Auto always shows ours (the large
+    icons are not above the target then; the log says "the game's timers are
+    not placed by the target, ours show"). On **On** ours always show (the
+    large icons stand one row higher). On **Off** none show. Tap **Snapshot**
+    after each: the Debug log says what Auto chose. At Spell panel 110% and
+    120% with **On**, say whether the large icons reach the focus frame.
 14. **Quest list off, quest timer.** The game's quest list should be gone from
     its corner (your guide can use the spot). With a timed quest running
     (accept one that has a timer), a small box "Quest timer 12:34" stands
@@ -3420,8 +3432,9 @@ saw.
 19. **Chat in a fight.** Start a fight (or stay in one). Open the Chat
     picker and pick a channel (**Say**, for example). Chat should say "In a
     fight: A types once the fight ends." When the fight ends, if you have
-    not opened the chat box, A should open chat to that channel: tap it and
-    type. This only happens with the game's Gamepad UI on. If the chat box
+    not opened the chat box, A should open chat to that channel: press A
+    within **12 seconds** of the fight's end (after that A goes back to its
+    own action), and type. This only happens with the game's Gamepad UI on. If the chat box
     is open when the fight ends, A is not lent (the Debug log says "chat:
     fight over, box open, A not lent"). Tap **Snapshot** after: the log
     should say "chat: in a fight, A waits" and then "chat: fight over, A
@@ -3463,7 +3476,9 @@ Things to watch for (known, not fixed):
 - The game's own "LB + LT" and "RB + RT" prompts stay at the game's size.
 - With Debuffs on **On** at Spell panel size 110% or 120%, the large timer
   icons' room may reach the focus frame, and Arrange does not warn about
-  that.
+  that. The same goes for the 0.24.0 row **Your debuffs on the target** On
+  with **Your debuffs: bigger** Off while the timers stand by side: those
+  debuffs never step back, so the large icons stand one row higher there too.
 - With the quest list hidden, the Arrange piece "Quest list" is still listed
   and moves nothing. In a fight the game may show the list for a moment while
   our timer shows too.

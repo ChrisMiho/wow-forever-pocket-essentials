@@ -1063,7 +1063,8 @@ end
 --   pvp        your PvP mark at 16; targetPvp the target's, `gap` right of the quest-boss mark,
 --              centred on the bar
 --   castIcon   the cast bar's icon; edge the aggro and kind edges inside the big and small bars
---   debuffs    your debuffs (row b25Debuffs): one row, its bottom `up` above the combo strip's top
+--   debuffs    your debuffs (row b25Debuffs): one row, its bottom `up` above the combo strip's top;
+--              numbers, the size of the game's countdown numbers on them (Text at 16 or not)
 --   team       the teammate boxes (row b25Party), from the screen's left and bottom edges: each
 --              w by h, gap apart; inside, the power strip `power` high at the bottom, the name's
 --              row `name` high at the top, the name `pad` in from each side (TeamBoxes.lua)
@@ -1074,7 +1075,7 @@ end
 --              there, stands `gap` under the corner
 --   timers     the game's timers by side (row b25Timers): the small icons from the left and
 --              bottom edges. essentialUp is unused since the shared-room ruling: the large icons
---              (Essential) stand at Plan.DebuffSpot, one debuff row higher with the debuff mode On
+--              (Essential) stand at Plan.DebuffSpot, one debuff row higher while Plan.DebuffLift
 --   map        the map size row (b25Map): the game's Minimap Size range and step, in percent;
 --              squareOver, the swing timers' gap over the square map's edge box
 --   questTimer our quest timer box (row b25Quests), at the quest list's old top right (TRACKER)
@@ -1091,7 +1092,7 @@ Plan.B25 = {
     targetPvp = { w = 16, h = 16, gap = 3 },
     castIcon = 18,
     edge = { big = 3, small = 2 },
-    debuffs = { size = 40, gap = 2, perRow = 6, up = 4 },
+    debuffs = { size = 40, gap = 2, perRow = 6, up = 4, numbers = 16 },
     team = { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 },
     raid = { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36, minW = 72, minH = 36, gap = 4 },
     timers = { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 },
@@ -1152,9 +1153,10 @@ function Plan.TotemSpec()
     return { n = T.n, size = Plan.B25.totems.size, gap = T.gap }
 end
 
--- Whether the teammate boxes show for v: the row b25Party On and in a party (not a raid).
+-- Whether the teammate boxes show for v: the row b25Party On, in a party (not a raid), and Slim
+-- bars On in v (as Fill reads it): the boxes run on the bars, so without them no piece is listed.
 function Plan.TeamShown(v)
-    return Plan.B25On("b25Party") and Plan.Group(v) == "party"
+    return Plan.B25On("b25Party") and Plan.Group(v) == "party" and Fill(type(v) == "table" and v or nil).slim == 1
 end
 
 -- Whether our layout holds the game's party frames at the first teammate box (row b25Party): the
@@ -1220,6 +1222,27 @@ end
 -- Whether the timers stand by side for v: one of the three rows On and the timers placed.
 function Plan.BySideActive(v)
     return Plan.TimersBySide() and Plan.TimersActive(v)
+end
+
+-- Whether the large icons, by side, stand one debuff row higher for v: with the debuff mode On, and
+-- (final review Important 1) with the 0.24.0 debuffs showing (b24Debuffs On, b25Debuffs Off), which
+-- never step aside, so the one shared room cannot hold both. Never while the timers are not by side.
+function Plan.DebuffLift(v)
+    if not Plan.TimersBySide() then return false end
+    return Plan.DebuffMode(v) == 1 or (not Plan.B25On("b25Debuffs") and Plan.MarkOn("b24Debuffs"))
+end
+
+-- Whether the game's large icons stand above the target for o (the options): the timers by side
+-- (Plan.BySideActive), and the "timer icons" piece not moved apart from the target bar in Arrange
+-- (the session's offsets, Plan.session, the same for both: the large icons are worked out from the
+-- target bar before the offsets, Plan.TimerSpots). Returns false and the reason's text otherwise:
+-- "not placed" or "moved". What Auto asks before ours step aside (SlimMarks.lua).
+function Plan.LargeAboveTarget(o)
+    if not Plan.BySideActive(o) then return false, "not placed" end
+    local ex, ey = Plan.Offset(nil, "timer icons")
+    local tx, ty = Plan.Offset(nil, "target bar")
+    if ex ~= tx or ey ~= ty then return false, "moved" end
+    return true
 end
 
 -- The rows of the 0.24.0 debuffs (row b24Debuffs) for v: one while the game's buff timer bars stand
@@ -1476,12 +1499,13 @@ function Plan.TimerSpots(v)
     if Plan.TimersBySide() then
         -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs; spec item 3): the large icons above the target
         -- bar, at your debuffs' spot (one room for both while the debuff mode is Auto or Off; one
-        -- row higher while it is On), and the small icons under the teammate boxes, never longer
-        -- than the four boxes. Both from a left point, growing right.
+        -- row higher while it is On, or while the 0.24.0 debuffs show: Plan.DebuffLift), and the
+        -- small icons under the teammate boxes, never longer than the four boxes. Both from a left
+        -- point, growing right.
         local B, size = Plan.B25, Plan.SlimSize()
         local tb, tot = slim["target bar"], slim["target of target bar"]
         local dl, db = Plan.DebuffSpot(tb[1], tb[4], tot[4], size)
-        if Plan.DebuffMode(v) == 1 then db = db + B.debuffs.size + B.debuffs.up end
+        if Plan.DebuffLift(v) then db = db + B.debuffs.size + B.debuffs.up end
         local T, team = B.timers, B.team
         local teamW = 4 * team.w + 3 * team.gap
         for _, name in ipairs({ "Essential", "Utility" }) do
@@ -1894,12 +1918,13 @@ function Plan.Rects(v)
             end
         end
     end
-    -- 0.25.0: the large timer icons and your debuffs share one room (the debuff mode Auto or Off,
-    -- nothing moved apart in Arrange): your debuffs inside the large icons' rectangle (the same one
-    -- for the 0.25.0 debuffs, one row of the smaller 0.24.0 ones from its bottom left) are listed
-    -- once, as your debuffs, the size of that room.
+    -- 0.25.0: the large timer icons and the 0.25.0 debuffs share one room (the debuff mode Auto or
+    -- Off, nothing moved apart in Arrange): your debuffs inside the large icons' rectangle (the same
+    -- one) are listed once, as your debuffs, the size of that room. Never while the large icons are
+    -- lifted (Plan.DebuffLift: the mode On, or the 0.24.0 debuffs, which never step aside and so
+    -- are checked as a piece of their own).
     local e, d = r["large timer icons"], r["target debuffs"]
-    if e and d and Plan.DebuffMode(v) ~= 1 and d[1] >= e[1] - 1e-9 and d[2] >= e[2] - 1e-9
+    if e and d and not Plan.DebuffLift(v) and d[1] >= e[1] - 1e-9 and d[2] >= e[2] - 1e-9
         and d[3] <= e[3] + 1e-9 and d[4] <= e[4] + 1e-9 then
         r["target debuffs"] = { e[1], e[2], e[3], e[4] }
         r["large timer icons"] = nil
@@ -4458,6 +4483,12 @@ local function RememberApplied(opts)
     if type(opts) == "table" then applied.b22More = opts.b22More end -- 0.22.0: and the cast bar and focus frame row
     if type(opts) == "table" then applied.b22Menu = opts.b22Menu end -- 0.22.0: and the target menu row
     if type(opts) == "table" then applied.b22Panels = opts.b22Panels end -- 0.22.0: and the panels row (the timers)
+    -- 0.25.0: and the rows that rewrite pieces with their own key (Snap.TimersRow, Snap.PartyRow,
+    -- Snap.RaidRow), so a put-back in Edit Mode gives each its own value, never nil; the listeners
+    -- keep these in step when a change writes nothing (Snap.AppliedRow).
+    if type(opts) == "table" then
+        for _, k in ipairs({ "b25Party", "b25Raid", "b25Timers", "b25Debuffs" }) do applied[k] = opts[k] end
+    end
 end
 
 -- Which pieces of Plan.Pieces each row rewrites: its own swing timer only (one
@@ -4505,6 +4536,11 @@ local REWRITES = {
     b25Timers = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
     b25Party = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
     b25Debuffs = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
+    -- 0.25.0 (final review): the 0.24.0 debuffs row and the debuff mode lift the large icons a row
+    -- (Plan.DebuffLift), so each rewrites the game's timers: the mode under its own key (put back on
+    -- a refusal), the row b24Debuffs with none (it shows our own icons and is never put back).
+    b24Debuffs = function(p) return p.system == "CooldownViewer" end,
+    debuffMode = function(p) return p.system == "CooldownViewer" end,
     -- 0.25.0 (row b25Raid): the game's raid frames.
     b25Raid = function(p) return Snap.IsRaid(p) end,
     -- 0.25.0 (row b25Text): the tooltip, lower, and the large icons, which stand over the taller bars.
@@ -4932,7 +4968,8 @@ end
 --           0.23.0: and the version of their spots (spots, Plan.CDM.version). A record of 0.22.0
 --           has none, so its layout is written again once, with the 0.23.0 spots;
 --           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide), and 1 when the
---           large icons were written one debuff row higher (debuffUp, the debuff mode On)
+--           large icons were written one debuff row higher (debuffUp, Plan.DebuffLift: the debuff
+--           mode On, or the 0.24.0 debuffs)
 --   text    0.25.0: 1 when the tooltip's corner and the large icons were written for Text at 16 (the
 --           row as it was at the login, Plan.Text16On, with Slim bars On: Plan.TooltipSpot)
 --   party   0.25.0: 1 when the game's party frames were written at the first teammate box (the row
@@ -4964,8 +5001,8 @@ Snap.WroteNow = function(o)
         panels = (timers and Plan.SlimLift(o) > 0) and 1 or 0,
         spots = timers and Plan.CDM.version or 0,
         bySide = (timers and Plan.TimersBySide()) and 1 or 0, -- 0.25.0: by side (Plan.TimerSpots)
-        -- 0.25.0: the large icons one debuff row higher (the debuff mode On, Plan.DebuffMode)
-        debuffUp = (timers and Plan.TimersBySide() and Plan.DebuffMode(o) == 1) and 1 or 0,
+        -- 0.25.0: the large icons one debuff row higher (Plan.DebuffLift)
+        debuffUp = (timers and Plan.DebuffLift(o)) and 1 or 0,
         text16 = (type(o) == "table" and Fill(o).slim == 1 and Plan.Text16On()) and 1 or 0, -- 0.25.0: Text at 16
         party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)
         raid = Plan.RaidActive() and 1 or 0, -- 0.25.0: the game's raid frames (b25Raid)
@@ -5116,7 +5153,7 @@ local function RunRewrites()
             if r.key == "b22Menu" then done.menuLift = true end
             if r.key == "b22More" then done.more = true end
             if r.key == "b22Timers" or r.key == "b22BarsSide" or r.key == "b25Timers" or r.key == "b25Party"
-                or r.key == "b25Debuffs" then done.timers = true end
+                or r.key == "b25Debuffs" or r.key == "debuffMode" then done.timers = true end
             if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" then done.party = true end
             if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" or r.key == "b25Raid" then done.raid = true end
             for part in pairs(type(r.parts) == "table" and r.parts or {}) do done[part] = true end
@@ -5217,6 +5254,9 @@ end
 -- 0.18.0: for Snap.ArrangeBack, which is defined above it.
 Snap.RewritePieces = function(filter, key, parts) return RewritePieces(filter, key, parts) end
 Snap.RewritesWaiting = function() return #pendingRewrites end
+-- 0.25.0 (final review Minor 5): a row's change that wrote nothing is still the value a later
+-- put-back in Edit Mode goes back to (RewritePieces).
+Snap.AppliedRow = function(key) applied[key] = mod.opts[key] end
 
 -- OnChange of a row: rewrites its pieces in our layout.
 local function NONE() return false end
@@ -5385,20 +5425,33 @@ do
     -- A change is written when the by-side state differs from what our layout was last written
     -- with (opts.b22Wrote.bySide, Snap.WroteNow): so "Turn all on", which saves all three rows before
     -- it tells any of them, writes too, and a row whose change leaves the state as it is writes nothing.
-    for _, key in ipairs({ "b25Timers", "b25Party", "b25Debuffs" }) do
+    -- Final review Important 1: and the row b24Debuffs, whose 0.24.0 debuffs lift the large icons a
+    -- row while they stand by side (Plan.DebuffLift, the record's debuffUp).
+    for _, key in ipairs({ "b25Timers", "b25Party", "b25Debuffs", "b24Debuffs" }) do
         batchRows.Listen(key, function()
             local o = mod.opts
             if type(o) ~= "table" then return end
             local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
             local now = Snap.WroteNow(o)
             local timersDue = now.bySide ~= (was.bySide or 0) or now.debuffUp ~= (was.debuffUp or 0)
-            if timersDue then Snap.TimersRow(key) end
+            local wrote = timersDue and (Plan.TimersActive(o) or type(o.b22TimersBefore) == "table")
+            if timersDue and key == "b24Debuffs" then
+                -- The row shows our own icons and is never put back: no key. A write Edit Mode refuses
+                -- is made at the next login (Snap.InStep: the record still differs).
+                if Snap.RewritePieces(REWRITES.b24Debuffs, nil, { timers = true }) and PE.debugOn then
+                    PE:Debug("ctrlLayout", "timers: b24Debuffs is now " .. tostring(o.b24Debuffs)
+                        .. "; the large icons " .. (now.debuffUp == 1 and "one row higher" or "back in the room"))
+                end
+            elseif timersDue then
+                Snap.TimersRow(key)
+            end
             -- 0.25.0 (row b25Party): the game's party frames, when the timers' write above (whose
             -- filter takes them too) did not run: one write either way.
-            if now.party ~= (was.party or 0)
-                and not (timersDue and (Plan.TimersActive(o) or type(o.b22TimersBefore) == "table")) then
+            if now.party ~= (was.party or 0) and not wrote and key ~= "b24Debuffs" then
                 Snap.PartyRow(key)
+                wrote = true
             end
+            if not wrote and key ~= "b24Debuffs" then Snap.AppliedRow(key) end
         end)
     end
     -- 0.25.0 (row b25Raid, spec item 2): the game's raid frames join our layout, or are put back, when
@@ -5410,7 +5463,7 @@ do
         local o = mod.opts
         if type(o) ~= "table" then return end
         local was = type(o.b22Wrote) == "table" and o.b22Wrote.raid or 0
-        if Snap.WroteNow(o).raid ~= was then Snap.RaidRow("b25Raid") end
+        if Snap.WroteNow(o).raid ~= was then Snap.RaidRow("b25Raid") else Snap.AppliedRow("b25Raid") end
         Snap.RaidListen()
         PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
     end)
@@ -5530,7 +5583,13 @@ do
                     local o = mod.opts
                     if type(o) == "table" then
                         local was = type(o.b22Wrote) == "table" and o.b22Wrote.debuffUp or 0
-                        if Snap.WroteNow(o).debuffUp ~= was then Snap.TimersRow("b25Debuffs") end
+                        -- Its own key (final review Minor 5): a refusal in Edit Mode puts the mode
+                        -- back, never the row b25Debuffs.
+                        if Snap.WroteNow(o).debuffUp ~= was then
+                            Snap.TimersRow("debuffMode")
+                        else
+                            Snap.AppliedRow("debuffMode") -- nothing to write: still the value to put back to
+                        end
                     end
                     local marks = PE.SlimMarks
                     if type(marks) == "table" and type(marks["DebuffMode"]) == "function" then marks["DebuffMode"]() end

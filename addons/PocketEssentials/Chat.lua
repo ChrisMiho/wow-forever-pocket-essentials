@@ -985,6 +985,13 @@ local function TargetClicked(btn)
             mod:Print("Chat is set to " .. name .. ". In a fight: A types once the fight ends.")
             if PE.debugOn then PE:Debug("chat", "in a fight, A waits") end
             PE:RunOutOfCombat("chat:lendA", function()
+                -- The row and the Gamepad UI asked again: either may have gone off in the fight.
+                local rows = PE.Batch
+                local still = rows and rows.On("b25ChatFight") and PE:GamepadUI()
+                if not still then
+                    if PE.debugOn then PE:Debug("chat", "fight over, the row or the Gamepad UI is off, A not lent") end
+                    return
+                end
                 local util = ChatFrameUtil
                 if type(util) ~= "table" then return end
                 local choose, active = util.ChooseBoxForSend, util.GetActiveWindow
@@ -994,7 +1001,8 @@ local function TargetClicked(btn)
                     if PE.debugOn then PE:Debug("chat", "fight over, box open, A not lent") end
                     return
                 end
-                if TypeKeyArm(name) and PE.debugOn then PE:Debug("chat", "fight over, A lent") end
+                local armed = TypeKeyArm(name)
+                if PE.debugOn then PE:Debug("chat", armed and "fight over, A lent" or "fight over, A could not be lent") end
             end)
         else
             mod:Print("Chat is set to " .. name .. ". Open chat to type your message.")

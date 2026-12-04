@@ -40,6 +40,7 @@ end
 local function new(o)
     o = o or {}
     local rows = { b25Party = o.on == false and 0 or 1 }
+    for k, v in pairs(o.rows or {}) do rows[k] = v end
     local c, PE = T.new({ saved = saved(rows), setup = function(c)
         c:addUnitFrames()
         c.world.group = o.group or "party"
@@ -535,12 +536,17 @@ test("party: the layout puts the game's party frames at the first box's corner, 
 end)
 
 test("party: the layout's view knows the group only while the row is On, so Arrange lists the four boxes in a party", function()
-    local c, PE = new({ mates = { mate("Ana") } })
+    -- Slim bars On: the boxes run on them, and so do their Arrange pieces (final review Minor 6).
+    local c, PE = new({ mates = { mate("Ana") }, rows = { slim = 1 } })
     local mod = PE:GetModule("ctrlLayout")
     local view = mod:View()
     check(type(view) == "table", "no view")
     eq(view.group, "party")
     eq(PE.LayoutPlan.TeamShown(view), true)
+    local noSlim = {}
+    for k, v in pairs(view) do noSlim[k] = v end
+    noSlim.slim = 0
+    eq(PE.LayoutPlan.TeamShown(noSlim), false, "Slim bars Off: no teammate piece")
     c.world.group = "raid"
     eq(mod:View().group, "raid")
     eq(PE.LayoutPlan.TeamShown(mod:View()), false)

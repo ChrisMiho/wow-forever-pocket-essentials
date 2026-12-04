@@ -3373,7 +3373,9 @@ local AUTO_EMPTY = "debuffs: Auto, large row empty, ours show"
 -- cdm.cvar (default "1"), cdm.available, cdm.set (the large row's spells, default four), cdm.fail.
 local function modeClient(rows, cdm, more)
     cdm = cdm or {}
-    local all = { b24Debuffs = 0, b25Debuffs = 1, b25Text = 1 }
+    -- Final review Important 2: the game's timers placed by side (Slim bars and "Place the game's
+    -- timers" On), where Auto may step ours aside.
+    local all = { b24Debuffs = 0, b25Debuffs = 1, b25Text = 1, b22Timers = 1, slim = 1 }
     for k, v in pairs(rows or {}) do all[k] = v end
     return debuffClient(all, function(x)
         if cdm.cvar ~= false then x.world.cvars.cooldownViewerEnabled = cdm.cvar or "1" end
@@ -3443,6 +3445,42 @@ test("debuffs 0.25: Auto steps back when the Cooldown Manager is on and its larg
     eq(shownDebuffs(Slim), 2)
     eq(noted(c, AUTO_OFF), 1)
     eq(PE.SlimMarks.AutoReason(), "Cooldown Manager off, ours show")
+    c:assertClean()
+end)
+
+-- Final review Important 2: Auto steps ours aside only while the game's large icons stand by side
+-- (above the target); with the timers not placed, or the large icons moved apart in Arrange, ours
+-- show, and the log says why.
+local AUTO_NOT_PLACED = "debuffs: Auto, the game's timers are not placed by the target, ours show"
+local AUTO_MOVED = "debuffs: Auto, the large timer icons are moved apart in Arrange, ours show"
+test("debuffs 0.25: Auto shows ours while the game's large icons are not above the target, and says why", function()
+    for _, case in ipairs({
+        { "Place the game's timers Off", { b22Timers = 0 } },
+        { "Slim bars Off in the options", { slim = 0 } },
+    }) do
+        local c, PE, Slim = modeClient(case[2])
+        setTarget(c, hostile({ auras = bites(2) }))
+        eq(shownDebuffs(Slim), 2, case[1] .. ": ours show")
+        eq(PE.SlimMarks.DebuffsShown(), true, case[1])
+        eq(noted(c, AUTO_NOT_PLACED), 1, case[1] .. ": the line")
+        eq(noted(c, AUTO_ON), 0, case[1] .. ": stepped back")
+        c:assertClean()
+    end
+    -- By side and in use: ours step back. The large icons moved apart in Arrange (the session's
+    -- offsets): ours show. Moved together with the target bar: back again.
+    local c, PE, Slim = modeClient()
+    setTarget(c, hostile({ auras = bites(2) }))
+    eq(shownDebuffs(Slim), 0, "by side: ours step back")
+    local Plan = PE.LayoutPlan
+    Plan.session = { arrange = 1, offsets = { ["timer icons"] = { x = 0, y = 60 } }, charOffsets = {} }
+    c:fire("COOLDOWN_VIEWER_DATA_LOADED")
+    eq(shownDebuffs(Slim), 2, "moved apart: ours show")
+    eq(noted(c, AUTO_MOVED), 1, "the moved line")
+    Plan.session.charOffsets["target bar"] = { x = 0, y = 60 }
+    c:fire("COOLDOWN_VIEWER_DATA_LOADED")
+    eq(shownDebuffs(Slim), 0, "moved together: ours step back")
+    eq(noted(c, AUTO_ON), 2, "stepped back twice")
+    Plan.session = nil
     c:assertClean()
 end)
 
@@ -3530,6 +3568,20 @@ test("debuffs 0.25: the number size is 16 where the game allows it, and said onc
         eq(stOf(c2, cooldownOf(c2, f)).hideNumbers, false, "icon " .. i .. ": the numbers still show")
     end
     c2:assertClean()
+end)
+
+-- Final review Minor 4: the countdown numbers are 16 with Text at 16 Off too (Plan.B25), while the
+-- stack count keeps the text size.
+test("debuffs 0.25: the countdown numbers are 16 with Text at 16 Off", function()
+    local c, PE, Slim = modeClient({ debuffMode = 1, b25Text = 0 })
+    setTarget(c, hostile({ auras = bites(2) }))
+    local f = debuffButtons(Slim)[1]
+    local font = stOf(c, cooldownOf(c, f)).countdownFont
+    eq(type(font), "string", "a number font")
+    eq(stOf(c, c.env[font]).font[2], PE.LayoutPlan.B25.debuffs.numbers, "the number size")
+    eq(PE.LayoutPlan.B25.debuffs.numbers, 16)
+    eq(stOf(c, countOf(c, f)).font[2], 10, "the stack count at the text size")
+    c:assertClean()
 end)
 
 test("debuffs 0.25: only HARMFUL|PLAYER is read", function()

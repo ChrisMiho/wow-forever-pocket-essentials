@@ -7582,7 +7582,7 @@ test("0.25 spots: each new rectangle at its spot", function()
     eq(B.combo, { n = 5, size = 16, step = 18, gap = 3, glow = 22 })
     eq(B.kind, { w = 20, h = 16, gap = 3 })
     eq({ B.pvp, B.targetPvp, B.castIcon, B.edge }, { { w = 16, h = 16 }, { w = 16, h = 16, gap = 3 }, 18, { big = 3, small = 2 } })
-    eq(B.debuffs, { size = 40, gap = 2, perRow = 6, up = 4 })
+    eq(B.debuffs, { size = 40, gap = 2, perRow = 6, up = 4, numbers = 16 })
     eq(B.team, { w = 66, h = 62, gap = 4, left = 17, bottom = 37, power = 4, name = 20, pad = 4 }) -- the inside: Task 5
     eq(B.raid, { left = 7, top = 7, w = 376, h = 188, frameW = 72, frameH = 36, minW = 72, minH = 36, gap = 4 }) -- the slider minimums and the hint box's gap: Task 6
     eq(B.timers, { utilityLeft = 17, utilityBottom = 8, essentialUp = 4 })
@@ -7650,7 +7650,9 @@ test("0.25 spots: each new rectangle at its spot", function()
     M24.set(PE, "ROWS25", 1)
     local noSlim = Plan.Rects({ slim = 0, group = "party" })
     eq({ noSlim["combo gems"], noSlim["kind mark"], noSlim["target debuffs"] }, {})
-    check(noSlim["teammate 1"] ~= nil and noSlim["quest timer"] ~= nil, "the teammate boxes and the quest timer")
+    -- Final review Minor 6: the teammate boxes run on the slim bars, so they are gone too.
+    eq(noSlim["teammate 1"], nil, "a teammate box without Slim bars")
+    check(noSlim["quest timer"] ~= nil, "the quest timer")
     c:assertClean()
 end)
 
@@ -7743,6 +7745,38 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
             end
         end
     end
+    local lifted = {}
+    -- Final review Important 1: every row On but b25Debuffs, with the 0.24.0 debuffs On: those never
+    -- step aside, so the large icons stand a row higher; nothing may overlap unwarned (the merge of
+    -- the shared room must not hide a real overlap).
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            for _, look in ipairs({ 0, 1 }) do
+                for _, group in ipairs({ "party", "raid" }) do
+                    local what = "0.24.0 debuffs, " .. size .. "% side " .. side .. " look " .. look .. " " .. group
+                    local o = TM.opts(size, side, { mapLook = look, group = group })
+                    M24.set(PE, "ROWS25", 1)
+                    PE.db.options.ctrlLayout.b25Debuffs = 0
+                    check(PE.Batch.On("b24Debuffs"), what .. ": the 0.24.0 row is Off")
+                    local on = Plan.Rects(o)
+                    check(on["large timer icons"] ~= nil, what .. ": the large icons are not listed apart")
+                    M24.set(PE, "ROWS25", 0)
+                    local off = Plan.Rects(o)
+                    for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
+                        if size <= 100 then
+                            bad[#bad + 1] = what .. ": new overlap " .. pair
+                        elseif pair == "focus frame + large timer icons room" then
+                            -- The lifted room's second row reaches the focus frame at 110% and 120%:
+                            -- the parked risk of the mode On (spec "As built", item 3; TESTING 40).
+                            lifted[size] = true
+                        elseif not M24.warned(pair) then
+                            bad[#bad + 1] = what .. ": " .. pair .. ", which Arrange does not warn about"
+                        end
+                    end
+                end
+            end
+        end
+    end
     -- Task 8: the map's size row at 50% and 200%, both looks. Against the same screen with the row Off
     -- (the 0.24.0 map): at 50% nothing new overlaps at 100% and under; at 200% the map grows into its
     -- neighbours, and every new overlap must be one Arrange reports.
@@ -7808,12 +7842,15 @@ test("0.25 spots: each teammate box moves on its own in Arrange", function()
         eq({ Plan.Base(def.key) }, { 0, 0 }, "no built-in amount")
     end
     -- Listed in Arrange only in a party with the row On.
-    eq(Plan.TeamShown({ group = "party" }), true)
-    eq(Plan.TeamShown({ group = "raid" }), false)
-    eq(Plan.TeamShown({}), false)
+    eq(Plan.TeamShown({ group = "party", slim = 1 }), true)
+    eq(Plan.TeamShown({ group = "raid", slim = 1 }), false)
+    eq(Plan.TeamShown({ slim = 1 }), false)
     eq(Plan.TeamShown(nil), false)
+    -- Final review Minor 6: the boxes run only with Slim bars, so the pieces follow them.
+    eq(Plan.TeamShown({ group = "party", slim = 0 }), false, "Slim bars Off")
+    eq(Plan.TeamShown({ group = "party" }), false, "Slim bars not saved (Off)")
     PE.db.options.ctrlLayout.b25Party = 0
-    eq(Plan.TeamShown({ group = "party" }), false)
+    eq(Plan.TeamShown({ group = "party", slim = 1 }), false)
     PE.db.options.ctrlLayout.b25Party = 1
     local base = Plan.Rects(TM.opts(100, 0, { group = "party" }))
     for i = 1, 4 do
@@ -8023,6 +8060,86 @@ test("0.25 debuffs: the mode row writes the large icons one row up for On and ba
     eq(#PE.errors, 0)
 end)
 
+-- Final review Important 1: the 0.24.0 debuffs by side lift the large icons a row, as the mode On;
+-- the row b24Debuffs writes when that changes, once, and the record keeps it (debuffUp).
+test("0.25 timers: by side, the 0.24.0 debuffs row writes the large icons one row up and back, once each", function()
+    local c, PE = B25.timersClient({ b24Debuffs = 1 })
+    local o = PE.db.options.ctrlLayout
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    o.b25Party = 1
+    PE.Batch.Changed("b25Party")
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "b25Party On: one write")
+    local point, _, y = B25.essential(c)
+    eq({ point, y }, { "BOTTOMLEFT", 220 }, "over the 0.24.0 debuffs")
+    eq(o.b22Wrote.debuffUp, 1, "the record")
+    saves = #c:callsTo("C_EditMode.SaveLayouts")
+    o.b24Debuffs = 0
+    PE.Batch.Changed("b24Debuffs")
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "b24Debuffs Off: one write")
+    eq(select(3, B25.essential(c)), 176, "back in the room")
+    eq(o.b22Wrote.debuffUp, nil, "the record")
+    saves = #c:callsTo("C_EditMode.SaveLayouts")
+    o.b24Debuffs = 1
+    PE.Batch.Changed("b24Debuffs")
+    c:advance(0.1)
+    eq(select(3, B25.essential(c)), 220, "up again")
+    -- The 0.25.0 debuffs On (Auto) share the room: down again, one write.
+    o.b25Debuffs = 1
+    PE.Batch.Changed("b25Debuffs")
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 2, "b24Debuffs On, then b25Debuffs On: one write each")
+    eq(select(3, B25.essential(c)), 176, "b25Debuffs Auto: in the room")
+    -- Not by side: the 0.24.0 row writes nothing.
+    o.b25Debuffs, o.b25Party = 0, 0
+    PE.Batch.Changed("b25Party")
+    c:advance(0.1)
+    saves = #c:callsTo("C_EditMode.SaveLayouts")
+    o.b24Debuffs = 0
+    PE.Batch.Changed("b24Debuffs")
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 0, "not by side: nothing")
+    eq(#PE.errors, 0)
+end)
+
+-- Final review Minor 5: the debuff mode changed while Edit Mode is open is put back, and the row
+-- b25Debuffs stays On (a put-back of a row RememberApplied did not know set it to nil).
+test("0.25 debuffs: a mode change refused in Edit Mode puts the mode back and keeps the row On", function()
+    local c, PE = B25.timersClient({ b25Debuffs = 1 })
+    local mod = PE:GetModule("ctrlLayout")
+    local row
+    for _, x in ipairs(mod.options) do if x.key == "debuffMode" then row = x end end
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    c.world.editMode = true
+    mod.opts.debuffMode = 1
+    PE:Safe("ctrlLayout", row.OnChange, mod, 1)
+    c:advance(0.1)
+    eq(mod.opts.b25Debuffs, 1, "the row stays On")
+    eq(mod.opts.debuffMode, 0, "the mode is put back")
+    eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 0, "nothing written")
+    c.world.editMode = false
+    -- Auto to Off writes nothing, and Off is then the value a refused On goes back to.
+    mod.opts.debuffMode = 2
+    PE:Safe("ctrlLayout", row.OnChange, mod, 2)
+    c:advance(0.1)
+    c.world.editMode = true
+    mod.opts.debuffMode = 1
+    PE:Safe("ctrlLayout", row.OnChange, mod, 1)
+    c:advance(0.1)
+    eq(mod.opts.debuffMode, 2, "put back to Off, the last value")
+    c.world.editMode = false
+    -- A row put back in Edit Mode keeps its own last value too: b25Party turned On with Edit Mode open.
+    c.world.editMode = true
+    mod.opts.b25Party = 1
+    PE.Batch.Changed("b25Party")
+    c:advance(0.1)
+    eq(mod.opts.b25Party, 0, "put back to its own value (never nil)")
+    eq(mod.opts.b25Debuffs, 1, "b25Debuffs touched")
+    c.world.editMode = false
+    eq(#PE.errors, 0)
+end)
+
 test("0.25 timers: a login after a by-side change not yet written brings the layout in step, once", function()
     local c, PE = B25.timersClient()
     -- Saved On without its change being heard (a reload cut it short).
@@ -8039,19 +8156,37 @@ test("0.25 timers: a login after a by-side change not yet written brings the lay
     eq(#c3:callsTo("C_EditMode.SaveLayouts"), 0, "in step: nothing more")
 end)
 
--- Review fix 2: the 0.24.0 debuffs by side, one row at your debuffs' spot, in the large icons' room.
-test("0.25 timers: by side, the 0.24.0 debuffs stand in one row in the large icons' room", function()
+-- Review fix 2: the 0.24.0 debuffs by side, one row at your debuffs' spot.
+-- Final review Important 1: they never step aside, so the large icons stand one row higher, as
+-- with the mode On, and both are listed (Arrange checks them as two pieces).
+test("0.25 timers: by side, the 0.24.0 debuffs stand in one row at the spot and the large icons one row higher", function()
     local Plan, c, PE = T23.plan({ b22Timers = 1, b24Debuffs = 1 })
     for _, row in ipairs({ "b25Timers", "b25Party" }) do
         M24.set(PE, "ROWS25", 0)
         PE.db.options.ctrlLayout[row] = 1
         local o = TM.opts(100, 1)
         eq(Plan.DebuffRows(o), 1, row)
+        eq(Plan.DebuffLift(o), true, row .. ": lifted")
         eq(Plan.SlimRects(o)["target debuffs"], { 236, 176, 372, 197 }, row .. ": one row of 21 at the spot")
         local r = Plan.Rects(o)
-        eq(r["target debuffs"], { 236, 176, 486, 216 }, row .. ": listed as the shared room")
-        eq(r["large timer icons"], nil, row .. ": listed twice")
+        eq(r["target debuffs"], { 236, 176, 372, 197 }, row .. ": listed as themselves")
+        eq(r["large timer icons"], { 236, 220, 486, 260 }, row .. ": one row higher, as the mode On")
+        for _, ov in ipairs(Plan.Overlaps(r)) do
+            local pair = ov.a .. " + " .. ov.b
+            check(not (pair:find("target debuffs", 1, true) and pair:find("large timer icons", 1, true)), row .. ": " .. pair)
+        end
     end
+    -- With the 0.25.0 debuffs On (Auto) the room is shared again; without the 0.24.0 row nothing lifts.
+    PE.db.options.ctrlLayout.b25Debuffs = 1
+    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "b25Debuffs On, Auto")
+    PE.db.options.ctrlLayout.debuffMode = 1
+    eq(Plan.DebuffLift(TM.opts(100, 1)), true, "b25Debuffs On, mode On")
+    PE.db.options.ctrlLayout.debuffMode, PE.db.options.ctrlLayout.b25Debuffs = nil, 0
+    PE.db.options.ctrlLayout.b24Debuffs = 0
+    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "no debuffs row")
+    PE.db.options.ctrlLayout.b24Debuffs = 1
+    M24.set(PE, "ROWS25", 0)
+    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "rows Off: 0.24.0")
     M24.set(PE, "ROWS25", 0)
     eq(Plan.DebuffRows(TM.opts(100, 0)), 2, "not by side: two rows")
     eq(Plan.SlimRects(TM.opts(100, 0))["target debuffs"], { 236, 156, 372, 200 })

@@ -2121,6 +2121,32 @@ test("chat fight: two picks in one fight lend once, for the last one", function(
     eq(lines, { "Press A to type", "Chat is set to Yell" })
 end)
 
+-- Final review Minor 8: at the fight's end the row and the Gamepad UI are asked again, and a lend
+-- that fails says so.
+test("chat fight: the row turned Off in the fight lends nothing at its end, and says why", function()
+    local c, PE, owner = fightChat()
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    PE.db.options.ctrlLayout.b25ChatFight = 0
+    c:leaveCombat()
+    eq(c._state(owner).bindings, nil)
+    check(hasLine(c, "fight over, the row or the Gamepad UI is off, A not lent"), "no row Off line")
+    check(not hasLine(c, "fight over, A lent"), "lent anyway")
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat fight: a lend that fails at the fight's end says so", function()
+    local c, PE, owner = fightChat()
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    c.env.SetOverrideBinding = function() error("refused") end
+    c:leaveCombat()
+    check(hasLine(c, "fight over, A could not be lent"), "no failed line")
+    check(not hasLine(c, "fight over, A lent"), "lent anyway")
+end)
+
 test("chat fight: row Off, a pick in a fight is 0.24.0's", function()
     local c, PE, owner = fightChat(false)
     openPicker(c, PE)

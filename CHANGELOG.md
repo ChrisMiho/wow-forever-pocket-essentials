@@ -31,11 +31,16 @@ tested on a device.** Spec `docs/superpowers/specs/2026-12-03-0.25.0-layout.md`
 - **Timers by side.** The game's own timers go where they belong: the large
   icons above the target's bars, the small icons in a row under your
   teammate boxes, the buff icons above your bars, the timer bars at the left
-  wall.
+  wall. It needs the 0.22.0 row **Place the game's timers** On (and Slim
+  bars). With the 0.24.0 row **Your debuffs on the target** On and **Your
+  debuffs: bigger** Off, the large icons stand one row higher, over those
+  debuffs.
 - **Your debuffs: bigger, with numbers**, and a setting **Your debuffs:
   Auto, On or Off**. Icons 40 wide, six in a row, above the target's bars,
-  with the time left in numbers. Auto steps aside while the game's Cooldown
-  Manager shows its own large icons; On always shows ours; Off never.
+  with the time left in numbers at 16. Auto steps aside while the game's
+  Cooldown Manager shows its own large icons above the target (the game's
+  timers placed by side); otherwise ours show. On always shows ours; Off
+  never.
 - **Quest list off, quest timer.** Hides the game's quest list (the spot is
   free for another guide) and shows a small "Quest timer 12:34" box there
   while a timed quest runs.

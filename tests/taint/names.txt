@@ -339,6 +339,7 @@ AnyDown	-
 AnyShown	-
 AnyUp	-
 Api	-
+AppliedRow	-
 ApplyDebuffs	-
 ApplyGuided	-
 ApplyOption	-
@@ -591,6 +592,7 @@ Dead	-
 DebuffButton	-
 DebuffFont	-
 DebuffFrame	-
+DebuffLift	-
 DebuffMode	-
 DebuffNumbers	-
 DebuffReadFailed	-
@@ -976,6 +978,7 @@ Kill	-
 KindMark	-
 LabelText	-
 Large	-
+LargeAboveTarget	-
 LastRowStart	-
 LayName	-
 LayStrips	-

@@ -2204,7 +2204,7 @@ end
 -- With b25Debuffs On the icons are Plan.B25.debuffs.size, one row of perRow, and show the game's
 -- own countdown numbers. New game calls and where they are documented (DOC/ as above):
 --   * Cooldown:SetCountdownFont(fontName) (DOC/FrameAPICooldownDocumentation.lua:359, a font's
---     name): a CreateFont object of ours, at the stack count's size (Plan.SlimText().count).
+--     name): a CreateFont object of ours, at Plan.B25.debuffs.numbers (16, with Text at 16 Off too).
 --   * C_CooldownViewer.IsCooldownViewerAvailable() (DOC/CooldownViewerDocumentation.lua:76) and
 --     C_CooldownViewer.GetCooldownViewerCategorySet(category) (:11, a list of cooldown IDs), with
 --     Enum.CooldownViewerCategory.Essential: the game's large timer row. C_CVar.GetCVar
@@ -2212,10 +2212,11 @@ end
 --     (Blizzard_CooldownViewer/CooldownViewer.lua:1628).
 --   * COOLDOWN_VIEWER_DATA_LOADED (DOC/CooldownViewerDocumentation.lua:102) and CVAR_UPDATE
 --     (DOC/ConsoleDocumentation.lua:174-183, the name compared in lower case as LootSparkles.lua).
--- The mode (Plan.DebuffMode): Off hides ours and On shows them. Auto hides ours when the switch is
--- "1", the manager is available and its large row holds a spell; a hidden or failed answer counts
--- as not in use. Auto is worked out out of a fight only: a change in a fight is held until
--- PLAYER_REGEN_ENABLED.
+-- The mode (Plan.DebuffMode): Off hides ours and On shows them. Auto hides ours only while the
+-- game's large icons stand above the target (Plan.LargeAboveTarget: the timers by side, not moved
+-- apart in Arrange) and the switch is "1", the manager is available and its large row holds a
+-- spell; a hidden or failed answer counts as not in use. Auto is worked out out of a fight only: a
+-- change in a fight is held until PLAYER_REGEN_ENABLED.
 ---------------------------------------------------------------------------
 
 local DEBUFF_FILTER = "HARMFUL|PLAYER"
@@ -2276,14 +2277,16 @@ local function DebuffsHidden()
     Note("debuffs: hidden by the game")
 end
 
--- The font object for the game's countdown numbers (0.25.0), made once at the stack count's size;
--- nil when the game would not make one.
+-- The font object for the game's countdown numbers (0.25.0), made once at Plan.B25.debuffs.numbers
+-- (spec item 4: 16 whatever Text at 16 says); nil when the game would not make one.
 local function DebuffFont()
     if debuffs.fontName then return debuffs.fontName end
     local ok, font = pcall(CreateFont, DEBUFF_FONT)
     if not ok or type(font) ~= "table" or type(font.SetFont) ~= "function" then return nil end
     local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
-    if not DebuffSaid("making the number font", pcall(font.SetFont, font, file, SlimText().count, "OUTLINE")) then return nil end
+    local B = B25()
+    local size = B and B.debuffs.numbers or SlimText().count
+    if not DebuffSaid("making the number font", pcall(font.SetFont, font, file, size, "OUTLINE")) then return nil end
     debuffs.fontName = DEBUFF_FONT
     return DEBUFF_FONT
 end
@@ -2480,7 +2483,18 @@ local function DecideDebuffs()
     elseif mode == 2 then
         debuffs.hidden, line = true, "debuffs: Off"
     else
-        local inUse, reason = ManagerInUse()
+        -- Final review Important 2: ours step aside only for the game's large icons standing above
+        -- the target (by side, not moved apart); otherwise ours show, whatever the manager holds.
+        local above, why = false, "not placed"
+        if type(plan) == "table" and type(plan.LargeAboveTarget) == "function" then above, why = plan.LargeAboveTarget(opts) end
+        local inUse, reason
+        if above then
+            inUse, reason = ManagerInUse()
+        elseif why == "moved" then
+            inUse, reason = false, "the large timer icons are moved apart in Arrange, ours show"
+        else
+            inUse, reason = false, "the game's timers are not placed by the target, ours show"
+        end
         debuffs.hidden, debuffs.reason, line = inUse, reason, "debuffs: Auto, " .. reason
     end
     if line ~= debuffs.decision then
