@@ -4,6 +4,71 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.25.0] - 2026-12-03
+
+Forty-fifth test build: room on the screen, your teammates, raids, timers by
+side, and marks you can read. Nine new rows. **Every new row starts Off, so
+installing this changes nothing on screen until you turn a row On. Not yet
+tested on a device.** Spec `docs/superpowers/specs/2026-12-03-0.25.0-layout.md`
+(with "As built"). It sits on top of 0.24.0.
+
+### Added
+
+- **A "0.25.0" heading under the 0.24.0 rows** on the Controller tab, with its
+  own **Turn all on** and **Turn all off**, and a fourth line in the Debug log
+  at every login: `batch: 0.25.0 rows: b25Party=off b25Raid=off ...` (every
+  row).
+- **Teammate boxes.** In a party, four boxes in the lower left corner, one for
+  each teammate (never you): the name, health with its percent, a thin power
+  strip in the power's colour, and grey with "Dead" or "Offline". They only
+  show information; a tap on them does nothing yet. The game's own party
+  frames become see-through.
+- **Raid frames in the top corner.** In a raid or a battleground the boxes
+  hide and the game's raid frames stand in the top left corner, one column
+  for each group, at the game's smallest size. A new setting, **Controls
+  reminder in a raid** (Off, or Under the raid frames), brings the reminder
+  back under them. The PE button moves clear of the raid frames.
+- **Timers by side.** The game's own timers go where they belong: the large
+  icons above the target's bars, the small icons in a row under your
+  teammate boxes, the buff icons above your bars, the timer bars at the left
+  wall.
+- **Your debuffs: bigger, with numbers**, and a setting **Your debuffs:
+  Auto, On or Off**. Icons 40 wide, six in a row, above the target's bars,
+  with the time left in numbers. Auto steps aside while the game's Cooldown
+  Manager shows its own large icons; On always shows ours; Off never.
+- **Quest list off, quest timer.** Hides the game's quest list (the spot is
+  free for another guide) and shows a small "Quest timer 12:34" box there
+  while a timed quest runs.
+- **Map size.** A minus and plus row for the map, from 50% to 200% in steps
+  of 10%. It starts at each map look's size (round 70%, square 100%).
+- **Text at 16** (reload). All text on the bars and on buttons and icons is at
+  least 16, and the bars are taller (yours and the target's 34, the pet's 22,
+  the target's cast bar 18). The game's own "LB + LT" and "RB + RT" prompts
+  keep the game's size; our LT, RT and LT+RT tags are 16.
+- **Marks at 16** (reload). Every mark is at least 16: five round combo
+  points that light up, a bigger PvP flag, a bigger cast bar picture, thicker
+  edges, and a **dragon** on the target bar's inner end for every elite (gold
+  for an elite or a boss, silver for a rare elite; a plain rare has none).
+- **Chat in a fight.** Picking a chat channel in a fight now says in chat
+  "In a fight: A types once the fight ends", and when the fight ends with the
+  chat box still closed, A is lent to the keyboard then.
+
+### Notes
+
+- With every 0.25.0 row Off, the game calls and the screen are 0.24.0's. The
+  login line above, written only while the Debug log is on, is the only
+  difference.
+- The teammate boxes, the raid frames and the timers rewrite the layout the
+  game keeps (Edit Mode); switching the row Off puts back what the layout had.
+- "Text at 16" lowers the game's tooltip by 6 so the taller cast bar clears
+  it.
+- Mode On of your debuffs, at Spell panel sizes 110% and 120%, lets the large
+  icons' room reach the focus frame; Arrange does not warn about rooms.
+- A 40-player battleground may not fit the corner; the game decides.
+- For the technically minded: the "every row Off is 0.24.0" check
+  (`scripts/rows-off-diff.sh`) plays the same 28 situations as for 0.24.0; every
+  place the build differs from the spec is in its "As built" section.
+
 ## [0.24.0] - 2026-11-30
 
 Forty-fourth test build: what the slim bars lost, QuestieDB 1.1.7, and the

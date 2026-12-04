@@ -123,6 +123,18 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**0.25.0, room on the screen, teammates, raids, timers by side and marks you can read, built
+2026-12-03, not yet tested on a device** (branch `batch-0.25.0`, on top of 0.24.0): nine new rows
+under a "0.25.0" heading on the Controller tab, all Off by default, with their own "Turn all on"
+and "Turn all off" and a fourth login line in the Debug log. The rows: four teammate boxes in the
+lower left corner, the game's raid frames in the top left corner (with a setting for the controls
+reminder), the game's four timers by side, your debuffs bigger and with numbers (Auto, On or Off),
+a switch for the game's quest list with a quest timer box, a map size row (50% to 200%), text at
+16 with taller bars, marks at 16 with an elite dragon, and the chat picker in a fight. Installing
+it changes nothing until a row is turned On. Waiting for the device test: `docs/TESTING.md` 40.
+Unproven off the device: `docs/ARCHITECTURE.md` ("Unverified API") and the spec's "As built"
+(`2026-12-03-0.25.0-layout.md`).
+
 **0.24.0, what the slim bars lost, QuestieDB 1.1.7 and the leftovers, built 2026-11-30, not yet
 tested on a device** (branch `batch-0.24.0`, on top of 0.23.0): fourteen new rows under a "0.24.0"
 heading on the Controller tab, all Off by default, with their own "Turn all on" and "Turn all off"

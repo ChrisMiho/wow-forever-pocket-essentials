@@ -5,11 +5,11 @@ kept free. Read it before moving or adding a piece. **A change that moves, adds 
 piece updates this page in the same change** (the note beside `Plan.BASE_2` in
 `addons/PocketEssentials/ControllerLayout.lua` says the same).
 
-- Written 2026-11-27 for addon 0.22.0, updated 2026-11-30 for 0.23.0 and 0.24.0, built-in
-  arrangement 2 (`Plan.ARRANGEMENT`). With every 0.22.0, 0.23.0 and 0.24.0 row Off the tables are
-  0.21.0's. A piece or spot marked "while its 0.22.0 row is On" (or 0.23.0, 0.24.0) exists only
-  then; every row is Off until the player turns it on (Controller tab, the "0.22.0", "0.23.0" and
-  "0.24.0" headings) and none is device-tested yet.
+- Written 2026-11-27 for addon 0.22.0, updated 2026-11-30 for 0.23.0 and 0.24.0 and 2026-12-03 for 0.25.0, built-in
+  arrangement 2 (`Plan.ARRANGEMENT`). With every 0.22.0, 0.23.0, 0.24.0 and 0.25.0 row Off the tables are
+  0.21.0's. A piece or spot marked "while its 0.22.0 row is On" (or 0.23.0, 0.24.0, 0.25.0) exists only
+  then; every row is Off until the player turns it on (Controller tab, the "0.22.0", "0.23.0", "0.24.0" and
+  "0.25.0" headings) and none is device-tested yet.
 - The numbers in "Pieces the plan places" are not typed by hand: they are what
   `PE.LayoutPlan.Rects(options)` returns under the offline harness (`tests/lib/fakeclient.lua`)
   with the owner's switches (Slim bars, Map look Square, Map buttons, hints, Spell panel size 100%,
@@ -196,6 +196,13 @@ Off, then (in brackets) On.
 | The game's small timer icons by side, under the teammate boxes, never longer than the four boxes | 17 | 736 | 180 | 24 | the same |
 | The 0.24.0 debuffs by side (bigger debuffs Off): one row of 21 at your debuffs' spot, inside the large icons' room, which `Plan.Rects` lists once as your debuffs | 918.7 | 571 [560] | 136 | 21 | "Your debuffs on the target" with a by-side row |
 | The game's buff timer bars by side: at the left wall, as with "Left, at the wall", whatever the "Buff timer bars" row says | 9 | as on the Left | 149.6 | 82 | the same |
+
+In a raid with "Controls reminder in a raid" set to "Under the raid frames" the reminder (the hint box) is
+shown under the raid frames, whatever the global "Controls reminder" row says, and the PE button stands
+beside it (x 209) while the game's timers are placed. "Map size, in percent" (50 to 200, steps of 10)
+resizes the map from its look's own size (round 70%, square 100%); the map's swing timers follow it, and the
+round look's title strip stays at its fixed spot. With "Marks at 16" the shaman's totems are 24 and stand 2 above
+the pet row (no rectangle of their own).
 
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).
 

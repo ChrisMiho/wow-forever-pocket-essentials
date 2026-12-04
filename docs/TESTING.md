@@ -3279,3 +3279,192 @@ Things to watch for (known, not fixed):
   and casts from addons: then that mark shows nothing, and the log says so.
 - With QuestieDB there but its data broken, the warning says "not
   installed".
+
+### 40. Version 0.25.0: room on the screen, teammates, raids, timers by side, and marks you can read
+
+Not yet tested on a device. This is one build on top of 0.24.0 (do not wait
+for the 0.24.0 test, the owner chose to stack them) with nine new rows, all
+Off. Installing it should change nothing you can see. Same setup as before:
+Controller layout On, **Slim bars On**, **Arrange it yourself On**, **Map
+look: Square, bigger**, Chat picker On. Play at 720p on the handheld with the
+DroidDeck overlay when a step says so. Some checks need a party, a raid or a
+battleground, a timed quest and a class that has the Cooldown Manager's
+timers; do the ones you can and say which you skipped. The marks go on
+counting; the numbers below assume the first one here is 55.
+
+**What this is.** At the bottom of the Controller tab, under the 0.24.0 rows,
+there is a new heading **0.25.0** with **Turn all on** and **Turn all off**,
+then nine rows:
+
+1. Teammate boxes
+2. Raid frames in the top corner (it has a setting under it, **Controls
+   reminder in a raid**)
+3. Timers by side
+4. Your debuffs: bigger, with numbers (it has a setting under it, **Your
+   debuffs: Auto, On or Off**)
+5. Quest list off, quest timer
+6. Map size (it has a row under it, **Map size, in percent**)
+7. Text at 16 (reload)
+8. Marks at 16 (reload)
+9. Chat in a fight
+
+Section 55, every 0.25.0 row Off: nothing should change.
+
+1. Before installing, take a screenshot of the playing screen standing still
+   with a target picked. Install the build (both folders, PocketEssentials and
+   QuestieDB, in place of the old ones) and log in. **Mark** (55). Take the
+   same screenshot. Did anything move or look different, even a little? (It
+   should not.) Any error pop-up? (There should be none.)
+2. Settings, Controller tab, scroll to the bottom. Screenshot the heading
+   **0.25.0**. All nine rows should read **Off**.
+
+Section 56, set up the log, then turn the rows on one group at a time.
+
+3. Settings, Debug log tab: switch **Debug log** On and **Catch all errors**
+   On. Back on the Controller tab tap **Snapshot**. The Debug log has a
+   fourth line listing the 0.25.0 rows, every one off.
+4. **Mark** (56). Tap **Turn all on** under 0.25.0. Tap **Save** (it
+   reloads). The two reload rows (Text at 16 and Marks at 16) count from this
+   reload. Screenshot the whole playing screen standing still, with a
+   target picked. Do not worry yet if something looks different; the checks
+   below say what to look for. If a pop-up says "action blocked", tap **Mark**
+   at once and say so.
+
+Section 57, one check for each row. Tap **Mark** (57) first. Take a
+screenshot for each check. If a check is wrong, say its number and what you
+saw.
+
+5. **Teammate boxes (in a party).** Join a party with one to four
+   teammates. In the lower left corner there is one box for each teammate (not
+   you), 66 wide, in a row from the left edge: the name, the health with its
+   percent, a thin strip under it in the power's colour (blue for mana, red
+   for rage, yellow for energy). The game's own party frames should be
+   gone. A teammate who is dead or offline shows grey with "Dead" or
+   "Offline". The boxes only show information: a tap on one does nothing.
+   Wrong: a name or number cut off or too small to read; the game's own party
+   frames still showing; a box for you; the boxes covering the chat.
+6. **Teammate boxes in a fight.** Fight with the party. The health and the
+   percent keep moving. Say if the percent stops while the fill still moves.
+7. **Raid frames in the top corner (in a raid).** Join a raid (or a
+   battleground). The four boxes hide and the game's raid frames stand in the
+   top left corner, one column for each group. Wrong: the boxes still
+   showing; the raid frames in the game's old spot. **If you can, join a
+   40-player raid or battleground:** the frames may be wider than the corner;
+   report what you see, with a screenshot, and say whether the DroidDeck
+   overlay sits on them.
+8. **The controls reminder in a raid.** With **Controls reminder in a raid**
+   Off, the reminder is hidden in the raid. Set it to **Under the raid
+   frames**: the reminder should show under the raid frames, even if the
+   plain Controls reminder row is Off. The PE button stands beside the
+   reminder. Try moving the reminder in Arrange while in the raid: there
+   must be **no** "action blocked" message. Wrong: any such message; the
+   reminder over the raid frames.
+9. **The reminder at 110% and 120%.** Set the Spell panel size to 110% and
+   then 120% (Settings, Controller tab) and look at the reminder under the
+   raid frames. It may reach the chat; and while you hold **LB** or **RB** it
+   may cover the PE button. These are known risks: please say whether each
+   one is a problem for you (a screenshot with LB held helps).
+10. **Leaving the raid.** Leave the raid and join a party again: the raid
+    frames go, the boxes come back, the reminder goes back to as it was.
+    Then log out inside a raid and log in outside it: nothing should stay
+    changed.
+11. **Timers by side.** With the game's Cooldown Manager on and some spells
+    chosen in each of its four kinds: the large icons stand above the target's
+    bars, by the target's name; the small icons in a row under your teammate
+    boxes; the buff icons above your bars; the timer bars at the left wall.
+    Wrong: any kind in the old spot; one on top of another; the small icons
+    under the boxes cut off.
+12. **Your debuffs: bigger, with numbers.** Put your own debuffs on a monster
+    (and your pet's, if you have one). Each is a bigger picture, six in a
+    row, above the target's bars, with the time left as a number the game
+    draws. Other players' debuffs do not show. Wrong: numbers too small to
+    read; a debuff that is not yours.
+13. **The setting Your debuffs: Auto, On or Off.** On Auto, with the game's
+    large timer icons showing spells, the large icons stand there and ours
+    step back; with the large row empty (or the Cooldown Manager off), ours
+    show. On **On** ours always show (the large icons stand one row higher).
+    On **Off** none show. Tap **Snapshot** after each: the Debug log says what
+    Auto chose. At Spell panel 110% and 120% with **On**, say whether the large
+    icons reach the focus frame.
+14. **Quest list off, quest timer.** The game's quest list should be gone from
+    its corner (your guide can use the spot). With a timed quest running
+    (accept one that has a timer), a small box "Quest timer 12:34" stands
+    where the list was and counts down, and goes when the quest ends or is
+    abandoned. Wrong: the quest list showing; the box not counting. Open the
+    Debug log tab: it should say "quests: list hidden" (not "list not
+    hidden"). Switch the row Off: the list comes back.
+15. **Map size.** Under **Map size, in percent**, tap minus and plus. Try 50%,
+    70%, 100% and 200%. The map, its title and icons and the swing timers move
+    with it. Smaller frees room; at 200% the map reaches into the bars and
+    spell panels, and Arrange's warning says which piece it touches. With
+    **Map look: Round**, look at the map's title strip at 200%: does it sit
+    where it should, or is it cut off or drifting? Say what you see.
+16. **Text at 16 and taller bars.** Your bar and the target's are taller, the
+    names and numbers on them, on the pet bar and on the target's cast bar
+    read at 16. The marks above the bars have moved up with them. The game's
+    tooltip (the box at the bottom) is a little lower than before and still
+    fully on the screen. Look at the LT, RT and **LT+RT** tags on the spell
+    panels: does "LT+RT" fit its space? The game's own "LB + LT" and "RB +
+    RT" pills keep the game's size on purpose. Wrong: any text under 16; a
+    cut-off number; the tooltip off the bottom of the screen.
+17. **Marks at 16.** Pick a rogue (or a druid in cat form) and build combo
+    points: five round points, 16 wide, that light up one by one and glow
+    when all five are on; they hide at zero. Look at the PvP circles (yours
+    and the target's, now 16) and the cast bar's picture (it fills the start
+    of the cast bar; a cast you cannot interrupt turns the bar grey with the
+    shield). The edges inside the bars are thicker.
+18. **The dragon.** Pick an elite or a boss: a gold dragon at the target
+    bar's inner end. Pick a rare elite: a silver dragon. Pick a plain rare:
+    **no** dragon, only the silver edge. Pick a normal monster: none. Is the
+    dragon clear at this size? (A screenshot, close up.)
+19. **Chat in a fight.** Start a fight (or stay in one). Open the Chat
+    picker and pick a channel (**Say**, for example). Chat should say "In a
+    fight: A types once the fight ends." When the fight ends, if you have
+    not opened the chat box, A should open chat to that channel: tap it and
+    type. If you open or close the box yourself in the fight, nothing is
+    lent. Wrong: A not working after the fight; the line missing.
+20. **Everything together at 720p.** With every row On, on the handheld at
+    720p with the DroidDeck overlay, take a screenshot standing still, one in
+    a party, one in a raid, one in a fight. Does anything overlap, run off
+    the screen, or sit under the overlay? Open **Arrange**: does it warn
+    about anything? Say which pieces.
+
+Section 58, if something misbehaves.
+
+21. Do not guess which row it is. Turn the 0.25.0 rows **Off one at a
+    time**, **Reload** after each, and look again. The row that makes it
+    stop is the cause. Say which. At the end tap **Turn all off** under
+    0.25.0 and reload: the screen should be what 0.24.0 gave.
+
+Section 59, send it.
+
+22. **Mark** (59). Tap **Snapshot**. Settings, Errors tab: screenshot it. Tap
+    **Save** (reload). Send `SavedVariables/PocketEssentials.lua` and
+    `SavedVariables/<your character>/PocketEssentials.lua` with the
+    screenshots. The Debug log inside has a line for each row you turned on.
+
+What I most want to hear:
+- Did anything change at step 1, with every 0.25.0 row Off? (It should not.)
+- Any "Interface action blocked" pop-up, in a fight or out, and which row was
+  on.
+- Which rows worked, which looked wrong, and which was the cause.
+- Steps 7 and 9: the 40-player corner, and the reminder at 110% and 120%.
+- Step 15: the round map's title strip at 200%. Step 16: "LT+RT" at 16.
+
+Things to watch for (known, not fixed):
+- The teammate boxes show information only; tapping a box to target a
+  teammate comes in a later round.
+- A tap on the game's invisible party frames outside the boxes may still
+  target a teammate.
+- The game's own "LB + LT" and "RB + RT" prompts stay at the game's size.
+- With Debuffs on **On** at Spell panel size 110% or 120%, the large timer
+  icons' room may reach the focus frame, and Arrange does not warn about
+  that.
+- With the quest list hidden, the Arrange piece "Quest list" is still listed
+  and moves nothing. In a fight the game may show the list for a moment while
+  our timer shows too.
+- A 40-player battleground may be wider than the top left corner.
+- The target of target bar has no aggro edge (the pet's bar has one).
+- In a dungeon or a hard fight the game may hide threat, debuffs, health
+  numbers and casts from addons: then that mark shows nothing, and the log
+  says so.
