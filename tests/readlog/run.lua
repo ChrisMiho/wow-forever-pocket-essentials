@@ -6,6 +6,7 @@
 -- the log and the Errors page as plain text, one block per play session"; "the saved file is
 -- loaded with no access to files or the system") and Core.lua "Debug log" (the ring: once
 -- full, the oldest line is at `next`).
+-- The report: docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md, C6 ("--report").
 -- Saved files for the loader are written under the system temp folder and removed.
 --
 -- Prints "Read-log: N checks" on pass; exit 1 and FAIL: lines otherwise.
@@ -189,6 +190,205 @@ do
     local all = R.format(others, { errorsOnly = true })
     eq(all[3], "== Other errors (Catch all errors): 3 entries, 2 Lua warnings ==", "--errors prints the others' list after the Errors page")
     eq(R.formatOthers({ otherErrors = "junk" }), { "== Other errors (Catch all errors): 0 entries, 0 Lua warnings ==" }, "a damaged others' list")
+end
+
+---------------------------------------------------------------------------
+-- The report (--report): spec 2026-12-14-0.26.0-cleanup.md, C6
+---------------------------------------------------------------------------
+
+do
+    local H = " game=1.60.1 (71346) gamepadUI=on screen=1365x768 scale 1.00 features=bags,ctrlLayout"
+    local report = {
+        luaWarnings = 0,
+        errors = { { module = "bags", msg = "attempt to index a nil value", count = 1, last = 0 } },
+        debug = {
+            on = true, next = 34,
+            lines = {
+                -- A session as 0.25.0 wrote it: batch lines and a mark.
+                "09:00:00.000 core: ---- session ---- 2026-12-13 addon=0.25.0" .. H,
+                "09:00:00.000 core: batch: 0.24.0 rows: b24Combo=on b24Totems=off b24Happy=on",
+                "09:00:00.000 core: batch: 0.25.0 rows: b25Party=off b25Raid=on",
+                "09:00:01.000 ctrlLayout: b24Combo: not for a HUNTER, nothing made",
+                "09:00:02.000 ctrlLayout: happiness: none",
+                "09:00:03.000 party: hidden, not in a group",
+                "09:00:04.000 bags: junk coins: 0 shown",
+                "09:01:00.250 mark: ==== section 4 ====",
+                "09:02:00.000 core: fight started",
+                "09:02:30.000 core: fight ended",
+                "09:03:00.000 bags: sorting",
+                -- A session as 0.26.0 writes it.
+                "10:00:00.000 core: ---- session ---- 2026-12-14 addon=0.26.0" .. H .. " build=test",
+                "10:00:00.000 core: layout settings: slim=1 map=square size=100 panels=100 team=on quests=off debuffs=auto timers=on aside=off",
+                "10:00:03.000 core: ---- 12 lines dropped here: the log was full ----",
+                "10:00:05.000 check: FOUND layout-not-placed | the pieces were not placed",
+                "10:01:00.000 flag: ==== flag 1 ====",
+                "10:01:00.000 core: fight started",
+                "10:01:10.000 flag: ==== flag 2 ====",
+                "10:01:20.000 check: FOUND off-screen | the map lies partly off the screen",
+                "10:01:30.000 check: FOUND layout-not-placed | the pieces were not placed",
+                "10:01:40.000 snapshot: ==== snapshot 7 ==== section 4",
+                "10:01:40.000 snapshot: piece: map | l=10 b=10 w=100 h=100",
+                "10:01:40.000 snapshot: overlap: map + quest timer | 4.0 x 2.5 units (6 x 4 px)",
+                "10:01:40.000 snapshot: ==== snapshot 7 end ==== 31 pieces, 0 not found, 1 overlaps",
+                "10:02:00.000 party: 2 teammates shown",
+                "10:02:01.000 party: 1 teammate shown",
+                "10:02:02.000 ctrlLayout: combo: shown for rogue",
+                "10:02:03.000 bags: ERROR attempt to index a nil value",
+                "10:02:04.000 blocked: ERROR The game blocked UseContainerItem",
+                "10:02:04.000 blocked:   at Bags.lua:10",
+                "10:02:05.000 bags: junk coins: 3 shown",
+                "10:02:06.000 chat: quick slots: mount tapped: summon 12",
+                "10:02:07.500 chat: quick slots: mount choice: 12",
+            },
+        },
+    }
+    eq(R.formatReport(report), {
+        "Debug log: 33 lines, switch on, 2 sessions",
+        "",
+        "== Sessions, newest first ==",
+        "2026-12-14  10:00:00 to 10:02:07  addon 0.26.0  build test  game 1.60.1 (71346)  slim=1 map=square size=100 panels=100 team=on quests=off debuffs=auto timers=on aside=off",
+        "    flag 1 at 10:01:00: snapshot 7, 31 pieces, 0 not found, 1 overlaps",
+        "        overlap: map + quest timer | 4.0 x 2.5 units (6 x 4 px)",
+        "    flag 2 at 10:01:10: no snapshot after it",
+        "    found layout-not-placed | the pieces were not placed (first at 10:00:05, 2 times)",
+        "    found off-screen | the map lies partly off the screen (first at 10:01:20, 1 time)",
+        "    error lines: 1, refused actions: 1",
+        "    12 lines dropped at 10:00:03: the log was full",
+        "2026-12-13  09:00:00 to 09:03:00  addon 0.25.0  build ?  game 1.60.1 (71346)  rows on: 3 of 5",
+        "    mark 4 at 09:01:00",
+        "    error lines: 0, refused actions: 0",
+        "",
+        "== What came up ==",
+        "fights: 2 lines",
+        "combo points: 1 line",
+        "teammate boxes: 2 lines",
+        "junk coins: 1 line",
+        "bag sort: 1 line",
+        "mount square: 1 line",
+        "never came up: pet happiness, totems, raid frames, your debuffs, quest timer, spell wheels, resting zzz, sell junk, repair, chat picker, arrange, quest icons, quest arrow",
+        "",
+        "== Errors page: 1 entry ==",
+        "",
+        "bags   x1",
+        "  attempt to index a nil value",
+    }, "the whole report")
+
+    -- A snapshot nobody flagged, one whose end is missing, a clean self-check, the others' list.
+    eq(R.formatReport({
+        otherErrors = { { source = "Blizzard", msg = "oops", count = 1, last = 0 } },
+        debug = { lines = {
+            "08:59:59.000 bags: sorting",
+            "09:00:00.000 core: ---- debug log switched on ---- 2026-12-14 addon=0.26.0 game=1.60.1 (71346) build=release",
+            "09:00:05.000 check: ok, 7 checks",
+            "09:00:06.000 snapshot: ==== snapshot 1 ==== section 0",
+            "09:00:06.000 snapshot: ==== snapshot 1 end ==== 30 pieces, 1 not found, 0 overlaps",
+            "09:00:07.000 flag: ==== flag 3 ====",
+            "09:00:08.000 snapshot: ==== snapshot 2 ==== section 0",
+        } },
+    }), {
+        "Debug log: 7 lines, switch off, 2 sessions",
+        "",
+        "== Sessions, newest first ==",
+        "2026-12-14  09:00:00 to 09:00:08  addon 0.26.0  build release  game 1.60.1 (71346)  layout settings ?",
+        "    snapshot 1 at 09:00:06 (no flag): 30 pieces, 1 not found, 0 overlaps",
+        "    flag 3 at 09:00:07: snapshot 2, its end is not in the log",
+        "    self-checks: ok, 7 checks",
+        "    error lines: 0, refused actions: 0",
+        "(start no longer in the log)  08:59:59 to 08:59:59  addon ?  build ?  game ?  layout settings ?",
+        "    error lines: 0, refused actions: 0",
+        "",
+        "== What came up ==",
+        "bag sort: 1 line",
+        "never came up: fights, combo points, pet happiness, totems, teammate boxes, raid frames, your debuffs, quest timer, spell wheels, resting zzz, junk coins, sell junk, repair, chat picker, mount square, arrange, quest icons, quest arrow",
+        "",
+        "== Errors page: 0 entries ==",
+        "",
+        "== Other errors (Catch all errors): 1 entry, 0 Lua warnings ==",
+        "",
+        "Blizzard   1 time",
+        "  x1",
+        "    oops",
+    }, "a report with an unflagged snapshot, an unfinished one, a clean self-check and the others' list")
+
+    eq(R.formatReport({}), {
+        "Debug log: 0 lines, switch off, 0 sessions",
+        "No debug lines: nothing to report from the log.",
+        "",
+        "== Errors page: 0 entries ==",
+    }, "a report from a file with an empty log")
+    eq(R.formatReport({ debug = "junk", errors = "junk" })[2], "No debug lines: nothing to report from the log.", "a report from damaged tables")
+
+    -- More than 10 sessions: the newest 10, and what came up only from those.
+    do
+        local lines = {}
+        for i = 1, 12 do
+            lines[#lines + 1] = string.format("%02d:00:00.000 core: ---- session ---- 2026-12-%02d addon=0.26.0 build=test", i, i)
+            lines[#lines + 1] = string.format("%02d:00:01.000 %s", i, i <= 2 and "bags: sorting" or "core: fight started")
+        end
+        local out = R.formatReport({ debug = { lines = lines } })
+        eq(out[1], "Debug log: 24 lines, switch off, 12 sessions (the newest 10 below, 2 older left out)", "more than 10 sessions: the count line")
+        eq(out[4], "2026-12-12  12:00:00 to 12:00:01  addon 0.26.0  build test  game ?  layout settings ?", "more than 10 sessions: the newest first")
+        eq(out[22], "2026-12-03  03:00:00 to 03:00:01  addon 0.26.0  build test  game ?  layout settings ?", "more than 10 sessions: the tenth is the last")
+        eq(out[24], "", "more than 10 sessions: nothing after the tenth")
+        eq(out[26], "fights: 10 lines", "what came up counts the sessions shown")
+        check(out[27]:find("^never came up: ") and out[27]:find("bag sort", 1, true), "a part seen only in a session left out counts as never came up")
+    end
+
+    -- Every part of the table has a name, patterns that are valid, and a feature word.
+    for i, part in ipairs(R.CAME_UP) do
+        local patterns = type(part[2]) == "table" and part[2] or { part[2] }
+        local ok = type(part[1]) == "string" and type(part[3]) == "string" and #patterns > 0
+        for _, pattern in ipairs(patterns) do ok = ok and type(pattern) == "string" and pcall(string.find, "", pattern) end
+        check(ok, "What came up entry " .. i .. " is not { name, pattern(s), key }")
+    end
+
+    -- The command: a file, a folder (its newest .lua), and the usage errors.
+    local function saved(line)
+        return 'PocketEssentialsDB = { debug = { lines = { "10:00:00.000 core: ---- session ---- 2026-12-14 addon=' .. line .. '" } } }'
+    end
+    local file = tempFile(saved("0.26.0"))
+    local status, out = R.main({ "--report", file })
+    eq(status, 0, "--report: exit status for a file")
+    eq(out and out[1], "Report from " .. file, "--report names the file first")
+    eq(out and out[2], "Debug log: 1 line, switch off, 1 session", "--report: the count line")
+    eq((R.main({ file, "--report" })), 0, "--report after the file")
+    eq((R.main({ "--report", file, "--grep", "x" })), 2, "--report with --grep is a usage error")
+    eq((R.main({ "--grep", "x", file, "--report" })), 2, "--grep with --report is a usage error")
+    eq((R.main({ "--report", file, "--errors" })), 2, "--report with --errors is a usage error")
+    eq((R.main({ "--report" })), 2, "--report with no file is a usage error")
+    eq((R.main({ "--report", file .. ".missing" })), 1, "--report: exit status for a missing file")
+
+    -- A folder whose name and files have spaces, brackets and a quote.
+    local folder = tempFile("") .. " dir (1) it's"
+    os.remove(temps[#temps])
+    local function sh(path) return "'" .. path:gsub("'", "'\\''") .. "'" end
+    local function put(name, text, stamp)
+        local path = folder .. "/" .. name
+        local f = assert(io.open(path, "wb"))
+        f:write(text)
+        f:close()
+        os.execute("touch -t " .. stamp .. " " .. sh(path))
+        return path
+    end
+    if os.execute("mkdir -p " .. sh(folder)) == 0 then
+        eq((R.main({ "--report", folder })), 1, "--report: exit status for a folder with no .lua file")
+        local older = put("PocketEssentials.lua", saved("0.25.0"), "202612130900")
+        local newest = put("PocketEssentials (1).lua", saved("0.26.0"), "202612140900")
+        local notLua = put("newest.txt", "not a saved file", "202612141200")
+        for _, given in ipairs({ folder, folder .. "/" }) do
+            local folderStatus, folderOut = R.main({ "--report", given })
+            eq(folderStatus, 0, "--report: exit status for a folder")
+            eq(folderOut and folderOut[1], "Report from the newest file in the folder: " .. newest, "--report on a folder names the newest .lua first")
+            check(folderOut and folderOut[5] and folderOut[5]:find("addon 0.26.0", 1, true), "--report on a folder read the newest .lua")
+        end
+        eq(select(2, R.resolve(newest)), false, "a file is not taken for a folder")
+        os.remove(older)
+        os.remove(newest)
+        os.remove(notLua)
+        os.execute("rmdir " .. sh(folder))
+    else
+        check(false, "the test folder could not be made")
+    end
 end
 
 ---------------------------------------------------------------------------

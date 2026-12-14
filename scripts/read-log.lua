@@ -1,6 +1,7 @@
 -- Reader for the debug log (scripts/read-log.sh runs this).
 --
 --   luajit scripts/read-log.lua <saved PocketEssentials.lua> [--grep <lua pattern>] [--errors]
+--   luajit scripts/read-log.lua --report <saved PocketEssentials.lua, or a folder>
 --
 -- The saved file is Lua that sets PocketEssentialsDB. It is run in an empty
 -- environment (no os, io, require or any other global), text only (compiled
@@ -190,7 +191,288 @@ function M.format(db, opts)
     return out
 end
 
+---------------------------------------------------------------------------
+-- The report (--report): spec 2026-12-14-0.26.0-cleanup.md, C6. A short
+-- reading of the newest sessions for someone who is not a developer.
+---------------------------------------------------------------------------
+
+M.REPORT_SESSIONS = 10   -- the newest sessions the report covers
+
+-- "What came up": the parts of the addon a play session can show at work.
+-- One entry: { name, pattern or a list of patterns, key }. `key` is the debug
+-- line's feature word (the text before the first ": "); the patterns are Lua
+-- patterns tried on the text after it. A line counts once.
+-- A pattern stands for the part really showing or being used, not for its
+-- switch or its start-up line: "ctrlLayout: b24Combo: not for a HUNTER,
+-- nothing made", "party: hidden, not in a group" and "junk coins: 0 shown"
+-- must not count. To add a part, add a line here with where its text is written.
+M.CAME_UP = {
+    { "fights",         "^fight started",                    "core" },        -- Core.lua, DebugWatchFights
+    { "combo points",   "^combo: shown",                     "ctrlLayout" },  -- SlimMarks.lua "combo: " .. state
+    { "pet happiness",  { "^happiness: happy", "^happiness: neutral", "^happiness: mad" }, "ctrlLayout" }, -- SlimMarks.lua "happiness: " .. word ("none": no pet face)
+    { "totems",         "^totems: %d+ up",                   "ctrlLayout" },  -- SlimMarks.lua "totems: " .. up .. " up"
+    { "teammate boxes", "^%d+ teammates? shown",             "party" },       -- TeamBoxes.lua Say(...)
+    { "raid frames",    "^raid: frames in the top left",     "ctrlLayout" },  -- ControllerLayout.lua, in a raid
+    { "your debuffs",   "^debuffs: [1-9]%d* shown",          "ctrlLayout" },  -- SlimMarks.lua "debuffs: " .. n .. " shown"
+    { "quest timer",    "quest timer shown",                 "quests" },      -- QuestTimer.lua "list hidden, quest timer shown (N running)"
+    { "spell wheels",   "^wheels: real bars at",             "ctrlLayout" },  -- ControllerLayout.lua, row b23Wheels
+    { "resting zzz",    "^slim bars: rest: zzz shown",       "ctrlLayout" },  -- SlimBars.lua "rest: zzz " .. said
+    { "junk coins",     "^junk coins: [1-9]%d* shown",       "bags" },        -- Bags.lua "junk coins: " .. count .. " shown"
+    { "sell junk",      "^selling bag ",                     "sellJunk" },    -- Vendor.lua, one line per item sold
+    { "repair",         "^repaired for ",                    "repair" },      -- Vendor.lua "repaired for N copper"
+    { "bag sort",       "^sorting",                          "bags" },        -- Bags.lua DoSort
+    { "chat picker",    "^picker opened",                    "chat" },        -- Chat.lua
+    { "mount square",   { "^quick slots: mount tapped", "^quick slots: mount square redrawn" }, "chat" }, -- QuickSlots.lua, Chat.lua
+    { "arrange",        { "^arrange: step: ", "^arrange: offset: ", "^arrange: apply: ", "^arrange: reset all: " }, "ctrlLayout" }, -- Arrange.lua: a piece moved, or saved moves
+    { "quest icons",    { "^minimap icons started", "^world map shows map %d+: [1-9]%d* icons" }, "questIcons" }, -- QuestIcons.lua
+    { "quest arrow",    "^pointing at quest ",               "questArrow" },  -- QuestArrow.lua PointingText
+}
+
+-- "HH:MM:SS", the feature word and the text of a debug line; nil for a line of another shape.
+local function splitLine(line)
+    local stamp, rest = line:match("^(%d%d:%d%d:%d%d)%.?%d* (.*)$")
+    if not stamp then return nil end
+    local key, text = rest:match("^(.-): (.*)$")
+    if not key then return nil end
+    return stamp, key, text
+end
+
+local function plural(n, one, many)
+    return n .. " " .. (n == 1 and one or many)
+end
+
+-- The lines cut into sessions, oldest first. Lines before the first session
+-- start make a session with `headless = true`.
+function M.sessions(lines)
+    local list, cur = {}, nil
+    for _, line in ipairs(lines) do
+        local start = isSessionStart(line)
+        if start or not cur then
+            cur = { lines = {}, headless = not start }
+            list[#list + 1] = cur
+        end
+        cur.lines[#cur.lines + 1] = line
+    end
+    return list
+end
+
+-- What the report says about one session: a table of plain values.
+local function readSession(session)
+    local s = {
+        headless = session.headless, events = {}, findings = {}, findingOrder = {},
+        errors = 0, refused = 0, drops = {}, rowsOn = 0, rowsAll = 0,
+    }
+    local open = {}        -- [snapshot number] = its event, until its end line
+    local waiting = {}     -- flags with no snapshot yet, oldest first
+    for i, line in ipairs(session.lines) do
+        local stamp, key, text = splitLine(line)
+        if stamp then
+            s.first = s.first or stamp
+            s.last = stamp
+            if i == 1 and not session.headless then
+                s.date = text:match("(%d%d%d%d%-%d%d%-%d%d)")
+                s.addon = text:match(" addon=(%S+)")
+                s.game = text:match(" game=(%S+ %b())") or text:match(" game=(%S+)")
+                s.build = text:match(" build=(%S+)")
+            elseif key == "core" and text:find("^layout settings: ") then
+                s.layout = text:match("^layout settings: (.*)$")
+            elseif key == "core" and text:find("^batch: %S+ rows: ") then
+                for word in text:match("rows: (.*)$"):gmatch("=(%a+)") do
+                    s.rowsAll = s.rowsAll + 1
+                    if word == "on" then s.rowsOn = s.rowsOn + 1 end
+                end
+            elseif key == "flag" and text:find("^==== flag %d+ ====") then
+                local e = { kind = "flag", n = text:match("flag (%d+)"), at = stamp }
+                s.events[#s.events + 1] = e
+                waiting[#waiting + 1] = e
+            elseif key == "mark" and text:find("^==== section %d+ ====") then
+                s.events[#s.events + 1] = { kind = "mark", n = text:match("section (%d+)"), at = stamp }
+            elseif key == "snapshot" then
+                local endN, summary = text:match("^==== snapshot (%d+) end ==== (.*)$")
+                local startN = not endN and text:match("^==== snapshot (%d+) ====")
+                if startN then
+                    local snap = { n = startN, at = stamp, overlaps = {} }
+                    open[startN] = snap
+                    s.lastSnap = snap
+                    -- The oldest flag still waiting takes it: a fight can hold a snapshot back.
+                    local flag = table.remove(waiting, 1)
+                    if flag then
+                        flag.snap = snap
+                    else
+                        s.events[#s.events + 1] = { kind = "snapshot", n = startN, at = stamp, snap = snap }
+                    end
+                elseif endN then
+                    local snap = open[endN]
+                    if snap then snap.summary = summary end
+                    open[endN] = nil
+                elseif text:find("^overlap: ") and s.lastSnap and not s.lastSnap.summary then
+                    s.lastSnap.overlaps[#s.lastSnap.overlaps + 1] = text
+                end
+            elseif key == "check" and text:find("^FOUND ") then
+                local what = text:match("^FOUND (.*)$")
+                local f = s.findings[what]
+                if not f then
+                    f = { what = what, at = stamp, count = 0 }
+                    s.findings[what] = f
+                    s.findingOrder[#s.findingOrder + 1] = f
+                end
+                f.count = f.count + 1
+            elseif key == "check" and text:find("^ok, ") then
+                s.checksOk = text
+            end
+            if key == "blocked" then
+                -- The lines under a refusal ("  at ...") are its call stack, not more refusals.
+                if not text:find("^%s") then s.refused = s.refused + 1 end
+            elseif text:find("^ERROR ") then
+                s.errors = s.errors + 1
+            end
+            local dropped = key == "core" and text:match("^%-%-%-%- (%d+) lines dropped here: the log was full")
+            if dropped then s.drops[#s.drops + 1] = { n = tonumber(dropped), at = stamp } end
+        end
+    end
+    return s
+end
+
+local function snapText(snap)
+    if not snap then return "no snapshot after it" end
+    return "snapshot " .. snap.n .. ", " .. (snap.summary or "its end is not in the log")
+end
+
+-- One session as report lines.
+local function sessionLines(session)
+    local s = readSession(session)
+    local settings
+    if s.layout then
+        settings = s.layout
+    elseif s.rowsAll > 0 then
+        settings = "rows on: " .. s.rowsOn .. " of " .. s.rowsAll
+    else
+        settings = "layout settings ?"
+    end
+    local out = { table.concat({
+        s.headless and "(start no longer in the log)" or (s.date or "date ?"),
+        (s.first or "?") .. " to " .. (s.last or "?"),
+        "addon " .. (s.addon or "?"),
+        "build " .. (s.build or "?"),
+        "game " .. (s.game or "?"),
+        settings,
+    }, "  ") }
+    for _, e in ipairs(s.events) do
+        if e.kind == "mark" then
+            out[#out + 1] = "    mark " .. e.n .. " at " .. e.at
+        elseif e.kind == "flag" then
+            out[#out + 1] = "    flag " .. e.n .. " at " .. e.at .. ": " .. snapText(e.snap)
+        else
+            out[#out + 1] = "    snapshot " .. e.n .. " at " .. e.at .. " (no flag): " .. (e.snap.summary or "its end is not in the log")
+        end
+        if e.snap then
+            for _, o in ipairs(e.snap.overlaps) do out[#out + 1] = "        " .. o end
+        end
+    end
+    for _, f in ipairs(s.findingOrder) do
+        out[#out + 1] = "    found " .. f.what .. " (first at " .. f.at .. ", " .. plural(f.count, "time", "times") .. ")"
+    end
+    if #s.findingOrder == 0 and s.checksOk then out[#out + 1] = "    self-checks: " .. s.checksOk end
+    out[#out + 1] = "    error lines: " .. s.errors .. ", refused actions: " .. s.refused
+    for _, d in ipairs(s.drops) do
+        out[#out + 1] = "    " .. plural(d.n, "line", "lines") .. " dropped at " .. d.at .. ": the log was full"
+    end
+    return out
+end
+
+-- The "What came up" block for these sessions.
+local function cameUpLines(sessions)
+    local counts = {}
+    for i = 1, #M.CAME_UP do counts[i] = 0 end
+    for _, session in ipairs(sessions) do
+        for _, line in ipairs(session.lines) do
+            local stamp, key, text = splitLine(line)
+            if stamp then
+                for i, part in ipairs(M.CAME_UP) do
+                    if not part[3] or part[3] == key then
+                        local subject = part[3] and text or (key .. ": " .. text)
+                        local patterns = type(part[2]) == "table" and part[2] or { part[2] }
+                        for _, pattern in ipairs(patterns) do
+                            if subject:find(pattern) then
+                                counts[i] = counts[i] + 1
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local out, never = { "== What came up ==" }, {}
+    for i, part in ipairs(M.CAME_UP) do
+        if counts[i] > 0 then
+            out[#out + 1] = part[1] .. ": " .. plural(counts[i], "line", "lines")
+        else
+            never[#never + 1] = part[1]
+        end
+    end
+    out[#out + 1] = "never came up: " .. (#never > 0 and table.concat(never, ", ") or "nothing, every part came up")
+    return out
+end
+
+-- The whole report as output lines (without the line naming the file).
+function M.formatReport(db)
+    local lines = M.ordered(type(db) == "table" and db.debug or nil)
+    local all = M.sessions(lines)
+    local state = type(db) == "table" and type(db.debug) == "table" and db.debug.on == true and "on" or "off"
+    local head = "Debug log: " .. plural(#lines, "line", "lines") .. ", switch " .. state .. ", " .. plural(#all, "session", "sessions")
+    local shown = {}
+    for i = #all, math.max(1, #all - M.REPORT_SESSIONS + 1), -1 do shown[#shown + 1] = all[i] end
+    if #all > #shown then
+        head = head .. " (the newest " .. #shown .. " below, " .. (#all - #shown) .. " older left out)"
+    end
+    local out = { head }
+    if #all == 0 then
+        out[#out + 1] = "No debug lines: nothing to report from the log."
+    else
+        out[#out + 1] = ""
+        out[#out + 1] = "== Sessions, newest first =="
+        for _, session in ipairs(shown) do
+            for _, line in ipairs(sessionLines(session)) do out[#out + 1] = line end
+        end
+        out[#out + 1] = ""
+        for _, line in ipairs(cameUpLines(shown)) do out[#out + 1] = line end
+    end
+    out[#out + 1] = ""
+    for _, line in ipairs(M.formatErrors(db)) do out[#out + 1] = line end
+    local others = type(db) == "table" and db.otherErrors
+    if (type(others) == "table" and #others > 0) or (type(db) == "table" and (tonumber(db.luaWarnings) or 0) > 0) then
+        out[#out + 1] = ""
+        for _, line in ipairs(M.formatOthers(db)) do out[#out + 1] = line end
+    end
+    return out
+end
+
+-- A path as one word for the shell.
+local function shellQuote(path)
+    return "'" .. path:gsub("'", "'\\''") .. "'"
+end
+
+-- For --report: `path` itself when it is a file; for a folder, its newest
+-- *.lua by the time it was last written. Returns the file and whether a folder
+-- was given, or nil and a reason. This runs outside the saved file's empty
+-- environment (M.load).
+function M.resolve(path)
+    local probe = io.popen("[ -d " .. shellQuote(path) .. " ] && echo folder", "r")
+    local answer = probe and probe:read("*l")
+    if probe then probe:close() end
+    if answer ~= "folder" then return path, false end
+    local folder = path:gsub("/+$", "")
+    if folder == "" then folder = "/" end
+    local list = io.popen("ls -t -- " .. shellQuote(folder) .. "/*.lua 2>/dev/null", "r")
+    local newest = list and list:read("*l")
+    if list then list:close() end
+    if not newest or newest == "" then return nil, "no .lua file in the folder " .. path end
+    return newest, true
+end
+
 local USAGE = "usage: scripts/read-log.sh <saved PocketEssentials.lua> [--grep <lua pattern>] [--errors]"
+    .. "\n       scripts/read-log.sh --report <saved PocketEssentials.lua, or a folder: its newest .lua>"
 
 function M.main(args)
     local path, opts = nil, {}
@@ -199,6 +481,8 @@ function M.main(args)
         local a = args[i]
         if a == "--errors" then
             opts.errorsOnly = true
+        elseif a == "--report" then
+            opts.report = true
         elseif a == "--grep" then
             i = i + 1
             opts.grep = args[i]
@@ -211,6 +495,17 @@ function M.main(args)
         i = i + 1
     end
     if not path then return 2, { USAGE } end
+    if opts.report then
+        -- The report is one fixed reading: a search or the Errors page alone are other commands.
+        if opts.grep or opts.errorsOnly then return 2, { USAGE } end
+        local file, fromFolder = M.resolve(path)
+        if not file then return 1, { "error: " .. fromFolder } end
+        local db, err = M.load(file)
+        if not db then return 1, { "error: " .. err } end
+        local out = M.formatReport(db)
+        table.insert(out, 1, (fromFolder and "Report from the newest file in the folder: " or "Report from ") .. file)
+        return 0, out
+    end
     local db, err = M.load(path)
     if not db then return 1, { "error: " .. err } end
     local out, formatErr = M.format(db, opts)

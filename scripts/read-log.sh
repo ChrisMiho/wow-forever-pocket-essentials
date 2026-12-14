@@ -8,6 +8,8 @@
 #     scripts/read-log.sh path/to/PocketEssentials.lua
 #     scripts/read-log.sh path/to/PocketEssentials.lua --grep sellJunk   # only lines matching a Lua pattern
 #     scripts/read-log.sh path/to/PocketEssentials.lua --errors          # the Errors page only
+#     scripts/read-log.sh --report path/to/PocketEssentials.lua          # a short report: the newest 10 sessions, what came up
+#     scripts/read-log.sh --report path/to/folder                        # the same, from the folder's newest .lua
 #
 # The file is only read: it is run with no access to files, the system or
 # other code (scripts/read-log.lua). Needs luajit (brew install luajit);

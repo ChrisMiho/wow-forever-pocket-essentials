@@ -160,7 +160,14 @@ Reading the file on a computer:
 scripts/read-log.sh path/to/PocketEssentials.lua                  # the log, one block per session, then the Errors page
 scripts/read-log.sh path/to/PocketEssentials.lua --grep sellJunk  # only lines matching a Lua pattern
 scripts/read-log.sh path/to/PocketEssentials.lua --errors         # the Errors page only
+scripts/read-log.sh --report path/to/PocketEssentials.lua         # a short report of the newest 10 sessions (a folder: its newest .lua)
 ```
+
+`--report` gives one line per session (date, times, addon version, build, game
+build, layout settings), with its flags and their snapshots, self-check
+findings, error and refused-action counts under it. After the sessions it
+lists what came up (fights, combo points, teammate boxes and so on, with a
+closing "never came up" line), then the Errors page.
 
 Each line is `HH:MM:SS.mmm feature: what happened`. A session starts with a
 header line giving the addon version, game build, features on, Gamepad UI and
