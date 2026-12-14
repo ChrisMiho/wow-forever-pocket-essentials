@@ -319,6 +319,7 @@ AddStop	-
 AddTarget	-
 AddTrial	-
 AddWatched	-
+AddonVersion	-
 After	-
 AfterKey	-
 Aftermath	-
@@ -379,6 +380,7 @@ AuraIds	-
 Auto	-
 AutoOn	-
 AutoReason	-
+Away	-
 B25	-
 B25On	-
 BUILT_IN	-
@@ -486,6 +488,7 @@ ChatFrame1	-
 ChatWindows	-
 CheapestJunk	-
 CheckQuestieDB	-
+CheckState	-
 Child	-
 ChipFor	-
 ChoiceRow	-
@@ -518,6 +521,7 @@ CloseLast	-
 CloseSettings	-
 ClusterValue	-
 CoinBagChanged	-
+Collect	-
 Color	-
 Colors	-
 Colour	-
@@ -704,6 +708,7 @@ Fight	-
 FightButtonCombat	-
 FightList	-
 FightLook	-
+FightOver	-
 FightSummary	-
 Fill	-
 FillCache	-
@@ -724,6 +729,7 @@ Fit	-
 FitLabel	-
 FitName	-
 Fits	-
+Flag	-
 FlushCombatQueue	-
 FlushQuiet	-
 Fmt	-
@@ -738,6 +744,7 @@ ForceBuiltIn	-
 Forget	-
 ForgetCVar	-
 ForgetDim	-
+ForgetLayouts	-
 ForgetPlaced	-
 Frame	-
 FrameAt	-
@@ -996,7 +1003,9 @@ LayoutButton	-
 LayoutChrome	-
 LayoutHeader	-
 LayoutName	-
+LayoutPlaced	-
 LayoutRow	-
+LayoutState	-
 LayoutSwitch	-
 LayoutTabs	-
 Left	-
@@ -1035,6 +1044,7 @@ LogQuestError	-
 LogRim	-
 LogShapes	-
 Login	-
+LoginLater	-
 Loot	-
 LowerMapFrame	-
 MANA	-
@@ -1069,7 +1079,6 @@ MarkAll	-
 MarkFrame	-
 MarkOn	-
 MarkPart	-
-MarkSection	-
 MarkWhole	-
 MarkWritten	-
 Marks16	-
@@ -1294,6 +1303,7 @@ PerfResume	-
 Pet	-
 PetFrame	-
 Picked	-
+PiecePairs	-
 PieceRect	-
 Pieces	-
 Place	-
@@ -1551,10 +1561,12 @@ RemoveMaskTexture	-
 RemoveSaved	-
 RepairAllItems	-
 Replace	-
+Report	-
 RequestRebuild	-
 RequestReload	-
 RequireContract	-
 RescaleMapPins	-
+ResetArmed	-
 ResetCovered	-
 ResetDebugSession	-
 ResolvePendingCVar	-
@@ -1779,6 +1791,7 @@ SlotOf	-
 Small	-
 SmallText	-
 Snapshot	-
+SnapshotOverlaps	-
 SnapshotPieces	-
 SoftTargetIconEnemy	-
 SoftTargetIconGameObject	-
@@ -1799,6 +1812,7 @@ Spread	-
 SquareNumbers	-
 Stamp	-
 StandardList	-
+StartAsNew	-
 StartDriver	-
 StartFace	-
 StartGuided	-
@@ -1889,6 +1903,7 @@ TakeOver	-
 Tally	-
 TallyNote	-
 Tap	-
+Tapped	-
 Target	-
 TargetAuras	-
 TargetBar	-
@@ -1901,6 +1916,7 @@ TargetWord	-
 TeamCall	-
 TeamShown	-
 TemplateBase	-
+Testing	-
 Text	-
 Text16On	-
 TextHeight	-
@@ -2119,6 +2135,7 @@ arrow	-
 aside	-
 asideQuest	-
 ask	-
+asked	-
 at	-
 atAnswer	-
 atFightEnd	-
@@ -2682,6 +2699,7 @@ pick	-
 picked	-
 pics	-
 picture	-
+pieces	-
 pin	-
 pinMap	-
 place	-
@@ -2760,6 +2778,7 @@ rel	-
 relPoint	-
 relativePoint	-
 relativeTo	-
+release	-
 reload	-
 reloadText	-
 reloading	-
@@ -2801,6 +2820,7 @@ save	-
 saved	-
 saw	-
 sawCombined	-
+say	-
 scale	-
 scenario	-
 screen	-
@@ -2928,6 +2948,8 @@ targettarget	-
 tconcat	-
 team	-
 template	-
+test	-
+testOn	-
 tex	-
 text16	-
 textAtLogin	-
@@ -3004,6 +3026,7 @@ viewWidth	-
 w	-
 wait	-
 waitfight	-
+waiting	-
 wallWidth	-
 wallX	-
 warn	-
