@@ -57,6 +57,7 @@ local EXPECTED_MISSING = {
     ["global PocketEssentialsCharDB"] = "first login of a character: no per-character saved variables yet (Core.lua InitCharDB checks)",
     ["global LibQuestieDB"] = "scenarios without QuestieDB (Core.lua CheckQuestieDB, QuestData.lua InitData)",
     ["global PocketEssentialsSettingsPanel"] = "Chat.lua HookSettings looks before the settings window was first opened",
+    ["method Frame:Items"] = "Bags.lua Coin.Sync, at switch-on: the stand-in's combined bag frame has its Items list only once a bag was built (Client:buildBag), and these scenarios build none",
     ["global SMART_NAV_INPUT_DIRECTION"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
     ["global SmartNavigation_AddJumpNavigationOverride"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
     ["global SmartNavigation_ClearJumpNavigationOverridesInDirection"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
