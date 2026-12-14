@@ -71,7 +71,7 @@ stays off does nothing at all. No libraries.
   on, big switches. Works by touch, or with the d-pad, A and B.
 - **Move on screen:** nudge the quest arrow, the chat prompt and the round
   button with big arrow buttons or the d-pad. No dragging.
-- **Errors tab:** if something of ours goes wrong, it shows what happened in
+- **Help tab:** if something of ours goes wrong, it shows what happened in
   plain words, and a debug log you can switch on and send.
 
 ## Install
@@ -110,8 +110,8 @@ The two quest helpers stay off and the settings say why. Everything else works.
 - The addon button on the minimap and `/pe` open the settings too; `/pe setup`
   opens the guide.
 - The **General** tab has a **Reload** button, so a reload never needs typing.
-- Something wrong? Open the **Errors** tab. For a bug report, switch on the
-  **Debug log**, play until it happens, tap **Save log now**, and send the file
+- Something wrong? Open the **Help** tab. For a bug report, switch on the
+  **Debug log**, play until it happens, tap **Save the log (reloads)**, and send the file
   `WTF/Account/<account>/SavedVariables/PocketEssentials.lua`.
 
 ## Feedback

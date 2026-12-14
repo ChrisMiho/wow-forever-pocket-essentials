@@ -54,7 +54,7 @@ Four little helpers that work by themselves once they're switched on. Each has i
 
 The first time you log in, a short guide walks you through each helper. Everything starts off, so you only switch on what you want. Touch works, and so does the d-pad with A and B.
 
-After that it all lives in one settings window: a tab for each helper, a green dot on the ones that are on, big switches and no typing. Off means off, so nothing runs in the background. If something breaks, the Errors tab shows it in plain text.
+After that it all lives in one settings window: a tab for each helper, a green dot on the ones that are on, big switches and no typing. Off means off, so nothing runs in the background. If something breaks, the Help tab shows it in plain text.
 
 Anything the addon puts on screen can be moved: **Move on screen** nudges the arrow, the "Press A to type" text and the PE button with the d-pad or big on-screen buttons, no dragging. The PE button comes in three sizes and in gold, Horde red or Alliance blue.
 
@@ -72,7 +72,7 @@ The quest icons and the quest arrow use quest data from **[QuestieDB](https://ww
 
 ## Tested on a handheld
 
-Pocket Essentials is developed and tested on a Retroid Pocket 6. It should work on any device that runs the WoW Forever client. If something goes wrong, the Errors tab in the settings shows what happened. Bug reports and ideas are very welcome on [GitHub](https://github.com/ChrisMiho/wow-forever-pocket-essentials/issues).
+Pocket Essentials is developed and tested on a Retroid Pocket 6. It should work on any device that runs the WoW Forever client. If something goes wrong, the Help tab in the settings shows what happened. Bug reports and ideas are very welcome on [GitHub](https://github.com/ChrisMiho/wow-forever-pocket-essentials/issues).
 
 The pictures on this page are illustrations drawn in the addon's own colours and wording, not screenshots. Real screenshots are in the gallery.
 

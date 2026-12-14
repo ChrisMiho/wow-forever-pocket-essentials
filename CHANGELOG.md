@@ -22,8 +22,12 @@ play. **Not yet tested on a device.** Spec
 - **The Controller tab is "Screen layout"** and holds about eleven rows: Slim
   bars, Map look, Map size, Spell panel size, Teammate boxes, Hide the game's
   quest list, Your debuffs, Place the game's timers, Arrange it yourself,
-  Rebuild the layout, and **More settings** (Show / Hide) for the rest. "Buff
-  timer bars" is removed; it had no effect any more.
+  Arrange the screen, Use my layout (only while another layout is active),
+  Rebuild the layout, and **More settings** (Show / Hide). More settings
+  holds Names on the bars, Ranged timer, Main hand timer, Off hand timer,
+  Controls reminder, Controls reminder in a raid, Map buttons, Step aside
+  without the Gamepad UI and Remove the old shared layout. "Buff timer bars"
+  is removed; it had no effect any more.
 - **Eight tabs, not ten.** Quest icons and Quest arrow are one tab,
   **Quests**. Errors and Debug log are one tab, **Help**.
 - **A layout for each character, always.** Each character has its own Edit
@@ -37,21 +41,28 @@ play. **Not yet tested on a device.** Spec
 - **Your layout comes back by itself.** A login that finds the game's own
   layout active, where yours was active before, switches back and asks for
   one reload. A layout you picked yourself in Edit Mode during play is left
-  alone. **Use my layout** on the Screen layout tab does the same on a tap,
-  and so does **Rebuild the layout**.
+  alone; one the game makes while Edit Mode is closed is switched back at
+  the next login. The switch back is skipped while the Gamepad UI is off, and
+  stops after two logins in a row that had to switch back (the third leaves
+  the game's layout and says so in the log). **Use my layout** on the Screen
+  layout tab does the same on a tap, always, and so does **Rebuild the
+  layout**.
 - **Remove the old shared layout** (under More settings): removes the
   "Pocket Essentials" layout from Edit Mode once your character has its own.
-- **Flag this.** A button at the end of the round button's window, and on the
-  Help tab. One tap marks the moment in the Debug log and records where every
+- **Flag this.** A button at the end of the round button's window (while
+  the Chat feature and the Debug log are on), and on the Help tab. Both close
+  their window first, so a screenshot shows the screen. One tap marks the moment in the Debug log and records where every
   piece is. It replaces "Mark a test section" and "Save a snapshot".
 - **The addon checks itself** while the Debug log is on: the layout not
   active or not placed, a piece off the screen, pieces that newly overlap,
   your own bar missing, a refused action, a new error. What it finds goes in
   the log; for something you could see, one chat line asks for a screenshot.
-- **Start as a new player** (Help tab, test builds only): removes our layouts,
-  clears the addon's saved settings and reloads into the setup guide.
-- **Coin on junk** (Bags, On by default): a small gold coin on every item in
-  the bag that Sell junk would sell.
+- **Start as a new player** (Help tab, test builds only, two taps): first
+  switches every feature off so the game's own settings come back, then
+  removes this character's layouts, clears the addon's saved settings and
+  reloads into the setup guide. Other characters keep their own layout.
+- **Coin on junk** (Bags tab, Bigger bag card, On by default): a small gold
+  coin on every item in the bag that Auto sell junk would sell.
 - `scripts/read-log.sh --report <file or folder>`: a one-screen summary of a
   saved file (sessions, flags, what the checks found, errors, what came up in
   play and what never did).

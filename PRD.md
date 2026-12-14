@@ -128,11 +128,13 @@ Chatting is hard on a handheld because targets are too small to tap.
 in, four kept as ordinary settings), the Controller tab is "Screen layout" with about eleven rows
 and a "More settings" row, ten tabs are eight (Errors and Debug log are "Help", Quest icons and
 Quest arrow are "Quests"). A login that finds the game's own layout active switches back to the
-character's layout by itself; "Use my layout" and "Remove the old shared layout" are new rows. A
-test build switches the Debug log on, runs checks on itself (layout not active, pieces off the
-screen, new overlaps, a missing bar, refused actions, errors), has a "Flag this" button, and a
-"Start as a new player" reset. The log reader has `--report`. Grey items Sell junk would sell
-carry a gold coin in the bag. The code paths a folded-in row no longer reaches are still in the
+character's layout by itself (not while the Gamepad UI is off, and not after two such logins in
+a row); "Use my layout" and "Remove the old shared layout" are new rows. A test build switches the
+Debug log on and has a "Start as a new player" reset (every feature off first, then everything
+forgotten). While the Debug log is on the addon checks itself (layout not active, pieces off the
+screen, new overlaps, a missing bar, refused actions, errors), and "Flag this" marks a moment. The
+log reader has `--report`. Grey items Auto sell junk would sell carry a gold coin in the bag
+("Coin on junk", Bigger bag card). The code paths a folded-in row no longer reaches are still in the
 files; removing them is a later change. Waiting for the device test: `docs/TESTING.md` 41.
 Unproven off the device: `docs/ARCHITECTURE.md` ("Unverified API": `OnLayoutDeleted`, the switch
 back at login, the coin overlay). Spec `2026-12-14-0.26.0-cleanup.md`. Next, on mockups first: the
