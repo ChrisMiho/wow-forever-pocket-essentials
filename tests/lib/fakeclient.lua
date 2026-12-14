@@ -2948,6 +2948,8 @@ function Client.new(opts)
     -- TextureUtilsDocumentation.lua: an AtlasInfo table, or nothing for an unknown atlas.
     Namespace("C_Texture", { GetAtlasInfo = function(atlas)
         if atlas == "bags-button-autosort-up" then return { width = 28, height = 26 } end
+        -- The item buttons' JunkIcon (ContainerFrame.xml:139). world.noJunkCoin: a client without it.
+        if atlas == "bags-junkcoin" and not world.noJunkCoin then return { width = 20, height = 18 } end
         if atlas == "common-dropdown-bg" and world.menuArt then return { width = 32, height = 32 } end
     end })
 
@@ -4126,6 +4128,11 @@ function Client:buildBag(sizes, keyring)
         for slot = size[bagID], 1, -1 do
             local b = Button(bag, "ContainerItemButton", { kind = "slot", bag = bagID, slot = slot })
             state(b).shown = false
+            -- ContainerFrameItemButtonMixin:Initialize (ContainerFrame.lua:1857-1864): the bag
+            -- goes into the plain field bagID (through the "bagid" attribute, :1824-1843), the
+            -- slot is the button's ID. Both follow c:shuffleBagButtons().
+            rawset(b, "bagID", bagID)
+            rawset(b, "GetID", function(w) return info[w].slot end)
             items[#items + 1] = b
             slots[bagID][slot] = b
         end
@@ -4211,6 +4218,7 @@ function Client:shuffleBagButtons(by)
         self.bagSlots[place.bag][place.slot] = b
         local e = self.bagInfo[b]
         e.bag, e.slot = place.bag, place.slot
+        rawset(b, "bagID", place.bag)
     end
 end
 

@@ -132,6 +132,44 @@ test("sell junk: skips a bag marked ignore-for-junk, and the backpack when it is
     eq(T.sold(c2), { { 1, 1 } })
 end)
 
+-- Spec 2026-12-14-0.26.0-cleanup, Part D: the bag's "Coin on junk" marks "every item that Sell
+-- junk would sell: the same test ... shared, not copied". The list is PE.JunkList; it is there
+-- and only reads while Auto sell junk is off, and is the list that is then sold.
+test("sell junk: PE.JunkList is the list that gets sold, and can be read with the feature off", function()
+    local function fill(c)
+        put(c, 0, 1, item(521, 0, 5))
+        put(c, 0, 2, item(522, 0, 0))                       -- no value
+        put(c, 0, 3, item(523, 0, 5, { locked = true }))
+        put(c, 0, 4, item(524, 1, 5))                       -- white
+        put(c, 0, 5, item(525, 0, 5, { noData = true }))
+        c.world.bagSizes[1] = 2
+        put(c, 1, 2, item(526, 0, 5))                       -- bag 1: ignored
+        c.world.bagSizes[3] = 4
+        put(c, 3, 4, item(527, 0, 9, { count = 3 }))
+        c.world.ignoreJunk[1] = true
+    end
+    local function listed(PE)
+        local out = {}
+        for _, e in ipairs(PE.JunkList()) do out[#out + 1] = { e.bag, e.slot } end
+        return out
+    end
+    local off, PEoff = visit({ on = {} }, fill)
+    check(not PEoff:IsModuleEnabled("sellJunk"), "Auto sell junk is on")
+    eq(type(PEoff.JunkList), "function")
+    eq(listed(PEoff), { { 0, 1 }, { 3, 4 } })
+    off:openMerchant()
+    off:advance(5)
+    eq(T.sold(off), {}, "reading the list sold something")
+    eq(#off:callsTo("C_Container.UseContainerItem"), 0)
+    off:assertClean("list, feature off")
+
+    local on, PEon = visit({ on = { "sellJunk" } }, fill)
+    local want = listed(PEon)
+    on:openMerchant()
+    on:advance(5)
+    eq(T.sold(on), want)
+end)
+
 -- DECISIONS "Vendor": "No cap on how many greys sell per visit".
 test("sell junk: sells more than 12 in one visit (no cap)", function()
     local expected = {}

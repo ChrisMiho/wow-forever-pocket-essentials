@@ -1624,6 +1624,9 @@ test("bags: nothing is written onto Blizzard's buttons or tables", function()
     local bagKeys, barKeys = keys(c.bagFrame), keys(bar)
     local items, array = rawget(c.bagFrame, "Items"), rawget(bar, "BagButtonArray")
     local nItems, nArray = #items, #array
+    -- A slot button has the game's own bagID and the stand-in's GetID from the start.
+    local buttonKeys = {}
+    for i, b in ipairs(c.bagButtons) do buttonKeys[i] = keys(b) end
     c:openBag()
     c:collapseBag(3, true)
     c:closeBag()
@@ -1631,7 +1634,7 @@ test("bags: nothing is written onto Blizzard's buttons or tables", function()
     c.PE:SetModuleEnabled("bagWindow", false)
     c.PE:SetModuleEnabled("bagWindow", true)
     c.PE:SetModuleEnabled("bags", false)
-    for i, b in ipairs(c.bagButtons) do eq(next(b), nil, "a field on bag button " .. i) end
+    for i, b in ipairs(c.bagButtons) do eq(keys(b), buttonKeys[i], "a field on bag button " .. i) end
     eq(keys(c.bagFrame), bagKeys)
     eq(keys(bar), barKeys)
     check(rawequal(rawget(c.bagFrame, "Items"), items) and rawequal(rawget(bar, "BagButtonArray"), array), "a list was replaced")
@@ -1855,6 +1858,8 @@ test("bags: the icon row registers nothing and leaves nothing ticking", function
     off:openBag()
     off:advance(1)
     local on = newIcons()
+    -- "Coin on junk" (0.26.0) listens for bag updates while the bag is open; this is about the row.
+    on.PE:GetModule("bagWindow").opts.junkCoin = false
     on:openBag()
     on:advance(1)
     eq(#on._timers, #off._timers, "timers")
@@ -1995,13 +2000,15 @@ test("split: a saved Button only becomes the left stick, and a hidden Sort butto
     eq(PE2.db.options.bags.sortKey, "l3")
 end)
 
--- Spec 0.9.0, "Option rows per feature": Bigger bag has only "Bag size".
-test("split: Bigger bag is its own feature with only Bag size", function()
+-- Spec 0.9.0, "Option rows per feature": Bigger bag has only "Bag size". Spec 0.26.0, Part D:
+-- and "Coin on junk" after it.
+test("split: Bigger bag is its own feature with Bag size and Coin on junk", function()
     local c = newSplit()
     local win = c.PE:GetModule("bagWindow")
     check(win, "no bagWindow feature")
     eq({ win.label, win.desc, win.order }, { "Bigger bag", "A bigger bag window, with your bags in one row at the top.", 31 })
-    eq(#win.options, 1)
+    eq(#win.options, 2)
+    eq(win.options[2].key, "junkCoin")
     local size = win.options[1]
     eq(size.key, "size")
     eq(size.label, "Bag size")
@@ -2141,6 +2148,349 @@ test("split: the bag setting goes back only once both features are off", functio
     PE:SetModuleEnabled("bagWindow", false)
     eq(#PE.reloadReasons, 0, "a reload is still asked for with both off")
     c:assertClean("cvar")
+end)
+
+---------------------------------------------------------------------------
+-- Coin on junk (spec 2026-12-14-0.26.0-cleanup, Part D)
+---------------------------------------------------------------------------
+
+local JUNK_ATLAS = "bags-junkcoin"
+local COIN_SIZES = { 16, 12, 12, 10, 10 }
+
+local function junkItem(id, quality, price, extra)
+    local it = { itemID = id, name = "Item " .. id, quality = quality, price = price, count = 1 }
+    for k, v in pairs(extra or {}) do it[k] = v end
+    return it
+end
+
+-- Bigger bag on (o.window = false: only Bag sorting), the Gamepad UI, the built bag with the
+-- same sizes the game's container calls report. o.fill(c) puts items in c.world.bags.
+local function newCoins(o)
+    o = o or {}
+    local c = newBags({ window = o.window ~= false, gamepadUI = true, setup = function(c)
+        for i, n in ipairs(COIN_SIZES) do c.world.bagSizes[i - 1] = n end
+        if o.noAtlas then c.world.noJunkCoin = true end
+        if o.setup then o.setup(c) end
+    end })
+    c:buildBag(COIN_SIZES)
+    if o.debug then c.PE:SetDebug(true) end
+    if o.fill then o.fill(c) end
+    return c, c.PE
+end
+
+-- Three items Sell junk would sell, and one of every kind it would not.
+local function fillJunk(c)
+    local b = c.world.bags
+    b[0][1] = junkItem(9001, 0, 5)                        -- grey with a price
+    b[0][2] = junkItem(9002, 0, 0)                        -- grey, no value
+    b[0][3] = junkItem(9003, 0, 7, { locked = true })     -- grey, locked
+    b[0][4] = junkItem(9004, 1, 9)                        -- white
+    b[0][5] = junkItem(9005, 0, 4, { noData = true })     -- grey, its data not here yet
+    b[1][1] = junkItem(9006, 0, 3)                        -- grey, in a bag set to "ignore"
+    b[2][3] = junkItem(9007, 0, 11, { count = 4 })        -- grey stack with a price
+    b[4][10] = junkItem(9008, 0, 2)                       -- grey with a price, last slot
+    c.world.ignoreJunk[1] = true
+end
+
+-- The frame of ours that holds the coins, or nil before the first one was drawn.
+local function coinLayer(c)
+    local rec = c:find(function(r)
+        if not r.addonFile or r.blizzard then return false end
+        for _, region in ipairs(r.regions or {}) do
+            if region.GetAtlas and region:GetAtlas() == JUNK_ATLAS then return true end
+        end
+        return false
+    end)
+    return rec and rec.frame
+end
+
+-- Every coin on screen as "bag:slot" of the slot whose button it sits on, sorted.
+local function coins(c)
+    local out = {}
+    local layer = coinLayer(c)
+    if not layer then return out end
+    for _, region in ipairs(c._state(layer).regions) do
+        if region:GetAtlas() == JUNK_ATLAS and region:IsVisible() then
+            eq(region:GetNumPoints(), 1, "a coin's points")
+            local point, rel, relPoint, x, y = region:GetPoint(1)
+            eq({ point, relPoint, x, y }, { "TOPLEFT", "TOPLEFT", 1, 0 }, "a coin's place on its slot")
+            local e = c.bagInfo[rel]
+            check(e and e.kind == "slot", "a coin is not on an item slot")
+            check(rel:IsVisible() and rel:GetNumPoints() == 1, "a coin is on a slot that is not in the grid")
+            out[#out + 1] = e.bag .. ":" .. e.slot
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+local SELLABLE = { "0:1", "2:3", "4:10" }
+
+-- Spec Part D: "sits on every item that Sell junk would sell: the same test as Vendor.lua
+-- JunkAt plus BagExcluded". Auto sell junk itself is off here: the test must still work.
+test("junk coin: a coin on exactly the items Sell junk would sell, with Auto sell junk off", function()
+    local c, PE = newCoins({ fill = fillJunk })
+    check(not PE:IsModuleEnabled("sellJunk"), "Auto sell junk is on")
+    eq(coins(c), {}, "coins with the bag closed")
+    c:openBag()
+    eq(coins(c), SELLABLE)
+    local want = {}
+    for _, e in ipairs(PE.JunkList()) do want[#want + 1] = e.bag .. ":" .. e.slot end
+    table.sort(want)
+    eq(coins(c), want, "coins and Sell junk's own list differ")
+    c:assertClean("coins")
+end)
+
+-- Spec Part D: "Our own textures on a frame of ours". Bags.lua header: ours are children of
+-- UIParent, never of the bag (the game's navigation walks the bag's children).
+test("junk coin: the coins are the game's coin picture at its own size, on a frame of ours under UIParent", function()
+    local c = newCoins({ fill = fillJunk })
+    c:openBag()
+    local layer = coinLayer(c)
+    check(layer, "no coin frame")
+    eq(layer:GetParent(), c.UIParent, "the coin frame's parent")
+    check(not c._state(layer).mouse, "the coin frame takes taps meant for the items")
+    for _, region in ipairs(c._state(layer).regions) do
+        eq(region:GetParent(), layer, "a coin's parent")
+        eq(c._state(region).layer, "OVERLAY", "a coin's draw layer")
+    end
+end)
+
+-- Spec Part D: the coin is "as the game draws it", so it grows with the bag ("Bag size").
+test("junk coin: the coins grow with the bag", function()
+    local c = newCoins({ fill = fillJunk })
+    c:openBag()
+    choose(c, "bagWindow", "size", "large")
+    check(near(coinLayer(c):GetEffectiveScale(), c.bagFrame:GetEffectiveScale()),
+        "coin scale " .. coinLayer(c):GetEffectiveScale() .. ", bag scale " .. c.bagFrame:GetEffectiveScale())
+    eq(coins(c), SELLABLE)
+end)
+
+-- Spec Part D: "nothing is written onto the game's buttons and the game's own JunkIcon is
+-- left alone". Bags.lua header: no field on a Blizzard frame.
+test("junk coin: nothing is written on the game's buttons and they get no region or child of ours", function()
+    local c = newCoins({ fill = fillJunk })
+    local function snapshot()
+        local out = {}
+        for i, b in ipairs(c.bagButtons) do
+            local keys = {}
+            for k in next, b do keys[#keys + 1] = tostring(k) end
+            table.sort(keys)
+            local st = c._state(b)
+            out[i] = table.concat(keys, ",") .. "|" .. #(st.regions or {}) .. "|" .. #(st.children or {})
+                .. "|" .. tostring(st.width) .. "x" .. tostring(st.height) .. "|" .. tostring(st.shown)
+        end
+        local keys = {}
+        for k in next, c.bagFrame do keys[#keys + 1] = tostring(k) end
+        table.sort(keys)
+        out[#out + 1] = table.concat(keys, ",")
+        return out
+    end
+    c:openBag()
+    local before = snapshot()
+    c.world.bags[0][6] = junkItem(9010, 0, 8)
+    c:fire("BAG_UPDATE_DELAYED")
+    choose(c, "bagWindow", "junkCoin", false)
+    choose(c, "bagWindow", "junkCoin", true)
+    eq(coins(c), { "0:1", "0:6", "2:3", "4:10" })
+    eq(snapshot(), before)
+    c:assertClean("coins")
+end)
+
+-- Spec Part D: "Refreshed on the layout pass, on BAG_UPDATE_DELAYED, and when the bag shows".
+-- CLAUDE.md: nothing ticks.
+test("junk coin: the coins follow the items after a bag update, and not before it", function()
+    local c = newCoins({ fill = fillJunk })
+    c:openBag()
+    local b = c.world.bags
+    b[0][1] = nil                       -- sold
+    b[0][3].locked = false              -- put down again
+    b[3][2] = junkItem(9011, 0, 6)      -- looted
+    c:advance(5)
+    eq(coins(c), SELLABLE, "the coins changed with no event: something ticks")
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(coins(c), { "0:3", "2:3", "3:2", "4:10" })
+    c:assertClean("coins")
+end)
+
+-- Spec Part D: "buttons are pooled, so slots are matched at every refresh".
+test("junk coin: after the game hands its buttons to other slots the coins are on the right slots", function()
+    local c = newCoins({ fill = fillJunk })
+    c:openBag()
+    local was = {}
+    for slotKey in pairs({ ["0:1"] = true, ["2:3"] = true, ["4:10"] = true }) do
+        local bag, slot = slotKey:match("(%d+):(%d+)")
+        was[slotKey] = c.bagSlots[tonumber(bag)][tonumber(slot)]
+    end
+    c:shuffleBagButtons()
+    c:relayoutBag()
+    eq(coins(c), SELLABLE)
+    check(c.bagSlots[0][1] ~= was["0:1"], "the stand-in did not change the buttons")
+    c:closeBag()
+    c:shuffleBagButtons(11)
+    c:openBag()
+    eq(coins(c), SELLABLE)
+end)
+
+-- A folded bag's slots have no place in the grid (ARCHITECTURE: a collapsed bag's buttons have
+-- no anchor point): no coin floats where they were.
+test("junk coin: no coin for a folded bag's items; unfolded, it is back", function()
+    local c = newCoins({ fill = fillJunk })
+    c:openBag()
+    c:collapseBag(2, true)
+    eq(coins(c), { "0:1", "4:10" })
+    c:collapseBag(2, false)
+    eq(coins(c), SELLABLE)
+end)
+
+-- Spec Part D: "a row 'Coin on junk' (On by default)".
+test("junk coin: the row is under Bigger bag, On by default, also over a saved table without it", function()
+    local c, PE = newCoins()
+    local win = PE:GetModule("bagWindow")
+    local opt = optionOf(win, "junkCoin")
+    check(opt, "no junkCoin row under Bigger bag")
+    eq(opt.label, "Coin on junk")
+    eq({ opt.choices[1].value, opt.choices[1].label, opt.choices[2].value, opt.choices[2].label },
+        { true, "On", false, "Off" })
+    eq(win.opts.junkCoin, true)
+    check(optionOf(PE:GetModule("bags"), "junkCoin") == nil, "Bag sorting has the row too")
+    local _, PE2 = newSplit({ on = { "bagWindow" }, saved = { version = 1, enabled = { bagWindow = true },
+        options = { bagWindow = { size = "large", junkCoin = "yes" } } } })
+    eq(PE2:GetModule("bagWindow").opts.junkCoin, true, "a junk saved value")
+    local _, PE3 = newSplit({ on = { "bagWindow" }, saved = { version = 1, enabled = { bagWindow = true },
+        options = { bagWindow = { size = "large", junkCoin = false } } } })
+    eq(PE3:GetModule("bagWindow").opts.junkCoin, false, "a saved Off")
+end)
+
+-- Spec Part D: "While on and the bag is shown". CLAUDE.md: nothing ticks while its feature is off.
+test("junk coin: no coins with the row Off, the bag closed or Bigger bag off, and no bag event is kept", function()
+    local c, PE = newCoins({ fill = fillJunk })
+    check(not eventRegistered(c, "BAG_UPDATE_DELAYED"), "the bag event is watched with the bag closed")
+    c:openBag()
+    eq(coins(c), SELLABLE)
+    check(eventRegistered(c, "BAG_UPDATE_DELAYED"), "the bag event is not watched with coins showing")
+
+    choose(c, "bagWindow", "junkCoin", false)
+    eq(coins(c), {}, "row Off")
+    check(not eventRegistered(c, "BAG_UPDATE_DELAYED"), "the bag event is watched with the row Off")
+    c:relayoutBag()
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(coins(c), {}, "row Off, after a layout pass")
+    choose(c, "bagWindow", "junkCoin", true)
+    eq(coins(c), SELLABLE, "row On again")
+
+    c:closeBag()
+    eq(coins(c), {}, "bag closed")
+    check(not eventRegistered(c, "BAG_UPDATE_DELAYED"), "the bag event is watched after the bag closed")
+    c:openBag()
+    eq(coins(c), SELLABLE, "bag open again")
+
+    PE:SetModuleEnabled("bagWindow", false)
+    c:advance(0.5)
+    eq(coins(c), {}, "Bigger bag off")
+    check(not eventRegistered(c, "BAG_UPDATE_DELAYED"), "the bag event is watched with Bigger bag off")
+    c:relayoutBag()
+    eq(coins(c), {}, "Bigger bag off, after a layout pass")
+    PE:SetModuleEnabled("bagWindow", true)
+    c:advance(0.5)
+    eq(coins(c), SELLABLE, "Bigger bag on again, bag still open")
+    check(eventRegistered(c, "BAG_UPDATE_DELAYED"), "the bag event is not watched after switching on again")
+    c:assertClean("coins")
+end)
+
+-- Off means nothing of ours hangs on the game's buttons any more (ARCHITECTURE, "Unverified
+-- API": the way out if an anchored coin ever got in the way of using an item).
+test("junk coin: with the row Off or the bag closed no coin is anchored to a game button", function()
+    local c = newCoins({ fill = fillJunk })
+    c:openBag()
+    local layer = coinLayer(c)
+    local function anchored()
+        local n = 0
+        for _, region in ipairs(c._state(layer).regions) do n = n + region:GetNumPoints() end
+        return n
+    end
+    eq(anchored(), 3)
+    choose(c, "bagWindow", "junkCoin", false)
+    eq(anchored(), 0, "row Off")
+    choose(c, "bagWindow", "junkCoin", true)
+    eq(anchored(), 3)
+    c:closeBag()
+    eq(anchored(), 0, "bag closed")
+end)
+
+-- Bigger bag without Bag sorting: the coins are its own.
+test("junk coin: Bigger bag alone draws the coins", function()
+    local c = newSplit({ on = { "bagWindow" }, gamepadUI = true, setup = function(c)
+        for i, n in ipairs(COIN_SIZES) do c.world.bagSizes[i - 1] = n end
+    end })
+    c:buildBag(COIN_SIZES)
+    fillJunk(c)
+    c:openBag()
+    eq(coins(c), SELLABLE)
+    c.world.bags[0][1] = nil
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(coins(c), { "2:3", "4:10" })
+    c:assertClean("window alone")
+end)
+
+-- The row belongs to Bigger bag: Bag sorting alone draws none.
+test("junk coin: Bag sorting alone draws no coins", function()
+    local c = newCoins({ fill = fillJunk, window = false })
+    c:openBag()
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(coins(c), {})
+    check(coinLayer(c) == nil, "a coin frame was made without Bigger bag")
+end)
+
+-- Spec Part D: "If the atlas is missing, one debug line and no coins."
+test("junk coin: on a client without the coin picture there are no coins and one debug line", function()
+    local c = newCoins({ fill = fillJunk, noAtlas = true, debug = true })
+    c:openBag()
+    c:fire("BAG_UPDATE_DELAYED")
+    c:closeBag()
+    c:openBag()
+    eq(coins(c), {})
+    local n = 0
+    for _, line in ipairs(debugLines(c, "bags")) do
+        if line:find("junk coins", 1, true) then
+            n = n + 1
+            check(line:find(JUNK_ATLAS, 1, true), "the line does not name the picture: " .. line)
+        end
+    end
+    eq(n, 1, "debug lines about the coins")
+    c:assertClean("no atlas")
+end)
+
+-- Task brief: "bags: junk coins: N shown", written only when the count changes.
+test("junk coin: the debug log says how many coins show, only when the number changes", function()
+    local c = newCoins({ fill = fillJunk, debug = true })
+    local function lines()
+        local out = {}
+        for _, line in ipairs(debugLines(c, "bags")) do
+            if line:find("junk coins", 1, true) then out[#out + 1] = line end
+        end
+        return out
+    end
+    c:openBag()
+    c:relayoutBag()
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(lines(), { "junk coins: 3 shown" })
+    c.world.bags[0][1] = nil
+    c:fire("BAG_UPDATE_DELAYED")
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(lines(), { "junk coins: 3 shown", "junk coins: 2 shown" })
+end)
+
+-- Vendor.lua guards every value with a secret check; a bag the game will not let us read
+-- gives no coins and no error.
+test("junk coin: when the bags cannot be read there are no coins and no error", function()
+    local c = newCoins({ fill = fillJunk })
+    c:openBag()
+    eq(coins(c), SELLABLE)
+    rawset(c.env.C_Container, "GetContainerItemInfo", function() error("not now") end)
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(coins(c), {})
+    c:assertClean("unreadable bags")
 end)
 
 return { known = KNOWN_FAILURES }

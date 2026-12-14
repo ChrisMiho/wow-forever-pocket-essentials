@@ -116,7 +116,11 @@ local function BagExcluded(bag, backpack)
     return excluded and true or false
 end
 
--- Every grey item worth selling in the backpack and the four bags.
+-- Every grey item worth selling in the backpack and the four bags, as a list
+-- of { bag, slot, itemID }. Also PE.JunkList: the bag window's "Coin on junk"
+-- marks exactly this list, so the coins and the selling cannot disagree. It
+-- only reads, and does not need this feature to be on; a caller outside this
+-- file runs it inside pcall (the game functions are checked in OnEnable here).
 local function ScanJunk()
     local list = {}
     local first = Num(BACKPACK_CONTAINER) or 0
@@ -133,6 +137,7 @@ local function ScanJunk()
     end
     return list
 end
+PE.JunkList = ScanJunk
 
 -- Prints the visit's one line, once: how many items were sold (a stack of
 -- three counts three) and their price, as read from each item just before it

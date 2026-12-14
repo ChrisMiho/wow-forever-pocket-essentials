@@ -67,6 +67,7 @@ GetFont	Blizzard_SharedXML/FontableFrameMixin.lua:26
 GetFrameLevel	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:147
 GetFrameStrata	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:151
 GetHeight	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:124
+GetID	Blizzard_BuffFrame/BuffFrame.lua:1417
 GetInfo	Blizzard_GarrisonUI/Mainline/Blizzard_AdventuresPuck.lua:479
 GetItemInfo	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSharedTemplates.lua:349
 GetLabel	Blizzard_Gamepad/UI/Radials/GamepadRadial.lua:1087
@@ -515,6 +516,7 @@ CloseChat	-
 CloseLast	-
 CloseSettings	-
 ClusterValue	-
+CoinBagChanged	-
 Color	-
 Colors	-
 Colour	-
@@ -851,6 +853,7 @@ Halt	-
 Handler	-
 HappyTitle	-
 Has	-
+HasAtlas	-
 HasLegacy	-
 HasOldEntry	-
 HasPlaces	-
@@ -864,6 +867,7 @@ HiddenForRest	-
 HiddenPercent	-
 HideBig	-
 HideCast	-
+HideCoins	-
 HideCustom	-
 HideDebuffs	-
 HideDisplay	-
@@ -982,6 +986,7 @@ LargeAboveTarget	-
 LastRowStart	-
 LayName	-
 LayStrips	-
+Layer	-
 LayoutBottomRow	-
 LayoutButton	-
 LayoutChrome	-
@@ -1851,6 +1856,7 @@ SwitchHandler	-
 SwitchOff	-
 SwitchOn	-
 SwordsShown	-
+Sync	-
 SyncBars	-
 SyncBinding	-
 SyncButton	-
@@ -2160,6 +2166,7 @@ back	-
 backing	-
 backingRects	-
 bag	-
+bagID	-
 bagWindow	-
 bags	-
 bar	-
@@ -2453,6 +2460,7 @@ isLocked	-
 isSelected	-
 issecretvalue	-
 itemID	-
+junkCoin	-
 k	-
 keep	-
 key	-

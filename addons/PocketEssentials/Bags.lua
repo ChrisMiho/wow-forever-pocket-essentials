@@ -2,8 +2,9 @@
 --   * "bags" (Bag sorting): a large Sort tab ("Sort button on the bag": Show /
 --     Hide), a stick-click shortcut ("Sort with a stick click": left or right)
 --     and, while the Sort tab shows, a d-pad route onto it.
---   * "bagWindow" (Bigger bag): a size choice ("Bag size"), and the bag
---     pictures always in one row at the top while it is on (controller style).
+--   * "bagWindow" (Bigger bag): a size choice ("Bag size"), the bag
+--     pictures always in one row at the top while it is on (controller style),
+--     and a gold coin on the items Auto sell junk would sell ("Coin on junk").
 -- Both use Blizzard's own combined bag window (ContainerFrameCombinedBags).
 -- The engine (combined bag setting, hooks, layout) runs while either feature
 -- is on; each part checks its own feature, so either one works alone.
@@ -33,6 +34,12 @@
 --     ClearAllPoints and SetPoint only. A button's place is not a Lua value, so
 --     nothing Blizzard's item code later reads is ours. What we remember about
 --     a button is kept in a table of our own.
+--   * The junk coins are textures of ours on a frame of ours (a child of
+--     UIParent). A coin is only anchored to an item button; the button is not
+--     written to, resized, re-parented, shown or hidden, and its own JunkIcon
+--     (which the game shows at a vendor) is never touched. From a button only
+--     the plain field bagID and the widget methods GetID, IsShown and
+--     GetNumPoints are read.
 local ADDON_NAME, PE = ...
 
 local type, pcall, tostring, pairs, next = type, pcall, tostring, pairs, next
@@ -1461,6 +1468,161 @@ SyncIcons = function(announce)
 end
 
 ---------------------------------------------------------------------------
+-- Coin on junk (Bigger bag)
+---------------------------------------------------------------------------
+
+-- The game's own coin: every item button has a JunkIcon of this atlas at its
+-- top left (ContainerFrame.xml:138-143), but the game shows it only while a
+-- vendor window is open and hides it again at every item refresh
+-- (ContainerFrame.lua:1911-1919). So ours are separate textures, drawn the
+-- same way (the atlas at its own size, TOPLEFT +1, 0), and the game's are
+-- left alone.
+local JUNK_ATLAS = "bags-junkcoin"
+
+-- Everything about the coins in one table (this file has many locals).
+--   layer     our frame holding the textures (made at the first coin), or nil
+--   textures  the coins, reused in order
+--   hasAtlas  nil until asked, then true or false
+--   watched   BAG_UPDATE_DELAYED is registered on Bigger bag (only while coins may show)
+--   count     what the debug log last said
+local Coin = { textures = {} }
+
+function Coin.Wanted()
+    local opts = WinOpts()
+    return windowOn and opts ~= nil and opts.junkCoin ~= false and BagShown()
+end
+
+-- An unknown atlas raises no error, it just draws nothing: ask first, once.
+function Coin.HasAtlas()
+    if Coin.hasAtlas == nil then
+        local has = false
+        if C_Texture and C_Texture.GetAtlasInfo then
+            local ok, info = pcall(C_Texture.GetAtlasInfo, JUNK_ATLAS)
+            has = ok and type(info) == "table"
+        end
+        if not has then
+            -- Asked again at the next refresh while the debug log is off, so
+            -- that the one line is not lost.
+            if not PE.debugOn then return false end
+            PE:Debug("bags", "junk coins: this game has no picture " .. JUNK_ATLAS .. ", none are drawn")
+        end
+        Coin.hasAtlas = has
+    end
+    return Coin.hasAtlas
+end
+
+-- Above the bag (MEDIUM, and raised when touched) and its item buttons, in
+-- the strata the bag's own item counts use (ContainerFrame.xml: HIGH). It
+-- takes no taps: a frame does not unless asked to.
+function Coin.Layer()
+    local layer = Coin.layer
+    if not layer then
+        layer = CreateFrame("Frame", nil, UIParent)
+        layer:SetFrameStrata("HIGH")
+        layer:SetAllPoints(bagFrame)
+        layer:Hide()
+        Coin.layer = layer
+    end
+    return layer
+end
+
+-- Hidden, and no longer anchored to any of the game's buttons.
+function Coin.HideCoins()
+    if not Coin.layer then return end
+    Coin.layer:Hide()
+    local textures = Coin.textures
+    for i = 1, #textures do
+        textures[i]:Hide()
+        textures[i]:ClearAllPoints()
+    end
+end
+
+function Coin.Say(count)
+    if count == Coin.count or not PE.debugOn then return end
+    Coin.count = count
+    PE:Debug("bags", "junk coins: " .. count .. " shown")
+end
+
+-- The one place that draws the coins. The item buttons come from a pool and
+-- serve other slots after the bag is laid out again, so nothing is remembered
+-- per button: every refresh asks each button in the grid which slot it has.
+function Coin.Draw()
+    if not Coin.HasAtlas() then return Coin.HideCoins() end
+    -- The same list Auto sell junk works through (Vendor.lua); that feature
+    -- need not be on. Unreadable bags: no coins.
+    local list = PE.JunkList
+    local ok
+    if type(list) == "function" then ok, list = pcall(list) end
+    if not ok or type(list) ~= "table" then
+        Coin.Say(0)
+        return Coin.HideCoins()
+    end
+    local junk = {}
+    for i = 1, #list do
+        local e = list[i]
+        junk[e.bag * 1000 + e.slot] = true
+    end
+    local items = bagFrame.Items
+    if type(items) ~= "table" then items = {} end
+    local layer = Coin.Layer()
+    -- Our frame is in UIParent's units and the bag has its own scale ("Bag
+    -- size"): with the bag's scale the coin is the size the game draws it.
+    layer:SetScale(BagToUI() or 1)
+    local textures = Coin.textures
+    local n = 0
+    for i = 1, next(junk) ~= nil and #items or 0 do
+        local button = items[i]
+        if type(button) == "table" and type(button.GetID) == "function"
+            and type(button.IsShown) == "function" and type(button.GetNumPoints) == "function" then
+            local bag = Plain(button.bagID)
+            local ok1, slot = pcall(button.GetID, button)
+            local ok2, shown = pcall(button.IsShown, button)
+            local ok3, points = pcall(button.GetNumPoints, button)
+            slot = ok1 and Plain(slot)
+            -- A folded bag's buttons are shown but have no place (no point).
+            if bag and slot and ok2 and shown and ok3 and (Plain(points) or 0) > 0
+                and junk[bag * 1000 + slot] then
+                n = n + 1
+                local tex = textures[n]
+                if not tex then
+                    tex = layer:CreateTexture(nil, "OVERLAY")
+                    tex:SetAtlas(JUNK_ATLAS, true)
+                    textures[n] = tex
+                end
+                tex:ClearAllPoints()
+                tex:SetPoint("TOPLEFT", button, "TOPLEFT", 1, 0)
+                tex:Show()
+            end
+        end
+    end
+    for i = n + 1, #textures do
+        textures[i]:Hide()
+        textures[i]:ClearAllPoints()
+    end
+    layer:Show()
+    Coin.Say(n)
+end
+
+function Coin.CoinBagChanged()
+    if Coin.Wanted() then Coin.Draw() end
+end
+
+-- Called whenever the bag, its layout, its size, the row or the feature
+-- changes. The bag event is only listened to while coins may show.
+function Coin.Sync()
+    local want = Coin.Wanted()
+    if win and want ~= (Coin.watched or false) then
+        if want then
+            Coin.watched = win:RegisterEvent("BAG_UPDATE_DELAYED", Coin.CoinBagChanged) and true or false
+        else
+            win:UnregisterEvent("BAG_UPDATE_DELAYED")
+            Coin.watched = false
+        end
+    end
+    if want then Coin.Draw() else Coin.HideCoins() end
+end
+
+---------------------------------------------------------------------------
 -- Hooks (installed once, no-ops while both features are off)
 ---------------------------------------------------------------------------
 
@@ -1470,6 +1632,7 @@ local function OnLayoutPass()
     SyncIcons()       -- first: Blizzard has just laid the buttons out
     SyncScale()
     RefreshSortJump() -- the item buttons may have moved (by Blizzard, or by us just now)
+    Coin.Sync()       -- last: the buttons and the bag's scale are final
 end
 
 local function OnBagShown()
@@ -1477,6 +1640,7 @@ local function OnBagShown()
     SyncButton()
     SyncBinding()
     RefreshSortJump()
+    Coin.Sync()
 end
 
 local function OnBagHidden()
@@ -1485,6 +1649,7 @@ local function OnBagHidden()
     SyncBinding()
     DropFocus()
     RefreshSortJump()
+    Coin.Sync()
 end
 
 -- The bank window opened or closed: the tab hides or comes back, and the
@@ -1501,6 +1666,7 @@ local function OnMetricsChanged()
     SyncButton()
     SyncScale()
     RefreshSortJump() -- the tab changed size: Right from it may now belong to another slot
+    Coin.Sync()
 end
 
 local function Setup()
@@ -1538,6 +1704,7 @@ local function Start()
     SyncIcons()
     SyncScale()
     RefreshSortJump()
+    Coin.Sync()
 end
 
 local function OnAddonLoaded(self)
@@ -1567,6 +1734,7 @@ local function OnStyleChanged(self)
         SyncScale()
         SyncConfirm()
         RefreshSortJump()
+        Coin.Sync()
         self:RefreshPanel()
     end)
 end
@@ -1575,7 +1743,13 @@ end
 -- second only brings its own parts in.
 local function FeatureOn(self, sorter)
     local running = active
-    if sorter then sorterOn = true else windowOn = true end
+    if sorter then
+        sorterOn = true
+    else
+        windowOn = true
+        -- Core drops a feature's events when it goes off: start from "not listening".
+        Coin.watched = false
+    end
     active = true
     if Setup() then
         if running then
@@ -1584,6 +1758,7 @@ local function FeatureOn(self, sorter)
             SyncIcons()
             SyncScale()
             RefreshSortJump()
+            Coin.Sync()
             -- A reload request moves to the feature that speaks for the pair.
             WantCombined()
         else
@@ -1614,6 +1789,7 @@ local function FeatureOff(sorter)
     -- then they point at a hidden tab, which the cursor never goes to).
     DropFocus()
     RefreshSortJump()
+    Coin.Sync()
     if active then WantCombined() else RestoreCVar() end
 end
 
@@ -1745,7 +1921,7 @@ win = PE:RegisterModule({
     order = 31,
     -- 0.9.0: an old iconRow ("Bag icons") may still be in a saved table; it
     -- is left there and not read (the row is always on with the feature).
-    defaults = { size = "normal" },
+    defaults = { size = "normal", junkCoin = true },
 
     options = {
         { key = "size", label = "Bag size",
@@ -1760,6 +1936,20 @@ win = PE:RegisterModule({
                   PE:Debug("bags", "size choice: " .. tostring(opts and opts.size))
               end
               if windowOn then SyncScale() end
+              Coin.Sync() -- the coins are drawn at the bag's scale
+          end },
+        { key = "junkCoin", label = "Coin on junk",
+          help = "A gold coin on the grey items Auto sell junk would sell.",
+          choices = {
+              { value = true, label = "On" },
+              { value = false, label = "Off" },
+          },
+          OnChange = function()
+              if PE.debugOn then
+                  local opts = WinOpts()
+                  PE:Debug("bags", "junk coin choice: " .. ((opts and opts.junkCoin ~= false) and "on" or "off"))
+              end
+              Coin.Sync()
           end },
     },
 
@@ -1787,6 +1977,7 @@ win = PE:RegisterModule({
             end
         end
         if not SIZE_FACTOR[opts.size] then opts.size = "normal" end
+        if type(opts.junkCoin) ~= "boolean" then opts.junkCoin = true end
     end,
 
     OnEnable = function(self)
