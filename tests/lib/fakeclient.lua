@@ -3856,7 +3856,7 @@ end
 
 -- For c.afterFiles: the addon with the rows as 0.25.0 had them. 0.26.0 folded the batch rows in:
 -- the built-in ones are saved On at every load (Batch.Force) and the defaults changed (built-in
--- rows On, Slim bars On, three of the four kept rows On). The code each row's Off value reaches
+-- rows On, Slim bars On, two of the four kept rows On). The code each row's Off value reaches
 -- is still in the addon, and the tests written before 0.26.0 reach it through a saved value or
 -- through "Off until switched on". With this, nothing is forced, and every batch row and Slim
 -- bars are Off when not saved. Only two tables of the addon are changed, between loading its

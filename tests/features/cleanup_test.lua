@@ -134,7 +134,7 @@ test("fresh install: the built-in keys are 1 and the kept settings start as the 
     local c, PE = T.new({ firstRun = true })
     local o = opts(PE)
     for _, key in ipairs(BUILT_IN) do eq(o[key], 1, key) end
-    eq({ o.b25Party, o.b25Quests, o.b22Timers, o.b24StepAside }, { 1, 0, 1, 1 })
+    eq({ o.b25Party, o.b25Quests, o.b22Timers, o.b24StepAside }, { 1, 0, 1, 0 })
     eq(o.debuffMode, 0, "Your debuffs: Auto")
     eq(o.raidHints, 0, "Controls reminder in a raid: Off")
     eq(o.mapSize, nil, "Map size: none saved, the look's own size")
@@ -162,10 +162,12 @@ test("fresh install: the layout switched on from the Gamepad preset comes up wit
     c:assertClean()
 end)
 
-test("fresh install: without the Gamepad UI the screen parts step aside, and the setting's row is still reachable", function()
+test("fresh install: without the Gamepad UI nothing steps aside, and the setting's row is still reachable", function()
     local c, PE = T.new({ firstRun = true })
-    eq(PE:GetModuleState("bagWindow"), "aside")
-    eq(PE:GetModuleState("ctrlLayout"), "aside")
+    eq(opts(PE).b24StepAside, 0)
+    eq(PE:SteppedAside(), false)
+    eq(PE:GetModuleState("bagWindow"), "off", "Bags is set aside for a player without the Gamepad UI")
+    eq(PE:GetModuleState("ctrlLayout"), "blocked", "the layout still needs the Gamepad UI")
     eq(row(PE, "b24StepAside").always, true)
     eq(row(PE, "More settings").always, true)
     eq(#PE.errors, 0)
@@ -317,7 +319,7 @@ test("rows: a tap on a kept row saves its key and tells the row's listeners", fu
         PE:Safe("ctrlLayout", o.OnChange, mod, value)
     end
     c:advance(0.2)
-    eq(heard, { "b25Party=false", "b25Quests=true", "b22Timers=false", "b24StepAside=false" })
+    eq(heard, { "b25Party=false", "b25Quests=true", "b22Timers=false", "b24StepAside=true" })
     eq(#PE.errors, 0)
 end)
 
@@ -325,7 +327,7 @@ end)
 -- A4: the login line
 ---------------------------------------------------------------------------
 
-local FRESH_LINE = "layout settings: slim=1 map=round size=70 panels=100 team=on quests=off debuffs=auto timers=on aside=on"
+local FRESH_LINE = "layout settings: slim=1 map=round size=70 panels=100 team=on quests=off debuffs=auto timers=on aside=off"
 
 test("login line: one layout settings line right after the session's header, and no batch lines", function()
     local c, PE = T.new({ saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 } } })

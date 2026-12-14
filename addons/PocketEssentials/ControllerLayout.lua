@@ -5653,10 +5653,12 @@ local defaults = DeepCopy(Plan.DEFAULTS)
 defaults.panelSize = Plan.PANEL_SIZE_DEFAULT
 defaults.prev = false -- the 0.11.0 file's single layout to go back to; read once, then false
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1 and A2): the built-in rows start On (and are saved
--- On at every load, Batch.Force); of the four kept as settings only "Hide the game's quest list"
--- starts Off. The buff timer bars' side has no row any more and starts on the left as before.
+-- On at every load, Batch.Force); of the four kept as settings "Hide the game's quest list" and
+-- "Step aside without the Gamepad UI" start Off (On, the second would set Quest icons and Bags
+-- aside for a touch-only player). The buff timer bars' side has no row any more and starts on the
+-- left as before.
 for key in pairs(PE.Batch.BUILT_IN) do defaults[key] = 1 end
-defaults.b25Party, defaults.b25Quests, defaults.b22Timers, defaults.b24StepAside = 1, 0, 1, 1
+defaults.b25Party, defaults.b25Quests, defaults.b22Timers, defaults.b24StepAside = 1, 0, 1, 0
 defaults.b22BarsSide = 0
 -- (opts.prevs, 0.11.1's entries by character name, is only read: Migrate. Each
 -- character's entry now lives in its own saved file, PE.charDB.ctrlLayoutPrev.)

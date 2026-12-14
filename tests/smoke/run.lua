@@ -713,10 +713,9 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
         check(PE:GetModule(key) ~= nil, "feature " .. key .. " did not register")
         check(not PE:IsModuleEnabled(key), key .. " is on at first install")
         local state = PE:GetModuleState(key)
-        -- 0.26.0: "Step aside without the Gamepad UI" is On for a new player, and this client's
-        -- Gamepad UI is off: every screen part reads "aside" (Core.lua, PE.SCREEN_PARTS).
-        -- A quest feature without QuestieDB reads "blocked" first.
-        local want = QUEST_FEATURES[key] and "blocked" or PE.SCREEN_PARTS[key] and "aside" or GAMEPAD_FEATURES[key] and "blocked" or "off"
+        -- "Step aside without the Gamepad UI" starts Off for a new player (0.26.0 spec, A2), so with
+        -- this client's Gamepad UI off no screen part reads "aside".
+        local want = (QUEST_FEATURES[key] or GAMEPAD_FEATURES[key]) and "blocked" or "off"
         check(state == want, key .. " is " .. state .. " at first install, expected " .. want)
     end
     for _, rec in ipairs(addonFrames(c)) do
@@ -746,10 +745,11 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     c:assertClean("setup guide at first install")
 
     local presses = 0
-    -- 0.24.0: "Turn all on" and the row's own On turn "Step aside without the Gamepad UI" On, and
-    -- this client starts with the Gamepad UI off: the screen parts would wait (Core.lua, step
-    -- aside; its rules are in tests/features/stepaside_test.lua) for the rest of the presses. So
-    -- each time it steps aside, that is checked and the row goes back Off at once (the step back).
+    -- "Step aside without the Gamepad UI" On, with this client's Gamepad UI off, makes the screen
+    -- parts wait (Core.lua, step aside; its rules are in tests/features/stepaside_test.lua) for
+    -- the rest of the presses. So each time it steps aside, that is checked and the row goes back
+    -- Off at once (the step back). 0.26.0: the row starts Off and sits under More settings, which
+    -- is closed each time the window opens, so it is tapped by hand after the walk below.
     local asides = 0
     local function stepBack(cl, pe)
         if not pe:SteppedAside() then return end
@@ -779,6 +779,18 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     check(presses >= 60, "only " .. presses .. " buttons were pressed")
     if os.getenv("SMOKE_VERBOSE") then print("  buttons pressed: " .. presses) end
 
+    openPage(c, PE, "controller")
+    local more = findButton(c, panelOf(c), "Show", "More settings")
+    check(more ~= nil, "no Show button on the More settings row")
+    c:click(more)
+    c:advance(0.4)
+    local asideOn = findButton(c, panelOf(c), "On", "Step aside without the Gamepad UI")
+    check(asideOn ~= nil, "no On button on the step aside row under More settings")
+    check(not PE:SteppedAside(), "stepped aside before the row was turned On")
+    c:click(asideOn)
+    c:advance(0.4)
+    c:assertClean("the step aside row On")
+    stepBack(c, PE)
     check(asides >= 1, "the step aside row On never stepped aside without the Gamepad UI")
     if os.getenv("SMOKE_VERBOSE") then print("  step asides: " .. asides) end
 
@@ -944,9 +956,7 @@ scenarios[#scenarios + 1] = { name = "5 saved settings from 0.0.2", needsQDB = t
         ui = { size = "medium", hubPos = "LEFT" },
         errors = {},
     }
-    -- gamepadUI = true: a save this old has no value for "Step aside without the Gamepad UI", which
-    -- is On when not saved since 0.26.0, and would put the quest icons away with the Gamepad UI off.
-    local c = newClient({ questieDB = qdbDir, saved = saved, gamepadUI = true })
+    local c = newClient({ questieDB = qdbDir, saved = saved })
     setupWorld(c)
     local PE = c:loadAddon()
     c:advance(1)
@@ -1031,9 +1041,7 @@ end }
 local MARK_ROWS_24 = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
     "b24Totems", "b24States", "b24Debuffs" }
 scenarios[#scenarios + 1] = { name = "7 every 0.24.0 mark row On, Slim bars On, a fight, then Controller layout Off", run = function()
-    -- b24StepAside = 0: "Step aside without the Gamepad UI" is On for a new player since 0.26.0 and
-    -- then keeps Core's CVAR_UPDATE (stepaside_test.lua); this scenario is about the layout's own events.
-    local ctrl = { slim = 1, arrange = 1, arrangeBase = 2, b23Rest = 1, b24StepAside = 0 }
+    local ctrl = { slim = 1, arrange = 1, arrangeBase = 2, b23Rest = 1 }
     for _, key in ipairs(MARK_ROWS_24) do ctrl[key] = 1 end
     local c = newClient({ gamepadUI = true, saved = { setup = "skipped", options = { ctrlLayout = ctrl } } })
     setupWorld(c)
