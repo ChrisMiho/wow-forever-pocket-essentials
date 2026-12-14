@@ -1877,6 +1877,7 @@ SweepSlot	-
 SweepSquare	-
 SwingTimer	-
 SwingTimerMainHandFrame	-
+SwitchAllOff	-
 SwitchHandler	-
 SwitchOff	-
 SwitchOn	-
@@ -2088,8 +2089,8 @@ WriteSetting	-
 Written	-
 WroteNow	-
 WroteSet	-
-Yards	-
 WroteWhole	-
+Yards	-
 Yell	-
 Yes	-
 YesNo	-
@@ -2293,8 +2294,8 @@ countIn	-
 create	-
 ctrlArrange	-
 ctrlAside	-
-ctrlLayout	-
 ctrlBackRuns	-
+ctrlLayout	-
 ctrlLayoutPrev	-
 ctrlOwn	-
 ctrlSeenOurs	-
@@ -2513,8 +2514,8 @@ layoutName	-
 layoutType	-
 layouts	-
 level	-
-line	-
 limit	-
+line	-
 lines	-
 list	-
 lit	-
