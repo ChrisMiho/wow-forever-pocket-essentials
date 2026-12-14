@@ -64,6 +64,7 @@ local ERROR_LIMIT = 3 -- errors in one part before it stops for the session
 local parts = {}      -- in the order registered
 local said = {}       -- [text] = true: that line is in the debug log this session
 local started = false -- between Marks.Start and Marks.Stop: the slim bars run
+local SlimOffSaid      -- (below the mark rows) the "Slim bars is off" lines are said
 local classRead = false
 local class           -- the player's class file name, or false when the game does not tell
 
@@ -248,7 +249,7 @@ Marks["Part"] = function(def)
         batch.Listen(def.row, function(on)
             if part.dead then return end
             if not started then
-                if on then Once(def.row .. ": Slim bars is off, the game's own frame shows it") end
+                if on and SlimOffSaid() then Once(def.row .. ": Slim bars is off, the game's own frame shows it") end
                 return
             end
             if type(def.rows) == "table" then
@@ -327,7 +328,14 @@ Marks["Idle"] = function()
     return true
 end
 
-local function SlimComing()
+local SlimComing
+-- The "Slim bars is off" lines: only with the layout on and Slim bars not coming (second review of
+-- 0.26.0). With the layout off or blocked the mark rows, built in since 0.26.0, say nothing.
+SlimOffSaid = function()
+    return PE:GetModuleState("ctrlLayout") == "on" and not SlimComing()
+end
+
+SlimComing = function()
     local slim = PE.SlimBars
     local running = type(slim) == "table" and type(slim["Running"]) == "function" and slim["Running"]() == true
     if running then return true end
@@ -345,7 +353,7 @@ if type(PE.OnLogin) == "function" then
         for _, row in ipairs(MARK_ROWS) do
             if RowOn(row) then any = true break end
         end
-        if not any or SlimComing() then return end
+        if not any or not SlimOffSaid() then return end
         for _, row in ipairs(MARK_ROWS) do
             if RowOn(row) then Once(row .. ": Slim bars is off, the game's own frame shows it") end
         end

@@ -4079,9 +4079,13 @@ end
 -- Mode to close (Snap.editSeen, set by Snap.Back). Another layout found active with Edit Mode
 -- closed is the game's doing (review of 0.26.0): the mark stays, said once a session, and the
 -- next login switches back. Edit Mode's window is read only at a look that finds another layout
--- active, so a login on ours reads nothing of it. Not turned false either while Snap.keepSeen is
--- set: after a switch to ours that the game may report only after the reload (SwitchOn), and
--- after a switch back that did not finish (Snap.Back), so the next login tries again.
+-- active, so a login on ours reads nothing of it. Another layout found with Edit Mode closed does
+-- not turn it false either while Snap.keepSeen is set: after a switch to ours that the game may
+-- report only after the reload (SwitchOn), and after a switch back that did not finish
+-- (Snap.Back), so the next login tries again. A pick in Edit Mode turns it false all the same
+-- (second review of 0.26.0: the switch waiting for its reload is then the player's to drop; a
+-- switch-on and Start over refuse with Edit Mode open, so none of ours runs at that moment), and
+-- the Use my layout row shows again.
 Snap.Seen = function(ours)
     local char = CharDB()
     if not wanted or pending or not Snap.settled or not char or not ThisPrev() or not EditModeReady() then return end
@@ -4094,22 +4098,38 @@ Snap.Seen = function(ours)
             char.ctrlSeenOurs = true
             if PE.debugOn then PE:Debug("ctrlLayout", "layout: ours is the active layout") end
         end
-    elseif not Snap.keepSeen and char.ctrlSeenOurs ~= false and ReadState() ~= nil then
+    elseif char.ctrlSeenOurs ~= false and ReadState() ~= nil then
         if Snap.editSeen or EditModeOpen() then
             Snap.editSeen = nil
+            Snap.keepSeen = nil
             char.ctrlSeenOurs = false
             Snap.mineAsked = nil
             if PE.debugOn then
                 PE:Debug("ctrlLayout", "layout: another layout was picked in Edit Mode; it is left alone at the next login")
             end
-        elseif not Snap.gameSaid then
+        elseif not Snap.keepSeen and not Snap.gameSaid then
             Snap.gameSaid = true
             if PE.debugOn then
+                -- What the next login does (Snap.NeedsSwitch's two limits).
+                local left = Snap.BackLeft()
                 PE:Debug("ctrlLayout", "layout: another layout is active now and Edit Mode was not open: "
-                    .. "the next login switches back, or tap Use my layout")
+                    .. (left == "ui" and "the next login leaves it while the Gamepad UI is off; tap Use my layout"
+                        or left == "limit" and "the next login leaves it (switched back at the last two logins); tap Use my layout"
+                        or "the next login switches back, or tap Use my layout"))
             end
         end
     end
+end
+
+-- Second review of 0.26.0: why a login would leave another layout active although ours was active
+-- when last seen (Snap.NeedsSwitch's two limits), for the debug line above and the self-checks
+-- (Snap.CheckState): "ui" (the Gamepad UI is off), "limit" (switched back at the last two logins),
+-- or nil. Reads only.
+Snap.BackLeft = function()
+    if not PE:GamepadUI() then return "ui" end
+    local char = CharDB()
+    if char and type(char.ctrlBackRuns) == "number" and char.ctrlBackRuns >= 2 then return "limit" end
+    return nil
 end
 
 -- The debug line naming the layout that is active at login, once a session, as soon as Edit
@@ -4455,7 +4475,7 @@ local function SwitchOn(given)
     CharDB().ctrlSeenOurs, Snap.keepSeen = true, true
     Snap.mineAsked = true -- the Use my layout row does not offer it again while this waits for its reload
     mod:RequestReload(RELOAD_REASON)
-    if autoSwitch then PE:Print(CHAT_SWITCHED_ON) end
+    if autoSwitch and not Snap.tapBack then PE:Print(CHAT_SWITCHED_ON) end
     -- The game may report the change only after the reload, so a re-read that
     -- does not show ours as active yet is not a refusal: the feature stays on.
     if PE.debugOn and not IsOursActive() then
@@ -5493,9 +5513,12 @@ Snap.Back = function(byLogin)
             .. tostring(from) .. "\" is active now: switching back")
     end
     local remembered = ThisPrev()
-    autoSwitch = true
+    -- A refusal is handled as at a login (autoSwitch) after a tap too; the login's chat line is
+    -- said only at a login (second review of 0.26.0): after a tap the settings window shows the
+    -- reload (Snap.tapBack, read by SwitchOn).
+    autoSwitch, Snap.tapBack = true, not byLogin
     local ok, back = pcall(SwitchOn, remembered)
-    autoSwitch = false
+    autoSwitch, Snap.tapBack = false, nil
     if ok and back == true then return true end
     -- Refused or failed: the remembered layout stays, and so does the mark (Snap.Seen), so the
     -- next login tries again.
@@ -5506,7 +5529,10 @@ Snap.Back = function(byLogin)
 end
 
 -- The status line while another layout is active: ours by its real name, and where the button is.
+-- While a switch to ours waits for its reload (Snap.mineAsked; the row is not drawn) it says so
+-- (second review of 0.26.0).
 Snap.Another = function()
+    if Snap.mineAsked then return "Your layout is switched on. " .. RELOAD_REASON end
     local name = Plan.own and Plan.own.name or Plan.NAME
     return TEXT_ANOTHER .. " Tap Use my layout to go back to \"" .. tostring(name) .. "\"."
 end
@@ -5716,8 +5742,10 @@ Snap.Forget = function(finish)
     -- The layout that has to be the active one afterwards: the Gamepad preset when one of ours is
     -- active now (target), else the one active now (stay), looked up again after the removals,
     -- which move the saved layouts after ours down.
+    -- A character stepped aside (PE.charDB.ctrlAside) counts as one on ours (second review of
+    -- 0.26.0): a reset starts from the game's gamepad layout.
     local notes, target, stay = {}, nil, nil
-    if (own ~= nil and state.active == own) or (shared ~= nil and state.active == shared) then
+    if (own ~= nil and state.active == own) or (shared ~= nil and state.active == shared) or (char and char.ctrlAside) then
         target = GamepadPresetIndex(state)
         local ok, err = false, "the game's Gamepad preset is not found"
         if target then ok, err = pcall(state.api.SetActiveLayout, target) end
@@ -6342,6 +6370,9 @@ end
 --               do not read
 --   placed      the bars are where the addon put them
 --   layoutName  the active layout's name (a string), or nil
+--   expected    with another layout active (oursActive false) that is so on purpose (second review
+--               of 0.26.0), why: "stepped aside", "picked in Edit Mode" (the character's mark is
+--               off), "the Gamepad UI is off", "switched back at the last two logins"; else nil
 function mod:CheckState()
     return Snap.CheckState()
 end
@@ -6352,6 +6383,12 @@ Snap.CheckState = function()
     if not state then return out end
     local index = OursIndex(state)
     out.oursActive = index ~= nil and state.active == index
+    if not out.oursActive then
+        local char = CharDB()
+        local left = Snap.BackLeft()
+        out.expected = (char and char.ctrlAside and "stepped aside") or (char and char.ctrlSeenOurs == false and "picked in Edit Mode")
+            or (left == "ui" and "the Gamepad UI is off") or (left == "limit" and "switched back at the last two logins") or nil
+    end
     local name = state.current and state.current.name
     if type(name) == "string" and not (issecretvalue ~= nil and issecretvalue(name) == true) then out.layoutName = name end
     return out
@@ -6383,7 +6420,7 @@ function mod:ForgetLayouts(done)
     local ran, err = pcall(Snap.Forget, finish)
     if not ran then
         PE:LogError("ctrlLayout", "Forgetting the layouts failed: " .. tostring(err))
-        finish(true, "forgetting the layouts failed part way; see the Errors page")
+        finish(true, "forgetting the layouts failed part way; see the Help tab")
     end
 end
 

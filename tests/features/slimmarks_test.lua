@@ -12,7 +12,7 @@ local KNOWN_FAILURES = {
 -- (as slimbars_test.lua)
 local function new(opts)
     opts = opts or {}
-    local c, PE = T.new({ saved = opts.saved, setup = function(c)
+    local c, PE = T.new({ saved = opts.saved, gamepadUI = opts.gamepadUI, setup = function(c)
         c:addUnitFrames()
         if opts.setup then opts.setup(c) end
     end })
@@ -156,8 +156,15 @@ test("marks: every row Off, the bars' updates make no protected call into the ma
     check(intoMarks({ b23Rest = 1, b24Marks = 1 }) > 0, "no call into the marks with a mark row On")
 end)
 
+-- (Second review of 0.26.0: the line is said only with the layout on; Slim bars saved Off.)
+local function layoutOnSlimOff()
+    local file = saved({ slim = 0 })
+    file.enabled = { ctrlLayout = true }
+    return { gamepadUI = true, saved = file, setup = function(c) c.world.layouts = { layouts = {}, activeLayout = 3 } end }
+end
+
 test("marks: a row On with Slim bars Off makes nothing and says so once", function()
-    local c, PE, Slim, Marks = new()
+    local c, PE, Slim, Marks = new(layoutOnSlimOff())
     local p = testPart(Marks)
     setRow(PE, "b24Combo", true)
     setRow(PE, "b24Combo", false)
@@ -368,7 +375,10 @@ local function loginSaved(rows, extra)
 end
 
 test("marks: a mark row saved On in a session without Slim bars says so once at login", function()
-    local c, PE = T.new({ saved = loginSaved({ b24Combo = 1, b24Debuffs = 1, b24Questie = 1, b24BarsHigh = 1 }) })
+    -- (Second review of 0.26.0: with the layout on; Slim bars saved Off.)
+    local file = loginSaved({ b24Combo = 1, b24Debuffs = 1, b24Questie = 1, b24BarsHigh = 1 }, { slim = 0 })
+    file.enabled = { ctrlLayout = true }
+    local c, PE = T.new({ gamepadUI = true, saved = file, setup = function(x) x.world.layouts = { layouts = {}, activeLayout = 3 } end })
     eq(noted(c, "b24Combo: Slim bars is off, the game's own frame shows it"), 1)
     eq(noted(c, "b24Debuffs: Slim bars is off, the game's own frame shows it"), 1)
     -- Not for the rows that are not marks, nor for the marks' rows that are Off.

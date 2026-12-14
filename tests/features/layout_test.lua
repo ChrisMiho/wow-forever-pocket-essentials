@@ -1081,7 +1081,8 @@ test("layout: on when the re-read does not show ours active yet stays on and ask
     eq(PE:IsModuleSavedOn("ctrlLayout"), true)
     eq(type(prev(PE)), "table")
     eq(reloadReason(PE), RELOAD)
-    eq(statusText(PE), ANOTHER)
+    -- Second review of 0.26.0: the status says the switch waits for its reload (not Use my layout).
+    eq(statusText(PE), "Your layout is switched on. " .. RELOAD)
     c:assertClean()
 end)
 

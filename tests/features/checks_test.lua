@@ -419,4 +419,82 @@ test("refused and error: counted since the last run, logged, never said in chat 
     eq(shots(c), 0)
 end)
 
+---------------------------------------------------------------------------
+-- Second review of 0.26.0 (minor findings)
+---------------------------------------------------------------------------
+
+local function charDB(c) return rawget(c.env, "PocketEssentialsCharDB") end
+
+-- Another layout made active: by the player in Edit Mode (edit), or by the game.
+local function another(c, edit)
+    c.world.editMode = edit == true
+    c.world.layouts.activeLayout = 3
+    c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+    c:advance(0.1)
+    c.world.editMode = false
+end
+
+local function expectedLines(c)
+    local out = {}
+    for _, text in ipairs(checkLines(c)) do
+        local why = text:match("^layout another, expected: (.*)$")
+        if why then out[#out + 1] = why end
+    end
+    return out
+end
+
+local EXPECTED = {
+    { "picked in Edit Mode", function(c) another(c, true) end },
+    { "stepped aside", function(c) another(c) charDB(c).ctrlAside = true end },
+    { "the Gamepad UI is off", function(c) another(c) c.world.gamepadUI = false end },
+    { "switched back at the last two logins", function(c) another(c) charDB(c).ctrlBackRuns = 2 end },
+}
+for _, case in ipairs(EXPECTED) do
+    test("layout-not-active: another layout on purpose (" .. case[1] .. ") is no finding; one log line a session says why", function()
+        local c, PE = placed()
+        case[2](c)
+        eq(PE.ControllerLayout:CheckState().expected, case[1])
+        eq(PE.Checks.Run("asked"), 0, T.show(checkLines(c)))
+        eq(found(c, "layout-not-active"), {})
+        eq(chatCount(c, CHAT.notActive), 0)
+        eq(expectedLines(c), { case[1] })
+        PE.Checks.Run("asked")
+        eq(expectedLines(c), { case[1] }, "said twice in a session")
+        eq(#PE.errors, 0)
+    end)
+end
+
+test("layout-not-active: the game's own change is still a finding, with no expected reason", function()
+    local c, PE = placed()
+    another(c)
+    eq(PE.ControllerLayout:CheckState().expected, nil)
+    eq(PE.Checks.Run("asked"), 1, T.show(checkLines(c)))
+    eq(expectedLines(c), {})
+end)
+
+-- The map's book icon put off the left edge of the screen: the PE button follows it there while
+-- the map is open.
+local function bookOffScreen(c)
+    local portrait = c.worldMapPortrait
+    portrait:ClearAllPoints()
+    portrait:SetPoint("CENTER", rawget(c.env, "UIParent"), "BOTTOMLEFT", -60, 300)
+end
+
+test("off-screen and overlap: the PE button on the open map's book icon is not judged", function()
+    local c, PE = placed()
+    PE.Checks.Run("asked") -- the overlap check's first look
+    bookOffScreen(c)
+    c:openWorldMap()
+    eq(PE.Hub:OnMap(), true)
+    PE.Checks.Run("asked")
+    for _, line in ipairs(found(c, "off-screen")) do check(not line:find("^PE button"), line) end
+    for _, line in ipairs(found(c, "overlap")) do check(not line:find("PE button", 1, true), line) end
+    eq(shots(c), 0)
+    -- Back at its spot once the map is closed: judged again (and in its place).
+    c:closeWorldMap()
+    eq(PE.Hub:OnMap(), false)
+    eq(PE.Checks.Run("asked"), 0, T.show(checkLines(c)))
+    eq(#PE.errors, 0)
+end)
+
 return { known = KNOWN_FAILURES }

@@ -646,7 +646,7 @@ Arrange["Written"] = function(_, ok, why)
         local waiting = WaitingLabels()
         Note("the layout was written; still waiting: " .. (#waiting > 0 and concat(waiting, ", ") or "nothing") .. "; one reload asked for")
     else
-        Note("the layout could not be written (" .. tostring(why or "see the Errors page") .. "); the pieces go on waiting")
+        Note("the layout could not be written (" .. tostring(why or "see the Help tab") .. "); the pieces go on waiting")
     end
     if Refresh then Refresh() end
 end

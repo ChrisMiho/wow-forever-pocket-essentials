@@ -1579,8 +1579,10 @@ function Coin.Draw()
             local ok2, shown = pcall(button.IsShown, button)
             local ok3, points = pcall(button.GetNumPoints, button)
             slot = ok1 and Plain(slot)
+            -- Plain is for numbers: a shown flag the game hides (a secret value) counts as not shown.
+            shown = ok2 and not (issecretvalue ~= nil and issecretvalue(shown) == true) and shown == true
             -- A folded bag's buttons are shown but have no place (no point).
-            if bag and slot and ok2 and shown and ok3 and (Plain(points) or 0) > 0
+            if bag and slot and shown and ok3 and (Plain(points) or 0) > 0
                 and junk[bag * 1000 + slot] then
                 n = n + 1
                 local tex = textures[n]

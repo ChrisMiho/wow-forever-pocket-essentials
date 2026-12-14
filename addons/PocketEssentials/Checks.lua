@@ -48,6 +48,7 @@ local said = {}             -- [id] = true: its chat line was said (or waits for
 local lastFightRun          -- GetTime() of the last run after a fight
 local loginTries = 0
 local firstPairs            -- [a .. " + " .. b] = true: the pairs overlapping at the first run that read them
+local expectedSaid          -- the layout-not-active check wrote why another layout is expected (once a session)
 local lastBlocked = PE.blockedSerial or 0
 local lastErrors = PE.errorSerial or 0
 
@@ -133,6 +134,16 @@ local function LayoutPlaced(ctx)
     return s ~= nil and s.on == true and not s.waiting and s.oursActive == true and s.placed == true
 end
 
+-- True while the PE button sits on the open world map's book icon (Hub.lua): it is then the map's
+-- to place, so the off-screen and overlap checks leave it out.
+local function HubOnMap()
+    local hub = PE.Hub
+    if type(hub) ~= "table" or type(hub.OnMap) ~= "function" then return false end
+    local ok, on = pcall(hub.OnMap, hub)
+    return ok and on == true
+end
+local HUB_PIECE = "PE button" -- its name among the snapshot's pieces (ControllerLayout.lua)
+
 -- The snapshot's pieces (mod:SnapshotPieces), or nil.
 local function Pieces(ctx)
     if ctx.pieces == nil then
@@ -155,6 +166,14 @@ Checks.Add("layout-not-active", function(ctx)
     if not s or not s.on or s.waiting or s.oursActive ~= false then return nil end
     -- Expected for now: a switch to ours may read as active only after the reload that waits.
     if #PE.reloadReasons > 0 then return nil end
+    -- Another layout on purpose (mod:CheckState's expected): no finding, one plain log line a session.
+    if type(s.expected) == "string" then
+        if not expectedSaid then
+            expectedSaid = true
+            PE:Debug("check", "layout another, expected: " .. s.expected)
+        end
+        return nil
+    end
     return { {
         text = "the layout is on and \"" .. tostring(s.layoutName or "?") .. "\" is the active Edit Mode layout, not ours",
         key = "not active",
@@ -179,9 +198,10 @@ Checks.Add("off-screen", function(ctx)
     local got = Pieces(ctx)
     if not got or type(got.w) ~= "number" or type(got.h) ~= "number" then return nil end
     local out = {}
+    local onMap = HubOnMap()
     for _, p in ipairs(got.pieces) do
         local r = p.rect
-        if type(r) == "table" then
+        if type(r) == "table" and not (onMap and p.name == HUB_PIECE) then
             local sides, most = {}, 0
             local function Side(name, over)
                 if over > EDGE then
@@ -221,9 +241,10 @@ Checks.Add("overlap", function(ctx)
         return nil
     end
     local out = {}
+    local onMap = HubOnMap()
     for _, o in ipairs(list) do
         local pair = o.a .. " + " .. o.b
-        if not firstPairs[pair] then
+        if not firstPairs[pair] and not (onMap and (o.a == HUB_PIECE or o.b == HUB_PIECE)) then
             out[#out + 1] = { text = format("%s | %.1f x %.1f units, not at the session's first check", pair, o.w, o.h), key = pair }
         end
     end

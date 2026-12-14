@@ -1060,7 +1060,7 @@ local function OnEnable()
     QD = PE.QuestData
     if type(QD) ~= "table" or type(QD.Acquire) ~= "function" then
         QD = nil
-        blocked = "The quest data part of this addon did not load. See Errors."
+        blocked = "The quest data part of this addon did not load. See the Help tab."
         if PE.debugOn then PE:Debug(KEY, "not drawing: quest data did not load") end
         return
     end

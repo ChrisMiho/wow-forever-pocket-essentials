@@ -24,6 +24,8 @@
 # runs when an engine method shows, hides or focuses one of its frames.
 Acquire	*	ours	QD:Acquire (QuestData.lua) and the list drawer's Drawer:Acquire (Settings.lua)
 Add	*	ours	local Add in probe/PocketProbe/Trials.lua (also P.Add, used by Errors.lua): adds a trial to the probe's own list
+Add	addons/PocketEssentials/Checks.lua	ours	Checks.Add (Checks.lua): adds a self-check to the addon's own list
+Add	addons/PocketEssentials/GameOptions.lua	ours	local Add in GameOptions.lua: adds the addon's own page to the game's options window
 AddAuraGroup	probe/PocketProbe/Trials.lua	writes-known	Blizzard_CustomAuraContainer.lua:286 CustomAuraContainerSharedMixin:AddAuraGroup, reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates): registers the group and writes self.layoutOptionsByAuraGroup[auraGroup] on the container, then UpdateEventRegistrations and UpdateAllAuras; the container is one the probe made itself from CustomAuraContainerTemplate (the probe's deliberate trial)
 AddLine	addons/PocketEssentials/SlimMarks.lua	engine	GameTooltip widget method on the game's tooltip (Blizzard_GameTooltip/Mainline/GameTooltip.xml:249, GameTooltipTemplate; neither GameTooltipDataMixin nor TooltipDataHandlerMixin has a Lua AddLine: GameTooltip.lua:951-1035, Blizzard_SharedXMLGame/Tooltip/TooltipDataHandler.lua); the Lua AddLine is the quest offer map provider's. The happiness face's tooltip, while the pointer rests on it
 AddMaskTexture	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method (SimpleTextureAPIDocumentation.lua:10-18) called on the addon's own textures with the addon's own MaskTexture; Blizzard_UnitFrame/Mainline/BuilderSpenderFrame.lua:23 is the Builder-Spender bar's own method of that name, never reached from here
@@ -76,6 +78,7 @@ Dim	*	ours	local Dim in probe/PocketProbe/Trials.lua
 DisplayInterfaceActionBlockedMessage	*	engine	hooked with hooksecurefunc only (the global is read for a type check), never called
 DisplayMessageInternal	*	engine	ScriptErrorsFrame.DisplayMessageInternal is hooked with hooksecurefunc only (after a type check), never called
 Draw	*	ours	the local Draw of Settings.lua and Setup.lua, and Nav.Draw in probe Panel.lua
+Draw	addons/PocketEssentials/Bags.lua	ours	Coin.Draw (Bags.lua): draws the addon's own coin marks on the bag's junk items
 Empty	addons/PocketEssentials/Settings.lua	engine	never called: the string is a button label
 Empty	probe/PocketProbe/Watch.lua	ours	local Empty in probe/PocketProbe/Watch.lua
 EnableMouse	*	engine	widget method, called only on the addon's own frames
@@ -255,6 +258,7 @@ IsShown	probe/PocketProbe/Trials.lua	engine	widget method on game frames (chat e
 IsValidLayoutName	addons/PocketEssentials/ControllerLayout.lua	engine	C_EditMode.IsValidLayoutName
 IsVisible	*	engine	widget method on the addon's own frames (the probe: Pocket Essentials' hub button)
 IsVisible	addons/PocketEssentials/Bags.lua	engine	widget method on our own buttons, ContainerFrameCombinedBags and the bag's item buttons (read only)
+IsVisible	addons/PocketEssentials/Checks.lua	engine	widget method on UIParent and on the slim bars' own player bar (read only, through pcall)
 IsVisible	addons/PocketEssentials/ControllerLayout.lua	engine	widget method, called by name through the snapshot's local Read on game frames (MinimapCluster, Minimap, ChatFrame1, the buff, unit, tracker and timer frames, the gamepad bars and their anchors) and on our own; none of them has a Lua function of this name; read only
 IsVisible	addons/PocketEssentials/FaceBars.lua	engine	widget method on the game's bar frames and buttons (read only)
 IsVisible	probe/PocketProbe/Trials.lua	engine	never called by this name here: a method name picked for a guarded read on the game's bar frames (engine widget method)

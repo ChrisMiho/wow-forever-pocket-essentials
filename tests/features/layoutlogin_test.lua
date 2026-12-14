@@ -1137,4 +1137,96 @@ test("in step: a layout written with other settings is written again, and the li
     eq(reloadReason(PE), RELOAD)
 end)
 
+---------------------------------------------------------------------------
+-- Second review of 0.26.0 (minor findings)
+---------------------------------------------------------------------------
+
+local LAG = function(c2) c2.world.layoutsLag = true end
+local WAITS_RELOAD = "Your layout is switched on. " .. RELOAD
+local PICKED = "another layout was picked in Edit Mode; it is left alone at the next login"
+
+test("a layout picked in Edit Mode while the switch back waits for its reload is the player's: the mark goes off and Use my layout shows", function()
+    local b = settled()
+    local c, PE, mod = relogin(b, { active = 3, setup = LAG })
+    eq(calls(c, "SetActiveLayout"), 1)
+    eq(c.world.layouts.activeLayout, 3, "the stand-in reports the change only after a reload")
+    eq(shown(mod, "Use my layout"), false)
+    pick(c, 4)
+    eq(charDB(c).ctrlSeenOurs, false, "a pick in Edit Mode was taken for the game's late report")
+    eq(logged(c, PICKED), 1)
+    eq(shown(mod, "Use my layout"), true, "Use my layout stays hidden after the player's pick")
+    check(has(status(mod), ANOTHER), T.show(status(mod)))
+    eq(calls(c, "SetActiveLayout"), 1, "the pick was undone")
+    eq(#PE.errors, 0)
+    -- The next login leaves the picked layout alone.
+    local d, PEd = relogin(c)
+    eq(d.world.layouts.activeLayout, 4)
+    eq(calls(d, "SetActiveLayout") + calls(d, "SaveLayouts") + calls(d, "OnLayoutAdded"), 0)
+    eq(reloadReason(PEd), nil)
+    eq(#PEd.errors, 0)
+end)
+
+test("while a switch to ours waits for its reload the status says so, not Tap Use my layout", function()
+    local b = settled()
+    local c, PE, mod = relogin(b, { active = 3, setup = LAG })
+    eq(shown(mod, "Use my layout"), false)
+    check(has(status(mod), WAITS_RELOAD), T.show(status(mod)))
+    check(not has(status(mod), ANOTHER), T.show(status(mod)))
+    -- A first switch-on on such a game too.
+    local a, PEa = client({ list = { saved("Mine", 2) }, active = 4, setup = LAG })
+    local modA = PEa:GetModule("ctrlLayout")
+    eq(reloadReason(PEa), RELOAD)
+    check(has(status(modA), WAITS_RELOAD), T.show(status(modA)))
+    eq(#PE.errors + #PEa.errors, 0)
+end)
+
+test("the debug line for a layout the game made active says what the next login will do", function()
+    local base = "another layout is active now and Edit Mode was not open: "
+    -- At the switch back's limit.
+    local b = settled()
+    charDB(b).ctrlBackRuns = 2
+    gameChanges(b, 4)
+    eq(logged(b, base .. "the next login leaves it (switched back at the last two logins); tap Use my layout"), 1, T.show(lines(b)))
+    eq(logged(b, base .. "the next login switches back, or tap Use my layout"), 0)
+    -- With the Gamepad UI off.
+    local c = settled()
+    c.world.gamepadUI = false
+    gameChanges(c, 4)
+    eq(logged(c, base .. "the next login leaves it while the Gamepad UI is off; tap Use my layout"), 1, T.show(lines(c)))
+    eq(logged(c, base .. "the next login switches back, or tap Use my layout"), 0)
+end)
+
+test("a tap on Use my layout or Start over says nothing in chat; the login switch back still does", function()
+    local b = settled()
+    pick(b, 4)
+    local c, PE, mod = relogin(b)
+    tap(c, PE, mod, "Use my layout")
+    eq(c.world.layouts.activeLayout, 6)
+    eq(reloadReason(PE), RELOAD)
+    eq(chatCount(c, SWITCHED_ON), 0, "the login's chat line after a tap")
+    -- Start over with another layout active.
+    pick(c, 4)
+    local d, PEd, modD = relogin(c)
+    tap(d, PEd, modD, "Rebuild the layout")
+    tap(d, PEd, modD, "Rebuild the layout")
+    eq(d.world.layouts.activeLayout, 6)
+    eq(reloadReason(PEd), RELOAD)
+    eq(chatCount(d, SWITCHED_ON), 0, "the login's chat line after Start over")
+    -- The login switch back keeps its line.
+    local e, PEe = relogin(settled(), { active = 3 })
+    eq(chatCount(e, SWITCHED_ON), 1)
+    eq(#PE.errors + #PEd.errors + #PEe.errors, 0)
+end)
+
+test("forget layouts: a character stepped aside ends on the Gamepad preset too", function()
+    local c, PE = withShared()
+    pick(c, 5)
+    charDB(c).ctrlAside = true
+    local got = forget(c, PE)
+    eq(got, { { true, "the Gamepad preset made active, 2 layouts removed" } })
+    eq(names(c), { "Acct", "Mine" })
+    eq(c.world.layouts.activeLayout, 3)
+    eq(#PE.errors, 0)
+end)
+
 return { known = KNOWN_FAILURES }

@@ -387,6 +387,7 @@ BUILT_IN	-
 Back	-
 BackFill	-
 BackFromMove	-
+BackLeft	-
 BackingRects	-
 BadEntry	-
 BagExcluded	-
@@ -912,6 +913,7 @@ Horde	-
 Hub	-
 HubButton	-
 HubColors	-
+HubOnMap	-
 HubPicture	-
 HubSpot	-
 HudTooltip	-
@@ -1225,6 +1227,7 @@ OnEnteringWorld	-
 OnLayoutAdded	-
 OnLayoutDeleted	-
 OnLogin	-
+OnMap	-
 OnMenuHidden	-
 OnMetricsChanged	-
 OnOff	-
@@ -1784,6 +1787,7 @@ SlimBars	-
 SlimCall	-
 SlimComing	-
 SlimLift	-
+SlimOffSaid	-
 SlimRects	-
 SlimSize	-
 SlimText	-
@@ -2368,6 +2372,7 @@ error	-
 errors	-
 event	-
 events	-
+expected	-
 expirationTime	-
 extra	-
 extraObjectives	-

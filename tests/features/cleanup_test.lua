@@ -498,4 +498,40 @@ test("help: the lines that named the old tabs name Help", function()
     check(said:find("Errors", 1, true) == nil, said)
 end)
 
+---------------------------------------------------------------------------
+-- Second review of 0.26.0: the marks' "Slim bars is off" lines
+---------------------------------------------------------------------------
+
+local SLIM_OFF = "Slim bars is off, the game's own frame shows it"
+
+test("marks: with the layout off or blocked the built-in mark rows say nothing about Slim bars, at login or at a change", function()
+    local function file(on)
+        return { setup = "skipped", debug = { on = true, lines = {}, next = 1 }, enabled = { ctrlLayout = on } }
+    end
+    local c, PE = T.new({ saved = file(false) })
+    check(PE:GetModuleState("ctrlLayout") ~= "on", "the layout is on")
+    eq(debugLines(c, SLIM_OFF), {})
+    PE.Batch.Changed("b24Combo")
+    eq(debugLines(c, SLIM_OFF), {}, "a line at a change of a row")
+    local c2, PE2 = T.new({ saved = file(true) }) -- no Gamepad UI: the layout is blocked
+    eq(PE2:GetModuleState("ctrlLayout"), "blocked")
+    eq(debugLines(c2, SLIM_OFF), {})
+    eq(#PE.errors + #PE2.errors, 0)
+end)
+
+test("marks: with the layout on and Slim bars Off each mark row says so once at login", function()
+    local saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 }, enabled = { ctrlLayout = true },
+        options = { ctrlLayout = { slim = 0 } } }
+    local c, PE = layoutClient(saved)
+    eq(PE:GetModuleState("ctrlLayout"), "on")
+    eq(#debugLines(c, SLIM_OFF), #PE.SlimMarks.ROWS)
+    eq(#debugLines(c, "b24Combo: " .. SLIM_OFF), 1)
+    PE.Batch.Changed("b24Combo")
+    eq(#debugLines(c, "b24Combo: " .. SLIM_OFF), 1, "said twice")
+    -- With Slim bars On: no line.
+    local c2, PE2 = layoutClient({ setup = "skipped", debug = { on = true, lines = {}, next = 1 }, enabled = { ctrlLayout = true } })
+    eq(debugLines(c2, SLIM_OFF), {})
+    eq(#PE.errors + #PE2.errors, 0)
+end)
+
 return { known = KNOWN_FAILURES }

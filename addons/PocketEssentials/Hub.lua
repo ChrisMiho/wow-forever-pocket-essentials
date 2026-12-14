@@ -185,6 +185,12 @@ local function MapPortrait()
     return portrait, border
 end
 
+-- True while the button sits on the open world map's book icon (as of its last placing, which
+-- the map's show and hide hooks ask for). For the self-checks (Checks.lua). Reads only.
+function Hub:OnMap()
+    return onMap == true
+end
+
 -- Size and place the button from the current settings.
 function Hub:Refresh()
     if not button then return end
