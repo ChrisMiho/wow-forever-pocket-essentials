@@ -2089,6 +2089,7 @@ Written	-
 WroteNow	-
 WroteSet	-
 Yards	-
+WroteWhole	-
 Yell	-
 Yes	-
 YesNo	-
@@ -2293,6 +2294,7 @@ create	-
 ctrlArrange	-
 ctrlAside	-
 ctrlLayout	-
+ctrlBackRuns	-
 ctrlLayoutPrev	-
 ctrlOwn	-
 ctrlSeenOurs	-
@@ -2512,6 +2514,7 @@ layoutType	-
 layouts	-
 level	-
 line	-
+limit	-
 lines	-
 list	-
 lit	-

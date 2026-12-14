@@ -153,6 +153,8 @@ end
 Checks.Add("layout-not-active", function(ctx)
     local s = LayoutState(ctx)
     if not s or not s.on or s.waiting or s.oursActive ~= false then return nil end
+    -- Expected for now: a switch to ours may read as active only after the reload that waits.
+    if #PE.reloadReasons > 0 then return nil end
     return { {
         text = "the layout is on and \"" .. tostring(s.layoutName or "?") .. "\" is the active Edit Mode layout, not ours",
         key = "not active",

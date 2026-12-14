@@ -157,9 +157,11 @@ end)
 test("fresh install: the layout switched on from the Gamepad preset comes up with the slim bars, without an error", function()
     local c, PE = layoutClient(nil, { "ctrlLayout" })
     eq(PE:GetModuleState("ctrlLayout"), "on")
-    -- Two writes: the Pocket Essentials layout, then this character's own ("A layout for each
-    -- character" is built in).
-    eq(#c:callsTo("C_EditMode.SaveLayouts"), 2)
+    -- One write: this character's own layout ("A layout for each character" is built in), built
+    -- in step with the settings, so nothing is written again.
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), 1)
+    eq(#c.world.layouts.layouts, 1)
+    eq(debugLines(c, "in step:"), {})
     check(PE.SlimBars["Running"](), "the slim bars did not start")
     eq(#PE.errors, 0)
     c:assertClean()

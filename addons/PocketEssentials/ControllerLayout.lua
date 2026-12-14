@@ -3787,7 +3787,7 @@ local function PlaceNow()
     Snap.ArrangeCall("Placed") -- 0.18.0: our own panels and bars follow a move made this session
     if not FaceStatus() then Snap.WheelsLog(spots) end -- 0.23.0: the bars are at the row's spot
     Snap.ArrangeBack()
-    Snap.InStep() -- 0.22.0: once a login, the layout in step with the 0.22.0 rows (defined below)
+    Snap.InStep() -- 0.22.0: once a login, the layout in step with the settings (defined below)
 end
 
 -- Places the bars while the feature is on and our layout is the active one,
@@ -3994,6 +3994,14 @@ end
 -- then names the layout active now, and Settle switches back (Snap.Back). While that switch waits
 -- for Edit Mode to close (Snap.backWait), a layout picked there in the meantime is the player's
 -- choice: nothing is switched.
+--
+-- Two limits on that switch back (review of 0.26.0). It does not run while the game's Gamepad UI
+-- is off: a player on mouse and keyboard keeps the layout the game came up with, and the mark
+-- stays, so a later login with the Gamepad UI on switches back. And it runs at two logins in a
+-- row at most (PE.charDB.ctrlBackRuns, raised by Snap.Back at a login, cleared here when a login
+-- finds ours active, and by a tap on Use my layout or Start over): a game that comes up on
+-- another layout a third time is left on it, the debug log says so, and the Use my layout row
+-- puts ours back.
 Snap.NeedsSwitch = function()
     Snap.backFrom = nil
     local char = CharDB()
@@ -4003,7 +4011,10 @@ Snap.NeedsSwitch = function()
     local state = ReadState()
     if not state then return false end
     local ours = OursIndex(state)
-    if ours and state.active == ours then return false end
+    if ours and state.active == ours then
+        if char then char.ctrlBackRuns = nil end -- a login that did not have to switch
+        return false
+    end
     if hasOwn and Snap.OtherOursActive(state) then return true end
     -- "Ours is saved": this session's layout, or, in a session with the character's own layout
     -- that is not made yet, the shared one the character used until now (SwitchOn then makes
@@ -4017,6 +4028,22 @@ Snap.NeedsSwitch = function()
         return false
     end
     local name = state.current and state.current.name or "another layout"
+    if not PE:GamepadUI() then
+        if PE.debugOn and Snap.backLeft ~= "ui" then
+            PE:Debug("ctrlLayout", "layout: ours was active when last seen, \"" .. tostring(name)
+                .. "\" is active now, and the Gamepad UI is off: left alone")
+        end
+        Snap.backLeft = "ui"
+        return false
+    end
+    if char and type(char.ctrlBackRuns) == "number" and char.ctrlBackRuns >= 2 then
+        if PE.debugOn and Snap.backLeft ~= "limit" then
+            PE:Debug("ctrlLayout", "layout: switched back at the last two logins and \"" .. tostring(name)
+                .. "\" is active again: left alone, Use my layout puts ours back")
+        end
+        Snap.backLeft = "limit"
+        return false
+    end
     if Snap.backWait ~= nil and Snap.backWait ~= name then
         Snap.backWait = nil
         if PE.debugOn then
@@ -4044,24 +4071,43 @@ Snap.SeenStart = function()
 end
 
 -- Written by SyncBars (ours: our layout reads as the active one), with the feature on, once the
--- login check has settled (Snap.settled) and nothing waits (pending): so a layout picked in Edit
--- Mode during the session, which fires EDIT_MODE_LAYOUTS_UPDATED, turns the mark false and the
--- next login leaves that layout alone. Not turned false while Snap.keepSeen is set: after a switch
--- to ours that the game may report only after the reload (SwitchOn), and after a switch back that
--- did not finish (Snap.Back), so the next login tries again.
+-- login check has settled (Snap.settled) and nothing waits (pending). A layout picked in Edit
+-- Mode during the session turns the mark false and the next login leaves that layout alone: the
+-- pick is the player's when Edit Mode is open at the look that finds it (the game's own pick,
+-- EditModeManagerFrameMixin:SelectLayout, runs with Edit Mode open, and the event and the bars'
+-- refresh that follow it come while it is still open), or when a switch back waited for Edit
+-- Mode to close (Snap.editSeen, set by Snap.Back). Another layout found active with Edit Mode
+-- closed is the game's doing (review of 0.26.0): the mark stays, said once a session, and the
+-- next login switches back. Edit Mode's window is read only at a look that finds another layout
+-- active, so a login on ours reads nothing of it. Not turned false either while Snap.keepSeen is
+-- set: after a switch to ours that the game may report only after the reload (SwitchOn), and
+-- after a switch back that did not finish (Snap.Back), so the next login tries again.
 Snap.Seen = function(ours)
     local char = CharDB()
     if not wanted or pending or not Snap.settled or not char or not ThisPrev() or not EditModeReady() then return end
     if ours then
         Snap.keepSeen = nil
+        Snap.gameSaid = nil
+        Snap.mineAsked = nil
+        Snap.editSeen = nil
         if char.ctrlSeenOurs ~= true then
             char.ctrlSeenOurs = true
             if PE.debugOn then PE:Debug("ctrlLayout", "layout: ours is the active layout") end
         end
     elseif not Snap.keepSeen and char.ctrlSeenOurs ~= false and ReadState() ~= nil then
-        char.ctrlSeenOurs = false
-        if PE.debugOn then
-            PE:Debug("ctrlLayout", "layout: another layout is active now; it is left alone at the next login")
+        if Snap.editSeen or EditModeOpen() then
+            Snap.editSeen = nil
+            char.ctrlSeenOurs = false
+            Snap.mineAsked = nil
+            if PE.debugOn then
+                PE:Debug("ctrlLayout", "layout: another layout was picked in Edit Mode; it is left alone at the next login")
+            end
+        elseif not Snap.gameSaid then
+            Snap.gameSaid = true
+            if PE.debugOn then
+                PE:Debug("ctrlLayout", "layout: another layout is active now and Edit Mode was not open: "
+                    .. "the next login switches back, or tap Use my layout")
+            end
         end
     end
 end
@@ -4238,7 +4284,7 @@ local function AddOurs(state, e)
     mod.opts.b22MoreBefore = moreKept -- 0.22.0: and for the cast bar and the focus frame
     mod.opts.b25PartyBefore = partyKept -- 0.25.0: and for the game's party frames
     mod.opts.b25RaidBefore = raidKept -- 0.25.0: and for the game's raid frames
-    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true, raid = true }) -- 0.22.0: built whole, as the rows are now
+    Snap.WroteWhole() -- built whole (Plan.Build): every part of the record is as the settings are now
     if PE.debugOn then PE:Debug("ctrlLayout", "saved the Pocket Essentials layout at index " .. newIndex) end
     if own then
         local rec = Plan.own.rec
@@ -4302,7 +4348,7 @@ local function Rebuild()
     mod.opts.b22MoreBefore = moreKept
     mod.opts.b25PartyBefore = partyKept -- 0.25.0
     mod.opts.b25RaidBefore = raidKept -- 0.25.0
-    Snap.WroteSet({ menuLift = true, more = true, timers = true, party = true, raid = true }) -- built whole, as the rows are now
+    Snap.WroteWhole() -- built whole (Plan.Build): every part of the record is as the settings are now
     if kept then Snap.TimersLog(state.saved[pos], e) end
     if PE.debugOn then PE:Debug("ctrlLayout", "the Pocket Essentials layout was rebuilt from the template") end
     return true
@@ -4407,6 +4453,7 @@ local function SwitchOn(given)
     -- 0.26.0 (B1): ours was asked for, so the character's mark says so, also while the game does
     -- not report it yet (Snap.Seen).
     CharDB().ctrlSeenOurs, Snap.keepSeen = true, true
+    Snap.mineAsked = true -- the Use my layout row does not offer it again while this waits for its reload
     mod:RequestReload(RELOAD_REASON)
     if autoSwitch then PE:Print(CHAT_SWITCHED_ON) end
     -- The game may report the change only after the reload, so a re-read that
@@ -4519,7 +4566,7 @@ local function SwitchOff(atLogin)
     end
     SetThisPrev(nil)
     local char = CharDB()
-    if char then char.ctrlAside, char.ctrlSeenOurs = nil, nil end -- 0.26.0: the mark goes with the entry
+    if char then char.ctrlAside, char.ctrlSeenOurs, char.ctrlBackRuns = nil, nil, nil end -- 0.26.0: the mark goes with the entry
     if PE.debugOn then PE:Debug("ctrlLayout", "switched off for this character" .. (changed and ", its own layout put back" or "")) end
     if changed or not atLogin then mod:RequestReload(RELOAD_REASON) end
     if changed and atLogin then PE:Print(CHAT_SWITCHED_OFF) end
@@ -5132,6 +5179,14 @@ Snap.WroteSet = function(done)
     end
     o.b22Wrote = any and out or nil
 end
+-- After a layout built whole (AddOurs, Rebuild): Plan.Build places every piece of Plan.Pieces, so
+-- every part of the record takes the settings' values, the tooltip's corner (text16) and the map's
+-- size among them. A fresh layout is then in step (Snap.InStep writes nothing at the next login).
+Snap.WroteWhole = function()
+    local done = {}
+    for _, part in ipairs(Snap.WROTE_ORDER) do done[part] = true end
+    Snap.WroteSet(done)
+end
 Snap.InStep = function()
     local o = mod and mod.opts
     if type(o) ~= "table" or Snap.inStepDone or not Snap.RewritePieces then return end
@@ -5156,8 +5211,8 @@ Snap.InStep = function()
     if EditModeOpen() then return end -- tried again at the next placement
     Snap.inStepDone = true
     if PE.debugOn then
-        PE:Debug("ctrlLayout", "in step: the layout was last written with other 0.22.0 rows (" .. table.concat(names, ", ")
-            .. "): written again as the rows are now")
+        PE:Debug("ctrlLayout", "in step: the layout was last written with other settings (" .. table.concat(names, ", ")
+            .. "): written again as the settings are now")
     end
     local filter = function(p)
         return (parts.menuLift and REWRITES.b22Menu(p)) or (parts.more and REWRITES.b22More(p))
@@ -5169,7 +5224,7 @@ Snap.InStep = function()
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
     if now.spots ~= 0 and (type(was.spots) == "number" and was.spots or 0) ~= now.spots then parts.spots = true end
     if Snap.RewritePieces(filter, nil, parts) and Snap.lastWrite and Snap.lastWrite.ok then
-        PE:Print("The controller layout was brought in line with the rows. Open the settings and tap Reload now to finish.")
+        PE:Print("The controller layout was updated. Open the settings and tap Reload now to finish.")
     end
 end
 
@@ -5405,6 +5460,7 @@ end
 Snap.TEXT = {
     oldAsk = "Tap Remove again to delete the old shared layout \"Pocket Essentials\". No other layout is touched.",
     oldFailed = "The old shared layout could not be removed. The debug log says why.",
+    oldHalf = "The old shared layout was removed from the saved list; reload to finish.",
     forgetFight = "Not in a fight.",
 }
 
@@ -5423,11 +5479,15 @@ Snap.Back = function(byLogin)
                 .. "\" is active now: waiting for Edit Mode to close")
         end
         Snap.backWait = from
+        Snap.editSeen = true -- a layout picked before Edit Mode closes is the player's (Snap.Seen)
         pending = true
         StartWaiting()
         return "wait"
     end
     Snap.backWait = nil
+    -- The switch back's limit (Snap.NeedsSwitch): counted at a login, forgotten at a tap.
+    local char = CharDB()
+    if char then char.ctrlBackRuns = byLogin and ((type(char.ctrlBackRuns) == "number" and char.ctrlBackRuns or 0) + 1) or nil end
     if PE.debugOn then
         PE:Debug("ctrlLayout", "layout: " .. (byLogin and "ours was active when last seen" or "the player asked for ours") .. ", \""
             .. tostring(from) .. "\" is active now: switching back")
@@ -5452,9 +5512,11 @@ Snap.Another = function()
 end
 
 -- The "Use my layout" row (B2): drawn while the layout is on, the login check has run and ours
--- does not read as the active layout. Reads only.
+-- does not read as the active layout. Not drawn while a switch to ours waits for its reload
+-- (Snap.mineAsked, from SwitchOn until ours reads as active or another layout is picked in Edit
+-- Mode): the game may report that switch only after the reload. Reads only.
 Snap.MineShown = function()
-    if not wanted or pending then return false end
+    if not wanted or pending or Snap.mineAsked then return false end
     local state = ReadState()
     if not state then return false end
     local index = OursIndex(state)
@@ -5486,18 +5548,23 @@ end
 
 -- Removes the saved layouts named in targets ({ { name =, layoutType = }, ... }). active: the
 -- index (counting the presets) the list is saved with as the active layout, when the caller has
--- just set one the game may not report yet; nil saves what the game reported. Returns how many
--- were removed and how many could not be. Out of a fight, Edit Mode closed (the callers see to it).
+-- just set one the game may not report yet; nil saves what the game reports before each removal
+-- (as Blizzard's own Delete does: the list is saved with the active index as it was, and the game
+-- is left to correct it at OnLayoutDeleted; whether it does is not known, so the callers look the
+-- layout that has to stay active up by name afterwards, Snap.KeepActive). Returns how many were
+-- removed, how many could not be, and how many of the removed ones the game was not told of (the
+-- list was saved without the layout and OnLayoutDeleted then failed: the layout is gone, and a
+-- reload finishes it). Out of a fight, Edit Mode closed (the callers see to it).
 Snap.RemoveSaved = function(targets, active)
     local state, why = ReadState()
     if not state then
         PE:LogError("ctrlLayout", "The layout list could not be read: " .. tostring(why))
-        return 0, #targets
+        return 0, #targets, 0
     end
     local del = state.api.OnLayoutDeleted
     if type(del) ~= "function" then
         if PE.debugOn then PE:Debug("ctrlLayout", "layout: remove: this game version has no C_EditMode.OnLayoutDeleted; nothing removed") end
-        return 0, #targets
+        return 0, #targets, 0
     end
     local hits = {}
     for _, t in ipairs(targets) do
@@ -5511,31 +5578,43 @@ Snap.RemoveSaved = function(targets, active)
     table.sort(hits, function(a, b) return a.index > b.index end)
     local list = {}
     for i, l in ipairs(state.saved) do list[i] = l end
-    if active then state.info.activeLayout = active end
-    local removed, failed = 0, 0
-    for _, hit in ipairs(hits) do
+    local removed, failed, untold = 0, 0, 0
+    for n, hit in ipairs(hits) do
+        if active then
+            state.info.activeLayout = active
+        elseif n > 1 then
+            -- What the game reports as active after the removal before this one.
+            local now = ReadState()
+            if now and type(now.active) == "number" then state.info.activeLayout = now.active end
+        end
         local at = hit.index - state.numPresets
         local layout = table.remove(list, at)
         local ok, err = SaveAll(state, list)
         if not ok then
             table.insert(list, at, layout) -- not saved: the list stays as the game has it
+            failed = failed + 1
+            PE:LogError("ctrlLayout", err)
+            if PE.debugOn then PE:Debug("ctrlLayout", "layout: remove: \"" .. tostring(hit.name) .. "\" not removed: " .. tostring(err)) end
         else
             if PE.debugOn then
                 PE:Debug("ctrlLayout", "layout: remove: the list saved without \"" .. tostring(hit.name) .. "\" (index " .. hit.index .. ")")
             end
-            ok, err = pcall(del, hit.index)
-            if not ok then err = "C_EditMode.OnLayoutDeleted failed: " .. tostring(err) end
-        end
-        if ok then
             removed = removed + 1
-            if PE.debugOn then PE:Debug("ctrlLayout", "layout: remove: \"" .. tostring(hit.name) .. "\" removed, the game told (index " .. hit.index .. ")") end
-        else
-            failed = failed + 1
-            PE:LogError("ctrlLayout", err)
-            if PE.debugOn then PE:Debug("ctrlLayout", "layout: remove: \"" .. tostring(hit.name) .. "\" not removed: " .. tostring(err)) end
+            ok, err = pcall(del, hit.index)
+            if ok then
+                if PE.debugOn then PE:Debug("ctrlLayout", "layout: remove: \"" .. tostring(hit.name) .. "\" removed, the game told (index " .. hit.index .. ")") end
+            else
+                untold = untold + 1
+                err = "C_EditMode.OnLayoutDeleted failed: " .. tostring(err)
+                PE:LogError("ctrlLayout", err)
+                if PE.debugOn then
+                    PE:Debug("ctrlLayout", "layout: remove: \"" .. tostring(hit.name) .. "\" is gone from the saved list, but the game was not told: "
+                        .. err .. "; a reload finishes it")
+                end
+            end
         end
     end
-    return removed, failed
+    return removed, failed, untold
 end
 
 -- After a removal: the layout that has to be the active one (a saved one by name and type, or a
@@ -5582,13 +5661,19 @@ Snap.OldRun = function()
     end
     local e = Enums()
     if PE.debugOn then PE:Debug("ctrlLayout", "layout: remove: removing the old shared layout \"" .. Plan.NAME .. "\"") end
-    local removed = Snap.RemoveSaved({ { name = Plan.NAME, layoutType = e.layoutType.Account } })
+    -- The game may report the layouts in the middle of this with an active index that names
+    -- nothing: the mark is not turned off by such a look (Snap.Seen clears this once ours reads
+    -- as active again).
+    Snap.keepSeen = true
+    local removed, _, untold = Snap.RemoveSaved({ { name = Plan.NAME, layoutType = e.layoutType.Account } })
     Snap.KeepActive(Plan.own.name, e.layoutType.Character)
     if removed > 0 then
         mod:RequestReload(RELOAD_REASON)
+        if untold > 0 then rowNote = Snap.TEXT.oldHalf end -- gone from the list; the reload finishes it
     else
         rowNote = Snap.TEXT.oldFailed
     end
+    SyncBars() -- a look in the middle may have put the pieces back
     mod:RefreshPanel()
 end
 
@@ -5628,7 +5713,10 @@ Snap.Forget = function(finish)
     local ownName = Plan.own and Plan.own.name or (type(rec) == "table" and rec.name or nil)
     local own = Snap.OwnIndex(state)
     local shared = FindSaved(state, Plan.NAME, e.layoutType.Account)
-    local notes, target = {}, nil
+    -- The layout that has to be the active one afterwards: the Gamepad preset when one of ours is
+    -- active now (target), else the one active now (stay), looked up again after the removals,
+    -- which move the saved layouts after ours down.
+    local notes, target, stay = {}, nil, nil
     if (own ~= nil and state.active == own) or (shared ~= nil and state.active == shared) then
         target = GamepadPresetIndex(state)
         local ok, err = false, "the game's Gamepad preset is not found"
@@ -5642,15 +5730,22 @@ Snap.Forget = function(finish)
         end
     else
         notes[#notes + 1] = "ours was not the active layout"
+        local cur = state.current
+        if type(cur) == "table" then stay = { name = cur.name, layoutType = cur.layoutType, preset = cur.preset } end
     end
     if PE.debugOn then PE:Debug("ctrlLayout", "layout: forget: " .. notes[#notes]) end
     local targets = { { name = Plan.NAME, layoutType = e.layoutType.Account } }
     if type(ownName) == "string" and e.layoutType.Character then
         targets[2] = { name = ownName, layoutType = e.layoutType.Character }
     end
-    local removed, failed = Snap.RemoveSaved(targets, target)
-    if target then Snap.KeepActive(nil, nil, e.preset.Gamepad) end
+    local removed, failed, untold = Snap.RemoveSaved(targets, target)
+    if target then
+        Snap.KeepActive(nil, nil, e.preset.Gamepad)
+    elseif stay and removed > 0 then
+        Snap.KeepActive(stay.name, stay.layoutType, stay.preset)
+    end
     notes[#notes + 1] = removed .. (removed == 1 and " layout removed" or " layouts removed")
+    if untold > 0 then notes[#notes + 1] = "the game was not told of " .. untold end
     if failed > 0 then notes[#notes + 1] = failed .. " could not be removed" end
     RestoreNow() -- the bars and the screen parts placed for ours go back at once
     mod:RefreshPanel()
@@ -5662,6 +5757,7 @@ local function RunStartOver()
     -- 0.26.0: a layout of the character's own that the game did not keep is tried once more at
     -- the next reload (Snap.OwnStart reads the mark at login), which is asked for below.
     local char = CharDB()
+    if char then char.ctrlBackRuns = nil end -- the player's own tap: the switch back's limit starts again
     local rec = char and char.ctrlOwn
     local again = type(rec) == "table" and rec.notKept ~= nil
     if again then
@@ -6208,6 +6304,7 @@ mod = PE:RegisterModule({
     OnDisable = function(self)
         wanted = false
         rowNote = nil
+        Snap.mineAsked = nil
         StopFace() -- at once, also in a fight: the game's bars show again
         RestoreBars() -- bars placed by any path are always put back
         if not ThisPrev() and not HasOldEntry() then return end -- nothing was changed for this character

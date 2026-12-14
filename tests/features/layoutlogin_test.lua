@@ -135,8 +135,18 @@ end
 
 local function calls(c, name) return #c:callsTo("C_EditMode." .. name) end
 
--- The game changes the layout while the addon is running (a pick in Edit Mode, by the player).
+-- The player picks a layout in Edit Mode while the addon is running: Edit Mode is open when the
+-- game says so, and closed afterwards.
 local function pick(c, index)
+    c.world.editMode = true
+    c.world.layouts.activeLayout = index
+    c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+    c:advance(0.1)
+    c.world.editMode = false
+end
+
+-- The game itself changes the layout during the session: Edit Mode was never open.
+local function gameChanges(c, index)
     c.world.layouts.activeLayout = index
     c:fire("EDIT_MODE_LAYOUTS_UPDATED")
     c:advance(0.1)
@@ -220,6 +230,8 @@ test("login: the pieces are not placed in the session that switches back until o
     eq(c.world.layouts.activeLayout, 3, "the stand-in reports the change only after a reload")
     eq(PE.ControllerLayout:HubSpot(), nil)
     eq(charDB(c).ctrlSeenOurs, true, "the mark was turned off by a game that reports the change late")
+    -- Review of 0.26.0, finding 4: the row does not offer what was just done and waits for its reload.
+    eq(shown(PE:GetModule("ctrlLayout"), "Use my layout"), false, "Use my layout is drawn while the switch waits for its reload")
     -- A later look in the same session does not turn it off either.
     c:fire("PLAYER_ENTERING_WORLD", false, false)
     c:advance(0.1)
@@ -260,6 +272,145 @@ test("a layout picked during the session turns the mark off, and the next login 
     eq(logged(c, "the player asked for ours, \"Acct\" is active now: switching back"), 1)
     eq(#PE.errors, 0)
     c:assertClean()
+end)
+
+test("a layout the game makes active during the session, Edit Mode closed, keeps the mark: the next login switches back", function()
+    local b, PEb, modB = settled()
+    gameChanges(b, 4)
+    eq(charDB(b).ctrlSeenOurs, true, "the mark was turned off by a change the player did not make")
+    eq(calls(b, "SetActiveLayout"), 0, "switched during the session")
+    eq(PEb.ControllerLayout:HubSpot(), nil, "the pieces stay placed on another layout")
+    check(has(status(modB), ANOTHER), T.show(status(modB)))
+    eq(shown(modB, "Use my layout"), true)
+    local said = "another layout is active now and Edit Mode was not open: the next login switches back, or tap Use my layout"
+    eq(logged(b, said), 1)
+    -- Another look in the same session says it once only.
+    b:fire("PLAYER_ENTERING_WORLD", false, false)
+    b:advance(0.1)
+    eq(logged(b, said), 1)
+    eq(charDB(b).ctrlSeenOurs, true)
+
+    local c, PE = relogin(b)
+    eq(c.world.layouts.activeLayout, 6, "ours was not made active again at the next login")
+    eq(calls(c, "SetActiveLayout"), 1)
+    eq(reloadReason(PE), RELOAD)
+    eq(logged(c, BACK_LINE:format("Acct")), 1)
+    eq(charDB(c).ctrlLayoutPrev, MINE)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+-- Counts the reads of EditModeManagerFrame's IsShown and IsEditModeActive (wrapped before the
+-- addon loads).
+local function editModeReads(c)
+    local o = { n = 0 }
+    local m = rawget(c.env, "EditModeManagerFrame")
+    for _, name in ipairs({ "IsShown", "IsEditModeActive" }) do
+        local f = m[name]
+        rawset(m, name, function(...) o.n = o.n + 1 return f(...) end)
+    end
+    return o
+end
+
+test("the mark reads Edit Mode's window only at a look that finds another layout active", function()
+    local b = settled()
+    local reads
+    local c, PE = relogin(b, { setup = function(c2) reads = editModeReads(c2) end })
+    c:advance(2)
+    c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+    c:advance(0.1)
+    eq(reads.n, 0, "Edit Mode read at a login on ours")
+    eq(charDB(c).ctrlSeenOurs, true)
+    pick(c, 4)
+    check(reads.n > 0, "the pick was judged without a look at Edit Mode")
+    eq(charDB(c).ctrlSeenOurs, false)
+    eq(#PE.errors, 0)
+end)
+
+---------------------------------------------------------------------------
+-- Review of 0.26.0, finding 2: the limits of the switch back at login
+---------------------------------------------------------------------------
+
+local LEFT_LIMIT = "switched back at the last two logins and \"Gamepad\" is active again: left alone, Use my layout puts ours back"
+
+test("login with the Gamepad UI off: nothing is switched back, the mark stays, and a login with it on recovers", function()
+    local b = settled()
+    local c, PE, mod = relogin(b, { active = 3, setup = function(c2) c2.world.gamepadUI = false end })
+    eq(calls(c, "SetActiveLayout") + calls(c, "SaveLayouts") + calls(c, "OnLayoutAdded"), 0, "switched with the Gamepad UI off")
+    eq(c.world.layouts.activeLayout, 3)
+    eq(reloadReason(PE), nil)
+    eq(chatCount(c, SWITCHED_ON), 0)
+    eq(logged(c, BACK_LINE:format("Gamepad")), 0)
+    eq(logged(c, "ours was active when last seen, \"Gamepad\" is active now, and the Gamepad UI is off: left alone"), 1)
+    eq(charDB(c).ctrlSeenOurs, true)
+    eq(charDB(c).ctrlBackRuns, nil)
+    eq(PE:IsModuleEnabled("ctrlLayout"), true)
+    eq(mod ~= nil, true)
+    eq(#PE.errors, 0)
+    c:assertClean()
+    local d, PEd = relogin(c, { active = 3 })
+    eq(d.world.layouts.activeLayout, 6)
+    eq(reloadReason(PEd), RELOAD)
+    eq(charDB(d).ctrlBackRuns, 1)
+end)
+
+test("login: the switch back runs at two logins in a row; the third leaves the game's layout and says so", function()
+    local b = settled()
+    local c1 = relogin(b, { active = 3 })
+    eq(c1.world.layouts.activeLayout, 6)
+    eq(charDB(c1).ctrlBackRuns, 1)
+    local c2, PE2 = relogin(c1, { active = 3 })
+    eq(c2.world.layouts.activeLayout, 6)
+    eq(charDB(c2).ctrlBackRuns, 2)
+    eq(reloadReason(PE2), RELOAD)
+    local c3, PE3, mod3 = relogin(c2, { active = 3 })
+    eq(calls(c3, "SetActiveLayout") + calls(c3, "SaveLayouts") + calls(c3, "OnLayoutAdded"), 0, "a third switch back")
+    eq(c3.world.layouts.activeLayout, 3)
+    eq(reloadReason(PE3), nil)
+    eq(chatCount(c3, SWITCHED_ON), 0)
+    eq(logged(c3, LEFT_LIMIT), 1)
+    eq(charDB(c3).ctrlBackRuns, 2)
+    eq(shown(mod3, "Use my layout"), true)
+    eq(#PE3.errors, 0)
+    c3:assertClean()
+    -- The fourth login is left alone too.
+    local c4, PE4, mod4 = relogin(c3)
+    eq(calls(c4, "SetActiveLayout"), 0)
+    eq(logged(c4, LEFT_LIMIT), 2)
+    -- A tap on Use my layout is the player's: ours again, and the count starts again.
+    tap(c4, PE4, mod4, "Use my layout")
+    eq(c4.world.layouts.activeLayout, 6)
+    eq(charDB(c4).ctrlBackRuns, nil)
+    eq(reloadReason(PE4), RELOAD)
+    local c5 = relogin(c4, { active = 3 })
+    eq(c5.world.layouts.activeLayout, 6, "the switch back does not run again after the player's tap")
+    eq(charDB(c5).ctrlBackRuns, 1)
+end)
+
+test("login: a login that finds ours active forgets the earlier switch backs", function()
+    local b = settled()
+    local c1 = relogin(b, { active = 3 })
+    local c2 = relogin(c1, { active = 3 })
+    eq(charDB(c2).ctrlBackRuns, 2)
+    local c3 = relogin(c2) -- the reload: ours is active
+    eq(calls(c3, "SetActiveLayout"), 0)
+    eq(charDB(c3).ctrlBackRuns, nil)
+    local c4 = relogin(c3, { active = 3 })
+    eq(c4.world.layouts.activeLayout, 6)
+    eq(charDB(c4).ctrlBackRuns, 1)
+end)
+
+test("Start over at the switch back's limit makes ours active and forgets the count", function()
+    local b = settled()
+    local c2 = relogin(relogin(b, { active = 3 }), { active = 3 })
+    local c, PE, mod = relogin(c2, { active = 3 })
+    eq(c.world.layouts.activeLayout, 3)
+    tap(c, PE, mod, "Rebuild the layout")
+    eq(charDB(c).ctrlBackRuns, 2, "one tap changed something")
+    tap(c, PE, mod, "Rebuild the layout")
+    eq(c.world.layouts.activeLayout, 6)
+    eq(charDB(c).ctrlBackRuns, nil)
+    eq(reloadReason(PE), RELOAD)
 end)
 
 test("a pick of ours during the session sets the mark again", function()
@@ -426,6 +577,7 @@ test("the feature switched off forgets the mark with the remembered layout", fun
     eq(b.world.layouts.activeLayout, 5, "the remembered layout was not put back")
     eq(charDB(b).ctrlLayoutPrev, nil)
     eq(charDB(b).ctrlSeenOurs, nil)
+    eq(charDB(b).ctrlBackRuns, nil)
 end)
 
 ---------------------------------------------------------------------------
@@ -681,6 +833,61 @@ test("remove the old shared layout: a save the game refuses removes nothing and 
     eq(#PE.errors, 1)
 end)
 
+-- Review of 0.26.0, finding 7: the list was saved without the layout and the game then refused
+-- to be told: the layout is gone all the same, so it is a change and the reload is asked for.
+test("remove the old shared layout: a removal the game only half takes is said as it is, and the reload is asked for", function()
+    local HALF = "The old shared layout was removed from the saved list; reload to finish."
+    local c, PE, mod = withShared(function(c2) c2.world.layoutCallFails.OnLayoutDeleted = true end)
+    tap(c, PE, mod, REMOVE)
+    tap(c, PE, mod, REMOVE)
+    eq(names(c), { "Acct", "Mine", OWN })
+    eq(calls(c, "SaveLayouts"), 1)
+    eq(calls(c, "OnLayoutDeleted"), 1)
+    eq(reloadReason(PE), RELOAD, "no reload asked for though the layout is gone")
+    check(has(status(mod), HALF), T.show(status(mod)))
+    check(not has(status(mod), "The old shared layout could not be removed. The debug log says why."), T.show(status(mod)))
+    eq(c.world.layouts.activeLayout, 6, "ours is not the active layout after the removal")
+    eq(charDB(c).ctrlSeenOurs, true)
+    local said = 0
+    for _, l in ipairs(lines(c)) do
+        if l:find("^remove: \"Pocket Essentials\" is gone from the saved list, but the game was not told: C_EditMode%.OnLayoutDeleted failed") then
+            said = said + 1
+        end
+        check(not l:find("not removed", 1, true), "the log says not removed: " .. l)
+    end
+    eq(said, 1, table.concat(lines(c), "\n"))
+    eq(#PE.errors, 1)
+    -- The reload finishes it: ours active and placed, the row gone.
+    local d, PEd, modD = relogin(c)
+    PEd.LayoutPlan.moreOpen = true
+    eq(d.world.layouts.activeLayout, 6)
+    check(PEd.ControllerLayout:HubSpot() ~= nil, "the pieces were not placed")
+    eq(shown(modD, REMOVE), false)
+end)
+
+-- Review of 0.26.0, finding 9: the game may report the layouts while the removal is under way,
+-- with an active index that names nothing; the mark must not be turned off by that look.
+test("remove the old shared layout: a look at the layouts in the middle of the removal keeps the mark and the pieces", function()
+    local c, PE, mod = withShared(function(c2) c2.world.layoutDeleteStale = true end)
+    -- Edit Mode was open at an earlier look, and no look came since it closed.
+    c.world.editMode = true
+    c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+    c:advance(0.1)
+    c.world.editMode = false
+    local real = c.env.C_EditMode.OnLayoutDeleted
+    rawset(c.env.C_EditMode, "OnLayoutDeleted", function(...)
+        real(...)
+        c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+    end)
+    tap(c, PE, mod, REMOVE)
+    tap(c, PE, mod, REMOVE)
+    eq(names(c), { "Acct", "Mine", OWN })
+    eq(c.world.layouts.activeLayout, 6)
+    eq(charDB(c).ctrlSeenOurs, true, "the mark was turned off in the middle of the removal")
+    check(PE.ControllerLayout:HubSpot() ~= nil, "the pieces were put back and not placed again")
+    eq(#PE.errors, 0)
+end)
+
 ---------------------------------------------------------------------------
 -- B5, the layout half: PE.ControllerLayout:ForgetLayouts(done)
 ---------------------------------------------------------------------------
@@ -733,6 +940,54 @@ test("forget layouts: with another layout active nothing is made active, and our
     eq(names(c), { "Acct", "Mine" })
     eq(c.world.layouts.activeLayout, 4, "Acct is not the active layout any more")
     eq(calls(c, "SetActiveLayout"), 0)
+end)
+
+-- Review of 0.26.0, finding 8: a layout of the player's made after ours and active: it stays
+-- the active one whatever the game does with the active index at a removal.
+-- Pocket Essentials (4), Mine (5), ours (6), Later (7, active).
+local function laterActive(stale)
+    local a = client({ list = { saved(SHARED, 1), saved("Mine", 2) }, active = 5 })
+    eq(names(a), { SHARED, "Mine", OWN })
+    charDB(a).ctrlSeenOurs = false -- "Later" was picked in Edit Mode
+    local layouts = deepCopy(a.world.layouts)
+    layouts.layouts[4] = saved("Later", 2)
+    layouts.activeLayout = 7
+    local c, PE = client({ saved = rawget(a.env, "PocketEssentialsDB"), char = charDB(a), layouts = layouts,
+        setup = function(c2) c2.world.layoutDeleteStale = stale end })
+    eq(names(c), { SHARED, "Mine", OWN, "Later" })
+    eq(c.world.layouts.activeLayout, 7)
+    eq(calls(c, "SetActiveLayout"), 0)
+    return c, PE
+end
+
+for _, stale in ipairs({ false, true }) do
+    test("forget layouts: the player's own layout made after ours stays the active one"
+        .. (stale and " (a game that leaves the active index as it was)" or " (a game that moves the active index)"), function()
+        local c, PE = laterActive(stale)
+        local got = forget(c, PE)
+        eq(got, { { true, "ours was not the active layout, 2 layouts removed" } })
+        eq(names(c), { "Mine", "Later" })
+        eq(c.world.layouts.activeLayout, 5, "\"Later\" is not the active layout any more")
+        eq(#PE.errors, 0)
+        c:assertClean()
+    end)
+end
+
+test("forget layouts: with a game preset active that preset stays active", function()
+    local c, PE = withShared()
+    pick(c, 1)
+    local got = forget(c, PE)
+    eq(got, { { true, "ours was not the active layout, 2 layouts removed" } })
+    eq(names(c), { "Acct", "Mine" })
+    eq(c.world.layouts.activeLayout, 1)
+end)
+
+test("forget layouts: a removal the game only half takes counts as removed, and the text says so", function()
+    local c, PE = withShared(function(c2) c2.world.layoutCallFails.OnLayoutDeleted = true end)
+    local got = forget(c, PE)
+    eq(got, { { true, "the Gamepad preset made active, 2 layouts removed, the game was not told of 2" } })
+    eq(names(c), { "Acct", "Mine" })
+    eq(c.world.layouts.activeLayout, 3)
 end)
 
 test("forget layouts: with the shared layout active, and no layout of the character's own", function()
@@ -796,6 +1051,90 @@ test("forget layouts: an error in done does not stop anything", function()
     c:advance(0.1)
     eq(names(c), { "Acct", "Mine" })
     eq(#PE.errors, 1)
+end)
+
+---------------------------------------------------------------------------
+-- Review of 0.26.0, finding 1: a fresh layout is in step with the settings
+---------------------------------------------------------------------------
+
+local function inStepLines(c)
+    local n = 0
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        if line:find("ctrlLayout: in step:", 1, true) then n = n + 1 end
+    end
+    return n
+end
+
+-- A first switch-on, then the reload it asks for: the layout is saved once, nothing is written
+-- again, and no second reload is asked for.
+local function freshChecks(a, PEa, lag)
+    eq(calls(a, "SaveLayouts"), 1, "the first switch-on saved the layout more than once")
+    eq(inStepLines(a), 0, "a fresh layout was written again")
+    eq(#PEa.reloadReasons, 1, "not exactly one reload asked for")
+    eq(reloadReason(PEa), RELOAD)
+    eq(chatCount(a, SWITCHED_ON), 1)
+    eq(#PEa.errors, 0)
+    if lag then
+        -- The game took the switch and reports it from the reload on.
+        a.world.layouts.activeLayout = indexOf(a, OWN, 2)
+    end
+    local c, PE = relogin(a)
+    eq(c.world.layouts.activeLayout, indexOf(c, OWN, 2))
+    check(PE.ControllerLayout:HubSpot() ~= nil, "the pieces were not placed after the reload")
+    eq(calls(c, "SaveLayouts"), 0, "the layout was written again after the reload")
+    eq(inStepLines(c), 0, "a fresh layout was written again after the reload")
+    eq(#PE.reloadReasons, 0, "a second reload was asked for")
+    for _, line in ipairs(T.chatLines(c)) do
+        check(not line:find("controller layout was", 1, true), "a chat line about the layout after the reload: " .. line)
+    end
+    eq(#PE.errors, 0)
+    c:assertClean()
+end
+
+test("fresh install: the first switch-on saves the layout once, and the reload finds it in step", function()
+    local a, PEa = client({})
+    eq(names(a), { OWN })
+    freshChecks(a, PEa)
+end)
+
+test("fresh install on a game that reports the switch late: one save, one reload", function()
+    local a, PEa = client({ setup = function(c2) c2.world.layoutsLag = true end })
+    eq(names(a), { OWN })
+    eq(shown(PEa:GetModule("ctrlLayout"), "Use my layout"), false, "Use my layout is drawn while the switch waits for its reload")
+    freshChecks(a, PEa, true)
+end)
+
+test("a second character's first login: its layout is saved once and is in step", function()
+    local first = client({})
+    local a, PEa = client({ saved = rawget(first.env, "PocketEssentialsDB"), layouts = deepCopy(first.world.layouts),
+        setup = function(c2) c2.world.playerName, c2.world.playerSurname = "Other", "Hero" end })
+    eq(#a.world.layouts.layouts, 2, T.show(names(a)))
+    eq(calls(a, "SaveLayouts"), 1)
+    eq(inStepLines(a), 0)
+    eq(#PEa.reloadReasons, 1)
+    local layouts = deepCopy(a.world.layouts)
+    local c, PE = client({ saved = rawget(a.env, "PocketEssentialsDB"), char = charDB(a), layouts = layouts,
+        setup = function(c2) c2.world.playerName, c2.world.playerSurname = "Other", "Hero" end })
+    check(PE.ControllerLayout:HubSpot() ~= nil, "the pieces were not placed after the reload")
+    eq(calls(c, "SaveLayouts"), 0, "the layout was written again after the reload")
+    eq(inStepLines(c), 0)
+    eq(#PE.reloadReasons, 0)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("in step: a layout written with other settings is written again, and the lines do not speak of rows", function()
+    local a = client({})
+    local c0, PE0 = relogin(a)
+    PE0:GetModule("ctrlLayout").opts.b22Wrote.text16 = nil
+    local c, PE = relogin(c0)
+    eq(calls(c, "SaveLayouts"), 1)
+    eq(inStepLines(c), 1)
+    eq(chatCount(c, "The controller layout was updated. Open the settings and tap Reload now to finish."), 1)
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        check(not (line:find("in step:", 1, true) and line:find("rows", 1, true)), line)
+    end
+    eq(reloadReason(PE), RELOAD)
 end)
 
 return { known = KNOWN_FAILURES }

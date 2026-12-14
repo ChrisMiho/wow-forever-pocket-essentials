@@ -271,6 +271,33 @@ test("layout-not-placed: the session of a first switch-on, which waits for its r
     eq(shots(c), 0)
 end)
 
+-- Review of 0.26.0, finding 4: a game that reports a switch only after the reload.
+test("layout-not-active: nothing while a switch to ours waits for its reload, on a game that reports it late", function()
+    local lag = function(c2) c2.world.layoutsLag = true end
+    -- A first switch-on.
+    local a, PEa = client({ setup = lag })
+    a:advance(8)
+    eq(#PEa.reloadReasons, 1)
+    eq(PEa.Checks.Run("asked"), 0, T.show(checkLines(a)))
+    eq(found(a, "layout-not-active"), {})
+    eq(shots(a), 0)
+    -- The switch back at a login: the game came up on its Gamepad preset.
+    local b = relogin(client())
+    b.world.layouts.activeLayout = 3
+    local c, PE = relogin(b, { setup = lag })
+    c:advance(8)
+    eq(c.world.layouts.activeLayout, 3, "the stand-in reports the change only after a reload")
+    eq(#PE.reloadReasons, 1)
+    eq(PE.Checks.Run("asked"), 0, T.show(checkLines(c)))
+    eq(found(c, "layout-not-active"), {})
+    eq(chatCount(c, CHAT.notActive), 0)
+    -- Once no reload waits it is a finding again.
+    PE.reloadReasons[1] = nil
+    eq(PE.Checks.Run("asked"), 1)
+    eq(#found(c, "layout-not-active"), 1)
+    eq(#PE.errors, 0)
+end)
+
 test("off-screen: a visible piece lying over the screen's edge is found, named in chat once; a hidden one is not", function()
     local c, PE = placed()
     local chat = rawget(c.env, "ChatFrame1")

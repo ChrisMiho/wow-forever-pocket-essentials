@@ -6311,7 +6311,7 @@ test("0.22.0 in step: Turn all on, a layout of its own, Turn all off: the shared
     -- 0.23.0 final review: the chat line names no version (0.23.0's rows rewrite too).
     local said = 0
     for _, line in ipairs(c5.chat) do
-        if line:find("The controller layout was brought in line with the rows. Open the settings and tap Reload now to finish.", 1, true) then said = said + 1 end
+        if line:find("The controller layout was updated. Open the settings and tap Reload now to finish.", 1, true) then said = said + 1 end
     end
     eq(said, 1, "the chat line once")
     local o = PE5.db.options.ctrlLayout
