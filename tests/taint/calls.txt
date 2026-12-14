@@ -341,6 +341,7 @@ Reload	probe/PocketProbe/Panel.lua	ours	P.Reload (probe/PocketProbe/Run.lua)
 Reload	probe/PocketProbe/Run.lua	ours	local Reload in probe/PocketProbe/Run.lua
 ReloadUI	addons/PocketEssentials/Core.lua	clean	Blizzard_SharedXML/InterfaceUtil.lua:1 calls C_UI.Reload(); no write (used only when C_UI.Reload is missing)
 ReloadUI	probe/PocketProbe/Run.lua	clean	Blizzard_SharedXML/InterfaceUtil.lua:1 calls C_UI.Reload(); no write (used only when C_UI.Reload is missing)
+Remove	addons/PocketEssentials/ControllerLayout.lua	engine	never called: the string is a button label (the row "Remove the old shared layout")
 Reset	addons/PocketEssentials/Arrange.lua	ours	Arrange's own Reset (Arrange.lua), set and called as Arrange["Reset"]; the other string is a button label
 Reset	addons/PocketEssentials/Move.lua	engine	never called by this name: the string is a button label (the button runs Move.lua's own local Reset)
 ResetAll	addons/PocketEssentials/Arrange.lua	ours	Arrange's own ResetAll (Arrange.lua), set and called as Arrange["ResetAll"]

@@ -679,7 +679,8 @@ end)
 local NAME = "Pocket Essentials"
 local RELOAD = "Reload to finish the layout change."
 local USING = "Using the Pocket Essentials layout. Move the map, chat or frames in Edit Mode if you like."
-local ANOTHER = "Another Edit Mode layout is active. Pick Pocket Essentials in Edit Mode, or switch this off and on."
+-- 0.26.0 (B2): the line names ours and the Use my layout row (layoutlogin_test.lua).
+local ANOTHER = "Another Edit Mode layout is active. Tap Use my layout to go back to \"Pocket Essentials\"."
 local OFF_TEXT = "Needs a reload to switch on or off. Off brings back your own layout."
 
 -- Saved layouts as the game stores them (fake client: Account 1, Character 2, Gamepad style 1).
@@ -1042,6 +1043,9 @@ test("layout: a later login with the feature on changes no layout", function()
     eq(statusText(PE2), USING)
     c2:assertClean()
     -- Another layout picked meanwhile: still nothing changed, and the status says so.
+    -- 0.26.0 (B1): picked by the player in a session, so the character's mark is off; a login
+    -- that finds the game changed the layout by itself is in layoutlogin_test.lua.
+    charDB(c).ctrlSeenOurs = false
     local c3, PE3 = T.new({ gamepadUI = true, saved = db, savedChar = charDB(c), setup = function(c3)
         c3.world.layouts = { layouts = c.world.layouts.layouts, activeLayout = 2 }
     end })
@@ -1415,10 +1419,10 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     -- are gone; four batch rows stay under a new name; the rows after More settings show while it
     -- is open (cleanup_test.lua).
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
-        "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Rebuild the layout",
-        "More settings",
+        "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout",
+        "Rebuild the layout", "More settings",
         "Names on the bars", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
-        "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI" })
+        "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
     local n = size.number
     eq({ n.min, n.max, n.step, n.default, n.suffix }, { 80, 120, 10, 100, "%" })
@@ -1877,8 +1881,10 @@ test("switch: On, ours active: nothing changes", function()
     c:assertClean()
 end)
 
-test("switch: On, entry present, another layout active: left alone, status says another", function()
+test("switch: On, entry present, another layout picked by the player: left alone, status says another", function()
     local a = testerOn()
+    -- 0.26.0 (B1): the pick was made in a session, so the character's mark is off (layoutlogin_test.lua).
+    charDB(a).ctrlSeenOurs = false
     local c, PE = login(db(a), a.world.layouts.layouts, 1, { char = charDB(a) })
     eq(layoutCalls(c), 0)
     eq(reloadReason(PE), nil)
@@ -2442,7 +2448,9 @@ end)
 
 test("template: a layout of the player's own is never touched", function()
     -- Another layout picked in Edit Mode: our older layout waits, nothing is saved.
+    -- 0.26.0 (B1): picked in a session, so the character's mark is off.
     local file, list, char = oldTester()
+    char.ctrlSeenOurs = false
     local c, PE = login(file, list, 5, { char = char })
     eq(layoutCalls(c), 0)
     eq(opts(PE).template, nil)
@@ -5858,7 +5866,7 @@ end)
 local OL = {
     NOTE = "Pocket Essentials uses its own screen layout for this character. Your own layouts are not changed. "
         .. "Turning Controller layout off puts back the one you had.",
-    OLD = "The older shared layout \"Pocket Essentials\" is no longer used and can be deleted in Edit Mode.",
+    OLD = "The older shared layout \"Pocket Essentials\" is no longer used. More settings has a row that removes it.",
     FIVE = "This character already has five layouts of its own, so the shared layout \"Pocket Essentials\" stays in use.",
     NOT_KEPT = "The game did not keep this character's own layout, so the shared layout \"Pocket Essentials\" stays in use. "
         .. "Turn the row off and on again to try once more.",

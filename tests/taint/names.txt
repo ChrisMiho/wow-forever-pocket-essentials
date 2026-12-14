@@ -173,6 +173,7 @@ Release	Blizzard_FrameXMLBase/IconDataProvider.lua:221
 ReleaseAll	Blizzard_SharedMapDataProviders/FrameCloneManager.lua:14
 Reload	Blizzard_TransmogShared/Blizzard_TransmogShared.lua:830
 ReloadUI	Blizzard_SharedXML/InterfaceUtil.lua:1
+Remove	Blizzard_SharedMapDataProviders/VignetteDataProvider.lua:544
 Reset	Blizzard_AddFriend/AddFriendTemplates.lua:41
 ResetAll	Blizzard_FrameXML/IconIntroAnimation.lua:79
 ResetButton	Blizzard_MovePad/Blizzard_MovePad.lua:110
@@ -333,6 +334,7 @@ Always	-
 Ambiguate	-
 Anchor	-
 AnchorBar	-
+Another	-
 Answer	-
 AnswerGuided	-
 AnyDown	-
@@ -977,6 +979,7 @@ JunkAt	-
 JunkLeft	-
 JunkValue	-
 KIND_LABEL	-
+KeepActive	-
 Key	-
 KeyOwner	-
 Kill	-
@@ -1093,6 +1096,7 @@ Middle	-
 Migrate	-
 MigrateBase	-
 MigrateSize	-
+MineShown	-
 Minimap	-
 MinimapCluster	-
 MinimapCompassTexture	-
@@ -1196,6 +1200,9 @@ Offset	-
 OffsetLines	-
 OffsetText	-
 OldNamedPrev	-
+OldRun	-
+OldShown	-
+OldTap	-
 On	-
 OnActionBlocked	-
 OnActionEvent	-
@@ -1207,6 +1214,7 @@ OnCoreLogin	-
 OnDisplay	-
 OnEnteringWorld	-
 OnLayoutAdded	-
+OnLayoutDeleted	-
 OnLogin	-
 OnMenuHidden	-
 OnMetricsChanged	-
@@ -1540,6 +1548,7 @@ ReloadNow	-
 Remember	-
 RememberApplied	-
 RemoveMaskTexture	-
+RemoveSaved	-
 RepairAllItems	-
 Replace	-
 RequestRebuild	-
@@ -1636,6 +1645,7 @@ ScrollFrame	-
 ScrollTo	-
 Section	-
 Seen	-
+SeenStart	-
 SeenText	-
 Segmented	-
 SellEnd	-
@@ -1988,6 +1998,7 @@ Usable	-
 Use	-
 UseContainerItem	-
 UseFont	-
+UseMine	-
 UsesTouch	-
 Utility	-
 VERSION	-
@@ -2263,8 +2274,11 @@ count	-
 countIn	-
 create	-
 ctrlArrange	-
+ctrlAside	-
 ctrlLayout	-
+ctrlLayoutPrev	-
 ctrlOwn	-
+ctrlSeenOurs	-
 cvarFailed	-
 cvarPrev	-
 cvarTried	-
@@ -2292,6 +2306,7 @@ debugstack	-
 def	-
 default	-
 defaults	-
+del	-
 desc	-
 details	-
 difficult	-
@@ -2365,6 +2380,7 @@ foot	-
 footer	-
 forbade	-
 forbidden	-
+forgetFight	-
 format	-
 found	-
 frame	-
@@ -2520,6 +2536,7 @@ mid	-
 min	-
 minH	-
 minW	-
+mineWaiting	-
 mini	-
 minimap	-
 minimapShowPlayerCoords	-
@@ -2794,6 +2811,7 @@ secret	-
 section	-
 secure	-
 seed	-
+seenLogin	-
 segment	-
 segmentOn	-
 segmented	-

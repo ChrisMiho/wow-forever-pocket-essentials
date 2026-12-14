@@ -34,10 +34,10 @@ for w in ([[_G math table string os io type pcall xpcall pairs ipairs next selec
     tonumber setmetatable getmetatable rawget rawset rawequal error assert unpack coroutine
     bit require]]):gmatch("%S+") do STD[w] = true end
 -- Fields that look like methods but are plain data on a Blizzard frame.
--- (enum values and QuestieDB library members; the last five are C_EditMode's, read off a local
+-- (enum values and QuestieDB library members; the last six are C_EditMode's, read off a local
 -- holding that table in ControllerLayout.lua and listed as namespace names in INDIRECT below)
 local FIELD = {}
-for w in ("Account Character Combat Gamepad Mkb NumValues Poor Preset Quest Get RequireContract GetLayouts SaveLayouts SetActiveLayout OnLayoutAdded IsValidLayoutName"):gmatch("%S+") do FIELD[w] = true end
+for w in ("Account Character Combat Gamepad Mkb NumValues Poor Preset Quest Get RequireContract GetLayouts SaveLayouts SetActiveLayout OnLayoutAdded IsValidLayoutName OnLayoutDeleted"):gmatch("%S+") do FIELD[w] = true end
 local STRMETHOD = {}   -- (lowercase ones are skipped anyway; kept for clarity)
 local OWN = {}
 for w in ([[PocketEssentials PocketEssentialsDB LibQuestieDB PocketEssentialsSettingsPanel
@@ -69,6 +69,7 @@ local INDIRECT = {
     { "namespace", "C_EditMode.SaveLayouts", "ControllerLayout.lua", "state.api.SaveLayouts" },
     { "namespace", "C_EditMode.OnLayoutAdded", "ControllerLayout.lua", "state.api.OnLayoutAdded" },
     { "namespace", "C_EditMode.IsValidLayoutName", "ControllerLayout.lua", "state.api.IsValidLayoutName" },
+    { "namespace", "C_EditMode.OnLayoutDeleted", "ControllerLayout.lua", "state.api.OnLayoutDeleted" },
     -- Controller layout: the gamepad bar's PageUnit method it hooks is named in a constant.
     { "method", "RefreshCompactLayout", "ControllerLayout.lua", '"RefreshCompactLayout"' },
     -- Controller layout 0.16.0: the map cluster's method it hooks is named in a constant.

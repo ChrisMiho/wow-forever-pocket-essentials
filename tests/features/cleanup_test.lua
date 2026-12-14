@@ -17,11 +17,14 @@ local BUILT_IN = {
     "b25Raid", "b25Timers", "b25Debuffs", "b25Map", "b25Text", "b25Marks", "b25ChatFight",
 }
 
--- The rows of the Screen layout tab, in the spec's order (A3), without the two rows Part B adds.
+-- The rows of the Screen layout tab, in the spec's order (A3). Two of them are drawn only under
+-- their own conditions (Part B, layoutlogin_test.lua): CONDITIONAL.
 local MAIN = { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
-    "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Rebuild the layout", "More settings" }
+    "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout", "Rebuild the layout",
+    "More settings" }
 local MORE = { "Names on the bars", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
-    "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI" }
+    "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" }
+local CONDITIONAL = { ["Use my layout"] = true, ["Remove the old shared layout"] = true }
 
 local function opts(PE) return PE.db.options.ctrlLayout end
 
@@ -237,7 +240,10 @@ test("rows: with the layout on the tab draws the main rows; More settings opens 
     PE:OpenSettings("controller")
     c:advance(0.2)
     local texts, buttons = drawn(c)
-    for _, label in ipairs(MAIN) do check(texts[label], "not drawn: " .. label) end
+    -- Ours is the active layout here, so the two rows of Part B are not drawn.
+    for _, label in ipairs(MAIN) do
+        if CONDITIONAL[label] then check(not texts[label], "drawn while ours is active: " .. label) else check(texts[label], "not drawn: " .. label) end
+    end
     for _, label in ipairs(MORE) do check(not texts[label], "drawn while More settings is closed: " .. label) end
     check(buttons["Show"], "no Show button")
     check(not buttons["Hide"], "a Hide button while closed")
@@ -248,13 +254,33 @@ test("rows: with the layout on the tab draws the main rows; More settings opens 
     c:click(buttons["Show"])
     c:advance(0.2)
     texts, buttons = drawn(c)
-    for _, label in ipairs(MAIN) do check(texts[label], "not drawn while open: " .. label) end
-    for _, label in ipairs(MORE) do check(texts[label], "not drawn while More settings is open: " .. label) end
+    for _, label in ipairs(MAIN) do check(CONDITIONAL[label] or texts[label], "not drawn while open: " .. label) end
+    for _, label in ipairs(MORE) do
+        if CONDITIONAL[label] then
+            check(not texts[label], "drawn without a shared layout saved: " .. label)
+        else
+            check(texts[label], "not drawn while More settings is open: " .. label)
+        end
+    end
     check(buttons["Hide"] and not buttons["Show"], "the button does not read Hide")
     c:click(buttons["Hide"])
     c:advance(0.2)
     texts = drawn(c)
     for _, label in ipairs(MORE) do check(not texts[label], "drawn after Hide: " .. label) end
+    -- Another Edit Mode layout picked: the Use my layout row is drawn, with its button.
+    c.world.layouts.activeLayout = 3
+    c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+    c:advance(0.2)
+    PE:OpenSettings("controller")
+    c:advance(0.2)
+    texts, buttons = drawn(c)
+    check(texts["Use my layout"], "Use my layout is not drawn while another layout is active")
+    check(buttons["Use it"], "no Use it button")
+    c:click(buttons["Use it"])
+    c:advance(0.2)
+    texts = drawn(c)
+    check(not texts["Use my layout"], "Use my layout is still drawn after the tap")
+    check(c.world.layouts.activeLayout > 3, "the tap did not make ours active")
     eq(#PE.errors, 0)
     c:assertClean()
 end)

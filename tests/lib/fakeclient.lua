@@ -246,7 +246,8 @@ function Client.new(opts)
         layoutsBroken = false,       -- true: C_EditMode.GetLayouts raises an error
         layoutNameRefused = false,   -- true: C_EditMode.IsValidLayoutName answers false
         layoutCallFails = {},        -- [name] = true: that C_EditMode function ("SaveLayouts", "OnLayoutAdded",
-                                     -- "SetActiveLayout") raises an error
+                                     -- "SetActiveLayout", "OnLayoutDeleted") raises an error
+        layoutDeleteStale = false,   -- 0.26.0: true: OnLayoutDeleted leaves the active index as it was saved
         layoutsLag = false,          -- true: OnLayoutAdded and SetActiveLayout do not change what GetLayouts
                                      -- reads as active (the game may report it only after a reload)
         characterLayouts = nil,      -- 0.22.0: what SaveLayouts does with a Character layout that is not
@@ -3006,9 +3007,32 @@ function Client.new(opts)
             end
             if activate and not world.layoutsLag then world.layouts.activeLayout = index end
         end,
+        -- 0.26.0: what Blizzard's DeleteLayout calls after saving the list without the layout
+        -- (EditModeManager.lua:1591-1597); the index counts the presets and is the layout's place
+        -- before it was removed. What the game does with the active layout is not known. Blizzard's
+        -- Lua never corrects activeLayout itself, so the stand-in's guess is that the game does:
+        -- a layout removed before the active one moves the active index one down, and removing
+        -- the active layout itself makes the first preset active. world.layoutDeleteStale = true
+        -- is the other guess: the active index is left as SaveLayouts got it (it then names the
+        -- next layout, or nothing), so the addon's own repair is tested too. A preset's index, or
+        -- an index beyond where the list ended before the removal, is recorded as an error.
+        OnLayoutDeleted = function(index)
+            if world.layoutCallFails.OnLayoutDeleted then error("the stand-in's OnLayoutDeleted fails") end
+            if type(index) ~= "number" or index <= NumPresets() or index > NumPresets() + #world.layouts.layouts + 1 then
+                Record("C_EditMode.OnLayoutDeleted", "no layout was at index " .. tostring(index))
+                error("C_EditMode.OnLayoutDeleted(): no layout was at index " .. tostring(index), 2)
+            end
+            if world.layoutDeleteStale or world.layoutsLag then return end
+            local active = world.layouts.activeLayout
+            if active == index then
+                world.layouts.activeLayout = 1
+            elseif active > index then
+                world.layouts.activeLayout = active - 1
+            end
+        end,
         -- world.layoutImport: the layout the game would read out of any string (nil: the string is refused).
         ConvertStringToLayoutInfo = function(text) return world.layoutImport and DeepCopy(world.layoutImport) or nil end,
-    }, { SetActiveLayout = true, SaveLayouts = true, OnLayoutAdded = true })
+    }, { SetActiveLayout = true, SaveLayouts = true, OnLayoutAdded = true, OnLayoutDeleted = true })
 
     -- world.combatRestricted: the game's "Combat" addon restriction, which Blizzard's controller
     -- navigation asks instead of InCombatLockdown (RestrictedActionsDocumentation.lua).
