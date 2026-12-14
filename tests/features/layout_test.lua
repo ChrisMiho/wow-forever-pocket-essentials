@@ -3690,9 +3690,9 @@ test("0.16.4 mark: writes ==== section N ==== and says Section N marked, N count
     eq(PE2:MarkSection(), 1, "an emptied log did not start the count again")
 end)
 
--- 0.26.0: the two rows left the Controller (now Screen layout) tab; the Debug log card, now on the
--- Help tab, keeps its two buttons, and PE:MarkSection and the snapshot stay.
-test("0.16.4 rows: Mark and Snapshot are gone from the Screen layout tab and stay on the Help tab's Debug log card", function()
+-- 0.26.0: the two rows left the Controller (now Screen layout) tab, and (C4) the Help tab's
+-- Testing card as well, where Flag this stands for both; PE:MarkSection and the snapshot stay.
+test("0.16.4 rows: Mark and Snapshot are gone from the Screen layout tab and from the Help tab; the functions stay", function()
     local c, PE = layoutClient({}, 3)
     for _, label in ipairs({ "Mark a test section", "Save a snapshot" }) do
         check(optRow(PE, label) == nil, "still a row: " .. label)
@@ -3702,7 +3702,7 @@ test("0.16.4 rows: Mark and Snapshot are gone from the Screen layout tab and sta
     eq(lastChat(c), "Section 1 marked")
     PE.ControllerLayout:Snapshot()
     eq(lastChat(c), "Snapshot 1 saved to the debug log.")
-    -- The Debug log card's two buttons do the same ("debug" still opens the Help tab).
+    -- The Testing card has no button for either ("debug" still opens the Help tab).
     PE:OpenSettings("debug")
     c:advance(0.1)
     local buttons = {}
@@ -3713,12 +3713,9 @@ test("0.16.4 rows: Mark and Snapshot are gone from the Screen layout tab and sta
         if st.scrollChild then walk(st.scrollChild) end
     end
     walk(rawget(c.env, "PocketEssentialsSettingsPanel"))
-    check(buttons["Mark"], "no Mark button on the Help tab")
-    check(buttons["Snapshot"], "no Snapshot button on the Help tab")
-    c:click(buttons["Mark"])
-    eq(lastChat(c), "Section 2 marked")
-    c:click(buttons["Snapshot"])
-    eq(lastChat(c), "Snapshot 2 saved to the debug log.")
+    check(buttons["Mark"] == nil, "still a Mark button on the Help tab")
+    check(buttons["Snapshot"] == nil, "still a Snapshot button on the Help tab")
+    check(buttons["Flag"], "no Flag button on the Help tab")
     c:assertClean()
 end)
 

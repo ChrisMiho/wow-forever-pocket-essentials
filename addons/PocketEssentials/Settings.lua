@@ -856,40 +856,66 @@ local function WithCommas(n)
     return text
 end
 
--- The debug log's card: switch, line count and its two rows. The count is
--- read when the page is drawn (on opening, and after the switch or a
--- button), never per logged line.
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C4): the "Testing" card: the Debug log's switch and
+-- line count, then Flag this, Save the log, Empty the log and, in a test build only, Start as
+-- a new player (B5). The count is read when the page is drawn (on opening, and after the
+-- switch or a button), never per logged line.
+local RESET_SECONDS = 20
+local resetUntil = 0 -- GetTime() until which a second tap on Reset confirms
+
+local function ResetArmed()
+    local now = GetTime and GetTime()
+    return resetUntil > 0 and type(now) == "number" and now <= resetUntil
+end
+
+-- Called straight from the tap (PE:StartAsNew reloads, which may need a real button press).
+local function ResetTapped()
+    if not ResetArmed() then
+        local now = GetTime and GetTime()
+        resetUntil = (type(now) == "number" and now or 0) + RESET_SECONDS
+        PE:RefreshSettings()
+        return
+    end
+    resetUntil = 0
+    PE:StartAsNew()
+    PE:RefreshSettings()
+end
+
 local function DebugCard(y, width)
     return list:Card(0, y, width, function(ix, iy, iw)
         local sw = M.button * 2
         local tw = max(iw - sw - M.gap, 10)
         local on = PE.debugOn == true
+        -- The card's name, then the Debug log's own header: name, what it is for, line count.
+        iy = iy + list:Text("font", "Testing", ix, iy, iw, COLOR.font) + M.gap
         local ty = iy
         ty = ty + list:Text("font", "Debug log", ix, ty, tw, COLOR.font) + M.gap * 0.2
-        ty = ty + list:Text("small", "Turn it on, play until the problem happens, then tap Save. "
-            .. "Send the file SavedVariables/PocketEssentials.lua. "
+        ty = ty + list:Text("small", "While it is on, the addon writes down what it does and checks itself. "
+            .. "Play, tap Flag this when something looks wrong, then tap Save and "
+            .. "send the file SavedVariables/PocketEssentials.lua. "
             .. "When it is full, each session's start and the newest lines stay; the middle goes.", ix, ty, tw, COLOR.small)
         ty = ty + M.gap * 0.3
         ty = ty + list:Text("small", WithCommas(PE:DebugCount()) .. " of " .. WithCommas(PE.DEBUG_CAP) .. " lines",
             ix, ty, tw, COLOR.status) + M.gap * 0.3
-        -- Centred on the header, as a feature card's switch is.
+        -- Centred on that header, as a feature card's switch is.
         local headerHeight = max(M.button, ty - iy)
         list:Switch(ix + iw - sw, iy + (headerHeight - M.button) * 0.5, on and "on" or "off",
             PE:Wrap("core", function() PE:SetDebug(not PE.debugOn) end))
         local yy = iy + headerHeight + M.gap
         list:Divider(ix, yy - M.gap * 0.5, iw)
         yy = yy + M.gap * 0.5
+        -- A numbered mark in the log, a snapshot of the screen's pieces and the self-checks
+        -- (PE:Flag, Core.lua). With the log off it says to switch it on first.
+        yy = list:ActionRow("Flag this", "Flag", PE:Wrap("core", function() PE:Flag() end), ix, yy, iw)
         -- A reload is what writes the file. Called straight from the tap, in
         -- case reloading needs a real button press.
         yy = list:ActionRow("Save the log (reloads)", "Save", function() PE:ReloadNow() end, ix, yy, iw)
         yy = list:ActionRow("Empty the log", "Empty", PE:Wrap("core", function() PE:ClearDebug() end), ix, yy, iw)
-        -- 0.16.4, for a device test: a numbered mark in the log, and the place and size of
-        -- every piece of the Controller layout (ControllerLayout.lua, Snapshot).
-        yy = list:ActionRow("Mark a test section", "Mark", PE:Wrap("core", function() PE:MarkSection() end), ix, yy, iw)
-        yy = list:ActionRow("Save a snapshot", "Snapshot", PE:Wrap("core", function()
-            local layout = PE.ControllerLayout
-            if type(layout) == "table" and type(layout.Snapshot) == "function" then layout:Snapshot() end
-        end), ix, yy, iw)
+        -- A test build only: every setting forgotten, for a fresh-install test. Two taps.
+        if PE.TEST_BUILD == true and type(PE.StartAsNew) == "function" then
+            yy = list:ActionRow("Start as a new player", ResetArmed() and "Tap again" or "Reset",
+                PE:Wrap("core", ResetTapped), ix, yy, iw)
+        end
         return yy
     end)
 end

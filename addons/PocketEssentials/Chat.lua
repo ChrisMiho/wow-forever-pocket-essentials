@@ -806,6 +806,41 @@ local function PlaceQuick(state, y, head, contentWidth)
     return top + side
 end
 
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C3): "Flag this", the last button of the window,
+-- drawn only while the Debug log is on. A tap closes the window (so a screenshot shows the
+-- screen, not this window) and flags the moment (PE:Flag, Core.lua). Made the first time it is
+-- drawn; the game is asked nothing.
+local FlagLine = { button = nil }
+
+function FlagLine.On()
+    return PE.debugOn == true and type(PE.Flag) == "function"
+end
+
+function FlagLine.Height()
+    return S.gap * 1.5 + S.button
+end
+
+function FlagLine.Tapped()
+    panel:Hide()
+    PE:Flag()
+end
+
+-- Draws the button with its top at y. Returns the y under it.
+function FlagLine.Place(y)
+    if not FlagLine.button then
+        local btn = UI:CreateButton(area.child, "Flag this")
+        UseFont(btn.peText, "font")
+        btn:SetScript("OnClick", mod:Wrap(FlagLine.Tapped))
+        FlagLine.button = btn
+    end
+    PlaceChip(FlagLine.button, "Flag this", 1, y)
+    return y + S.button
+end
+
+function FlagLine.Away()
+    if FlagLine.button then FlagLine.button:Hide() end
+end
+
 -- The height of n chips in rows of three.
 local function GridHeight(n)
     local rows = ceil(n / COLS)
@@ -846,6 +881,7 @@ local function DoRefresh()
         quick = QuickState(Live.fight)
         Live.last = quick
         if quick then contentHeight = contentHeight + QuickHeight(head) end
+        if FlagLine.On() then contentHeight = contentHeight + FlagLine.Height() end
 
         -- As tall as the content. Only if that is taller than the screen allows
         -- does the list scroll, with its bar beside the chips.
@@ -910,6 +946,11 @@ local function DoRefresh()
         y = PlaceQuick(quick, y + gap * 1.5, head, contentWidth)
     else
         QuickHide()
+    end
+    if FlagLine.On() then
+        y = FlagLine.Place(y + gap * 1.5)
+    else
+        FlagLine.Away()
     end
     area:SetContentHeight(max(y, 1))
 
