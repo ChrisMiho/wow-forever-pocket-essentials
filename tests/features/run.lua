@@ -93,6 +93,10 @@ end
 -- not saved. It is the rule for every client of a file in OLD_ROWS_FILES below (T.oldRows);
 -- opts.oldRows = false asks for today's rules in one test of such a file. A test of what a
 -- player gets today must not use it.
+-- opts.testBuild = true loads the addon as a test build (PE.TEST_BUILD, 0.26.0 C1: the Debug
+-- log switches itself on once for each version, "Start as a new player" is there). Without it
+-- every client is a release, whatever Core.lua says today, so the Debug log starts Off as the
+-- tests written before 0.26.0 count on, and the tests pass for a release build as well.
 local OldRows = Client.OldRows
 
 function T.new(opts)
@@ -113,7 +117,8 @@ function T.new(opts)
         end
     end
     local c = Client.new({ root = root, addonDir = opts.addonDir or addonDir, saved = saved, savedChar = opts.savedChar, gamepadUI = opts.gamepadUI,
-        questieDB = opts.quest and qdbDir or nil, shareQuestieDB = true, screen = opts.screen })
+        questieDB = opts.quest and qdbDir or nil, shareQuestieDB = true, screen = opts.screen,
+        testBuild = opts.testBuild == true })
     clients[#clients + 1] = c
     if opts.setup then opts.setup(c) end
     local oldRows = opts.oldRows

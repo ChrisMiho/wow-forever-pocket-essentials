@@ -47,6 +47,19 @@ if [ -z "$version" ]; then
     exit 1
 fi
 
+# A test build or a release: Core.lua says which (the one line "PE.TEST_BUILD = true" or
+# "= false"; 0.26.0). A test build switches the Debug log on by itself and has the Help tab's
+# "Start as a new player" row; a release has neither. Said again in the last line printed.
+test_build="$(sed -n 's/^PE\.TEST_BUILD = \([a-z]*\).*$/\1/p' addons/PocketEssentials/Core.lua | head -n 1)"
+case "$test_build" in
+    true) build_kind="a TEST BUILD (PE.TEST_BUILD = true in Core.lua): not for CurseForge; set it false for a release" ;;
+    false) build_kind="a RELEASE (PE.TEST_BUILD = false in Core.lua)" ;;
+    *)
+        echo "error: Core.lua has no line 'PE.TEST_BUILD = true' or 'PE.TEST_BUILD = false'" >&2
+        exit 1
+        ;;
+esac
+
 # CHANGELOG.md must have a heading for this version, or the two have drifted apart.
 if ! grep -q -F "## [$version]" CHANGELOG.md; then
     echo "error: CHANGELOG.md has no '## [$version]' heading (the TOC version); add one" >&2
@@ -133,3 +146,5 @@ if [ -f "$probe_dir/PocketProbe.toc" ]; then
 
     echo "Built dist/PocketProbe.zip ($(du -h "$probe_out" | cut -f1)), the restriction probe: for testing, not for players"
 fi
+
+echo "Build kind: $build_kind"

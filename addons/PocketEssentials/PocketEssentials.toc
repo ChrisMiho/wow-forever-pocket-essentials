@@ -36,4 +36,5 @@ SlimMarks.lua
 TeamBoxes.lua
 QuestTimer.lua
 Arrange.lua
+Checks.lua
 ErrorCatcher.lua

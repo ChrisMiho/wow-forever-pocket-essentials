@@ -3865,6 +3865,11 @@ function Client:loadAddon()
     end
     -- c.afterFiles(c, PE) (set by a test's setup): runs once the files are loaded, before the
     -- saved variables arrive (0.26.0: the rule tests' "rows as 0.25.0 had them", tests/features/run.lua).
+    -- opts.testBuild = true: the addon as a test build (PE.TEST_BUILD, 0.26.0 C1: a test build
+    -- switches the Debug log on by itself and has "Start as a new player"). Without it the addon
+    -- is a release, whatever its Core.lua says today: so every test and the smoke test give the
+    -- same answer before and after the maintainer sets the constant for a release.
+    if type(PE) == "table" then PE.TEST_BUILD = self.opts.testBuild == true end
     if type(self.afterFiles) == "function" then self.afterFiles(self, PE) end
     if self.opts.saved ~= nil then rawset(self.env, addonName .. "DB", self.opts.saved) end
     -- The per-character saved variables (SavedVariablesPerCharacter): one table per character.

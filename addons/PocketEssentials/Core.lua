@@ -16,6 +16,12 @@ PE.oldQuestDotsLoaded = false
 PE.errorSerial = 0   -- goes up by one for every caught error
 PE.reloadReasons = {} -- array of { label =, reason = }
 
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C1): true for a test build, false for a release.
+-- A release sets it false, by hand, before scripts/build.sh (which says which kind it built).
+-- A test build switches the Debug log on by itself, once for each addon version, says
+-- "build=test" at the top of each session and has the Help tab's "Start as a new player" row.
+PE.TEST_BUILD = true
+
 local CHAT_TAG = "|cffffd100Pocket Essentials|r: "
 local CORE_LABEL = "Pocket Essentials"
 local ERROR_CAP = 30
@@ -55,7 +61,8 @@ end
 -- a long test sitting lost its start. 0.16.4 (spec 2026-11-24-0.16.4-cleanup.md,
 -- 8): 6,000 lines, and when full the middle goes (DebugCompact): the newest
 -- DEBUG_TAIL lines stay as they are; of the older ones the first DEBUG_HEAD
--- lines of each session, every section mark and every snapshot line stay, at
+-- lines of each session, every section mark, every snapshot line and (0.26.0)
+-- every flag, self-check and "start as a new player" line stay, at
 -- most DEBUG_OLD_MAX in all; each run of dropped lines becomes one line that
 -- says how many. That is one pass over the list each time it fills (every
 -- 1,000 lines at the least), never per line.
@@ -113,7 +120,8 @@ local function DebugCompact(lines)
             if before then
                 droppedStamp = droppedStamp or line:match("^(%S+) ")
                 dropped = dropped + before
-            elseif headLeft > 0 or line:find("^%S+ mark: ") or line:find("^%S+ snapshot: ") then
+            elseif headLeft > 0 or line:find("^%S+ mark: ") or line:find("^%S+ snapshot: ")
+                or line:find("^%S+ flag: ") or line:find("^%S+ check: ") or line:find("^%S+ reset: ") then
                 if headLeft > 0 then headLeft = headLeft - 1 end
                 Flush()
                 kept[#kept + 1] = line
@@ -230,6 +238,7 @@ function PE:ClearDebug()
     if not debugStore then return end
     debugStore.lines, debugStore.next = {}, 1
     debugStore.section = nil
+    debugStore.flag = nil
     self:RefreshSettings()
 end
 
@@ -257,6 +266,44 @@ function PE:Section()
     return debugStore and tonumber(debugStore.section) or 0
 end
 
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C3): "Flag this", for a long play session: one tap
+-- when something looks wrong. Writes "==== flag N ====" to the debug log, takes a snapshot (in a
+-- fight it is written when the fight is over, ControllerLayout.lua), runs the self-checks
+-- (Checks.lua) and says "Flag N saved. A screenshot now would help." Returns N, or nil (and says
+-- why) while the log is off. N is kept with the log as the section count is.
+function PE:Flag()
+    if not PE.debugOn or not debugStore then
+        PE:Print(TEXT_DEBUG_FIRST)
+        return nil
+    end
+    local n = (tonumber(debugStore.flag) or 0) + 1
+    debugStore.flag = n
+    PE:Debug("flag", "==== flag " .. n .. " ====")
+    local layout = PE.ControllerLayout
+    if type(layout) == "table" and type(layout.Snapshot) == "function" then
+        PE:Safe("core", layout.Snapshot, layout, true) -- true: without its own "saved" chat line
+    end
+    local checks = PE.Checks
+    if type(checks) == "table" and type(checks.Run) == "function" then PE:Safe("core", checks.Run, "flag") end
+    PE:Print("Flag " .. n .. " saved. A screenshot now would help.")
+    self:RefreshSettings()
+    return n
+end
+
+-- The last flag (0: none since the log was emptied).
+function PE:FlagCount()
+    return debugStore and tonumber(debugStore.flag) or 0
+end
+
+-- The addon's version as its TOC says it, or nil.
+local function AddonVersion()
+    if not (C_AddOns and C_AddOns.GetAddOnMetadata) then return nil end
+    local ok, version = pcall(C_AddOns.GetAddOnMetadata, PE.name, "Version")
+    if not ok or type(version) ~= "string" or version == "" then return nil end
+    if issecretvalue and issecretvalue(version) then return nil end
+    return version
+end
+
 -- Screen and interface facts for the top of a session, each read on its own
 -- so one missing function does not lose the rest.
 local function DebugHeader()
@@ -266,6 +313,7 @@ local function DebugHeader()
         if ok and value ~= nil then parts[#parts + 1] = label .. "=" .. PE.Plain(value) end
     end
     add("addon", function() return C_AddOns.GetAddOnMetadata(PE.name, "Version") end)
+    parts[#parts + 1] = "build=" .. (PE.TEST_BUILD == true and "test" or "release") -- 0.26.0 (C1)
     add("game", function()
         local version, build = GetBuildInfo()
         return PE.Plain(version) .. " (" .. PE.Plain(build) .. ")"
@@ -923,7 +971,19 @@ local function InitDB()
     dbg.next = #lines + 1
     -- The last section marked (PE:MarkSection): a whole number, or nothing.
     if type(dbg.section) ~= "number" or dbg.section < 1 or dbg.section % 1 ~= 0 then dbg.section = nil end
+    -- The last flag (PE:Flag), kept the same way.
+    if type(dbg.flag) ~= "number" or dbg.flag < 1 or dbg.flag % 1 ~= 0 then dbg.flag = nil end
     dbg.on = dbg.on == true
+    -- 0.26.0 (C1): a test build switches the log on by itself, once for each addon version
+    -- (testOn remembers the version), so a player who then switches it off stays off.
+    if type(dbg.testOn) ~= "string" then dbg.testOn = nil end
+    if PE.TEST_BUILD == true then
+        local version = AddonVersion()
+        if version and dbg.testOn ~= version then
+            dbg.testOn = version
+            dbg.on = true
+        end
+    end
     debugStore = dbg
     PE.debugOn = dbg.on
     PE.db = db
@@ -1746,6 +1806,11 @@ local function OnEvent(_, event, ...)
         else
             xpcall(FlushCombatQueue, coreHandler)
         end
+        -- 0.26.0 (C2): the self-checks, while the Debug log is on (Checks.lua; at most once a minute).
+        if PE.debugOn then
+            local checks = PE.Checks
+            if type(checks) == "table" and type(checks.FightOver) == "function" then xpcall(checks.FightOver, coreHandler) end
+        end
     elseif event == "PLAYER_REGEN_DISABLED" then
         if PE.debugOn then PE:Debug("core", "fight started") end
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
@@ -1849,6 +1914,62 @@ function PE:ReloadNow()
     elseif ReloadUI then
         ReloadUI()
     end
+end
+
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, B5): "Start as a new player", for the maintainer's
+-- fresh-install test; a test build only. Must be called straight from a button's OnClick (it
+-- reloads). Out of a fight: the layouts of ours are forgotten (ControllerLayout.lua,
+-- ForgetLayouts: the Gamepad preset made active, our two layouts removed), then both saved
+-- tables are emptied except the debug log, then the interface is reloaded, and the addon comes
+-- up as on a first install. Returns true when it got as far as the reload; false (and says why
+-- in chat) when nothing was changed.
+--
+-- The saved tables are replaced by new ones, not emptied in place: everything still running
+-- until the reload keeps writing to the old tables (PE.db, PE.charDB), which the game no longer
+-- saves, so nothing of this session finds its way back into the file.
+local DEBUG_KEPT = { "on", "lines", "next", "section", "flag", "testOn" }
+
+function PE:StartAsNew()
+    if PE.TEST_BUILD ~= true then return false end
+    if self:InCombat() then
+        PE:Print("Not in a fight.")
+        return false
+    end
+    local go, note = true, nil
+    local layout = PE.ControllerLayout
+    if type(layout) == "table" and type(layout.ForgetLayouts) == "function" then
+        local answered = false
+        local ran, err = pcall(layout.ForgetLayouts, layout, function(ok, text)
+            answered, go, note = true, ok and true or false, text
+        end)
+        if not ran or not answered then
+            go = true
+            note = "the layouts were left as they are: forgetting them failed (" .. tostring(ran and "no answer" or err) .. ")"
+        end
+    else
+        note = "the layouts were left as they are: the Controller layout part is missing"
+    end
+    if not go then
+        PE:Print(tostring(note or "Not now."))
+        return false
+    end
+    if PE.debugOn then
+        PE:Debug("reset", "started as a new player")
+        PE:Debug("reset", "layouts: " .. tostring(note))
+    end
+    local kept = {}
+    if debugStore then
+        for _, key in ipairs(DEBUG_KEPT) do kept[key] = debugStore[key] end
+        -- The same table goes on as the log, so lines written until the reload are saved too.
+        for key in pairs(debugStore) do debugStore[key] = nil end
+        for key, value in pairs(kept) do debugStore[key] = value end
+        _G.PocketEssentialsDB = { debug = debugStore }
+    else
+        _G.PocketEssentialsDB = {}
+    end
+    _G.PocketEssentialsCharDB = {}
+    self:ReloadNow()
+    return true
 end
 
 ---------------------------------------------------------------------------

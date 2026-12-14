@@ -1,0 +1,296 @@
+-- Pocket Essentials: self-checks (0.26.0, spec 2026-12-14-0.26.0-cleanup.md, C2).
+--
+-- For a long play session that ends in one saved file: while the Debug log is on, the addon
+-- looks at itself now and then and writes what is wrong to the log, so the file says it without
+-- a checklist. For something the player can see, one chat line asks for a screenshot.
+--
+-- When it runs (PE.Checks.Run): once a few seconds after the login check of the Controller
+-- layout has settled, after a fight ends (at most once a minute; Core.lua calls FightOver from
+-- the fight-end event it listens to anyway), and at every flag (PE:Flag). Nothing here listens
+-- to an event and nothing ticks: the login run is a one-shot timer asked for only while the log
+-- is on, asked again at most LOGIN_TRIES times while the layout's check still waits. With the
+-- log off nothing in this file runs.
+--
+-- A check is a small function, added with PE.Checks.Add(id, fn). fn(ctx) returns nil (nothing
+-- found, or it could not read) or a list of findings { text =, visible =, key =, chat = }:
+--   text     what was found, for the log
+--   visible  true: the player can see it, so one chat line (chat) asks for a screenshot
+--   key      what makes this finding the same one again (default: text)
+--   id       another id than the check's own (optional)
+-- ctx is one table for a whole run ({ reason = "login" | "fight" | "flag" | ... }) in which the
+-- checks share what they read (the layout's state, the pieces).
+--
+-- Debug lines, read by scripts/read-log.lua --report (keep the two in step):
+--   check: FOUND <id> | <text>     once per id and key in a session
+--   check: ok, N checks            after the login run, when nothing was found
+-- Chat, for a visible finding: once per id in a session, held until a fight is over.
+--
+-- It only reads. A value the game hides counts as not readable, and a check that cannot read
+-- says nothing. A check that raises goes to the Errors page (PE:Safe) and the others still run.
+local _, PE = ...
+
+local type, tostring, ipairs = type, tostring, ipairs
+local floor, format = math.floor, string.format
+
+local Checks = {}
+PE.Checks = Checks
+
+local KEY = "core"        -- the label a failing check gets on the Errors page
+local LOGIN_WAIT = 5      -- seconds after login, and between two tries
+local LOGIN_TRIES = 6     -- the login run is put off this often at most (the layout's check waits, or a fight)
+local FIGHT_GAP = 60      -- seconds between two runs after a fight
+local EDGE = 2            -- UI units a piece may lie over the screen's edge
+local TEXT_SHOT = " A screenshot now would help."
+
+local order, fns = {}, {}   -- the checks, in the order added
+local logged = {}           -- [id .. "|" .. key] = true: in the log this session
+local said = {}             -- [id] = true: its chat line was said (or waits for the fight's end)
+local lastFightRun          -- GetTime() of the last run after a fight
+local loginTries = 0
+local firstPairs            -- [a .. " + " .. b] = true: the pairs overlapping at the first run that read them
+local lastBlocked = PE.blockedSerial or 0
+local lastErrors = PE.errorSerial or 0
+
+local function IsSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v) == true
+end
+
+-- For the tests: what this session has logged and said.
+Checks.view = { logged = logged, said = said }
+
+function Checks.Add(id, fn)
+    if type(id) ~= "string" or id == "" or type(fn) ~= "function" then return false end
+    if not fns[id] then order[#order + 1] = id end
+    fns[id] = fn
+    return true
+end
+
+local function Report(id, f)
+    if type(f) ~= "table" or type(f.text) ~= "string" then return false end
+    if type(f.id) == "string" and f.id ~= "" then id = f.id end
+    local key = id .. "|" .. tostring(f.key or f.text)
+    if not logged[key] then
+        logged[key] = true
+        PE:Debug("check", "FOUND " .. id .. " | " .. f.text)
+    end
+    if f.visible == true and not said[id] then
+        said[id] = true
+        local line = (type(f.chat) == "string" and f.chat or f.text)
+        -- Never in a fight: held until it is over.
+        PE:RunOutOfCombat("checks:" .. id, function() PE:Print(line) end)
+    end
+    return true
+end
+
+-- Runs every check. Returns how many findings there were, or nil while the Debug log is off.
+function Checks.Run(reason)
+    if not PE.debugOn then return nil end
+    local ctx = { reason = type(reason) == "string" and reason or "asked" }
+    local found, n = 0, 0
+    for _, id in ipairs(order) do
+        n = n + 1
+        local ok, list = PE:Safe(KEY, fns[id], ctx)
+        if ok and type(list) == "table" then
+            for _, f in ipairs(list) do
+                if Report(id, f) then found = found + 1 end
+            end
+        end
+    end
+    if ctx.reason == "login" and found == 0 then PE:Debug("check", "ok, " .. n .. " checks") end
+    return found
+end
+
+-- Called by Core.lua when a fight ends, while the Debug log is on.
+function Checks.FightOver()
+    if not PE.debugOn then return end
+    local now = GetTime and GetTime()
+    if type(now) ~= "number" then return end
+    if lastFightRun and now - lastFightRun < FIGHT_GAP then return end
+    lastFightRun = now
+    Checks.Run("fight")
+end
+
+---------------------------------------------------------------------------
+-- What the checks read (once a run, kept in ctx)
+---------------------------------------------------------------------------
+
+-- The Controller layout's state (ControllerLayout.lua, mod:CheckState), or nil.
+local function LayoutState(ctx)
+    if ctx.layout == nil then
+        ctx.layout = false
+        local layout = PE.ControllerLayout
+        if type(layout) == "table" and type(layout.CheckState) == "function" then
+            local ok, state = pcall(layout.CheckState, layout)
+            if ok and type(state) == "table" then ctx.layout = state end
+        end
+    end
+    return ctx.layout or nil
+end
+
+-- True while our layout is on, settled, the active one and placed: the pieces are ours to judge.
+local function LayoutPlaced(ctx)
+    local s = LayoutState(ctx)
+    return s ~= nil and s.on == true and not s.waiting and s.oursActive == true and s.placed == true
+end
+
+-- The snapshot's pieces (mod:SnapshotPieces), or nil.
+local function Pieces(ctx)
+    if ctx.pieces == nil then
+        ctx.pieces = false
+        local layout = PE.ControllerLayout
+        if LayoutPlaced(ctx) and type(layout.SnapshotPieces) == "function" then
+            local ok, got = pcall(layout.SnapshotPieces, layout)
+            if ok and type(got) == "table" and type(got.pieces) == "table" then ctx.pieces = got end
+        end
+    end
+    return ctx.pieces or nil
+end
+
+---------------------------------------------------------------------------
+-- The checks of 0.26.0
+---------------------------------------------------------------------------
+
+Checks.Add("layout-not-active", function(ctx)
+    local s = LayoutState(ctx)
+    if not s or not s.on or s.waiting or s.oursActive ~= false then return nil end
+    return { {
+        text = "the layout is on and \"" .. tostring(s.layoutName or "?") .. "\" is the active Edit Mode layout, not ours",
+        key = "not active",
+        visible = true,
+        chat = "Your screen layout is not the active one." .. TEXT_SHOT .. " Screen layout has a Use my layout button.",
+    } }
+end)
+
+Checks.Add("layout-not-placed", function(ctx)
+    local s = LayoutState(ctx)
+    if not s or not s.on or s.waiting or s.oursActive ~= true or s.placed then return nil end
+    -- Expected for now: a fight holds the placing back, and a reload that waits comes first.
+    if PE:InCombat() or #PE.reloadReasons > 0 then return nil end
+    return { {
+        text = "ours is the active layout and its pieces were not placed",
+        visible = true,
+        chat = "Your screen layout is the active one, but its pieces were not placed." .. TEXT_SHOT,
+    } }
+end)
+
+Checks.Add("off-screen", function(ctx)
+    local got = Pieces(ctx)
+    if not got or type(got.w) ~= "number" or type(got.h) ~= "number" then return nil end
+    local out = {}
+    for _, p in ipairs(got.pieces) do
+        local r = p.rect
+        if type(r) == "table" then
+            local sides, most = {}, 0
+            local function Side(name, over)
+                if over > EDGE then
+                    sides[#sides + 1] = name
+                    if over > most then most = over end
+                end
+            end
+            Side("left", -r[1])
+            Side("bottom", -r[2])
+            Side("right", r[3] - got.w)
+            Side("top", r[4] - got.h)
+            if #sides > 0 then
+                local where = table.concat(sides, " and ")
+                out[#out + 1] = {
+                    text = format("%s is off the %s of the screen by up to %d units (l=%.1f b=%.1f r=%.1f t=%.1f, screen %dx%d)",
+                        p.name, where, floor(most + 0.5), r[1], r[2], r[3], r[4], floor(got.w + 0.5), floor(got.h + 0.5)),
+                    key = p.name .. " " .. where,
+                    visible = true,
+                    chat = "Part of your screen layout lies off the edge of the screen (" .. p.name .. ")." .. TEXT_SHOT,
+                }
+            end
+        end
+    end
+    return out
+end)
+
+Checks.Add("overlap", function(ctx)
+    local got = Pieces(ctx)
+    local layout = PE.ControllerLayout
+    if not got or type(layout.SnapshotOverlaps) ~= "function" then return nil end
+    local ok, list = pcall(layout.SnapshotOverlaps, layout, got.pieces)
+    if not ok or type(list) ~= "table" then return nil end
+    -- The first run that reads the pieces says what overlaps to begin with; only new pairs count.
+    if not firstPairs then
+        firstPairs = {}
+        for _, o in ipairs(list) do firstPairs[o.a .. " + " .. o.b] = true end
+        return nil
+    end
+    local out = {}
+    for _, o in ipairs(list) do
+        local pair = o.a .. " + " .. o.b
+        if not firstPairs[pair] then
+            out[#out + 1] = { text = format("%s | %.1f x %.1f units, not at the session's first check", pair, o.w, o.h), key = pair }
+        end
+    end
+    return out
+end)
+
+Checks.Add("bar-missing", function()
+    local slim = PE.SlimBars
+    if type(slim) ~= "table" or type(slim.CheckState) ~= "function" then return nil end
+    local ok, running, frame = pcall(slim.CheckState)
+    if not ok or running ~= true or type(frame) ~= "table" then return nil end
+    -- With the whole interface hidden (a cinematic, the player's own key for it) nothing shows.
+    local okUI, ui = pcall(UIParent.IsVisible, UIParent)
+    if not okUI or IsSecret(ui) or ui ~= true then return nil end
+    local okBar, shown = pcall(frame.IsVisible, frame)
+    if not okBar or IsSecret(shown) or shown ~= false then return nil end
+    return { {
+        text = "the slim bars are on and the player bar is not shown",
+        visible = true,
+        chat = "The slim bars are on, but your own bar is not showing." .. TEXT_SHOT,
+    } }
+end)
+
+Checks.Add("refused", function()
+    local now = PE.blockedSerial
+    if type(now) ~= "number" then return nil end
+    local new = now - lastBlocked
+    lastBlocked = now
+    if new <= 0 then return nil end
+    return { { text = new .. (new == 1 and " action" or " actions") .. " refused by the game since the last check (" .. now .. " this session)" } }
+end)
+
+Checks.Add("error", function()
+    local now = PE.errorSerial
+    if type(now) ~= "number" then return nil end
+    local new = now - lastErrors
+    lastErrors = now
+    if new <= 0 then return nil end
+    return { { text = new .. (new == 1 and " new error" or " new errors") .. " on the Help tab since the last check (" .. now .. " this session)" } }
+end)
+
+---------------------------------------------------------------------------
+-- The run after login
+---------------------------------------------------------------------------
+
+local LoginRun
+local function LoginLater()
+    if C_Timer and C_Timer.After then C_Timer.After(LOGIN_WAIT, PE:Wrap(KEY, LoginRun)) end
+end
+
+LoginRun = function()
+    if not PE.debugOn then return end -- switched off meanwhile: nothing more is asked for
+    loginTries = loginTries + 1
+    if loginTries < LOGIN_TRIES then
+        local layout = PE.ControllerLayout
+        local state
+        if type(layout) == "table" and type(layout.CheckState) == "function" then
+            local ok, got = pcall(layout.CheckState, layout)
+            if ok and type(got) == "table" then state = got end
+        end
+        -- The layout's login check has not settled, or a fight is on: once more, a little later.
+        if (state and state.on and state.waiting) or PE:InCombat() then
+            LoginLater()
+            return
+        end
+    end
+    Checks.Run("login")
+end
+
+PE:OnLogin(function()
+    if PE.debugOn then LoginLater() end
+end)

@@ -347,6 +347,8 @@ Reset	addons/PocketEssentials/Move.lua	engine	never called by this name: the str
 ResetAll	addons/PocketEssentials/Arrange.lua	ours	Arrange's own ResetAll (Arrange.lua), set and called as Arrange["ResetAll"]
 ResetButton	*	ours	local ResetButton in Settings.lua
 Run	addons/PocketEssentials/Setup.lua	ours	local Run in Setup.lua
+Run	addons/PocketEssentials/Checks.lua	ours	Checks.Run, the addon's own self-checks (Checks.lua)
+Run	addons/PocketEssentials/Core.lua	ours	Checks.Run (Checks.lua), read from PE.Checks and called through PE:Safe in PE:Flag
 Run	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 SaveLayouts	addons/PocketEssentials/ControllerLayout.lua	engine	C_EditMode.SaveLayouts
 ScrollIntoView	*	ours	AreaMethods:ScrollIntoView (UI.lua), on the addon's own scroll area

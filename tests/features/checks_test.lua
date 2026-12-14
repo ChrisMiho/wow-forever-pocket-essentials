@@ -1,0 +1,395 @@
+-- Rules for the self-checks, 0.26.0 (docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md, C2;
+-- addons/PocketEssentials/Checks.lua): when they run, what each one finds, what goes to the
+-- debug log and what to chat. This file runs with today's rules (it is not in OLD_ROWS_FILES,
+-- run.lua): every character has its own layout, "<name> -PE", and Slim bars are On.
+local T = ...
+local test, eq, check = T.test, T.eq, T.check
+
+local KNOWN_FAILURES = {
+}
+
+local OWN = "Forgot Growl -PE"
+local SHOT = " A screenshot now would help."
+local CHAT = {
+    notActive = "Your screen layout is not the active one." .. SHOT .. " Screen layout has a Use my layout button.",
+    notPlaced = "Your screen layout is the active one, but its pieces were not placed." .. SHOT,
+    barMissing = "The slim bars are on, but your own bar is not showing." .. SHOT,
+}
+
+local function deepCopy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = deepCopy(x) end
+    return out
+end
+
+-- "Forgot Growl" logs in with the Gamepad UI on and the layout feature saved on. o.debug = false:
+-- the Debug log off (default on).
+local function client(o)
+    o = o or {}
+    local file = o.saved or {}
+    file.debug = file.debug or {}
+    if file.debug.on == nil then file.debug.on = o.debug ~= false end
+    file.enabled = file.enabled or {}
+    if file.enabled.ctrlLayout == nil then file.enabled.ctrlLayout = o.layout ~= false end
+    local c, PE = T.new({ gamepadUI = true, saved = file, savedChar = o.char, setup = function(c2)
+        c2.world.layouts = o.layouts or { layouts = {}, activeLayout = 3 }
+        c2.world.playerName, c2.world.playerSurname = "Forgot", "Growl"
+        if o.setup then o.setup(c2) end
+    end })
+    return c, PE
+end
+
+local function relogin(c, o)
+    o = o or {}
+    return client({ saved = rawget(c.env, "PocketEssentialsDB"), char = rawget(c.env, "PocketEssentialsCharDB"),
+        layouts = deepCopy(c.world.layouts), setup = o.setup })
+end
+
+-- A character whose layout is made, active and placed (a second login, as after the reload the
+-- first switch-on asks for), the login run of the checks done.
+local function placed(o)
+    local a = client()
+    local c, PE = relogin(a, o)
+    c:advance(6)
+    return c, PE
+end
+
+-- The texts of the "check:" lines of the debug log.
+local function checkLines(c)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ check: (.*)$")
+        if text then out[#out + 1] = text end
+    end
+    return out
+end
+
+-- The "check: FOUND <id> | ..." texts for one id.
+local function found(c, id)
+    local out = {}
+    for _, text in ipairs(checkLines(c)) do
+        local got, rest = text:match("^FOUND (%S+) | (.*)$")
+        if got == id then out[#out + 1] = rest end
+    end
+    return out
+end
+
+local function chatCount(c, text)
+    local n = 0
+    for _, line in ipairs(T.chatLines(c)) do if line == text then n = n + 1 end end
+    return n
+end
+
+local function shots(c)
+    local n = 0
+    for _, line in ipairs(T.chatLines(c)) do if line:find(SHOT, 1, true) then n = n + 1 end end
+    return n
+end
+
+---------------------------------------------------------------------------
+-- When they run
+---------------------------------------------------------------------------
+
+test("checks: with the Debug log off nothing runs: not at login, not after a fight, not when asked", function()
+    local a = client()
+    local c, PE = relogin(a)
+    PE:SetDebug(false)
+    local c2, PE2 = relogin(c)
+    eq(PE2.debugOn, false)
+    local before = #rawget(c2.env, "PocketEssentialsDB").debug.lines
+    c2:advance(12)
+    c2:enterCombat()
+    c2:leaveCombat()
+    c2:advance(1)
+    eq(PE2.Checks.Run("asked"), nil)
+    eq(checkLines(c2), {}, "a check line was written")
+    eq(#rawget(c2.env, "PocketEssentialsDB").debug.lines, before, "a line was written with the log off")
+    eq(next(PE2.Checks.view.logged), nil)
+    eq(#PE2.errors, 0)
+    c2:assertClean()
+end)
+
+test("checks: one run about five seconds after login; a healthy screen gets one \"ok\" line and no chat", function()
+    local a = client()
+    local c, PE = relogin(a)
+    c:advance(4)
+    eq(checkLines(c), {}, "ran before five seconds")
+    c:advance(2)
+    eq(checkLines(c), { "ok, 7 checks" })
+    c:advance(30)
+    eq(checkLines(c), { "ok, 7 checks" }, "the login run came again")
+    eq(shots(c), 0)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("checks: the login run waits while a fight is on, and gives up waiting after six tries", function()
+    local a = client()
+    local c = relogin(a, { setup = function(c2) c2.world.inCombat = true end })
+    local before = #checkLines(c)
+    c:advance(12)
+    eq(#checkLines(c), before, "ran in a fight")
+    c:advance(20)
+    eq(#checkLines(c), before + 1, "never ran")
+end)
+
+test("checks: the log switched off before the login run: nothing runs, nothing is asked for again", function()
+    local a = client()
+    local c, PE = relogin(a)
+    local before = #checkLines(c)
+    PE:SetDebug(false)
+    c:advance(30)
+    PE:SetDebug(true)
+    c:advance(30)
+    eq(#checkLines(c), before)
+end)
+
+test("checks: after a fight, at most once a minute", function()
+    local c, PE = placed()
+    local runs = 0
+    PE.Checks.Add("counter", function() runs = runs + 1 end)
+    c:enterCombat()
+    c:leaveCombat()
+    eq(runs, 1)
+    c:advance(10)
+    c:enterCombat()
+    c:leaveCombat()
+    eq(runs, 1, "a second run within a minute")
+    c:advance(60)
+    c:enterCombat()
+    c:leaveCombat()
+    eq(runs, 2)
+    eq(#PE.errors, 0)
+end)
+
+test("checks: Add and Run: a finding is logged once per id and text; a check that raises is on the Errors page and the others run", function()
+    local c, PE = placed()
+    local text = "the thing is wrong"
+    eq(PE.Checks.Add("mine", function(ctx)
+        check(ctx.reason == "asked" or ctx.reason == "flag", tostring(ctx.reason))
+        return { { text = text } }
+    end), true)
+    eq(PE.Checks.Add("", function() end), false)
+    eq(PE.Checks.Add("nothing"), false)
+    eq(PE.Checks.Run("asked"), 1)
+    eq(PE.Checks.Run("asked"), 1)
+    eq(found(c, "mine"), { "the thing is wrong" })
+    text = "another thing"
+    PE.Checks.Run("asked")
+    eq(found(c, "mine"), { "the thing is wrong", "another thing" })
+    eq(shots(c), 0, "a finding that is not visible went to chat")
+    eq(#PE.errors, 0)
+    -- One that raises: logged as an error, and the one after it still runs.
+    local after = 0
+    PE.Checks.Add("broken", function() error("boom") end)
+    PE.Checks.Add("after", function() after = after + 1 end)
+    PE.Checks.Run("asked")
+    eq(after, 1)
+    eq(#PE.errors, 1)
+    check(PE.errors[1].msg:find("boom", 1, true), PE.errors[1].msg)
+    -- The next run says the Errors page grew.
+    PE.Checks.Add("broken", function() end)
+    PE.Checks.Run("asked")
+    eq(#found(c, "error"), 1, T.show(checkLines(c)))
+end)
+
+test("checks: a visible finding goes to chat once per id in a session, and in a fight only when it is over", function()
+    local c, PE = placed()
+    local n = 0
+    PE.Checks.Add("seen", function()
+        n = n + 1
+        return { { text = "thing " .. n, visible = true, chat = "Look at thing." .. SHOT } }
+    end)
+    c:enterCombat()
+    PE.Checks.Run("asked")
+    eq(chatCount(c, "Look at thing." .. SHOT), 0, "said in a fight")
+    c:advance(70)
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(chatCount(c, "Look at thing." .. SHOT), 1)
+    PE.Checks.Run("asked")
+    eq(chatCount(c, "Look at thing." .. SHOT), 1, "said twice")
+    check(#found(c, "seen") >= 3, "each new text is logged")
+end)
+
+---------------------------------------------------------------------------
+-- The seven checks
+---------------------------------------------------------------------------
+
+test("layout-not-active: the game changes the layout: one log line, one chat line that names the button", function()
+    local c, PE = placed()
+    c.world.layouts.activeLayout = 3
+    c:fire("EDIT_MODE_LAYOUTS_UPDATED")
+    c:advance(0.1)
+    eq(PE.Checks.Run("asked"), 1, T.show(checkLines(c)))
+    eq(#found(c, "layout-not-active"), 1)
+    check(found(c, "layout-not-active")[1]:find("is the active Edit Mode layout, not ours", 1, true), found(c, "layout-not-active")[1])
+    eq(chatCount(c, CHAT.notActive), 1)
+    PE.Checks.Run("asked")
+    eq(#found(c, "layout-not-active"), 1, "logged twice")
+    eq(chatCount(c, CHAT.notActive), 1)
+    eq(found(c, "layout-not-placed"), {}, "not placed is another finding: ours is not active")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("layout-not-active: nothing with the layout feature off, or while the layouts do not read", function()
+    local c, PE = client({ layout = false })
+    c:advance(6)
+    eq(PE.Checks.Run("asked"), 0)
+    local c2, PE2 = placed()
+    PE2.ControllerLayout.CheckState = function() return { on = true, placed = false } end -- oursActive unknown
+    eq(PE2.Checks.Run("asked"), 0)
+    PE2.ControllerLayout.CheckState = function() error("cannot read") end
+    eq(PE2.Checks.Run("asked"), 0)
+    eq(#PE2.errors, 0)
+end)
+
+test("layout-not-placed: ours active and the pieces not placed; not while a reload waits or in a fight", function()
+    local c, PE = placed()
+    local real = PE.ControllerLayout:CheckState()
+    eq({ real.on, real.waiting, real.oursActive, real.placed, real.layoutName }, { true, false, true, true, OWN })
+    PE.ControllerLayout.CheckState = function() return { on = true, waiting = false, oursActive = true, placed = false, layoutName = OWN } end
+    c:enterCombat()
+    eq(PE.Checks.Run("asked"), 0, "found in a fight")
+    c:leaveCombat()
+    c:advance(61)
+    PE.reloadReasons[1] = { key = "x", label = "x", reason = "x" }
+    eq(PE.Checks.Run("asked"), 0, "found while a reload waits")
+    PE.reloadReasons[1] = nil
+    eq(PE.Checks.Run("asked"), 1)
+    eq(found(c, "layout-not-placed"), { "ours is the active layout and its pieces were not placed" })
+    eq(chatCount(c, CHAT.notPlaced), 1)
+end)
+
+test("layout-not-placed: the session of a first switch-on, which waits for its reload, finds nothing", function()
+    local c, PE = client()
+    c:advance(8)
+    eq(found(c, "layout-not-placed"), {})
+    eq(found(c, "layout-not-active"), {})
+    eq(shots(c), 0)
+end)
+
+test("off-screen: a visible piece lying over the screen's edge is found, named in chat once; a hidden one is not", function()
+    local c, PE = placed()
+    local chat = rawget(c.env, "ChatFrame1")
+    local l, b = chat:GetLeft(), chat:GetBottom()
+    check(type(l) == "number" and type(b) == "number", "the stand-in's chat frame has no place")
+    chat:ClearAllPoints()
+    chat:SetPoint("BOTTOMLEFT", rawget(c.env, "UIParent"), "BOTTOMLEFT", -40, 20)
+    eq(PE.Checks.Run("asked"), 1, T.show(checkLines(c)))
+    local lines = found(c, "off-screen")
+    eq(#lines, 1)
+    check(lines[1]:find("^chat is off the left of the screen by up to 40 units"), lines[1])
+    eq(chatCount(c, "Part of your screen layout lies off the edge of the screen (chat)." .. SHOT), 1)
+    -- The same piece again, a little further: the same finding, not a new line.
+    chat:SetPoint("BOTTOMLEFT", rawget(c.env, "UIParent"), "BOTTOMLEFT", -45, 20)
+    PE.Checks.Run("asked")
+    eq(#found(c, "off-screen"), 1)
+    -- Off another edge as well: a new line; chat stays at one for the id.
+    chat:SetPoint("BOTTOMLEFT", rawget(c.env, "UIParent"), "BOTTOMLEFT", -45, -30)
+    PE.Checks.Run("asked")
+    eq(#found(c, "off-screen"), 2)
+    check(found(c, "off-screen")[2]:find("^chat is off the left and bottom of the screen"), found(c, "off-screen")[2])
+    eq(shots(c), 1)
+    chat:Hide()
+    local before = #checkLines(c)
+    eq(PE.Checks.Run("asked"), 0, "a hidden piece was judged")
+    eq(#checkLines(c), before)
+    eq(#PE.errors, 0)
+end)
+
+test("off-screen: two units over the edge are let through", function()
+    local c, PE = placed()
+    local chat = rawget(c.env, "ChatFrame1")
+    chat:ClearAllPoints()
+    chat:SetPoint("BOTTOMLEFT", rawget(c.env, "UIParent"), "BOTTOMLEFT", -2, 20)
+    eq(PE.Checks.Run("asked"), 0, T.show(checkLines(c)))
+end)
+
+test("overlap: only a pair that did not overlap at the session's first check; log only", function()
+    local c, PE = placed()
+    local pieces = PE.ControllerLayout:SnapshotPieces()
+    local start = PE.ControllerLayout:SnapshotOverlaps(pieces.pieces)
+    -- The chat frame put on top of the PE button.
+    local chat, hub = rawget(c.env, "ChatFrame1"), PE.Hub.button
+    chat:ClearAllPoints()
+    chat:SetPoint("BOTTOMLEFT", hub, "BOTTOMLEFT", 0, 0)
+    local now = PE.ControllerLayout:SnapshotOverlaps(PE.ControllerLayout:SnapshotPieces().pieces)
+    -- The pairs that are new (the stand-in's own frames overlap here and there from the start).
+    local was, new = {}, 0
+    for _, o in ipairs(start) do was[o.a .. " + " .. o.b] = true end
+    for _, o in ipairs(now) do if not was[o.a .. " + " .. o.b] then new = new + 1 end end
+    check(#start > 0, "nothing overlaps at the start: the test no longer shows that old pairs are left out")
+    check(new > 0, "the stand-in's move made no new overlap")
+    local n = PE.Checks.Run("asked")
+    eq(n, new, T.show(checkLines(c)))
+    local lines = found(c, "overlap")
+    eq(#lines, n)
+    local named = false
+    for _, line in ipairs(lines) do
+        check(line:find("not at the session's first check", 1, true), line)
+        if line:find("^PE button %+ chat | ") then named = true end
+    end
+    check(named, T.show(lines))
+    eq(shots(c), 0, "an overlap went to chat")
+    PE.Checks.Run("asked")
+    eq(#found(c, "overlap"), n, "logged twice")
+end)
+
+test("bar-missing: Slim bars started and the player bar not shown", function()
+    local c, PE = placed()
+    local running, frame = PE.SlimBars.CheckState()
+    eq(running, true, "the slim bars are not started in the stand-in")
+    check(frame and frame:IsVisible(), "the player bar does not show")
+    frame:Hide()
+    eq(PE.Checks.Run("asked"), 1, T.show(checkLines(c)))
+    eq(found(c, "bar-missing"), { "the slim bars are on and the player bar is not shown" })
+    eq(chatCount(c, CHAT.barMissing), 1)
+    frame:Show()
+    eq(PE.Checks.Run("asked"), 0)
+end)
+
+test("bar-missing: nothing while the whole interface is hidden, or with Slim bars Off", function()
+    local c, PE = placed()
+    local _, frame = PE.SlimBars.CheckState()
+    rawget(c.env, "UIParent"):Hide()
+    eq(found(c, "bar-missing"), {})
+    PE.Checks.Run("asked")
+    eq(found(c, "bar-missing"), {})
+    eq(chatCount(c, CHAT.barMissing), 0)
+    local a = client({ saved = { options = { ctrlLayout = { slim = 0 } } } })
+    local c2, PE2 = relogin(a)
+    c2:advance(6)
+    eq((PE2.SlimBars.CheckState()), false)
+    eq(found(c2, "bar-missing"), {})
+    check(frame ~= nil)
+end)
+
+test("refused and error: counted since the last run, logged, never said in chat by the checks", function()
+    local c, PE = placed()
+    eq(found(c, "refused"), {})
+    c:fire("ADDON_ACTION_BLOCKED", "PocketEssentials", "SetAttribute")
+    c:fire("ADDON_ACTION_BLOCKED", "PocketEssentials", "SetAttribute")
+    eq(PE.blockedSerial, 2)
+    PE.Checks.Run("asked")
+    eq(found(c, "refused"), { "2 actions refused by the game since the last check (2 this session)" })
+    PE.Checks.Run("asked")
+    eq(#found(c, "refused"), 1, "nothing new, and a line all the same")
+    c:fire("ADDON_ACTION_BLOCKED", "PocketEssentials", "SetAttribute")
+    PE.Checks.Run("asked")
+    eq(found(c, "refused")[2], "1 action refused by the game since the last check (3 this session)")
+    local serial = PE.errorSerial
+    PE:Safe("core", function() error("a test error") end)
+    eq(PE.errorSerial, serial + 1)
+    -- (Each refusal is on the Errors page as well, so "error" was found with it above.)
+    local errorsBefore = #found(c, "error")
+    PE.Checks.Run("asked")
+    local errs = found(c, "error")
+    eq(#errs, errorsBefore + 1)
+    check(errs[#errs]:find("^1 new error on the Help tab since the last check"), errs[#errs])
+    eq(shots(c), 0)
+end)
+
+return { known = KNOWN_FAILURES }
