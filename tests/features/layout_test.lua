@@ -664,10 +664,11 @@ test("layout: registered, off, with its defaults, a Controller tab and no work w
     eq(mod.defaults.prev, false)
     eq(mod.defaults.prevs, nil, "0.11.1's entries by name are only read")
     eq(mod:status(), "Needs a reload to switch on or off. Off brings back your own layout.")
-    eq(PE.SETTINGS_TABS[6].id, "controller")
-    eq(PE.SETTINGS_TABS[6].label, "Controller")
-    eq(PE.SETTINGS_TABS[6].features, { "ctrlLayout" })
-    eq(PE.SETTINGS_TABS[7].id, "gameFixes")
+    -- 0.26.0: eight tabs; the tab keeps its id and reads "Screen layout".
+    eq(PE.SETTINGS_TABS[5].id, "controller")
+    eq(PE.SETTINGS_TABS[5].label, "Screen layout")
+    eq(PE.SETTINGS_TABS[5].features, { "ctrlLayout" })
+    eq(PE.SETTINGS_TABS[6].id, "gameFixes")
     c:assertClean()
 end)
 
@@ -1353,9 +1354,18 @@ local function optRow(PE, keyOrLabel)
 end
 
 -- A tap on a choice or number row, the way the settings window does it (Settings.lua ChooseHandler).
+-- 0.26.0: a batch row that is built in has no row in the window any more. Its change is made the
+-- way its row did it (the value saved, then PE.Batch.Changed), so the code a row reached is still
+-- tested; this file runs with the rows as 0.25.0 had them (run.lua, OLD_ROWS_FILES).
 local function choose(c, PE, key, value)
     local m = PE:GetModule("ctrlLayout")
     local o = optRow(PE, key)
+    if o == nil and key:find("^b2%d%u") and key ~= "b22BarsSide" then
+        m.opts[key] = value
+        PE.Batch.Changed(key)
+        c:advance(0.1)
+        return
+    end
     check(o ~= nil, "no option row " .. key)
     m.opts[key] = value
     if o.OnChange then PE:Safe("ctrlLayout", o.OnChange, m, value) end
@@ -1400,49 +1410,27 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     local list = PE:GetModule("ctrlLayout").options
     local labels = {}
     for i, o in ipairs(list) do labels[i] = o.label or ("heading " .. tostring(o.heading)) end
-    eq(labels, { "Spell panel size", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder", "Map buttons",
-        "Rebuild the layout",
-        -- (0.20.0: the seven "Part: ..." rows of 0.16.2 and 0.16.4 are gone)
-        -- 0.17.0: the slim bars, Off until tried on the device
-        "Slim bars",
-        -- 0.20.0: whole names or first names on the slim bars
-        "Names on the bars",
-        -- 0.19.0: the map's look, Round until the square map is tried on the device
-        "Map look",
-        -- 0.18.0: arrange it yourself, Off until tried on the device, and the way in (0.20.0:
-        -- the row "Arrange: spell wheels" is gone)
-        "Arrange it yourself", "Arrange the screen",
-        -- 0.16.4: for the device test
-        -- 0.22.0 (Batch.lua): the batch rows under their heading, all Off
-        "heading 0.22.0", "Everything in 0.22.0",
-        "Empty slots, clean", "Menu arrows, always", "D-pad moves by direction", "Map name strip, tidy", "Round and square pictures",
-        "Target menu above the tooltip (reload)", "Arrange: cast bar and focus frame (reload)", "Place the game's timers (reload)",
-        "A layout for each character (reload)", "Large spell panels, whole (reload)", "Mount square, live", "Buff timer bars",
-        -- 0.23.0 (Batch.lua): the next heading and its rows, all Off
-        "heading 0.23.0", "Everything in 0.23.0", "Entry in the game's options (reload)",
-        "Spell wheels inside the screen (reload)", "Resting zzz",
-        -- 0.24.0 (Batch.lua): the next heading and its fourteen rows, all Off
-        "heading 0.24.0", "Everything in 0.24.0", "QuestieDB warning", "Combo points", "Pet happiness", "Aggro edge",
-        "Elite, rare and level colour", "PvP flag", "Raid marker, quest boss, Dead", "Cast bar icon and shield",
-        "Pet power and attacking", "Totems", "In combat and other states", "Your debuffs on the target",
-        "The game's bars above the map (reload)", "Step aside without the Gamepad UI",
-        -- 0.25.0 (Batch.lua): the next heading and its nine rows, all Off
-        "heading 0.25.0", "Everything in 0.25.0", "Teammate boxes", "Raid frames in the top corner", "Controls reminder in a raid", "Timers by side",
-        "Your debuffs: bigger, with numbers", "Your debuffs: Auto, On or Off", "Quest list off, quest timer", "Map size", "Map size, in percent", "Text at 16 (reload)",
-        "Marks at 16 (reload)", "Chat in a fight",
-        "Mark a test section", "Save a snapshot" })
-    eq(list[1].key, "panelSize")
-    local n = list[1].number
+    -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A3): the Screen layout tab. The batch rows, their
+    -- headings and "Turn all" rows, "Buff timer bars", "Mark a test section" and "Save a snapshot"
+    -- are gone; four batch rows stay under a new name; the rows after More settings show while it
+    -- is open (cleanup_test.lua).
+    eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
+        "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Rebuild the layout",
+        "More settings",
+        "Names on the bars", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
+        "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI" })
+    local size = optRow(PE, "panelSize")
+    local n = size.number
     eq({ n.min, n.max, n.step, n.default, n.suffix }, { 80, 120, 10, 100, "%" })
     eq(PE:GetModule("ctrlLayout").opts.panelSize, 100, "the default")
-    for i, key in ipairs({ "ranged", "mainHand", "offHand" }) do
-        eq(list[i + 1].key, key)
+    for _, key in ipairs({ "ranged", "mainHand", "offHand" }) do
         local out = {}
-        for j, ch in ipairs(list[i + 1].choices) do out[j] = { ch.value, ch.label } end
+        for j, ch in ipairs(optRow(PE, key).choices) do out[j] = { ch.value, ch.label } end
         eq(out, { { 0, "Always" }, { 1, "In combat" }, { 2, "Hidden" } })
     end
-    eq(list[7].button, "Start over")
-    eq(type(list[7].action), "function")
+    local over = optRow(PE, "Rebuild the layout")
+    eq(over.button, "Start over")
+    eq(type(over.action), "function")
 end)
 
 test("rows: old saved values for the removed rows change nothing", function()
@@ -1603,16 +1591,32 @@ test("layout: the settings window's Controller tab draws the rows while on, and 
             if rs.type == "FontString" and rs.text and r:IsVisible() then texts[rs.text] = true end
         end
     end)
-    for _, label in ipairs({ "Spell panel size", "Ranged timer", "Main hand timer", "Off hand timer", "Rebuild the layout" }) do
+    for _, label in ipairs({ "Spell panel size", "Slim bars", "Map look", "Rebuild the layout", "More settings" }) do
+        check(texts[label], "no row " .. label)
+    end
+    -- 0.26.0: the timer rows are under More settings, closed when the window opens.
+    check(not texts["Ranged timer"] and buttons["Show"], "More settings is not closed")
+    c:click(buttons["Show"])
+    c:advance(0.2)
+    texts, buttons = {}, {}
+    walk(panel, function(w)
+        local st = c._state(w)
+        if st.type == "Button" and w:IsVisible() then buttons[T.labelOf(w)] = buttons[T.labelOf(w)] or w end
+        for _, r in ipairs(st.regions) do
+            local rs = c._state(r)
+            if rs.type == "FontString" and rs.text and r:IsVisible() then texts[rs.text] = true end
+        end
+    end)
+    for _, label in ipairs({ "Ranged timer", "Main hand timer", "Off hand timer" }) do
         check(texts[label], "no row " .. label)
     end
     for _, gone in ipairs({ "Main bar", "Player and target frames", "Spell button size", "Swing timers" }) do
         check(not texts[gone], "a removed row is drawn: " .. gone)
     end
-    -- 0.25.0: "Map size" is a batch row's name again (b25Map, On or Off); the old row of 60, 70 or
-    -- 80% is still gone.
+    -- 0.26.0: "Map size" is the name of the 50 to 200% row (mapSize); the old row of 60, 70 or
+    -- 80% (map) is still gone.
     for _, o in ipairs(PE:GetModule("ctrlLayout").options) do
-        if o.label == "Map size" then eq(o.key, "b25Map", "a removed row is drawn: Map size") end
+        if o.label == "Map size" then eq(o.key, "mapSize", "a removed row is drawn: Map size") end
     end
     check(buttons["Start over"], "no Start over button")
     check(buttons["Always"], "no Always button")
@@ -3656,7 +3660,7 @@ end
 test("0.16.4 mark: with the Debug log off nothing is counted and chat says to switch it on", function()
     local c, PE = T.new({})
     eq(PE:MarkSection(), nil)
-    eq(lastChat(c), "Switch the Debug log on first (Settings, Debug log).")
+    eq(lastChat(c), "Switch the Debug log on first (Settings, Help).")
     eq(#logOf(c).lines, 0)
     PE:SetDebug(true)
     eq(PE:MarkSection(), 1, "the tap with the log off was counted")
@@ -3678,22 +3682,19 @@ test("0.16.4 mark: writes ==== section N ==== and says Section N marked, N count
     eq(PE2:MarkSection(), 1, "an emptied log did not start the count again")
 end)
 
-test("0.16.4 rows: Mark and Snapshot are on the Controller tab, also while the layout is off, and on the Debug log tab", function()
+-- 0.26.0: the two rows left the Controller (now Screen layout) tab; the Debug log card, now on the
+-- Help tab, keeps its two buttons, and PE:MarkSection and the snapshot stay.
+test("0.16.4 rows: Mark and Snapshot are gone from the Screen layout tab and stay on the Help tab's Debug log card", function()
     local c, PE = layoutClient({}, 3)
     for _, label in ipairs({ "Mark a test section", "Save a snapshot" }) do
-        local row = optRow(PE, label)
-        check(row, "no row " .. label)
-        eq(row.always, true, label .. " shows only while the layout is on")
-        eq(type(row.action), "function")
+        check(optRow(PE, label) == nil, "still a row: " .. label)
     end
-    eq(optRow(PE, "Mark a test section").button, "Mark")
-    eq(optRow(PE, "Save a snapshot").button, "Snapshot")
     PE:SetDebug(true)
-    optRow(PE, "Mark a test section").action()
+    eq(PE:MarkSection(), 1)
     eq(lastChat(c), "Section 1 marked")
-    optRow(PE, "Save a snapshot").action()
+    PE.ControllerLayout:Snapshot()
     eq(lastChat(c), "Snapshot 1 saved to the debug log.")
-    -- The Debug log tab's two buttons do the same.
+    -- The Debug log card's two buttons do the same ("debug" still opens the Help tab).
     PE:OpenSettings("debug")
     c:advance(0.1)
     local buttons = {}
@@ -3704,8 +3705,8 @@ test("0.16.4 rows: Mark and Snapshot are on the Controller tab, also while the l
         if st.scrollChild then walk(st.scrollChild) end
     end
     walk(rawget(c.env, "PocketEssentialsSettingsPanel"))
-    check(buttons["Mark"], "no Mark button on the Debug log tab")
-    check(buttons["Snapshot"], "no Snapshot button on the Debug log tab")
+    check(buttons["Mark"], "no Mark button on the Help tab")
+    check(buttons["Snapshot"], "no Snapshot button on the Help tab")
     c:click(buttons["Mark"])
     eq(lastChat(c), "Section 2 marked")
     c:click(buttons["Snapshot"])
@@ -3716,7 +3717,7 @@ end)
 test("0.16.4 snapshot: with the Debug log off nothing is written and chat says to switch it on", function()
     local c, PE = onClient()
     eq(PE.ControllerLayout:Snapshot(), false)
-    eq(lastChat(c), "Switch the Debug log on first (Settings, Debug log).")
+    eq(lastChat(c), "Switch the Debug log on first (Settings, Help).")
     eq(#logOf(c).lines, 0)
 end)
 
@@ -5223,7 +5224,9 @@ function TM.logged(c, text)
     return false
 end
 
-test("0.22.0 timers: On writes the four pieces and the chat and asks for the reload; the side row moves the bars; Off puts back what was there", function()
+-- 0.26.0: the row "Buff timer bars" (b22BarsSide) is gone, and with it this test's middle part
+-- (the bars moved to the right by a tap). The plan's numbers for a saved side are still tested below.
+test("0.22.0 timers: On writes the four pieces and the chat and asks for the reload; Off puts back what was there", function()
     local c, PE, m = TM.client()
     local before = {}
     for i = 1, 4 do before[i] = deepCopy(TM.timer(c, i)) end
@@ -5242,29 +5245,19 @@ test("0.22.0 timers: On writes the four pieces and the chat and asks for the rel
     eq(settingValue(TM.timer(c, 4), 11), 35, "Bar Width 85%")
     eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, 245)
     check(type(m.opts.b22TimersBefore) == "table", "what was there is kept")
-    -- The side row: the bars move right (0.23.0: the tracked buff icons stay above the player bar).
-    m:CancelReload()
-    choose(c, PE, "b22BarsSide", 1)
-    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 2)
-    eq(reloadReason(PE), RELOAD)
-    near(TM.timer(c, 4).anchorInfo.offsetX, 918.665, "bars on the right")
-    eq(settingValue(TM.timer(c, 4), 11), 50, "Bar Width 100% on the right")
-    near(TM.timer(c, 3).anchorInfo.offsetX, 166.665, "tracked buff icons")
-    eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, 245)
     -- Off: the four entries as they were, the chat at 0.21.0's spot.
     m:CancelReload()
     choose(c, PE, "b22Timers", 0)
-    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 3)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 2)
     eq(reloadReason(PE), RELOAD)
     for i = 1, 4 do eq(TM.timer(c, i), before[i], "entry " .. i .. " put back") end
     eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, 245)
     eq(m.opts.b22TimersBefore, nil)
     check(TM.logged(c, "the four pieces put back in the layout as they were before"), "put back not logged")
-    -- Off again, or the side row while Off: nothing written.
+    -- Off again: nothing written.
     m:CancelReload()
-    choose(c, PE, "b22BarsSide", 0)
     choose(c, PE, "b22Timers", 0)
-    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 3)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 2)
     eq(reloadReason(PE), nil)
     c:assertClean()
 end)
@@ -5299,11 +5292,10 @@ end)
 test("0.22.0 timers: without Slim bars the row writes nothing, asks for no reload, and its name says why", function()
     local c, PE, m = TM.client({ slim = 0 })
     local row = optRow(PE, "b22Timers")
-    eq(row.label, "Place the game's timers (reload)")
+    eq(row.label, "Place the game's timers") -- 0.26.0: one of the four rows kept, under its new name
     eq(row.value(m), "needs Slim bars")
     local saves = #c:callsTo("C_EditMode.SaveLayouts")
     choose(c, PE, "b22Timers", 1)
-    choose(c, PE, "b22BarsSide", 1)
     eq(#c:callsTo("C_EditMode.SaveLayouts"), saves, "written without Slim bars")
     eq(reloadReason(PE), nil)
     eq(m.opts.b22TimersBefore, nil)
@@ -5631,9 +5623,13 @@ test("0.22.0 more: a layout built or started over with the row On holds both pie
     eq(MC.focus(c).isInDefaultPosition, false)
 end)
 
+-- 0.26.0: the row is built in and has no row in the window; its name stays in the list (Batch.lua).
 test("0.22.0 more: the row is a batch row that asks for a reload", function()
     local _, PE = MC.client()
-    eq(optRow(PE, "b22More").label, "Arrange: cast bar and focus frame (reload)")
+    eq(optRow(PE, "b22More"), nil)
+    local row
+    for _, r in ipairs(PE.Batch.ROWS) do if r.key == "b22More" then row = r end end
+    eq({ row.label, row.reload }, { "Arrange: cast bar and focus frame", true })
 end)
 
 ---------------------------------------------------------------------------
@@ -5848,8 +5844,11 @@ end)
 
 test("0.22.0 menu: the row is a batch row that asks for a reload", function()
     local _, PE = MN.client()
-    check(optRow(PE, "b22Menu") ~= nil, "no row")
-    eq(optRow(PE, "b22Menu").label:sub(-9), " (reload)")
+    eq(optRow(PE, "b22Menu"), nil) -- 0.26.0: built in, no row in the window
+    local row
+    for _, r in ipairs(PE.Batch.ROWS) do if r.key == "b22Menu" then row = r end end
+    check(row ~= nil, "no row")
+    eq(row.reload, true)
 end)
 
 ---------------------------------------------------------------------------
@@ -6563,7 +6562,9 @@ test("0.22.0 panels: at 110% and 120% the slim bars, the pictures and the timers
     end
     -- The row asks for a reload.
     local _, PE = layoutClient({}, 3)
-    eq(optRow(PE, "b22Panels").label, "Large spell panels, whole (reload)")
+    local row
+    for _, r in ipairs(PE.Batch.ROWS) do if r.key == "b22Panels" then row = r end end
+    eq({ row.label, row.reload }, { "Large spell panels, whole", true })
 end)
 
 test("0.22.0 panels: the row turned while the timers are placed writes them again and asks for the reload", function()
@@ -6980,8 +6981,6 @@ test("timers 0.23: the row Off still puts everything back", function()
     local Never = TM.plan({ b22Timers = 0 })
     local o = TM.opts(100, 0)
     choose(c, PE, "b22Timers", 1)
-    choose(c, PE, "b22BarsSide", 1)
-    choose(c, PE, "b22BarsSide", 0)
     choose(c, PE, "b22Timers", 0)
     eq(ours(c), before, "the layout with the row Off")
     eq(m.opts.b22TimersBefore, nil)
@@ -8004,13 +8003,11 @@ test("0.25 timers: Turn all on writes the timers by side once, and Turn all off 
     eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Turn all off: one write")
     eq({ B25.essential(c) }, { "BOTTOMRIGHT", 291, 35 }, "put back")
     eq(PE.db.options.ctrlLayout.b22Wrote.bySide, nil, "the record")
-    -- The 0.25.0 Turn all on row with Text at 16 already On: 187 up.
+    -- Every 0.25.0 row turned on at once with Text at 16 already On: 187 up. (0.26.0: the "Turn
+    -- all on" row is gone; PE.Batch.SetAll is what it called.)
     local c2, PE2 = B25.timersClient({ b25Text = 1 })
-    local mod = PE2:GetModule("ctrlLayout")
-    local row
-    for _, o in ipairs(mod.options) do if o.label == "Everything in 0.25.0" then row = o end end
     saves = #c2:callsTo("C_EditMode.SaveLayouts")
-    PE2:Safe("ctrlLayout", row.buttons[1].action, mod)
+    PE2.Batch.SetAll(true, PE2.Batch.ROWS25)
     c2:advance(0.1)
     eq(#c2:callsTo("C_EditMode.SaveLayouts") - saves, 1, "Turn all on with Text at 16 On: one write")
     point, x, y = B25.essential(c2)
@@ -8028,7 +8025,8 @@ test("0.25 debuffs: the mode row writes the large icons one row up for On and ba
     local row
     for _, o in ipairs(mod.options) do if o.key == "debuffMode" then row = o end end
     check(row ~= nil, "no row debuffMode")
-    check(type(row.shown) == "function" and row.shown(mod) == true, "the row is shown while Your debuffs is On")
+    eq(row.shown, nil, "0.26.0: the row is always drawn, b25Debuffs is built in")
+    eq(row.label, "Your debuffs")
     local function choose(v)
         mod.opts.debuffMode = v
         PE:Safe("ctrlLayout", row.OnChange, mod, v)
@@ -8053,9 +8051,8 @@ test("0.25 debuffs: the mode row writes the large icons one row up for On and ba
     choose(0)
     eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 2, "On then Auto: one write each")
     eq(select(3, B25.essential(c)), 176)
-    -- Hidden with Your debuffs Off; and a saved On with the row Off raises nothing.
+    -- A saved On with the row b25Debuffs Off (a test's value now) raises nothing.
     PE.db.options.ctrlLayout.b25Debuffs = 0
-    check(row.shown(mod) == false, "the row is hidden while Your debuffs is Off")
     eq(PE.LayoutPlan.DebuffMode({ debuffMode = 1 }), 0, "Your debuffs Off: Auto")
     eq(#PE.errors, 0)
 end)
@@ -8555,12 +8552,12 @@ test("raid: in a raid the reminder hides; with the row's setting Under, it sits 
         B25.nearRect(r["raid corner"], { B25.LEFT + 7, 573, B25.LEFT + 383, 761 }, what .. "raid corner")
         eq(r["hint box"], nil, what .. "no hint box")
         check(r["round button"][4] <= 573 + 1e-9, what .. "the PE button reaches into the raid frames")
-        -- The setting row, shown only with the row On.
+        -- The setting row (0.26.0: under More settings, no longer tied to the row b25Raid).
         local row = optRow(PE, "raidHints")
         check(row ~= nil, "no row raidHints")
         eq(row.label, "Controls reminder in a raid")
         eq(row.choices, { { value = 0, label = "Off" }, { value = 1, label = "Under the raid frames" } })
-        eq(row.shown(mod), true)
+        eq(row.shown(mod), false, "drawn while More settings is closed")
         eq(mod.opts.raidHints, 0, "the default is Off")
         eq(Plan.DEFAULTS.raidHints, 0)
         -- Under the raid frames: shown, 192 lower (the corner's 188 and 4), and the PE button under it.
@@ -8747,13 +8744,13 @@ test("map size: the row steps 50 to 200 by 10 and starts at the look's size", fu
     local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
     local row = optRow(PE, "mapSize")
     check(row ~= nil, "no row mapSize")
-    eq(row.label, "Map size, in percent") -- the batch row is "Map size": a second row of that name would read as a duplicate
+    eq(row.label, "Map size") -- 0.26.0: the batch row of that name has no row any more
     eq({ row.number.min, row.number.max, row.number.step, row.number.suffix }, { 50, 200, 10, "%" })
     eq(row.number.min, Plan.B25.map.min)
     eq(row.number.max, Plan.B25.map.max)
     eq(row.number.step, Plan.B25.map.step)
     eq(Plan.DEFAULTS.mapSize, nil, "values above 2 stay out of Plan.DEFAULTS")
-    eq(row.shown(mod), true, "shown while Map size is On")
+    eq(row.shown, nil, "0.26.0: always drawn, b25Map is built in")
     -- Starts at the look's own size: round 70, square 100.
     eq(row.number.default(mod), 70, "round")
     eq(Plan.MapSize(mod.opts), 70)
@@ -8766,9 +8763,8 @@ test("map size: the row steps 50 to 200 by 10 and starts at the look's size", fu
         eq(Plan.MapSize({ mapSize = bad, mapLook = 1 }), 100, "unusable " .. tostring(bad))
         eq(Plan.MapSize({ mapSize = bad, mapLook = 0 }), 70, "unusable " .. tostring(bad))
     end
-    -- Off: the row is hidden and the size is the look's own, as 0.24.0.
+    -- Off (a test's value now): the size is the look's own, as 0.24.0.
     PE.db.options.ctrlLayout.b25Map = 0
-    eq(row.shown(mod), false, "hidden while Map size is Off")
     eq(Plan.MapSize({ mapSize = 150 }), nil, "no size while the row is Off")
     c:assertClean()
 end)

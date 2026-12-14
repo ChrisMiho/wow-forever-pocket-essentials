@@ -360,7 +360,7 @@ test("chat: others' errors give one chat line per session", function()
     c:otherError("OtherAddon", "Interface/AddOns/OtherAddon/Main.lua:2: two")
     local lines = T.chatLines(c)
     eq(#lines, 1)
-    check(lines[1]:find("ExampleAddon", 1, true) and lines[1]:find("Settings > Errors", 1, true), lines[1])
+    check(lines[1]:find("ExampleAddon", 1, true) and lines[1]:find("Settings > Help", 1, true), lines[1])
 end)
 
 -- Spec 0.15.0 A6: the line reads as a sentence for a macro and for an unknown source.
@@ -369,14 +369,14 @@ test("chat: a macro's error and one from nowhere readable each give a plain sent
     c:luaError("[string \"/run x()\"]:1: attempt to call a nil value")
     local lines = T.chatLines(c)
     eq(#lines, 1)
-    check(lines[1]:find("An error from a macro or script was caught. See Settings > Errors.", 1, true), lines[1])
+    check(lines[1]:find("An error from a macro or script was caught. See Settings > Help.", 1, true), lines[1])
     local c2 = on()
     local msg, stack = "a hidden message", "a hidden stack"
     c2.world.secrets[msg], c2.world.secrets[stack] = true, true
     c2:luaError(msg, stack)
     lines = T.chatLines(c2)
     eq(#lines, 1)
-    check(lines[1]:find("An error was caught. See Settings > Errors.", 1, true), lines[1])
+    check(lines[1]:find("An error was caught. See Settings > Help.", 1, true), lines[1])
     check(not lines[1]:find("Unknown", 1, true), lines[1])
 end)
 
@@ -456,7 +456,7 @@ test("viewer: the filter row, one error per page newest first, Previous, Next, t
     eq(countText(c), "1 of 3")
     -- The badge counts everything listed.
     local badge
-    walkAll(c, settingsPanel(c), function(w) if w.peTabId == "errors" then badge = w.peCount end end)
+    walkAll(c, settingsPanel(c), function(w) if w.peTabId == "help" then badge = w.peCount end end)
     eq(badge:GetText(), "3")
     c:click(shownButtons(c, "Clear all")[1])
     c:advance(0.2)
@@ -557,9 +557,12 @@ test("viewer: d-pad reaches Clear all from the first error", function()
     local n = 0
     repeat key("RIGHT"); n = n + 1 until panel.peNavFocus == nextButton or n > 80
     eq(countText(c), "1 of 3")
-    -- Down leaves the row for Close; Left from Close comes back to Clear all.
-    key("DOWN")
+    -- Down leaves the row for Close (0.26.0: by way of the Help page's two scroll tabs); Left
+    -- from Close comes back to Clear all.
+    n = 0
+    repeat key("DOWN"); n = n + 1 until panel.peNavFocus == panel.closeButton or n > 3
     check(panel.peNavFocus == panel.closeButton, "Down from Next did not reach Close")
+    eq(n, 3, "the scroll tabs are not on the way")
     key("LEFT")
     eq(T.labelOf(panel.peNavFocus), "Clear all", "Left from Close did not reach Clear all")
     eq(countText(c), "1 of 3", "the viewer moved on the way to Clear all")
@@ -569,8 +572,10 @@ test("viewer: d-pad reaches Clear all from the first error", function()
     c:assertClean("clear from first")
 end)
 
--- Spec "No scroll bar": the Errors page fits at every button size.
-test("viewer: the Errors page fits with no scroll bar at Small, Medium and Large", function()
+-- Spec "No scroll bar" (0.15.0): the Errors page fitted at every button size. 0.26.0: the viewer is
+-- the last card of the Help tab, under the Debug log card, so the page scrolls; the viewer's card
+-- itself is still never taller than the window, and its buttons still fit.
+test("viewer: the viewer's card is never taller than the window at Small, Medium and Large", function()
     for _, size in ipairs({ "small", "medium", "large" }) do
         for _, case in ipairs({ "on", "off", "aside" }) do
             local c, PE = T.new({
@@ -586,15 +591,19 @@ test("viewer: the Errors page fits with no scroll bar at Small, Medium and Large
             openErrors(c, PE)
             local area = settingsPanel(c).peNavArea
             local where = size .. ", " .. case
-            check(not area.upButton:IsShown(), where .. ": a scroll bar")
-            eq(area:GetRange(), 0, where .. ": the page is longer than the window")
             check(shownButtons(c, "Clear all")[1], where .. ": no Clear all")
-            -- Nothing on the page reaches below the window.
-            local _, _, _, areaBottom = c._rect(area)
+            -- From the top of the viewer's card (its filter row, or its dim line while Catch all
+            -- errors is off) to the bottom of its buttons: no more than the window shows at once.
+            local first = shownButtons(c, "All")[1] or shownTexts(c, "Only Pocket Essentials' own errors are listed while this is off.")[1]
+            check(first, where .. ": no first line of the viewer")
+            local _, _, cardTop = c._rect(first)
             for _, label in ipairs({ "< Previous", "Next >", "Clear all" }) do
                 local _, _, _, b = c._rect(shownButtons(c, label)[1])
-                check(b >= areaBottom - 0.5, where .. ": " .. label .. " is below the window")
+                check(cardTop - b <= area.viewHeight + 0.5, where .. ": " .. label .. " is more than a window below the card's top")
             end
+            -- The message and the stack keep their lines (3 and up to 6): the cards above do not squeeze them.
+            local msg = shownTexts(c, "a very long message", true)[1] or shownTexts(c, "our long message", true)[1]
+            check(msg and c._state(msg).maxLines == 3, where .. ": the message is not three lines")
             -- Every page button's label fits its button.
             for _, label in ipairs({ "< Previous", "Next >", "Clear all" }) do
                 local btn = shownButtons(c, label)[1]
@@ -724,7 +733,7 @@ test("debug tab: the switch is centred on the card's header", function()
 end)
 
 -- 0.15.0 (B7): two gaps between the Errors page's cards, as on every other tab.
-test("errors tab: two gaps between the Catch all errors card and the viewer", function()
+test("errors tab: two gaps between the cards of the Help page", function()
     local c, PE = on()
     openErrors(c, PE)
     local M = PE.UI:Metrics()
@@ -740,9 +749,11 @@ test("errors tab: two gaps between the Catch all errors card and the viewer", fu
         end
     end
     table.sort(fills, function(a, b) return a.top > b.top end)
-    eq(#fills, 2, "cards on the Errors page")
-    local gap = fills[1].bottom - fills[2].top
-    check(near(gap, 2 * M.gap), "the gap between the cards is " .. gap .. ", not " .. 2 * M.gap)
+    eq(#fills, 3, "cards on the Help page") -- 0.26.0: Catch all errors, the Debug log, the viewer
+    for i = 1, 2 do
+        local gap = fills[i].bottom - fills[i + 1].top
+        check(near(gap, 2 * M.gap), "the gap under card " .. i .. " is " .. gap .. ", not " .. 2 * M.gap)
+    end
     c:assertClean("errors gaps")
 end)
 

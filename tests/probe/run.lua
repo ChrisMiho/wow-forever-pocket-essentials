@@ -4990,7 +4990,8 @@ test("probe: Stop and Fight stay clear of every piece while the controller layou
     for _, size in ipairs(Plan.PANEL_SIZES) do
         local point, hx, hy = Plan.HubSpot(size)
         eq(point, "BOTTOMLEFT")
-        local rects = Plan.Rects({ panelSize = size })
+        -- slim = 0: the spots Plan.HubSpot(size) goes with (0.26.0: Slim bars are On when not said).
+        local rects = Plan.Rects({ panelSize = size, slim = 0 })
         local c = newPerf({ screen = { SW, SH }, setup = function(cl)
             standIn(cl, size, true)
             cl.hub:ClearAllPoints()

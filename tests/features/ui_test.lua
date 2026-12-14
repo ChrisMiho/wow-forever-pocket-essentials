@@ -201,15 +201,17 @@ end
 
 local function near(a, b, eps) return math.abs(a - b) < (eps or 0.01) end
 
-test("tabs: ten tabs in the spec's order, each holding the spec's helpers", function()
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C5): eight tabs. Quest icons and Quest arrow are one
+-- tab, Controller reads Screen layout, Errors and Debug log are Help.
+test("tabs: eight tabs in the spec's order, each holding the spec's helpers", function()
     local c, PE = T.new({})
     local got = {}
     for _, t in ipairs(PE.SETTINGS_TABS) do
         got[#got + 1] = t.id .. "=" .. t.label .. "=" .. table.concat(t.features or {}, ",")
     end
-    eq(got, { "questIcons=Quest icons=questIcons", "questArrow=Quest arrow=questArrow", "bags=Bags=bagWindow,bags",
-        "vendors=Vendors=sellJunk,repair", "chat=Chat=chat", "controller=Controller=ctrlLayout", "gameFixes=Game fixes=menuBg,sparkles", "general=General=",
-        "errors=Errors=", "debug=Debug log=" })
+    eq(got, { "quests=Quests=questIcons,questArrow", "bags=Bags=bagWindow,bags",
+        "vendors=Vendors=sellJunk,repair", "chat=Chat=chat", "controller=Screen layout=ctrlLayout", "gameFixes=Game fixes=menuBg,sparkles", "general=General=",
+        "help=Help=" })
     openSettings(c, PE)
     for _, t in ipairs(PE.SETTINGS_TABS) do
         local b = tabButton(c, t.id)
@@ -220,7 +222,7 @@ test("tabs: ten tabs in the spec's order, each holding the spec's helpers", func
     c:assertClean("tabs")
 end)
 
-test("tabs: all ten fit the window at every button size, stacked one border apart, never taller than a button", function()
+test("tabs: all eight fit the window at every button size, stacked one border apart, never taller than a button", function()
     for _, size in ipairs({ "small", "medium", "large" }) do
         local c, PE = T.new({})
         PE:SetUISetting("size", size)
@@ -233,15 +235,16 @@ test("tabs: all ten fit the window at every button size, stacked one border apar
             local b = tabButton(c, t.id)
             local _, _, top, bottom = c._rect(b)
             check(top - bottom <= M.button + 0.01, size .. ": a tab is taller than a button")
-            -- Spec 2026-11-20-error-catcher-and-probe-panel, Part 2: min(button, (contentHeight - 9 border) / 10).
-            check(near(top - bottom, math.min(M.button, (contentTop - contentBottom - 9 * M.border) / 10)),
-                size .. ": tab height is not min(button, (content - 9 borders) / 10)")
+            -- Spec 2026-11-20-error-catcher-and-probe-panel, Part 2, with 0.26.0's eight tabs:
+            -- min(button, (contentHeight - 7 border) / 8).
+            check(near(top - bottom, math.min(M.button, (contentTop - contentBottom - 7 * M.border) / 8)),
+                size .. ": tab height is not min(button, (content - 7 borders) / 8)")
             check(bottom >= contentBottom - 0.01, size .. ": tab " .. t.id .. " is below the window")
             check(near(b:GetWidth(), M.button * 5), size .. ": tabs are not five buttons wide")
             if prevBottom then check(near(prevBottom - top, M.border), size .. ": tabs are not one border apart") end
             prevBottom = bottom
         end
-        local _, _, firstTop = c._rect(tabButton(c, "questIcons"))
+        local _, _, firstTop = c._rect(tabButton(c, "quests"))
         check(near(firstTop, contentTop), size .. ": the tabs do not start at the top of the content")
         c:assertClean("tabs at " .. size)
     end
@@ -250,11 +253,11 @@ end)
 test("tabs: the chosen tab is gold with its bar, a tap shows only that tab's cards, and it is remembered", function()
     local c, PE = T.new({})
     openSettings(c, PE)
-    eq(PE:SettingsPage(), "questIcons")
-    eq(tabButton(c, "questIcons").peStyle, "tabOn")
+    eq(PE:SettingsPage(), "quests")
+    eq(tabButton(c, "quests").peStyle, "tabOn")
     eq(tabButton(c, "bags").peStyle, "tabItem")
-    check(tabButton(c, "questIcons").peBar:IsShown() and not tabButton(c, "bags").peBar:IsShown(), "the gold bar is wrong")
-    check(shownText(c, "Quest icons"), "the Quest icons card is not on the first tab")
+    check(tabButton(c, "quests").peBar:IsShown() and not tabButton(c, "bags").peBar:IsShown(), "the gold bar is wrong")
+    check(shownText(c, "Quest icons") and shownText(c, "Quest arrow"), "the first tab does not hold both quest cards")
     c:click(tabButton(c, "bags"))
     c:advance(0.2)
     check(shownText(c, PE:GetModule("bagWindow").label) and shownText(c, PE:GetModule("bags").label),
@@ -284,14 +287,14 @@ test("tabs: a feature tab's dot is green while any of its helpers is on, grey ot
     eq(tabButton(c, "bags").peDotOn, true)
 end)
 
-test("tabs: the Errors tab has a red badge with the count only while there are errors", function()
+test("tabs: the Help tab has a red badge with the count only while there are errors", function()
     local c, PE = T.new({})
     openSettings(c, PE)
-    check(not tabButton(c, "errors").peCount:IsShown(), "a badge with no errors")
+    check(not tabButton(c, "help").peCount:IsShown(), "a badge with no errors")
     PE:LogError("probe", "one")
     PE:LogError("probe", "two")
     c:advance(0.2)
-    local b = tabButton(c, "errors")
+    local b = tabButton(c, "help")
     check(b.peCount:IsShown() and b.peCount:GetText() == tostring(#PE.errors), "no badge with the count")
     check(b.peBadgeDisc.texture:IsShown(), "no red disc")
     PE:ClearErrors()
@@ -529,22 +532,23 @@ test("general: Size of all buttons and Round button colour are segmented choices
     eq(PE.db.ui.hubColor, "horde")
 end)
 
-test("errors: the Errors tab holds the catcher and the viewer; the debug card is on its own tab", function()
+-- 0.26.0: one Help tab; the old ids "errors" and "debug" open it.
+test("errors: the Help tab holds the catcher, the debug card and the viewer", function()
     local c, PE = T.new({})
-    openSettings(c, PE, "errors")
-    check(shownText(c, "Catch all errors") and switchOf(c, "errors"), "no Catch all errors card")
-    check(not shownText(c, "Save the log (reloads)") and not shownText(c, "Empty the log"), "the debug card is on the Errors tab")
-    check(shownText(c, "No errors recorded."), "no empty line")
+    for _, id in ipairs({ "errors", "debug", "help" }) do
+        openSettings(c, PE, id)
+        eq(PE:SettingsPage(), "help", id)
+        check(shownText(c, "Catch all errors") and switchOf(c, "errors"), id .. ": no Catch all errors card")
+        check(shownText(c, "Debug log"), id .. ": no Debug log card")
+        check(shownText(c, "Save the log (reloads)") and shownText(c, "Empty the log"), id .. ": a debug row is missing")
+        check(shownButtons(c, "Save")[1] and shownButtons(c, "Empty")[1], id .. ": a debug button is missing")
+        check(shownText(c, "No errors recorded."), id .. ": no empty line")
+    end
     PE:LogError("probe", "boom")
     c:advance(0.2)
     check(shownText(c, "boom"), "the error is not listed")
-    openSettings(c, PE, "debug")
-    check(shownText(c, "Debug log"), "no Debug log card")
-    check(shownText(c, "Save the log (reloads)") and shownText(c, "Empty the log"), "a debug row is missing")
-    check(shownButtons(c, "Save")[1] and shownButtons(c, "Empty")[1], "a debug button is missing")
-    check(not shownText(c, "Catch all errors"), "the catcher is on the Debug log tab")
     PE:ClearErrors()
-    c:assertClean("errors and debug tabs")
+    c:assertClean("help tab")
 end)
 
 test("icon key: an Icon key row opens the key page; Back returns to the Quest icons tab", function()
@@ -553,7 +557,7 @@ test("icon key: an Icon key row opens the key page; Back returns to the Quest ic
     check(shownText(c, "Icon key"), "no Icon key row")
     c:click(shownButtons(c, "Open")[1])
     c:advance(0.5)
-    eq({ PE:SettingsPage() }, { "questIcons", "key" })
+    eq({ PE:SettingsPage() }, { "quests", "key" })
     eq(settingsPanel(c).peTitle:GetText(), "Pocket Essentials")
     local back = shownButtons(c, "Back")[1]
     check(back and near(back:GetWidth(), PE.UI:Metrics().button * 3), "no Back button three buttons wide")
@@ -574,7 +578,7 @@ test("icon key: an Icon key row opens the key page; Back returns to the Quest ic
     end
     c:click(back)
     c:advance(0.5)
-    eq({ PE:SettingsPage() }, { "questIcons", "main" })
+    eq({ PE:SettingsPage() }, { "quests", "main" })
     check(shownText(c, "Icon key"), "Back did not return to the tab")
     c:assertClean("icon key")
 end)
@@ -1260,7 +1264,7 @@ test("nav: touch off, Down on a tab moves to the next tab and does not scroll a 
     check(area and area:GetRange() > 100, "the long page does not scroll")
     dpadKey(c, "DOWN")
     local first = panel.peNavFocus
-    check(first and first.peTabId == "questIcons", "the first press did not land on the chosen tab")
+    check(first and first.peTabId == "quests", "the first press did not land on the chosen tab")
     dpadKey(c, "UP")
     check(panel.peNavFocus and panel.peNavFocus.peTabId and panel.peNavFocus ~= first, "Up on a tab did not move to another tab")
     eq(area.offset, 0, "Up on a tab paged the list")
@@ -1278,7 +1282,7 @@ test("tabs: the Errors badge is round for one digit and grows into a pill for a 
     PE:LogError("probe", "one problem", "stack")
     openSettings(c, PE, "general")
     local M = PE.UI:Metrics()
-    local tab = tabButton(c, "errors")
+    local tab = tabButton(c, "help")
     local d = M.smallFontSize * 1.3
     local l, r, t, b = c._rect(tab.peDotAnchor)
     check(near(r - l, d) and near(t - b, d), "one error: the badge is not a round dot " .. (r - l))
@@ -1526,13 +1530,15 @@ end)
 -- 0.23.0: the row b22Arrows reaches the settings window too. The three
 -- bareArea tests above are kept: they still test the area itself.
 test("arrows 0.23: settings, controller player, row On, a long tab shows the arrows and the D-pad reaches them", function()
-    local c, PE = T.new({})
+    local c, PE = T.new({ quest = true, on = { "questIcons", "questArrow" } })
     PE:SetUISetting("touch", false)
     rowOn(PE, "b22Arrows")
-    openSettings(c, PE, "controller")
+    -- 0.26.0: the Controller tab was the long one; Screen layout is short now, so the Quests tab
+    -- with both helpers on is used.
+    openSettings(c, PE, "quests")
     local panel = settingsPanel(c)
     local area = panel.peNavArea
-    check(area.upButton:IsShown() and area:GetRange() > 0, "no arrows on the long Controller tab")
+    check(area.upButton:IsShown() and area:GetRange() > 0, "no arrows on the long Quests tab")
     dpadKey(c, "DOWN")    -- onto the chosen tab
     dpadKey(c, "RIGHT")   -- into the page
     for _ = 1, 400 do
@@ -1544,10 +1550,11 @@ test("arrows 0.23: settings, controller player, row On, a long tab shows the arr
 end)
 
 test("arrows 0.23: settings, controller player, row Off, no arrows (0.21.0)", function()
-    local c, PE = T.new({})
+    local c, PE = T.new({ quest = true, on = { "questIcons", "questArrow" } })
     PE:SetUISetting("touch", false)
-    openSettings(c, PE, "controller")
+    openSettings(c, PE, "quests")
     local area = settingsPanel(c).peNavArea
+    check(area:GetRange() > 0, "the Quests tab is not a long one")
     check(not area.upButton:IsShown() and not area.downButton:IsShown(), "arrows with the row Off")
     c:assertClean("arrows settings off")
 end)

@@ -311,16 +311,16 @@ local function settingsShown(c)
 end
 
 -- Core.lua SlashCommand lines 812-823.
-test("core: /pe errors opens the settings on the errors page", function()
+test("core: /pe errors opens the settings on the Help page", function()
     local c, PE = T.new({})
     local asked = {}
     local open = PE.OpenSettings
     PE.OpenSettings = function(self, which) asked[#asked + 1] = which or "main" return open(self, which) end
     c.env.SlashCmdList.POCKETESSENTIALS("errors")
-    eq(asked, { "errors" })
+    eq(asked, { "help" })
     check(settingsShown(c), "the settings window did not open")
     c.env.SlashCmdList.POCKETESSENTIALS("  ERRORS ")   -- spaces and capitals are ignored
-    eq(asked, { "errors", "errors" })
+    eq(asked, { "help", "help" })
 end)
 
 test("core: bare /pe, and /pe with an unknown word, toggle the settings window", function()
@@ -530,8 +530,8 @@ test("debug: off on first install, and nothing is stored while off", function()
 end)
 
 -- Spec "What it does": "a timestamped line for each thing"; Core.lua PE:Debug builds
--- "HH:MM:SS.mmm key: text"; SetDebug writes the "switched on" header first, then (0.22.0) the
--- batch rows' line, as at login.
+-- "HH:MM:SS.mmm key: text"; SetDebug writes the "switched on" header first, then (0.26.0) the
+-- one "layout settings:" line, as at login.
 test("debug: while on, lines are stored in order as HH:MM:SS.mmm key: text", function()
     local c, PE = T.new({})
     PE:SetDebug(true)
@@ -540,18 +540,16 @@ test("debug: while on, lines are stored in order as HH:MM:SS.mmm key: text", fun
     PE:Debug("probe", "first")
     PE:Debug("probe", "second")
     local lines = debugOf(c).lines
-    eq(#lines, 7)
-    eq(PE:DebugCount(), 7)
-    eq(debugOf(c).next, 8)
+    eq(#lines, 4)
+    eq(PE:DebugCount(), 4)
+    eq(debugOf(c).next, 5)
     check(lines[1]:find(LINE .. "core: %-%-%-%- debug log switched on %-%-%-%- "), "no header line: " .. lines[1])
     check(lines[1]:find("addon=0.0.0-test", 1, true), "the header does not give the addon version: " .. lines[1])
     check(lines[1]:find("features=none", 1, true), "the header does not list the features on: " .. lines[1])
-    check(lines[2]:find(LINE .. "core: batch: 0%.22%.0 rows: "), "no batch rows line: " .. lines[2])
-    check(lines[3]:find(LINE .. "core: batch: 0%.23%.0 rows: "), "no 0.23.0 batch rows line: " .. lines[3])
-    check(lines[4]:find(LINE .. "core: batch: 0%.24%.0 rows: .*b24StepAside=off$"), "no whole 0.24.0 batch rows line: " .. lines[4])
-    check(lines[5]:find(LINE .. "core: batch: 0%.25%.0 rows: .*b25ChatFight=off$"), "no whole 0.25.0 batch rows line: " .. lines[5])
-    check(lines[6]:find(LINE .. "probe: first$"), "unexpected line: " .. lines[6])
-    check(lines[7]:find(LINE .. "probe: second$"), "unexpected line: " .. lines[7])
+    check(lines[2]:find(LINE .. "core: layout settings: slim=%d map=%a+ size=%d+ panels=%d+ team=%a+ quests=%a+ debuffs=%a+ timers=%a+ aside=%a+$"),
+        "no layout settings line: " .. lines[2])
+    check(lines[3]:find(LINE .. "probe: first$"), "unexpected line: " .. lines[3])
+    check(lines[4]:find(LINE .. "probe: second$"), "unexpected line: " .. lines[4])
 end)
 
 -- Spec "Size": "each cut at 200 characters" (Core.lua DEBUG_LINE_MAX).
@@ -560,10 +558,10 @@ test("debug: a line is cut at 200 characters", function()
     PE:SetDebug(true)
     PE:Debug("probe", string.rep("x", 500))
     PE:Debug("probe", "short")
-    local lines = debugOf(c).lines -- the header and the four batch rows' lines first
-    eq(#lines[6], 200)
-    check(lines[6]:find(LINE .. "probe: x+$"), "the cut line lost its start: " .. lines[6]:sub(1, 40))
-    check(#lines[7] < 200, "a short line was padded")
+    local lines = debugOf(c).lines -- the header and the layout settings line first
+    eq(#lines[3], 200)
+    check(lines[3]:find(LINE .. "probe: x+$"), "the cut line lost its start: " .. lines[3]:sub(1, 40))
+    check(#lines[4] < 200, "a short line was padded")
 end)
 
 -- 0.16.4 (spec 2026-11-24-0.16.4-cleanup.md, 8): 6,000 lines, a plain list oldest first. When
@@ -589,24 +587,24 @@ test("debug 0.16.4: the cap is 6,000 and the log is a plain list, next one past 
     PE:SetDebug(true)
     for i = 1, 5 do PE:Debug("probe", "line " .. i) end
     local store = debugOf(c)
-    eq(#store.lines, 10) -- the header and the four batch rows' lines, then the five
-    eq(store.next, 11)
+    eq(#store.lines, 7) -- the header and the layout settings line, then the five
+    eq(store.next, 8)
 end)
 
 test("debug 0.16.4: when full, each session's start, the marks, the snapshots and the newest lines stay; the middle goes and the log says so", function()
     local lines = {}
-    -- CAP - 6: switching the log on writes five lines (the header and the four batch rows' lines).
-    for i = 1, CAP - 6 do lines[i] = stamped(i, "probe", "old " .. i) end
+    -- CAP - 3: switching the log on writes two lines (the header and the layout settings line).
+    for i = 1, CAP - 3 do lines[i] = stamped(i, "probe", "old " .. i) end
     lines[1] = stamped(1, "core", SESSION .. " one")
     lines[500] = stamped(500, "mark", "==== section 1 ====")
     lines[700] = stamped(700, "snapshot", "==== snapshot 1 ====")
     lines[701] = stamped(701, "snapshot", "piece: map shown")
     lines[1000] = stamped(1000, "core", SESSION .. " two")
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 5 }
+    db.debug = { on = false, lines = lines, next = CAP - 2 }
     local c, PE = T.new({ saved = db })
-    eq(PE:DebugCount(), CAP - 6)
-    PE:SetDebug(true)                      -- lines CAP - 5 to CAP - 1: a session start of its own
+    eq(PE:DebugCount(), CAP - 3)
+    PE:SetDebug(true)                      -- lines CAP - 2 and CAP - 1: a session start of its own
     PE:Debug("probe", "the line that fills it")
     local store = debugOf(c)
     local got = store.lines
@@ -627,12 +625,9 @@ test("debug 0.16.4: when full, each session's start, the marks, the snapshots an
     -- The newest 3,000 lines are untouched and in order; the last is the newest.
     local n = #got
     check(got[n]:find("probe: the line that fills it", 1, true), "the newest line is not last: " .. got[n])
-    check(got[n - 1]:find("batch: 0.25.0 rows: ", 1, true), "the 0.25.0 batch rows' line before it is gone")
-    check(got[n - 2]:find("batch: 0.24.0 rows: ", 1, true), "the 0.24.0 batch rows' line before it is gone")
-    check(got[n - 3]:find("batch: 0.23.0 rows: ", 1, true), "the 0.23.0 batch rows' line before it is gone")
-    check(got[n - 4]:find("batch: 0.22.0 rows: ", 1, true), "the batch rows' line before it is gone")
-    check(got[n - 5]:find("debug log switched on", 1, true), "the line before it is gone")
-    for back = 6, TAIL - 1 do
+    check(got[n - 1]:find("core: layout settings: ", 1, true), "the layout settings line before it is gone")
+    check(got[n - 2]:find("debug log switched on", 1, true), "the line before it is gone")
+    for back = 3, TAIL - 1 do
         local want = lines[CAP - back]
         if got[n - back] ~= want then error("the newest part is out of order " .. back .. " from the end: " .. tostring(got[n - back])) end
     end
@@ -645,10 +640,10 @@ end)
 
 test("debug 0.16.4: a second fill adds the earlier note's count to the new one", function()
     local lines = {}
-    for i = 1, CAP - 6 do lines[i] = stamped(i, "probe", "old " .. i) end -- five lines from switching on
+    for i = 1, CAP - 3 do lines[i] = stamped(i, "probe", "old " .. i) end -- two lines from switching on
     lines[1] = stamped(1, "core", SESSION)
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 5 }
+    db.debug = { on = false, lines = lines, next = CAP - 2 }
     local c, PE = T.new({ saved = db })
     PE:SetDebug(true)
     PE:Debug("probe", "fills it")
@@ -679,11 +674,11 @@ end)
 test("debug 0.16.4: with many sessions the oldest starts go too, and a note says so first", function()
     local lines = {}
     local per = 70 -- 43 sessions in the older half: more starts than its share holds
-    for i = 1, CAP - 6 do -- five lines from switching on
+    for i = 1, CAP - 3 do -- two lines from switching on
         lines[i] = (i % per == 1) and stamped(i, "core", SESSION .. " s" .. math.ceil(i / per)) or stamped(i, "probe", "old " .. i)
     end
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 5 }
+    db.debug = { on = false, lines = lines, next = CAP - 2 }
     local c, PE = T.new({ saved = db })
     PE:SetDebug(true)
     PE:Debug("probe", "fills it")
@@ -998,7 +993,7 @@ test("debug: fights are written only while on, and PLAYER_REGEN_DISABLED is not 
     local got = {}
     for _, line in ipairs(debugOf(c).lines) do
         local text = line:match(LINE .. "core: (.+)$")
-        if text and not text:find("^%-%-%-%-") and not text:find("^batch: ") then got[#got + 1] = text end
+        if text and not text:find("^%-%-%-%-") and not text:find("^layout settings: ") then got[#got + 1] = text end
     end
     eq(got, { "fight started", "held for after the fight: probe:job", "fight ended", "fight over, running: probe:job" })
     PE:SetDebug(false)
@@ -1011,8 +1006,8 @@ test("debug: fights are written only while on, and PLAYER_REGEN_DISABLED is not 
 end)
 
 ---------------------------------------------------------------------------
--- The debug log on Settings > Debug log (its own tab since spec
--- 2026-11-20-error-catcher-and-probe-panel, Part 2; the card is unchanged)
+-- The debug log on Settings > Help (0.26.0: the Help tab, with the error viewer under it; it had
+-- its own tab since spec 2026-11-20-error-catcher-and-probe-panel, Part 2; the card is unchanged)
 ---------------------------------------------------------------------------
 
 local function debugPage(c, PE, tab)
@@ -1038,6 +1033,24 @@ local function pageOf(c, top)
     return buttons, texts
 end
 
+-- 0.26.0: the Debug log's switch on the Help page. Catch all errors' card above it has a switch
+-- too, so it is the lowest button that reads On or Off.
+local function debugSwitch(c, top)
+    local found, lowest
+    local function walk(w)
+        local st = c._state(w)
+        local label = st.type == "Button" and w:IsVisible() and T.labelOf(w)
+        if label == "On" or label == "Off" then
+            local _, _, t = c._rect(w)
+            if lowest == nil or t < lowest then found, lowest = w, t end
+        end
+        for _, child in ipairs(st.children) do walk(child) end
+        if st.scrollChild then walk(st.scrollChild) end
+    end
+    walk(top)
+    return found
+end
+
 local function hasText(texts, text)
     for _, t in ipairs(texts) do
         if t:find(text, 1, true) then return true end
@@ -1045,13 +1058,14 @@ local function hasText(texts, text)
     return false
 end
 
--- Spec "What it does": "A Debug log switch on Settings > Errors, off by default"; "Next to the
+-- Spec "What it does": "A Debug log switch on Settings > Help, off by default"; "Next to the
 -- switch: how many lines are held, a Save log now button ... and a Clear log button".
-test("debug: the Debug log tab has the switch (off), the line count, Save and Empty", function()
+test("debug: the Help tab's Debug log card has the switch (off), the line count, Save and Empty", function()
     local c, PE = T.new({})
     local panel = debugPage(c, PE)
     local buttons, texts = pageOf(c, panel)
-    check(buttons["Off"], "no Off switch on the Debug log page")
+    eq({ PE:SettingsPage() }, { "help", "main" }, "the old tab id opens Help")
+    eq(T.labelOf(debugSwitch(c, panel)), "Off", "the Debug log's switch on the Help page")
     check(buttons["Save"], "no Save button")
     check(buttons["Empty"], "no Empty button")
     check(hasText(texts, "Debug log"), "no Debug log title")
@@ -1059,19 +1073,19 @@ test("debug: the Debug log tab has the switch (off), the line count, Save and Em
     check(hasText(texts, "When it is full, each session's start and the newest lines stay; the middle goes."),
         "the page does not say what happens when the log is full")
     check(hasText(texts, "SavedVariables/PocketEssentials.lua"), "the page does not name the file to send")
-    check(not hasText(texts, "No errors recorded."), "the error list is on the Debug log page")
+    check(hasText(texts, "No errors recorded."), "the error viewer is not on the Help page")
     check(hasText(texts, "Save the log (reloads)") and hasText(texts, "Empty the log"), "the debug rows are missing")
-    c:click(buttons["Off"])
+    c:click(debugSwitch(c, panel))
     c:advance(0.1)
     eq(PE.debugOn, true)
     eq(debugOf(c).on, true)
     buttons, texts = pageOf(c, panel)
-    check(buttons["On"] and not buttons["Off"], "the switch does not read On after the tap")
-    check(hasText(texts, "5 of 6,000 lines"), "the count was not redrawn after the switch") -- the header and the four batch rows' lines
-    c:click(buttons["On"])
+    eq(T.labelOf(debugSwitch(c, panel)), "On", "the switch does not read On after the tap")
+    check(hasText(texts, "2 of 6,000 lines"), "the count was not redrawn after the switch") -- the header and the layout settings line
+    c:click(debugSwitch(c, panel))
     c:advance(0.1)
     eq(PE.debugOn, false)
-    check(pageOf(c, panel)["Off"], "the switch does not read Off after the second tap")
+    eq(T.labelOf(debugSwitch(c, panel)), "Off", "the switch does not read Off after the second tap")
     c:assertClean("debug switch")
 end)
 
@@ -1083,7 +1097,8 @@ test("debug: Save reloads once; Empty empties the log and the count, and leaves 
     PE:LogError("bags", "a recorded problem")
     local panel = debugPage(c, PE)
     local buttons, texts = pageOf(c, panel)
-    check(hasText(texts, "7 of 6,000 lines"), "the count is not the number of lines held")
+    check(hasText(texts, PE:DebugCount() .. " of 6,000 lines"), "the count is not the number of lines held")
+    eq(PE:DebugCount(), 4) -- the header, the layout settings line, "one" and the error's line
     local before = #c:callsTo("C_UI.Reload")
     c:click(buttons["Save"])
     eq(#c:callsTo("C_UI.Reload") - before, 1, "reloads from one tap")
@@ -1103,17 +1118,17 @@ test("debug: a logged line does not redraw the settings window; the count is fre
     local c, PE = T.new({})
     PE:SetDebug(true)
     local panel = debugPage(c, PE)
-    check(hasText(select(2, pageOf(c, panel)), "5 of 6,000 lines"), "unexpected count at first")
+    check(hasText(select(2, pageOf(c, panel)), "2 of 6,000 lines"), "unexpected count at first")
     local asked = 0
     local refresh = PE.RefreshSettings
     PE.RefreshSettings = function(...) asked = asked + 1 return refresh(...) end
     for i = 1, 20 do PE:Debug("probe", "line " .. i) end
     c:advance(1)
     eq(asked, 0, "PE:Debug asked for a redraw")
-    check(hasText(select(2, pageOf(c, panel)), "5 of 6,000 lines"), "the page was redrawn for a logged line")
+    check(hasText(select(2, pageOf(c, panel)), "2 of 6,000 lines"), "the page was redrawn for a logged line")
     PE:CloseSettings()
     panel = debugPage(c, PE)
-    check(hasText(select(2, pageOf(c, panel)), "25 of 6,000 lines"), "the count is stale after reopening the page")
+    check(hasText(select(2, pageOf(c, panel)), "22 of 6,000 lines"), "the count is stale after reopening the page")
 end)
 
 ---------------------------------------------------------------------------

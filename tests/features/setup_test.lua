@@ -2481,8 +2481,10 @@ test("setup: no guide screen says Big chat buttons or has the Icon key row", fun
 end)
 
 -- 0.24.0, docs/superpowers/specs/2026-11-29-questiedb-1.1.7.md part 5 (the setup guide says whether
--- QuestieDB was found), behind the row b24Questie (spec 2026-11-30-0.24.0-batch.md rule 2).
-test("setup 0.24: the Quest icons page says whether QuestieDB was found, only with the row On", function()
+-- QuestieDB was found). It was behind the row b24Questie (spec 2026-11-30-0.24.0-batch.md rule 2);
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A5): always, whatever the row's saved value was. This
+-- file runs with the rows as 0.25.0 had them, so a saved Off really is Off here.
+test("setup 0.24: the Quest icons page always says whether QuestieDB was found", function()
     local OLD = "Quest locations come from QuestieDB, which is included."
     local FOUND = "Quest locations come from QuestieDB, which was found."
     local LOST = "Quest locations come from QuestieDB, which was not found. Get QuestieDB from CurseForge or from the Questie team's GitHub."
@@ -2494,9 +2496,11 @@ test("setup 0.24: the Quest icons page says whether QuestieDB was found, only wi
         return c
     end
     local c = page(false, false)
-    check(hasText(c, OLD), "row Off: the old line is gone")
+    check(hasText(c, LOST), "row Off, missing")
+    check(not hasText(c, OLD), "row Off: the old line stays")
     c = page(false, true)
-    check(hasText(c, OLD), "row Off, found: the old line is gone")
+    check(hasText(c, FOUND), "row Off, found")
+    check(not hasText(c, OLD), "row Off, found: the old line stays")
     c = page(true, true)
     check(hasText(c, FOUND), "row On, found")
     check(not hasText(c, OLD), "row On: the old line stays")

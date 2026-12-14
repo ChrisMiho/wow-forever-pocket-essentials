@@ -379,7 +379,7 @@ test("marks: a mark row saved On in a session without Slim bars says so once at 
     local all = rawget(c.env, "PocketEssentialsDB").debug.lines
     local batch, mark
     for i, l in ipairs(all) do
-        if l:find("core: batch: 0.24.0 rows:", 1, true) then batch = i end
+        if l:find("core: layout settings:", 1, true) then batch = i end -- 0.26.0: it stands where the batch lines stood
         if l:find("b24Combo: Slim bars is off", 1, true) then mark = i end
     end
     check(batch and mark and mark > batch, "not after the login lines")

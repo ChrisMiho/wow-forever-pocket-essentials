@@ -4,11 +4,12 @@ local ADDON_NAME, PE = ...
 -- Spec: docs/superpowers/specs/2026-11-27-0.22.0-parked-batch.md, "How the batch is made safe
 -- to test".
 --
--- Every new part of the batch has one switch, Off until it is turned on. The switches are
+-- Every part of a batch had one switch, Off until it was turned on. The switches are
 -- saved in the Controller layout's own options (PE.db.options.ctrlLayout), so no new saved
--- table is made. This file only keeps the list of switches, reads them, tells the parts when
--- one changes, and writes the one line at login that says which are On. It draws nothing,
--- listens for no game event and makes no game call.
+-- table is made. This file only keeps the list of switches, reads them and tells the parts when
+-- one changes. It draws nothing, listens for no game event and makes no game call.
+-- 0.26.0: the switches are folded in (BUILT_IN and KEPT below); the login lines that listed them
+-- are gone (Core.lua writes one "layout settings:" line in their place).
 
 local Batch = {}
 PE.Batch = Batch
@@ -75,6 +76,19 @@ Batch.ROWS25 = {
     { key = "b25ChatFight", label = "Chat in a fight", reload = false },
 }
 
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, Part A): the rows are folded in. Four keep a row of
+-- their own on the Screen layout tab (ControllerLayout.lua), under a new name; every other key
+-- of the four lists above is built in: saved as 1 at every load (Batch.Force, called by Core.lua
+-- once the saved settings are attached, before any feature reads a row). Batch.On is as it was,
+-- so a test may still set a key to 0 after the load to reach the old path.
+Batch.KEPT = { b25Party = true, b25Quests = true, b22Timers = true, b24StepAside = true }
+Batch.BUILT_IN = {}
+for _, rows in ipairs({ Batch.ROWS, Batch.ROWS23, Batch.ROWS24, Batch.ROWS25 }) do
+    for _, row in ipairs(rows) do
+        if not Batch.KEPT[row.key] then Batch.BUILT_IN[row.key] = true end
+    end
+end
+
 local listeners = {} -- [key] = { fn, ... }
 
 local function Saved()
@@ -88,6 +102,13 @@ end
 function Batch.On(key)
     local saved = Saved()
     return saved ~= nil and saved[key] == 1
+end
+
+-- 0.26.0: every built-in key saved as 1. No listener is told: it runs before the features start.
+function Batch.Force()
+    local saved = Saved()
+    if not saved then return end
+    for key in pairs(Batch.BUILT_IN) do saved[key] = 1 end
 end
 
 -- fn(on) is called when the row changes. Several may listen to one row.
@@ -122,23 +143,3 @@ function Batch.SetAll(on, rows)
     end
     for _, key in ipairs(changed) do Batch.Changed(key) end
 end
-
--- The login line: every row of a list and whether it is On, in table order.
-local function LineOf(version, rows)
-    local parts = {}
-    for _, row in ipairs(rows) do
-        parts[#parts + 1] = row.key .. "=" .. (Batch.On(row.key) and "on" or "off")
-    end
-    return "batch: " .. version .. " rows: " .. table.concat(parts, " ")
-end
-
-function Batch.Line() return LineOf(Batch.VERSION, Batch.ROWS) end
-
-function Batch.Line23() return LineOf(Batch.VERSION23, Batch.ROWS23) end
-
--- 214 characters with the fourteen rows, longer than a debug line: Core.lua writes it with a
--- limit of its own (DebugBatchLine).
-function Batch.Line24() return LineOf(Batch.VERSION24, Batch.ROWS24) end
-
--- 0.25.0: the fourth line, written with the same limit (DebugBatchLine).
-function Batch.Line25() return LineOf(Batch.VERSION25, Batch.ROWS25) end

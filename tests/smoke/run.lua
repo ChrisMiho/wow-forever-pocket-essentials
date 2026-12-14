@@ -462,6 +462,11 @@ end
 ---------------------------------------------------------------------------
 
 -- Everything on, then the whole game around it (scenarios 2 and 3).
+-- 0.26.0: these two scenarios (and 4, which goes on from 2) were written for the rows as 0.25.0
+-- had them: every batch row and Slim bars Off, and no stepping aside while the Gamepad UI is off.
+-- Their clients are loaded that way (Client.OldRows, tests/lib/fakeclient.lua), so the walk
+-- through every window stays what it was. Today's rules are in scenario 1 (a first install),
+-- scenario 5 (an old save) and scenario 7 (the layout on with every row On, and a fight).
 local function everythingOn(c, PE, hasQDB)
     -- Not a first install: the setup guide must not open in the middle of this.
     PE.db.setup = "skipped"
@@ -707,7 +712,11 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
         check(PE:GetModule(key) ~= nil, "feature " .. key .. " did not register")
         check(not PE:IsModuleEnabled(key), key .. " is on at first install")
         local state = PE:GetModuleState(key)
-        check(state == ((QUEST_FEATURES[key] or GAMEPAD_FEATURES[key]) and "blocked" or "off"), key .. " is " .. state .. " at first install")
+        -- 0.26.0: "Step aside without the Gamepad UI" is On for a new player, and this client's
+        -- Gamepad UI is off: every screen part reads "aside" (Core.lua, PE.SCREEN_PARTS).
+        -- A quest feature without QuestieDB reads "blocked" first.
+        local want = QUEST_FEATURES[key] and "blocked" or PE.SCREEN_PARTS[key] and "aside" or GAMEPAD_FEATURES[key] and "blocked" or "off"
+        check(state == want, key .. " is " .. state .. " at first install, expected " .. want)
     end
     for _, rec in ipairs(addonFrames(c)) do
         check(rec.scripts.OnUpdate == nil, "a frame made by " .. rec.addonFile .. " has an OnUpdate at first install")
@@ -851,6 +860,7 @@ end }
 scenarios[#scenarios + 1] = { name = "2 everything on, with QuestieDB", needsQDB = true, run = function()
     local c = newClient({ questieDB = qdbDir })
     setupWorld(c)
+    c.afterFiles = Client.OldRows -- see everythingOn
     local PE = c:loadAddon()
     c:assertClean("loading")
     everythingOn(c, PE, true)
@@ -880,6 +890,7 @@ end }
 scenarios[#scenarios + 1] = { name = "3 everything on, QuestieDB missing", run = function()
     local c = newClient()
     setupWorld(c)
+    c.afterFiles = Client.OldRows -- see everythingOn
     local PE = c:loadAddon()
     everythingOn(c, PE, false)
 end }
@@ -932,7 +943,9 @@ scenarios[#scenarios + 1] = { name = "5 saved settings from 0.0.2", needsQDB = t
         ui = { size = "medium", hubPos = "LEFT" },
         errors = {},
     }
-    local c = newClient({ questieDB = qdbDir, saved = saved })
+    -- gamepadUI = true: a save this old has no value for "Step aside without the Gamepad UI", which
+    -- is On when not saved since 0.26.0, and would put the quest icons away with the Gamepad UI off.
+    local c = newClient({ questieDB = qdbDir, saved = saved, gamepadUI = true })
     setupWorld(c)
     local PE = c:loadAddon()
     c:advance(1)
@@ -1017,7 +1030,9 @@ end }
 local MARK_ROWS_24 = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
     "b24Totems", "b24States", "b24Debuffs" }
 scenarios[#scenarios + 1] = { name = "7 every 0.24.0 mark row On, Slim bars On, a fight, then Controller layout Off", run = function()
-    local ctrl = { slim = 1, arrange = 1, arrangeBase = 2, b23Rest = 1 }
+    -- b24StepAside = 0: "Step aside without the Gamepad UI" is On for a new player since 0.26.0 and
+    -- then keeps Core's CVAR_UPDATE (stepaside_test.lua); this scenario is about the layout's own events.
+    local ctrl = { slim = 1, arrange = 1, arrangeBase = 2, b23Rest = 1, b24StepAside = 0 }
     for _, key in ipairs(MARK_ROWS_24) do ctrl[key] = 1 end
     local c = newClient({ gamepadUI = true, saved = { setup = "skipped", options = { ctrlLayout = ctrl } } })
     setupWorld(c)

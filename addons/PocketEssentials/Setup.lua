@@ -38,8 +38,8 @@ local FIRST_LOGIN_DELAY = 1.5 -- seconds after the first loading screen
 local TEXT_CLOSED = "Setup guide closed. It will show again next time you log in. Press Skip in it to stop that. "
     .. "You can open it any time from the settings."
 local TEXT_FIGHT = "The setup guide cannot be opened during a fight. Try again afterwards."
-local TEXT_BROKEN = "The setup guide could not be opened. See Settings > Errors."
-local TEXT_FAILED = "Switched on, but it hit a problem. See Settings > Errors."
+local TEXT_BROKEN = "The setup guide could not be opened. See Settings > Help."
+local TEXT_FAILED = "Switched on, but it hit a problem. See Settings > Help."
 
 local COLOR = {
     line = { 0.88, 0.88, 0.88 },
@@ -86,12 +86,9 @@ local SCREENS = {
                 "You can change everything later in the settings." } },
     { id = "questIcons", title = "Quest icons",
       lines = { function()
-          -- 0.24.0 (row b24Questie): says whether QuestieDB was found. Off, the old line.
-          if PE:QuestieRowOn() then
-              if PE.hasQuestieDB then return "Quest locations come from QuestieDB, which was found." end
-              return "Quest locations come from QuestieDB, which was not found." .. PE.QUESTIE_TEXT.where
-          end
-          return "Quest locations come from QuestieDB, which is included."
+          -- 0.24.0: says whether QuestieDB was found (0.26.0: always, the row is built in).
+          if PE.hasQuestieDB then return "Quest locations come from QuestieDB, which was found." end
+          return "Quest locations come from QuestieDB, which was not found." .. PE.QUESTIE_TEXT.where
       end },
       cards = { { key = "questIcons", only = { "show", "Icons on", "size" } } } },
     { id = "questDetails", title = "Quest icon details", draw = "QuestDetails", needsOn = "questIcons" },

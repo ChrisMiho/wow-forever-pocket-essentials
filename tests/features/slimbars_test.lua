@@ -1240,14 +1240,16 @@ local function pickNames(c, PE, value)
     c:advance(0.1)
 end
 
-test("0.20.0 names: the row is on the Controller tab under Slim bars, Whole name by default", function()
+-- 0.26.0: the row moved under More settings on the Screen layout tab (cleanup_test.lua has the order).
+test("0.20.0 names: the row is on the Screen layout tab under More settings, Whole name by default", function()
     local c, PE = layoutClient()
     local list = PE:GetModule("ctrlLayout").options
     local at
     for i, o in ipairs(list) do if o.key == "slimNames" then at = i end end
     check(at ~= nil, "no Names on the bars row")
     eq(list[at].label, "Names on the bars")
-    eq(list[at - 1].key, "slim", "the row before it")
+    eq(list[at - 1].label, "More settings", "the row before it")
+    eq(type(list[at].shown), "function", "not a row of More settings")
     local out = {}
     for i, ch in ipairs(list[at].choices) do out[i] = { ch.value, ch.label } end
     eq(out, { { 1, "Whole name" }, { 0, "First name" } })

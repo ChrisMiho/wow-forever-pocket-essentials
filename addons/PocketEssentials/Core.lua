@@ -211,14 +211,15 @@ function PE:Debug(key, text)
     DebugWrite(line)
 end
 
--- 0.24.0: the 0.24.0 batch rows' line (Batch.Line24) is 214 characters with its fourteen rows,
--- more than a debug line holds, so it has a limit of its own and is written whole. Only that line.
-local DEBUG_BATCH_LINE_MAX = 300
-local function DebugBatchLine(text)
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A4): the settings of the Screen layout tab in one
+-- line, at every session start and when the log is switched on. It stands where the four
+-- "batch:" lines stood. The words are worked out by ControllerLayout.lua (Plan.SettingsLine).
+local function DebugLayoutLine()
     if not PE.debugOn or not debugStore then return end
-    local line = DebugStamp() .. " core: " .. tostring(text)
-    if #line > DEBUG_BATCH_LINE_MAX then line = line:sub(1, DEBUG_BATCH_LINE_MAX) end
-    DebugWrite(line)
+    local plan = PE.LayoutPlan
+    if type(plan) ~= "table" or type(plan.SettingsLine) ~= "function" then return end
+    local ok, text = pcall(plan.SettingsLine)
+    if ok and type(text) == "string" then PE:Debug("core", text) end
 end
 
 function PE:DebugCount()
@@ -232,7 +233,7 @@ function PE:ClearDebug()
     self:RefreshSettings()
 end
 
-local TEXT_DEBUG_FIRST = "Switch the Debug log on first (Settings, Debug log)."
+local TEXT_DEBUG_FIRST = "Switch the Debug log on first (Settings, Help)."
 PE.TEXT_DEBUG_FIRST = TEXT_DEBUG_FIRST
 
 -- 0.16.4 (spec 2026-11-24-0.16.4-cleanup.md, 6): a mark for the device test. Writes
@@ -299,13 +300,7 @@ local function DebugSessionStart()
     local slot = debugStore.next
     PE:Debug("core", SESSION_MARK .. DebugHeader())
     headerSlot, headerLine = slot, debugStore.lines[slot]
-    -- The 0.22.0 batch rows, one line (Batch.lua), right after the header.
-    if PE.Batch then
-        PE:Debug("core", PE.Batch.Line())
-        PE:Debug("core", PE.Batch.Line23())
-        DebugBatchLine(PE.Batch.Line24())
-        DebugBatchLine(PE.Batch.Line25())
-    end
+    DebugLayoutLine() -- right after the header
 end
 
 -- Called at login once the features saved on have started: the header gets
@@ -332,13 +327,7 @@ function PE:SetDebug(on)
     if on then
         ResetDebugSession()
         PE:Debug("core", SWITCHED_ON_MARK .. DebugHeader())
-        -- The 0.22.0 batch rows, as at login (DebugSessionStart): the log is whole from now on.
-        if PE.Batch then
-            PE:Debug("core", PE.Batch.Line())
-            PE:Debug("core", PE.Batch.Line23())
-            DebugBatchLine(PE.Batch.Line24())
-            DebugBatchLine(PE.Batch.Line25())
-        end
+        DebugLayoutLine() -- as at login (DebugSessionStart): the log is whole from now on
     end
     self:RefreshSettings()
 end
@@ -412,7 +401,7 @@ local function LogErrorBody(moduleKey, msg, stack)
 
     if not announced[moduleKey] and moduleKey ~= "blocked" then
         announced[moduleKey] = true
-        PE:Print(PE:ModuleLabel(moduleKey) .. " hit a problem. See Settings > Errors.")
+        PE:Print(PE:ModuleLabel(moduleKey) .. " hit a problem. See Settings > Help.")
     end
     -- Only a new entry asks for a redraw (a handler failing many times a
     -- second must not), and RefreshSettings itself only marks the panel as
@@ -821,6 +810,13 @@ local function AttachOptions(mod)
     mod.opts = opts
 end
 
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1): the rows that are built in now are saved as On
+-- at every load, once the saved options are attached and before any feature reads one (Batch.lua).
+local function ForceBuiltIn()
+    local batch = PE.Batch
+    if type(batch) == "table" and type(batch.Force) == "function" then batch.Force() end
+end
+
 local function MergeErrors(saved)
     -- Errors caught before the saved variables loaded are newer than the saved ones.
     local merged, index = {}, {}
@@ -932,6 +928,7 @@ local function InitDB()
     PE.debugOn = dbg.on
     PE.db = db
     for _, mod in ipairs(PE.moduleList) do AttachOptions(mod) end
+    ForceBuiltIn()
 end
 
 local function EnsureDB()
@@ -946,6 +943,7 @@ local function EnsureDB()
         errors = PE.errors, otherErrors = {}, luaWarnings = 0,
     }
     for _, mod in ipairs(PE.moduleList) do pcall(AttachOptions, mod) end
+    pcall(ForceBuiltIn)
 end
 
 ---------------------------------------------------------------------------
@@ -1152,7 +1150,10 @@ local function RegisterBody(self, def)
     tinsert(self.moduleList, def)
     tsort(self.moduleList, SortModules)
 
-    if self.db then pcall(AttachOptions, def) end
+    if self.db then
+        pcall(AttachOptions, def)
+        pcall(ForceBuiltIn)
+    end
     if self.loggedIn then
         -- Registered late (not at file load): catch up.
         if type(def.OnLoad) == "function" then xpcall(def.OnLoad, st.handler, def) end
@@ -1663,7 +1664,7 @@ local function RecordBlock(kind, func)
     if not blockedAnnounced[func] then
         blockedAnnounced[func] = true
         PE:Print("The game blocked Pocket Essentials from using " .. func
-            .. (from and (" (" .. from .. ")") or "") .. ". Details in Settings > Errors.")
+            .. (from and (" (" .. from .. ")") or "") .. ". Details in Settings > Help.")
     end
 end
 
@@ -1857,7 +1858,7 @@ end
 local function SlashCommand(msg)
     msg = type(msg) == "string" and msg:lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
     if msg == "errors" then
-        PE:OpenSettings("errors")
+        PE:OpenSettings("help")
     elseif msg == "debug on" or msg == "debug off" then
         EnsureDB()
         if not debugStore then
@@ -1866,7 +1867,7 @@ local function SlashCommand(msg)
         end
         PE:SetDebug(msg == "debug on")
         PE:Print(PE.debugOn
-            and "Debug log on. Play until the problem happens, then use Save on Settings > Debug log (or /reload)."
+            and "Debug log on. Play until the problem happens, then use Save on Settings > Help (or /reload)."
             or "Debug log off. The lines so far are kept until you empty them.")
     elseif msg == "reset" then
         PE:SetUISetting("size", "medium")

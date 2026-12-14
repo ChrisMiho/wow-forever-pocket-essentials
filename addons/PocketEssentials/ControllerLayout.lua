@@ -159,8 +159,9 @@ Plan.DEFAULTS = {
     hints = 0,          -- 0.16.0: the game's hint box ("Controls reminder"): 0 Off, 1 On
     mapButtons = 0,     -- 0.16.0: the magnifier and calendar beside the place name: 0 Hidden, 1 Shown
     -- 0.17.0: the slim bars (SlimBars.lua): 0 Off, 1 On. Off, the game's unit frames and the
-    -- tooltip are as 0.16.4 has them and SlimBars.lua is never called.
-    slim = 0,
+    -- tooltip are as 0.16.4 has them and SlimBars.lua is never called. 0.26.0: On for a new
+    -- player (almost every part since draws on the slim bars); a saved value is kept.
+    slim = 1,
     -- 0.20.0: the names on the slim bars: 1 Whole name (first name and surname), 0 First name.
     slimNames = 1,
     -- 0.18.0: arrange it yourself (Arrange.lua): 0 Off, 1 On. Off, no saved offset is added
@@ -767,6 +768,26 @@ end
 -- 0.15.0 (spec 2026-11-24-controller-layout-0.15.0-panel-size.md): the Spell panel
 -- size, saved as opts.panelSize (not opts.size: 0.11.x left an unused `size` in saved
 -- files). Fill keeps only 0, 1 and 2, so this one is checked on its own.
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A4): the settings of the Screen layout tab in one
+-- line for the debug log (Core.lua writes it after each session's header), from the saved options:
+-- "layout settings: slim=1 map=square size=100 panels=100 team=on quests=off debuffs=auto timers=on aside=on"
+function Plan.SettingsLine()
+    local db = PE.db
+    local o = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout
+    if type(o) ~= "table" then o = {} end
+    local function OnOff(key) return o[key] == 1 and "on" or "off" end
+    local mode = o.debuffMode
+    return "layout settings: slim=" .. (o.slim == 1 and 1 or 0)
+        .. " map=" .. (Plan.MapLook(o) == 1 and "square" or "round")
+        .. " size=" .. tostring(Plan.MapOf(o).size)
+        .. " panels=" .. tostring(Plan.PanelSize(o))
+        .. " team=" .. OnOff("b25Party")
+        .. " quests=" .. OnOff("b25Quests")
+        .. " debuffs=" .. (mode == 1 and "on" or mode == 2 and "off" or "auto")
+        .. " timers=" .. OnOff("b22Timers")
+        .. " aside=" .. OnOff("b24StepAside")
+end
+
 Plan.PANEL_SIZES = { 80, 90, 100, 110, 120 }
 Plan.PANEL_SIZE_DEFAULT = 100
 
@@ -5311,35 +5332,22 @@ local function StartOver()
     PE:RunOutOfCombat("ctrlLayout:startOver", RunStartOver)
 end
 
-local VISIBILITY = { { value = 0, label = "Always" }, { value = 1, label = "In combat" }, { value = 2, label = "Hidden" } }
+Plan.VISIBILITY = { { value = 0, label = "Always" }, { value = 1, label = "In combat" }, { value = 2, label = "Hidden" } }
 
 -- One setup (0.12.0 spec, "One setup"): the rows that made other arrangements are
 -- gone; values older versions saved for them stay in the file, unused.
-local OPTIONS = {
-    { key = "panelSize", label = "Spell panel size", OnChange = LayoutRow("panelSize"),
-      number = { min = 80, max = 120, step = 10, default = Plan.PANEL_SIZE_DEFAULT, suffix = "%", unit = "of normal" } },
-    { key = "ranged", label = "Ranged timer", choices = VISIBILITY, OnChange = LayoutRow("ranged") },
-    { key = "mainHand", label = "Main hand timer", choices = VISIBILITY, OnChange = LayoutRow("mainHand") },
-    { key = "offHand", label = "Off hand timer", choices = VISIBILITY, OnChange = LayoutRow("offHand") },
-    -- 0.16.0: these two change no Edit Mode piece, so no rewrite and no reload: the
-    -- screen is placed again (out of a fight) while the layout is on.
-    { key = "hints", label = "Controls reminder", choices = { { value = 0, label = "Off" }, { value = 1, label = "On" } },
-      OnChange = function()
-          hintsTapped = true
-          if wanted then SyncBars() end
-      end },
-    -- With the square map the strip these buttons sit beside is hidden: the row's name then
-    -- reads "Map buttons: Round map only" and a tap is only remembered for the round map.
-    { key = "mapButtons", label = "Map buttons", choices = { { value = 0, label = "Hidden" }, { value = 1, label = "Shown" } },
-      value = function(m) if Plan.MapLook(m.opts) == 1 then return "Round map only" end end,
-      OnChange = function() if wanted and Plan.MapLook(mod.opts) ~= 1 then SyncBars() end end },
-    { label = "Rebuild the layout", button = "Start over", action = function() StartOver() end },
-}
--- The rows for the newer parts, each Off (or as before) until tried on the device. (0.20.0:
--- the seven "Part: ..." rows that stood here are gone, see Plan.GONE.)
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A3): the Screen layout tab. The batch rows are built
+-- in (Batch.lua) and have no row here; four of them stay as settings under a new name, with the
+-- same saved key. The rows after "More settings" are drawn only while that row is open
+-- (Plan.moreOpen: not saved, closed each time the window opens, OnSettingsOpen below).
+-- Gone with the batch: the four headings, the "Turn all" rows, "Buff timer bars" (b22BarsSide:
+-- it has no effect while the timers are by side, which is always now; the saved value is left
+-- alone), and "Mark a test section" and "Save a snapshot" (PE:MarkSection and mod:Snapshot stay).
+local OPTIONS = {}
 do
     local ON_OFF = { { value = 0, label = "Off" }, { value = 1, label = "On" } }
-    -- 0.17.0: the slim bars (SlimBars.lua), Off by default. The tooltip's spot is a piece of
+    local function More() return Plan.moreOpen == true end
+    -- 0.17.0: the slim bars (SlimBars.lua). The tooltip's spot is a piece of
     -- our Edit Mode layout, so a change rewrites that piece (out of a fight) and asks for the
     -- reload; the bars themselves start or stop with that reload (Snap.slimOn).
     OPTIONS[#OPTIONS + 1] = { key = "slim", label = "Slim bars", choices = ON_OFF, OnChange = function()
@@ -5350,11 +5358,6 @@ do
         end
         if ok then Snap.TimersHub() end -- 0.22.0: the game's timers placed for the first time
     end }
-    -- 0.20.0: the names on the slim bars (SlimBars.lua). It changes no Edit Mode piece: the
-    -- bars read their names again at once, in a session that began with Slim bars On.
-    OPTIONS[#OPTIONS + 1] = { key = "slimNames", label = "Names on the bars",
-        choices = { { value = 1, label = "Whole name" }, { value = 0, label = "First name" } },
-        OnChange = function() Snap.SlimCall("SetNames", mod.opts.slimNames) end }
     -- 0.19.0: the map's look, Round by default. Square asks Edit Mode for another size and spot,
     -- so a change goes the way the Spell panel size does: the map and the timers are rewritten
     -- in our layout (out of a fight) and the reload is asked for. What MapLook.lua draws (the
@@ -5368,6 +5371,54 @@ do
             end
             if wanted then SyncBars() end
         end }
+    -- 0.25.0: the map's size. It starts at the look's own size (the default is worked out for the
+    -- look at the time) and writes the map and the swing timers, once, when the written size
+    -- differs from what the record says.
+    OPTIONS[#OPTIONS + 1] = { key = "mapSize", label = "Map size",
+        number = { min = Plan.B25.map.min, max = Plan.B25.map.max, step = Plan.B25.map.step, suffix = "%",
+            unit = "of normal", default = function(m) return Plan.MapSize(m.opts) or Plan.MapOf(m.opts).size end },
+        OnChange = function()
+            local o = mod.opts
+            if type(o) ~= "table" then return end
+            local was = type(o.b22Wrote) == "table" and o.b22Wrote.mapSize or 0
+            if Snap.WroteNow(o).mapSize ~= was then
+                LayoutRow("mapSize")()
+            else
+                applied.mapSize = o.mapSize
+            end
+        end }
+    OPTIONS[#OPTIONS + 1] = { key = "panelSize", label = "Spell panel size", OnChange = LayoutRow("panelSize"),
+        number = { min = 80, max = 120, step = 10, default = Plan.PANEL_SIZE_DEFAULT, suffix = "%", unit = "of normal" } }
+    -- Two of the four rows kept from the batch (their listeners are below).
+    OPTIONS[#OPTIONS + 1] = { key = "b25Party", label = "Teammate boxes", choices = ON_OFF,
+        OnChange = function() PE.Batch.Changed("b25Party") end }
+    OPTIONS[#OPTIONS + 1] = { key = "b25Quests", label = "Hide the game's quest list", choices = ON_OFF,
+        OnChange = function() PE.Batch.Changed("b25Quests") end }
+    -- 0.25.0: which debuffs the target shows. Auto steps back when the game's large timer row is
+    -- in use; On moves the large icons one row up, so the game's timers are written again (when
+    -- that differs from what was last written).
+    OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs",
+        choices = { { value = 0, label = "Auto" }, { value = 1, label = "On" }, { value = 2, label = "Off" } },
+        OnChange = function()
+            local o = mod.opts
+            if type(o) == "table" then
+                local was = type(o.b22Wrote) == "table" and o.b22Wrote.debuffUp or 0
+                -- Its own key (final review Minor 5): a refusal in Edit Mode puts the mode
+                -- back, never the row b25Debuffs.
+                if Snap.WroteNow(o).debuffUp ~= was then
+                    Snap.TimersRow("debuffMode")
+                else
+                    Snap.AppliedRow("debuffMode") -- nothing to write: still the value to put back to
+                end
+            end
+            local marks = PE.SlimMarks
+            if type(marks) == "table" and type(marks["DebuffMode"]) == "function" then marks["DebuffMode"]() end
+        end }
+    -- 0.22.0 (spec item 8): the game's timers stand on the slim bars' spots, so without Slim bars
+    -- the row places nothing and says so in its name.
+    OPTIONS[#OPTIONS + 1] = { key = "b22Timers", label = "Place the game's timers", choices = ON_OFF,
+        value = function(m) if type(m.opts) == "table" and m.opts.slim ~= 1 then return "needs Slim bars" end end,
+        OnChange = function() PE.Batch.Changed("b22Timers") end }
     -- 0.18.0: arrange it yourself (Arrange.lua), Off by default. A change counts from the
     -- next reload: the Edit Mode pieces whose offset in our layout is not what the new value
     -- asks for (On: the saved offsets; Off: none) are rewritten, out of a fight, and the
@@ -5398,26 +5449,47 @@ do
         end
         Snap.ArrangeCall("Open")
     end }
-    -- 0.22.0 (Batch.lua): one switch for each part of the batch, all Off until tried on the
-    -- device, under their own heading. `always`: they also show while the layout is Off, since
-    -- some of them do not need it. Turn all on and Turn all off only flip the rows.
-    OPTIONS[#OPTIONS + 1] = { heading = PE.Batch.VERSION, always = true }
-    OPTIONS[#OPTIONS + 1] = { label = "Everything in " .. PE.Batch.VERSION, always = true, buttons = {
-        { label = "Turn all on", action = function() PE.Batch.SetAll(true) mod:RefreshPanel() end },
-        { label = "Turn all off", action = function() PE.Batch.SetAll(false) mod:RefreshPanel() end },
-    } }
-    for _, row in ipairs(PE.Batch.ROWS) do
-        local key = row.key
-        OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
-            OnChange = function() PE.Batch.Changed(key) end }
-    end
-    -- 0.22.0 (spec item 8): the game's timers stand on the slim bars' spots, so without Slim bars
-    -- the row places nothing and says so in its name.
-    for _, o in ipairs(OPTIONS) do
-        if o.key == "b22Timers" then
-            o.value = function(m) if type(m.opts) == "table" and m.opts.slim ~= 1 then return "needs Slim bars" end end
-        end
-    end
+    OPTIONS[#OPTIONS + 1] = { label = "Rebuild the layout", button = "Start over", action = function() StartOver() end }
+    -- More settings: Show or Hide. `always`: one of its rows (Step aside) also counts while the
+    -- layout is Off.
+    OPTIONS[#OPTIONS + 1] = { label = "More settings", always = true,
+        button = function() return More() and "Hide" or "Show" end,
+        action = function() Plan.moreOpen = not More() end }
+    -- 0.20.0: the names on the slim bars (SlimBars.lua). It changes no Edit Mode piece: the
+    -- bars read their names again at once, in a session that began with Slim bars On.
+    OPTIONS[#OPTIONS + 1] = { key = "slimNames", label = "Names on the bars", shown = More,
+        choices = { { value = 1, label = "Whole name" }, { value = 0, label = "First name" } },
+        OnChange = function() Snap.SlimCall("SetNames", mod.opts.slimNames) end }
+    OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("ranged") }
+    OPTIONS[#OPTIONS + 1] = { key = "mainHand", label = "Main hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("mainHand") }
+    OPTIONS[#OPTIONS + 1] = { key = "offHand", label = "Off hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("offHand") }
+    -- 0.16.0: these two change no Edit Mode piece, so no rewrite and no reload: the
+    -- screen is placed again (out of a fight) while the layout is on.
+    OPTIONS[#OPTIONS + 1] = { key = "hints", label = "Controls reminder", shown = More, choices = ON_OFF,
+        OnChange = function()
+            hintsTapped = true
+            if wanted then SyncBars() end
+        end }
+    -- 0.25.0: the game's hint box in a raid. It changes no Edit Mode piece: the box and the PE
+    -- button are placed again (out of a fight).
+    OPTIONS[#OPTIONS + 1] = { key = "raidHints", label = "Controls reminder in a raid", shown = More,
+        choices = { { value = 0, label = "Off" }, { value = 1, label = "Under the raid frames" } },
+        OnChange = function()
+            if Plan.RaidShown(mod:View()) then hintsTapped = true end -- out of a raid nothing changes
+            PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
+        end }
+    -- With the square map the strip these buttons sit beside is hidden: the row's name then
+    -- reads "Map buttons: Round map only" and a tap is only remembered for the round map.
+    OPTIONS[#OPTIONS + 1] = { key = "mapButtons", label = "Map buttons", shown = More,
+        choices = { { value = 0, label = "Hidden" }, { value = 1, label = "Shown" } },
+        value = function(m) if Plan.MapLook(m.opts) == 1 then return "Round map only" end end,
+        OnChange = function() if wanted and Plan.MapLook(mod.opts) ~= 1 then SyncBars() end end }
+    -- 0.24.0: step aside while the game's Gamepad UI is off (Core.lua). `always`: it counts for
+    -- every screen part, with the layout Off too.
+    OPTIONS[#OPTIONS + 1] = { key = "b24StepAside", label = "Step aside without the Gamepad UI", shown = More, always = true,
+        choices = ON_OFF, OnChange = function() PE.Batch.Changed("b24StepAside") end }
+    -- The listeners of the batch rows (Batch.lua). A built-in row never changes in the window
+    -- now; they stay for the four kept rows, and for a test that flips a row.
     local batchRows = PE.Batch
     batchRows.Listen("b22Timers", function() Snap.TimersRow("b22Timers") end)
     -- 0.25.0: the timers by side while any of three rows is On; only the first one On, or the
@@ -5505,105 +5577,7 @@ do
             if wanted then mod:RequestReload(RELOAD_REASON) end
         end)
     end)
-    -- Where the buff timer bars sit (spec item 8): a change rewrites the game's timers while they
-    -- are placed and asks for the reload.
-    OPTIONS[#OPTIONS + 1] = { key = "b22BarsSide", label = "Buff timer bars", always = true,
-        choices = { { value = 0, label = "Left, at the wall" }, { value = 1, label = "Right, by the target" } },
-        OnChange = function() Snap.TimersRow("b22BarsSide") end }
-    -- 0.23.0 (Batch.lua): the next three rows, under their own heading, with their own Turn all.
-    OPTIONS[#OPTIONS + 1] = { heading = PE.Batch.VERSION23, always = true }
-    OPTIONS[#OPTIONS + 1] = { label = "Everything in " .. PE.Batch.VERSION23, always = true, buttons = {
-        { label = "Turn all on", action = function() PE.Batch.SetAll(true, PE.Batch.ROWS23) mod:RefreshPanel() end },
-        { label = "Turn all off", action = function() PE.Batch.SetAll(false, PE.Batch.ROWS23) mod:RefreshPanel() end },
-    } }
-    for _, row in ipairs(PE.Batch.ROWS23) do
-        local key = row.key
-        OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
-            OnChange = function() PE.Batch.Changed(key) end }
-    end
-    -- 0.24.0 (Batch.lua): fourteen more rows, under their own heading, with their own Turn all.
-    OPTIONS[#OPTIONS + 1] = { heading = PE.Batch.VERSION24, always = true }
-    OPTIONS[#OPTIONS + 1] = { label = "Everything in " .. PE.Batch.VERSION24, always = true, buttons = {
-        { label = "Turn all on", action = function() PE.Batch.SetAll(true, PE.Batch.ROWS24) mod:RefreshPanel() end },
-        { label = "Turn all off", action = function() PE.Batch.SetAll(false, PE.Batch.ROWS24) mod:RefreshPanel() end },
-    } }
-    for _, row in ipairs(PE.Batch.ROWS24) do
-        local key = row.key
-        OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
-            OnChange = function() PE.Batch.Changed(key) end }
-    end
-    -- 0.25.0 (Batch.lua): nine more rows, under their own heading, with their own Turn all.
-    OPTIONS[#OPTIONS + 1] = { heading = PE.Batch.VERSION25, always = true }
-    OPTIONS[#OPTIONS + 1] = { label = "Everything in " .. PE.Batch.VERSION25, always = true, buttons = {
-        { label = "Turn all on", action = function() PE.Batch.SetAll(true, PE.Batch.ROWS25) mod:RefreshPanel() end },
-        { label = "Turn all off", action = function() PE.Batch.SetAll(false, PE.Batch.ROWS25) mod:RefreshPanel() end },
-    } }
-    for _, row in ipairs(PE.Batch.ROWS25) do
-        local key = row.key
-        OPTIONS[#OPTIONS + 1] = { key = key, label = row.label .. (row.reload and " (reload)" or ""), choices = ON_OFF, always = true,
-            OnChange = function() PE.Batch.Changed(key) end }
-        -- 0.25.0 (row b25Debuffs): which debuffs the target shows, shown only while that row is On. Auto
-        -- steps back when the game's large timer row is in use; On moves the large icons one row up,
-        -- so the game's timers are written again (when that differs from what was last written).
-        -- 0.25.0 (row b25Raid): the game's hint box in a raid, shown only while that row is On. It
-        -- changes no Edit Mode piece: the box and the PE button are placed again (out of a fight).
-        if key == "b25Raid" then
-            OPTIONS[#OPTIONS + 1] = { key = "raidHints", label = "Controls reminder in a raid", always = true,
-                choices = { { value = 0, label = "Off" }, { value = 1, label = "Under the raid frames" } },
-                shown = function() return PE.Batch.On("b25Raid") end,
-                OnChange = function()
-                    if Plan.RaidShown(mod:View()) then hintsTapped = true end -- out of a raid nothing changes
-                    PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
-                end }
-        end
-        -- 0.25.0 (row b25Map): the map's size, shown only while that row is On. It starts at the look's
-        -- own size (the default is worked out for the look at the time) and writes the map and the
-        -- swing timers, once, when the written size differs from what the record says.
-        if key == "b25Map" then
-            OPTIONS[#OPTIONS + 1] = { key = "mapSize", label = "Map size, in percent", always = true,
-                number = { min = Plan.B25.map.min, max = Plan.B25.map.max, step = Plan.B25.map.step, suffix = "%",
-                    unit = "of normal", default = function(m) return Plan.MapSize(m.opts) or Plan.MapOf(m.opts).size end },
-                shown = function() return PE.Batch.On("b25Map") end,
-                OnChange = function()
-                    local o = mod.opts
-                    if type(o) ~= "table" then return end
-                    local was = type(o.b22Wrote) == "table" and o.b22Wrote.mapSize or 0
-                    if Snap.WroteNow(o).mapSize ~= was then
-                        LayoutRow("mapSize")()
-                    else
-                        applied.mapSize = o.mapSize
-                    end
-                end }
-        end
-        if key == "b25Debuffs" then
-            OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs: Auto, On or Off", always = true,
-                choices = { { value = 0, label = "Auto" }, { value = 1, label = "On" }, { value = 2, label = "Off" } },
-                shown = function() return PE.Batch.On("b25Debuffs") end,
-                OnChange = function()
-                    local o = mod.opts
-                    if type(o) == "table" then
-                        local was = type(o.b22Wrote) == "table" and o.b22Wrote.debuffUp or 0
-                        -- Its own key (final review Minor 5): a refusal in Edit Mode puts the mode
-                        -- back, never the row b25Debuffs.
-                        if Snap.WroteNow(o).debuffUp ~= was then
-                            Snap.TimersRow("debuffMode")
-                        else
-                            Snap.AppliedRow("debuffMode") -- nothing to write: still the value to put back to
-                        end
-                    end
-                    local marks = PE.SlimMarks
-                    if type(marks) == "table" and type(marks["DebuffMode"]) == "function" then marks["DebuffMode"]() end
-                end }
-        end
-    end
 end
--- 0.16.4, for the device test (spec 2026-11-24-0.16.4-cleanup.md, 6 and 7): a numbered mark
--- in the debug log, and the snapshot (the block at the end of the file). `always`: the two
--- rows also show while the layout is off, to record what "everything put back" looks like.
-OPTIONS[#OPTIONS + 1] = { label = "Mark a test section", button = "Mark", always = true,
-    action = function() PE:MarkSection() end }
-OPTIONS[#OPTIONS + 1] = { label = "Save a snapshot", button = "Snapshot", always = true,
-    action = function() Snap.Take() end }
 
 -- This character's check (see the notes above Say). Runs out of combat; waits
 -- (and is called again by the next PLAYER_ENTERING_WORLD or
@@ -5678,12 +5652,12 @@ end
 local defaults = DeepCopy(Plan.DEFAULTS)
 defaults.panelSize = Plan.PANEL_SIZE_DEFAULT
 defaults.prev = false -- the 0.11.0 file's single layout to go back to; read once, then false
--- 0.22.0: every batch row starts Off (Batch.lua); the buff timer bars start on the left.
-for _, row in ipairs(PE.Batch.ROWS) do defaults[row.key] = 0 end
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1 and A2): the built-in rows start On (and are saved
+-- On at every load, Batch.Force); of the four kept as settings only "Hide the game's quest list"
+-- starts Off. The buff timer bars' side has no row any more and starts on the left as before.
+for key in pairs(PE.Batch.BUILT_IN) do defaults[key] = 1 end
+defaults.b25Party, defaults.b25Quests, defaults.b22Timers, defaults.b24StepAside = 1, 0, 1, 1
 defaults.b22BarsSide = 0
-for _, row in ipairs(PE.Batch.ROWS23) do defaults[row.key] = 0 end -- 0.23.0 rows, all Off
-for _, row in ipairs(PE.Batch.ROWS24) do defaults[row.key] = 0 end -- 0.24.0 rows, all Off
-for _, row in ipairs(PE.Batch.ROWS25) do defaults[row.key] = 0 end -- 0.25.0 rows, all Off
 -- (opts.prevs, 0.11.1's entries by character name, is only read: Migrate. Each
 -- character's entry now lives in its own saved file, PE.charDB.ctrlLayoutPrev.)
 
@@ -5696,6 +5670,8 @@ mod = PE:RegisterModule({
     statusWhenOff = true,
     defaults = defaults,
     options = OPTIONS,
+    -- 0.26.0: More settings is closed each time the settings window opens (Settings.lua).
+    OnSettingsOpen = function() Plan.moreOpen = false end,
 
     blocked = function()
         -- Once a switch-on has changed this character's layout, never blocked: switching off

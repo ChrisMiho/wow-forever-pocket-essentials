@@ -66,7 +66,7 @@ local BOXES = 20                     -- outlines made, at most shown at once
 local TEXT_FIGHT = "Arrange cannot be opened during a fight. Try again afterwards."
 local TEXT_CLOSED_FIGHT = "Arrange closed for the fight. Your moves are kept."
 local TEXT_SAVED = "Your arrangement is saved. Nothing needs a reload."
-local TEXT_NOT_WRITTEN = "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings > Errors."
+local TEXT_NOT_WRITTEN = "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings > Help."
 local TEXT_HELD = "In a fight: the arrangement is written when the fight is over. Then tap Reload now in the settings."
 local TEXT_WRITTEN = "Arrangement written. Tap Reload now in the settings to see the moved pieces."
 
@@ -1027,7 +1027,7 @@ Arrange["Open"] = function()
         end
     end
     if not built then
-        PE:Print("Arrange could not be opened. See Settings > Errors.")
+        PE:Print("Arrange could not be opened. See Settings > Help.")
         return false
     end
     backToSettings = SettingsShown() or (backToSettings and panel:IsShown())

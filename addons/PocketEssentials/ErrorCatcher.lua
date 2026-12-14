@@ -216,7 +216,7 @@ local function Record(message, stack, count)
     if isNew and not announced and not (mod and mod.opts and mod.opts.popup == "hide") and ReadSetting() ~= "0" then
         announced = true
         local from = source == MACRO and " from a macro or script" or (source == UNKNOWN and "" or (" from " .. source))
-        PE:Print("An error" .. from .. " was caught. See Settings > Errors.")
+        PE:Print("An error" .. from .. " was caught. See Settings > Help.")
     end
     -- New or merged: the open viewer shows the new count.
     PE:RefreshSettings()

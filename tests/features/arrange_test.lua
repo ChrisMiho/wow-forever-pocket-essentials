@@ -1250,7 +1250,7 @@ test("arrange apply: refused while Edit Mode is open; a write the game refuses l
     eq(reloadReason(PE), nil)
     check(panel(c):IsShown(), "the window closed though nothing was written")
     check(not chatHas(c, "Arrangement written. Tap Reload now in the settings to see the moved pieces."), "it said written")
-    check(chatHas(c, "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings > Errors."), "not said: " .. T.show(T.chatLines(c)))
+    check(chatHas(c, "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings > Help."), "not said: " .. T.show(T.chatLines(c)))
     check(windowText(c):find("Not moved: the layout was not written", 1, true), "the window: " .. windowText(c))
     check(notedLike(c, "^the layout could not be written %(C_EditMode.SaveLayouts failed"), "not in the log: " .. T.show(notes(c)))
     A:Close("test")

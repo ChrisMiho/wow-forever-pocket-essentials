@@ -23,24 +23,24 @@ local COLOR = {
 }
 
 local TEXT_SWITCH_ON_FIRST = "Switch it on to choose how it works."
-local TEXT_FAILED = "Switched on, but it hit a problem. See the Errors tab."
+local TEXT_FAILED = "Switched on, but it hit a problem. See the Help tab."
 
 -- The tabs, top to bottom. `features`: the helpers whose cards the tab holds,
 -- in order (its dot is green while any of them is on). `heading`: the tab
 -- starts with the card that says what the fixes are.
 local TABS = {
-    { id = "questIcons", label = "Quest icons", features = { "questIcons" } },
-    { id = "questArrow", label = "Quest arrow", features = { "questArrow" } },
+    { id = "quests", label = "Quests", features = { "questIcons", "questArrow" } },
     { id = "bags", label = "Bags", features = { "bagWindow", "bags" } },
     { id = "vendors", label = "Vendors", features = { "sellJunk", "repair" } },
     { id = "chat", label = "Chat", features = { "chat" } },
-    { id = "controller", label = "Controller", features = { "ctrlLayout" } },
+    { id = "controller", label = "Screen layout", features = { "ctrlLayout" } },
     { id = "gameFixes", label = "Game fixes", features = { "menuBg", "sparkles" }, heading = true },
     { id = "general", label = "General" },
-    { id = "errors", label = "Errors" },
-    { id = "debug", label = "Debug log" },
+    { id = "help", label = "Help" },
 }
 PE.SETTINGS_TABS = TABS
+-- 0.26.0: ids of tabs that were merged into another one still open it (PE:OpenSettings).
+local TAB_ALIAS = { errors = "help", debug = "help", questIcons = "quests", questArrow = "quests" }
 
 local UI           -- PE.UI, set when the first list drawer is made
 local M            -- current metrics
@@ -49,8 +49,8 @@ local list         -- this window's list drawer (see below)
 local header = {}  -- fixed widgets above the scrolling page
 local tabButtons = {}
 local navList = {} -- tappable buttons in reading order, rebuilt on every redraw
-local tab = "questIcons"  -- the chosen tab
-local page = "main"       -- "main", or "key" (the Quest Icon Key, inside the Quest icons tab)
+local tab = "quests"      -- the chosen tab
+local page = "main"       -- "main", or "key" (the Quest Icon Key, inside the Quests tab)
 local drawnTab, drawnPage = tab, page
 local built, buildFailed = false, false
 local drawing, drawQueued = false, false
@@ -419,7 +419,7 @@ end
 --            set = function(mod, value), when one choice stands for more
 --            than one saved value. `toggle` (from older versions) changes
 --            nothing in how it is drawn.
---   action:  { label, button = "text", action = function(mod), page }
+--   action:  { label, button = "text" or function(mod) -> text, action = function(mod), page }
 --            a button reading `button` ("Open" when missing) that runs the
 --            action. `page`: the action opens another settings page, so the
 --            setup guide leaves the row out.
@@ -501,7 +501,12 @@ function Drawer:OptionRow(mod, opt, x, y, innerWidth)
         return self:Row(RowName(mod, opt), help, x, y, innerWidth, draw)
     elseif type(opt.action) == "function" then
         local label = (type(opt.label) == "string" and opt.label ~= "") and opt.label or ""
-        local text = (type(opt.button) == "string" and opt.button ~= "") and opt.button or "Open"
+        local text = opt.button
+        if type(text) == "function" then -- 0.26.0: a button whose word follows a state (Show / Hide)
+            local ok, got = pcall(text, mod)
+            text = ok and got or nil
+        end
+        text = (type(text) == "string" and text ~= "") and text or "Open"
         return self:ActionRow(label, text, PE:Wrap("core", function()
             PE:Safe(mod.key, opt.action, mod)
             refresh()
@@ -752,7 +757,7 @@ local function BuildFeatureTab(t, width)
         end
     end
     if drawn == 0 then
-        y = y + list:Text("font", "This part of the addon did not load. See the Errors tab.", 0, y, width) + M.gap
+        y = y + list:Text("font", "This part of the addon did not load. See the Help tab.", 0, y, width) + M.gap
     end
     return y
 end
@@ -838,7 +843,7 @@ local function BuildGeneral(width)
 end
 
 ---------------------------------------------------------------------------
--- Errors tab
+-- Help tab (0.26.0: the Errors and Debug log tabs in one)
 ---------------------------------------------------------------------------
 
 -- 12345 -> "12,345"
@@ -887,10 +892,6 @@ local function DebugCard(y, width)
         end), ix, yy, iw)
         return yy
     end)
-end
-
-local function BuildDebug(width)
-    return DebugCard(0, width)
 end
 
 -- The viewer (the Errors tab's second card): one error per page, BugSack
@@ -979,9 +980,10 @@ local function ViewerRow(labels, count, iw)
     return widths, 0, true, false
 end
 
--- The page must fit the window with no scroll bar (spec "The viewer"): the
--- message shows at most 3 lines and the stack at most 6, fewer when the
--- window is short. Longer text is cut at the edge; the saved file keeps it.
+-- The message shows at most 3 lines and the stack at most 6, fewer when the
+-- window is short, so that the card never needs more than one window's height
+-- (0.26.0: with the Debug log card above it on the Help tab, the page itself
+-- scrolls). Longer text is cut at the edge; the saved file keeps it.
 local function ViewerCard(y, width)
     return list:Card(0, y, width, function(ix, iy, iw)
         local entries, listing = ViewerEntries()
@@ -1021,6 +1023,9 @@ local function ViewerCard(y, width)
         -- and the card's own edge.
         local line = UI:LineHeight("small")
         local room = area.viewHeight - yy - M.gap * 0.4 - M.gap - M.button - M.pad - M.gap - 1
+        -- 0.26.0: on the Help tab the cards above may leave next to nothing. The card then takes
+        -- the room it would have at the top of the page, and the page scrolls to it.
+        if room < line * 4 then room = room + y end
         local msgLines = max(min(3, floor(room / line)), 1)
         local mHeight = list:Text("small", Escape(e.msg), ix, yy, iw, COLOR.font, msgLines)
         yy = yy + mHeight + M.gap * 0.4
@@ -1056,7 +1061,7 @@ local function ViewerCard(y, width)
     end)
 end
 
-local function BuildErrors(width)
+local function BuildHelp(width)
     local y = 0
     -- Each card on its own, so a problem drawing one still leaves the other.
     local catcher = PE.ErrorCatcher
@@ -1065,18 +1070,21 @@ local function BuildErrors(width)
         -- Two gaps after it, as between the cards on every other tab.
         y = ((ok and type(nextY) == "number") and nextY or (max(y, list.lowest) + M.gap)) + M.gap
     end
-    local ok, nextY = PE:Safe("core", ViewerCard, y, width)
+    -- The debug log's card, then the viewer last: it sizes itself from the room left.
+    local ok, nextY = PE:Safe("core", DebugCard, y, width)
+    y = ((ok and type(nextY) == "number") and nextY or (max(y, list.lowest) + M.gap)) + M.gap
+    ok, nextY = PE:Safe("core", ViewerCard, y, width)
     if ok and type(nextY) == "number" then return nextY end
     return max(y, list.lowest) + M.gap
 end
 
 ---------------------------------------------------------------------------
--- Quest Icon Key page (inside the Quest icons tab)
+-- Quest Icon Key page (inside the Quests tab)
 ---------------------------------------------------------------------------
 
 local function BuildKey(width)
     local backWidth = M.button * 3
-    list:Button("Back", 0, 0, backWidth, M.button, "normal", PE:Wrap("core", function() PE:OpenSettings("questIcons") end))
+    list:Button("Back", 0, 0, backWidth, M.button, "normal", PE:Wrap("core", function() PE:OpenSettings("quests") end))
     -- The page's title right of Back, in the middle of its height.
     local tx = backWidth + M.gap
     local th, titleText = list:Text("title", "Quest icon key", tx, 0, max(width - tx, 10), COLOR.title, 1)
@@ -1085,7 +1093,7 @@ local function BuildKey(width)
     local y = M.button + M.gap
     local key = PE.QuestIconKey -- made when QuestIcons.lua loads, so read it here
     if type(key) ~= "table" or #key == 0 then
-        return y + list:Text("font", "The quest icons part of this addon did not load. See the Errors tab.", 0, y, width) + M.gap
+        return y + list:Text("font", "The quest icons part of this addon did not load. See the Help tab.", 0, y, width) + M.gap
     end
     return list:Card(0, y, width, function(ix, iy, iw)
         local side = M.button
@@ -1211,10 +1219,10 @@ local function LayoutTabs(contentHeight, tabsWidth)
             btn.peDotOn = on
         end
         btn.peDot:SetShown(hasDot)
-        -- The Errors tab's red badge with the count: a round dot, or a pill
+        -- The Help tab's red badge with the count: a round dot, or a pill
         -- (two round ends and a bar between them) when the count is wider.
         local count = 0
-        if t.id == "errors" then
+        if t.id == "help" then
             local catcher = PE.ErrorCatcher
             count = (catcher and catcher.Count) and catcher:Count() or #PE.errors
         end
@@ -1330,11 +1338,15 @@ local function NavCross(focus, step, byRow)
     if step < 0 then
         local column = PageColumn()
         for i, btn in ipairs(column) do
-            if btn == focus and focus == panel.closeButton and tab == "errors" and i > 1 then
-                -- Left from Close on the Errors page undoes Right from its
+            if btn == focus and focus == panel.closeButton and tab == "help" and i > 1 then
+                -- Left from Close on the Help page undoes Right from its
                 -- last stop: back to Clear all (or the scroll tabs), whatever
                 -- error shows (Right on Next pages instead of reaching it).
-                return column[i - 1]
+                -- 0.26.0: the Help page scrolls, so its scroll tabs stand between the two;
+                -- they are stepped over here (Down from the page still reaches them).
+                local k = i - 1
+                while k > 1 and (column[k] == area.upButton or column[k] == area.downButton) do k = k - 1 end
+                return column[k]
             elseif btn == focus then
                 if i == 1 or not UI:NavSameRow(column[i - 1], focus) then return ChosenTabButton() end
                 return nil
@@ -1349,10 +1361,9 @@ end
 ---------------------------------------------------------------------------
 
 local function BuildPage(width)
-    if tab == "questIcons" and page == "key" then return BuildKey(width) end
+    if tab == "quests" and page == "key" then return BuildKey(width) end
     if tab == "general" then return BuildGeneral(width) end
-    if tab == "errors" then return BuildErrors(width) end
-    if tab == "debug" then return BuildDebug(width) end
+    if tab == "help" then return BuildHelp(width) end
     return BuildFeatureTab(TabById(tab) or TABS[1], width)
 end
 
@@ -1387,7 +1398,7 @@ local function DoRefresh()
     list:End()
     area:SetContentHeight(total)
 
-    if (tab == "errors" or page == "key" or (UI.ArrowsAlways() and not PE:UsesTouch()))
+    if (tab == "help" or page == "key" or (UI.ArrowsAlways() and not PE:UsesTouch()))
         and area.upButton:IsShown() then
         -- Little in the errors and key pages can take the controller
         -- highlight, so the scroll bar's tabs do. With "Menu arrows, always"
@@ -1518,7 +1529,8 @@ end
 ---------------------------------------------------------------------------
 
 -- which: nil (the tab shown last), a tab id from PE.SETTINGS_TABS, or "key"
--- (the Quest Icon Key, in the Quest icons tab).
+-- (the Quest Icon Key, in the Quests tab), or the id of a tab that was merged into another
+-- ("errors" and "debug" open Help; "questIcons" and "questArrow" open Quests).
 function PE:OpenSettings(which)
     -- 0.23.0 (row b23Options): a window opened another way ends the wish of the game options'
     -- button (GameOptions.lua). Nothing is done while no wish is kept.
@@ -1537,8 +1549,9 @@ function PE:OpenSettings(which)
         return
     end
     local newTab, newPage = tab, page
+    if type(which) == "string" and TAB_ALIAS[which] then which = TAB_ALIAS[which] end
     if which == "key" then
-        newTab, newPage = "questIcons", "key"
+        newTab, newPage = "quests", "key"
     elseif type(which) == "string" and TabById(which) then
         newTab, newPage = which, "main"
     end
@@ -1554,7 +1567,14 @@ function PE:OpenSettings(which)
             if other and other ~= panel and other.IsShown and other:IsShown() then pcall(other.Hide, other) end
         end
     end
-    if not panel:IsShown() then panel:Show() end
+    if not panel:IsShown() then
+        -- 0.26.0: a feature may put a part of its rows away each time the window opens
+        -- (the Screen layout tab's More settings).
+        for _, mod in ipairs(PE.moduleList) do
+            if type(mod.OnSettingsOpen) == "function" then PE:Safe(mod.key, mod.OnSettingsOpen, mod) end
+        end
+        panel:Show()
+    end
     panel:Raise()
     Draw() -- opening and changing page draw at once; everything else waits a frame
 end
