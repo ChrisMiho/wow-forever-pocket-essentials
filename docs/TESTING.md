@@ -3518,8 +3518,9 @@ Debug log is on by itself in this test build.
 
 1. Install the build (both folders, PocketEssentials and QuestieDB, in place
    of the old ones) and log in on a character that had the layout. The addon
-   may ask for one reload: a chat line says so. Open the settings and tap
-   **Reload now** at the top.
+   may ask for one reload, sometimes two: a chat line says so. Open the
+   settings and tap **Reload now** at the top. (On a game that reports layout
+   changes late, the login after that reload may ask for one more.)
 2. Does the screen look as it did before the game dropped your layout: slim
    bars, your spell pictures, the map in the middle? If the game's own
    Gamepad layout was showing at login, chat should say "This character now
@@ -3532,8 +3533,11 @@ Debug log is on by itself in this test build.
 
 **Part 2, start as a new player (ten minutes).**
 
-4. Out of a fight and with Edit Mode closed: Settings, **Help** tab, the
-   **Testing** card, the row **Start as a new player**, tap **Reset**. A line
+4. If the **Help** tab shows any errors, save the log first (step 11's
+   **Save**): starting as a new player also clears the errors saved on the
+   Help tab. Then, out of a fight and with Edit Mode closed: Settings,
+   **Help** tab, the **Testing** card, the row **Start as a new player**, tap
+   **Reset**. A line
    appears under the row: "Tap again to forget every setting and this
    character's layouts, then reload." Tap **Tap again** within 20 seconds.
    (With Edit Mode open, chat says "Close Edit Mode first." and nothing
