@@ -88,6 +88,13 @@ end
 -- opts.quest = true loads QuestieDB into the client (T.questieDB must be set);
 -- opts.firstRun = true leaves the setup guide free to open by itself (without it
 -- the saved settings are marked as "setup skipped").
+-- opts.oldRows = true loads the addon with the batch rows as 0.25.0 had them (Client.OldRows in
+-- tests/lib/fakeclient.lua says why): nothing forced On, every batch row and Slim bars Off when
+-- not saved. It is the rule for every client of a file in OLD_ROWS_FILES below (T.oldRows);
+-- opts.oldRows = false asks for today's rules in one test of such a file. A test of what a
+-- player gets today must not use it.
+local OldRows = Client.OldRows
+
 function T.new(opts)
     opts = opts or {}
     -- The setup guide opens by itself about 1.5 s after login on an account
@@ -109,6 +116,9 @@ function T.new(opts)
         questieDB = opts.quest and qdbDir or nil, shareQuestieDB = true, screen = opts.screen })
     clients[#clients + 1] = c
     if opts.setup then opts.setup(c) end
+    local oldRows = opts.oldRows
+    if oldRows == nil then oldRows = T.oldRows end
+    if oldRows then c.afterFiles = OldRows end
     local PE = c:loadAddon()
     -- A saved value that is not a table could not carry the field: Setup.lua's
     -- first-login check reads it again when its timer fires, so this still
@@ -178,9 +188,21 @@ do
     table.sort(files)
 end
 
+-- The test files written before 0.26.0 whose tests count on the rows as 0.25.0 had them (see
+-- OldRows above): their clients get T.oldRows. A test in one of them that is about today's
+-- rules passes oldRows = false. A file not listed here runs with today's rules. Take a file off
+-- the list when its tests no longer need it.
+local OLD_ROWS_FILES = {}
+for _, name in ipairs({ "arrange", "bags", "batch", "chat", "core", "errors", "facebars", "gameoptions", "hub", "layout",
+    "lootsparkles", "maplook", "menubackground", "move", "questarrow", "questdata", "questicons", "quickslots", "setup",
+    "slimbars", "slimmarks", "stepaside", "teamboxes", "ui", "vendor" }) do
+    OLD_ROWS_FILES[name .. "_test.lua"] = true
+end
+
 local failures, known, total, knownCount = {}, {}, 0, 0
 for _, file in ipairs(files) do
     tests = {}
+    T.oldRows = OLD_ROWS_FILES[file] or nil
     local chunk, err = loadfile(root .. "/tests/features/" .. file)
     local result
     if chunk then

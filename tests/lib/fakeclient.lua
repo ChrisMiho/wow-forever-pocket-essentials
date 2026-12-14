@@ -3839,6 +3839,9 @@ function Client:loadAddon()
             self._protect("loading " .. file, chunk, addonName, PE)
         end
     end
+    -- c.afterFiles(c, PE) (set by a test's setup): runs once the files are loaded, before the
+    -- saved variables arrive (0.26.0: the rule tests' "rows as 0.25.0 had them", tests/features/run.lua).
+    if type(self.afterFiles) == "function" then self.afterFiles(self, PE) end
     if self.opts.saved ~= nil then rawset(self.env, addonName .. "DB", self.opts.saved) end
     -- The per-character saved variables (SavedVariablesPerCharacter): one table per character.
     if self.opts.savedChar ~= nil then rawset(self.env, addonName .. "CharDB", self.opts.savedChar) end
@@ -3849,6 +3852,23 @@ function Client:loadAddon()
     if type(self.beforeWorld) == "function" then self.beforeWorld(self) end
     self:fire("PLAYER_ENTERING_WORLD", true, false)
     return PE
+end
+
+-- For c.afterFiles: the addon with the rows as 0.25.0 had them. 0.26.0 folded the batch rows in:
+-- the built-in ones are saved On at every load (Batch.Force) and the defaults changed (built-in
+-- rows On, Slim bars On, three of the four kept rows On). The code each row's Off value reaches
+-- is still in the addon, and the tests written before 0.26.0 reach it through a saved value or
+-- through "Off until switched on". With this, nothing is forced, and every batch row and Slim
+-- bars are Off when not saved. Only two tables of the addon are changed, between loading its
+-- files and its login; no addon code knows about it.
+function Client.OldRows(c, PE)
+    local batch, mod, plan = PE.Batch, PE.modules and PE.modules.ctrlLayout, PE.LayoutPlan
+    if type(batch) ~= "table" or type(batch.BUILT_IN) ~= "table" or type(mod) ~= "table" or type(mod.defaults) ~= "table" then return end
+    for key in pairs(batch.BUILT_IN) do mod.defaults[key] = 0 end
+    for key in pairs(batch.KEPT) do mod.defaults[key] = 0 end
+    batch.BUILT_IN = {}
+    mod.defaults.slim = 0
+    if type(plan) == "table" and type(plan.DEFAULTS) == "table" then plan.DEFAULTS.slim = 0 end
 end
 
 ---------------------------------------------------------------------------
