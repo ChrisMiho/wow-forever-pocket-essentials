@@ -1918,16 +1918,38 @@ end
 
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, B5): "Start as a new player", for the maintainer's
 -- fresh-install test; a test build only. Must be called straight from a button's OnClick (it
--- reloads). Out of a fight: the layouts of ours are forgotten (ControllerLayout.lua,
--- ForgetLayouts: the Gamepad preset made active, our two layouts removed), then both saved
--- tables are emptied except the debug log, then the interface is reloaded, and the addon comes
--- up as on a first install. Returns true when it got as far as the reload; false (and says why
--- in chat) when nothing was changed.
+-- reloads). Out of a fight, in this order:
+--   1. `reset: started as a new player` is written to the debug log;
+--   2. the layouts of ours are forgotten (ControllerLayout.lua, ForgetLayouts: the Gamepad preset
+--      made active, our two layouts removed). It answers at once; a refusal (Edit Mode open) is
+--      said in chat and nothing else is changed;
+--   3. every feature that is on is switched off the way its switch in the settings does it
+--      (PE:SetModuleEnabled), so each puts back the game settings it changed while it still
+--      remembers them: Loot sparkles its setting and Catch all errors the error popup at once
+--      (out of a fight), the bags their setting at the reload's logout (Bags.lua, OnLogout reads
+--      the options table it already holds). A feature that fails here is logged and skipped;
+--   4. both saved tables are emptied except the debug log;
+--   5. the interface is reloaded, and the addon comes up as on a first install.
+-- Returns true when it got as far as the reload; false (and says why in chat) when nothing was
+-- changed.
 --
 -- The saved tables are replaced by new ones, not emptied in place: everything still running
 -- until the reload keeps writing to the old tables (PE.db, PE.charDB), which the game no longer
 -- saves, so nothing of this session finds its way back into the file.
 local DEBUG_KEPT = { "on", "lines", "next", "section", "flag", "testOn" }
+
+-- Step 3 above. Returns the keys switched off, in the order they went.
+local function SwitchAllOff()
+    local off = {}
+    for _, mod in ipairs(PE.moduleList) do
+        local key = mod.key
+        if PE:IsModuleEnabled(key) then
+            PE:Safe(key, PE.SetModuleEnabled, PE, key, false)
+            off[#off + 1] = key
+        end
+    end
+    return off
+end
 
 function PE:StartAsNew()
     if PE.TEST_BUILD ~= true then return false end
@@ -1935,6 +1957,7 @@ function PE:StartAsNew()
         PE:Print("Not in a fight.")
         return false
     end
+    if PE.debugOn then PE:Debug("reset", "started as a new player") end
     local go, note = true, nil
     local layout = PE.ControllerLayout
     if type(layout) == "table" and type(layout.ForgetLayouts) == "function" then
@@ -1950,12 +1973,14 @@ function PE:StartAsNew()
         note = "the layouts were left as they are: the Controller layout part is missing"
     end
     if not go then
+        if PE.debugOn then PE:Debug("reset", "refused: " .. tostring(note)) end
         PE:Print(tostring(note or "Not now."))
         return false
     end
+    if PE.debugOn then PE:Debug("reset", "layouts: " .. tostring(note)) end
+    local off = SwitchAllOff()
     if PE.debugOn then
-        PE:Debug("reset", "started as a new player")
-        PE:Debug("reset", "layouts: " .. tostring(note))
+        PE:Debug("reset", "switched off: " .. (#off > 0 and table.concat(off, ", ") or "none were on"))
     end
     local kept = {}
     if debugStore then

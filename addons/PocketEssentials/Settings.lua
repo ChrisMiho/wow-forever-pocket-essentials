@@ -862,6 +862,7 @@ end
 -- switch or a button), never per logged line.
 local RESET_SECONDS = 20
 local resetUntil = 0 -- GetTime() until which a second tap on Reset confirms
+local TEXT_RESET_ARMED = "Tap again to forget every setting and this character's layouts, then reload."
 
 local function ResetArmed()
     local now = GetTime and GetTime()
@@ -906,15 +907,24 @@ local function DebugCard(y, width)
         yy = yy + M.gap * 0.5
         -- A numbered mark in the log, a snapshot of the screen's pieces and the self-checks
         -- (PE:Flag, Core.lua). With the log off it says to switch it on first.
-        yy = list:ActionRow("Flag this", "Flag", PE:Wrap("core", function() PE:Flag() end), ix, yy, iw)
+        -- With the log on, the settings window is closed first (as the PE button's Flag this does,
+        -- Chat.lua), so the screenshot asked for shows the game, not this window.
+        yy = list:ActionRow("Flag this", "Flag", PE:Wrap("core", function()
+            if PE.debugOn then PE:CloseSettings() end
+            PE:Flag()
+        end), ix, yy, iw)
         -- A reload is what writes the file. Called straight from the tap, in
         -- case reloading needs a real button press.
         yy = list:ActionRow("Save the log (reloads)", "Save", function() PE:ReloadNow() end, ix, yy, iw)
         yy = list:ActionRow("Empty the log", "Empty", PE:Wrap("core", function() PE:ClearDebug() end), ix, yy, iw)
         -- A test build only: every setting forgotten, for a fresh-install test. Two taps.
         if PE.TEST_BUILD == true and type(PE.StartAsNew) == "function" then
-            yy = list:ActionRow("Start as a new player", ResetArmed() and "Tap again" or "Reset",
+            local armed = ResetArmed()
+            yy = list:ActionRow("Start as a new player", armed and "Tap again" or "Reset",
                 PE:Wrap("core", ResetTapped), ix, yy, iw)
+            if armed then
+                yy = yy + list:Text("small", TEXT_RESET_ARMED, ix, yy, iw, COLOR.status) + M.gap
+            end
         end
         return yy
     end)

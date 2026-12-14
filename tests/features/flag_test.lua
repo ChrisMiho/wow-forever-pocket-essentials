@@ -351,12 +351,15 @@ test("help: the Flag button flags; with the log off it says to switch it on", fu
     local _, buttons = help(c, PE)
     c:click(buttons["Flag"])
     eq(lastChat(c), DEBUG_FIRST)
+    local panel = rawget(c.env, "PocketEssentialsSettingsPanel")
+    check(panel:IsShown(), "the window closed with the log off: its switch is in it")
     PE:SetDebug(true)
     _, buttons = help(c, PE)
     c:click(buttons["Flag"])
     c:advance(0.1)
     eq(lines(c, "flag"), { "==== flag 1 ====" })
     eq(lastChat(c), "Flag 1 saved." .. SHOT)
+    check(not panel:IsShown(), "the settings window stayed open: the screenshot would show it")
     eq(#PE.errors, 0)
 end)
 
@@ -377,6 +380,7 @@ local function played()
 end
 
 local function reset(c, PE, text) return rowButton(c, PE, "Start as a new player", text) end
+local ARMED = "Tap again to forget every setting and this character's layouts, then reload."
 
 test("new player: PE:StartAsNew does nothing in a release", function()
     local a = layoutClient()
@@ -395,7 +399,9 @@ test("new player: one tap asks for a second; a second tap after 20 seconds asks 
     c:click(reset(c, PE, "Reset"))
     c:advance(0.1)
     check(reset(c, PE, "Tap again"), "the button does not say Tap again")
+    check(help(c, PE)[ARMED], "no line says what the second tap does")
     c:advance(21)
+    eq(help(c, PE)[ARMED], nil, "the line stays after 20 seconds")
     check(reset(c, PE, "Reset"), "still armed after 20 seconds")
     c:click(reset(c, PE, "Reset"))
     c:advance(0.1)
@@ -419,7 +425,11 @@ test("new player: in a fight, or with Edit Mode open, it says so and nothing is 
         eq(c.reloads, 0, case[1])
         check(rawequal(db(c), saved) and rawequal(charDB(c), char), case[1] .. ": a saved table was replaced")
         eq(c.world.layouts, layouts, case[1])
-        eq(lines(c, "reset"), {}, case[1])
+        -- In a fight nothing is written; with Edit Mode open the first line is, then the refusal.
+        eq(lines(c, "reset"), case[1] == "fight" and {} or { "started as a new player", "refused: Close Edit Mode first." }, case[1])
+        -- Nothing was switched off.
+        eq({ PE:IsModuleEnabled("ctrlLayout"), PE:IsModuleEnabled("bags") }, { true, true }, case[1])
+        if case[1] == "edit" then db(c).debug.lines = {} db(c).debug.next = 1 end
         if case[1] == "fight" then
             c:leaveCombat()
             c:advance(61)
@@ -454,7 +464,8 @@ test("new player: two taps forget the layouts, empty both saved tables except th
     eq(dkeys, { "flag", "lines", "next", "on", "testOn" })
     eq({ d.on, d.flag, d.testOn, d.next }, { true, 1, VERSION, #d.lines + 1 })
     check(#d.lines > lineCount, "the lines were not kept")
-    eq(lines(c, "reset"), { "started as a new player", "layouts: the Gamepad preset made active, 1 layout removed" })
+    eq(lines(c, "reset"), { "started as a new player", "layouts: the Gamepad preset made active, 1 layout removed",
+        "switched off: bags, ctrlLayout" })
     eq(#PE.errors, 0)
     c:assertClean()
 end)
@@ -522,6 +533,92 @@ test("new player: with the Debug log off the tables are emptied all the same and
     eq(charDB(c), {})
     local _, PE2 = relogin(c, { testBuild = true, firstRun = true })
     eq(PE2.debugOn, false, "switched on again for the same version")
+end)
+
+test("new player: the first tap's line is not drawn before it", function()
+    local c, PE = played()
+    eq(help(c, PE)[ARMED], nil)
+end)
+
+test("new player: the log says started first, then the layouts, then the features switched off", function()
+    local c, PE = played()
+    eq(PE:StartAsNew(), true)
+    local at = {}
+    for i, line in ipairs(db(c).debug.lines) do
+        local text = line:match("^%S+ (.*)$")
+        for _, key in ipairs({ "reset: started as a new player", "ctrlLayout: layout: forget: done: ", "reset: layouts: ",
+            "ctrlLayout: feature off", "bags: feature off", "reset: switched off: " }) do
+            if at[key] == nil and text:sub(1, #key) == key then at[key] = i end
+        end
+    end
+    local order = { "reset: started as a new player", "ctrlLayout: layout: forget: done: ", "reset: layouts: ",
+        "bags: feature off", "ctrlLayout: feature off", "reset: switched off: " }
+    for i, key in ipairs(order) do
+        check(at[key], "no line " .. key)
+        if i > 1 then check(at[order[i - 1]] < at[key], key .. " is before " .. order[i - 1]) end
+    end
+    eq(#PE.errors, 0)
+end)
+
+-- Loot sparkles, Catch all errors (error popup hidden) and Bag sorter on, with the game's
+-- settings as those features left them: sparkles 1 (was 0), error popup 0 (was 1), one bag
+-- (was two).
+local function changedSettings()
+    local c, PE = T.new({ testBuild = true,
+        saved = { enabled = { sparkles = true, errors = true, bags = true }, debug = { on = true },
+            options = { errors = { popup = "hide" }, bags = { cvarPrev = "0" } } },
+        setup = function(c2) c2.world.cvars.combinedBags = "1" end })
+    local cv = c.world.cvars
+    eq({ cv.outlineModeShowLootEffectWhenDisabled, cv.scriptErrors, cv.combinedBags }, { "1", "0", "1" },
+        "the test's game settings are not what the features leave")
+    eq({ db(c).options.sparkles.previous, db(c).options.errors.oldScriptErrors }, { "0", "1" })
+    return c, PE
+end
+
+test("new player: the game settings the features changed are put back before they are forgotten", function()
+    local c, PE = changedSettings()
+    eq(PE:StartAsNew(), true)
+    eq(c.reloads, 1)
+    local cv = c.world.cvars
+    eq(cv.outlineModeShowLootEffectWhenDisabled, "0", "Loot sparkles' setting")
+    eq(cv.scriptErrors, "1", "the error popup's setting")
+    for _, key in ipairs({ "sparkles", "errors", "bags" }) do eq(PE:IsModuleEnabled(key), false, key) end
+    -- The bag setting is written as the game logs out for the reload.
+    c:fire("PLAYER_LOGOUT")
+    eq(cv.combinedBags, "0", "the bags' setting")
+    eq(charDB(c), {})
+    eq(db(c).options, nil)
+    eq(lines(c, "reset")[3], "switched off: bags, sparkles, errors")
+    eq(#PE.errors, 0)
+    -- The next login finds them as they were before the addon.
+    local c2, PE2 = T.new({ testBuild = true, saved = db(c), firstRun = true,
+        setup = function(c3) for k, v in pairs(cv) do c3.world.cvars[k] = v end end })
+    eq({ c2.world.cvars.outlineModeShowLootEffectWhenDisabled, c2.world.cvars.scriptErrors, c2.world.cvars.combinedBags },
+        { "0", "1", "0" })
+    eq(#PE2.errors, 0)
+end)
+
+test("new player: a feature that fails to switch off is logged and skipped; the rest go off and it reloads", function()
+    local c, PE = changedSettings()
+    PE.modules.sparkles.OnDisable = function() error("broken switch-off") end
+    eq(PE:StartAsNew(), true)
+    eq(c.reloads, 1)
+    eq(c.world.cvars.scriptErrors, "1")
+    for _, key in ipairs({ "sparkles", "errors", "bags" }) do eq(PE:IsModuleEnabled(key), false, key) end
+    eq(#PE.errors, 1)
+    check(tostring(PE.errors[1].msg):find("broken switch-off", 1, true), tostring(PE.errors[1].msg))
+    eq(charDB(c), {})
+end)
+
+test("new player: refused with Edit Mode open, the game settings and the switches stay as they are", function()
+    local c, PE = changedSettings()
+    c.world.editMode = true
+    eq(PE:StartAsNew(), false)
+    eq(c.reloads, 0)
+    local cv = c.world.cvars
+    eq({ cv.outlineModeShowLootEffectWhenDisabled, cv.scriptErrors, cv.combinedBags }, { "1", "0", "1" })
+    for _, key in ipairs({ "sparkles", "errors", "bags" }) do eq(PE:IsModuleEnabled(key), true, key) end
+    eq({ db(c).options.sparkles.previous, db(c).options.errors.oldScriptErrors }, { "0", "1" })
 end)
 
 ---------------------------------------------------------------------------
