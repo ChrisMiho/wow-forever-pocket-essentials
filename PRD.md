@@ -123,6 +123,21 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**0.26.0, the clean-up build, built 2026-12-14, not yet tested on a device** (branch
+`cleanup-0.26.0`, on top of 0.25.0): the 37 batch rows of 0.22.0 to 0.25.0 are folded in (33 built
+in, four kept as ordinary settings), the Controller tab is "Screen layout" with about eleven rows
+and a "More settings" row, ten tabs are eight (Errors and Debug log are "Help", Quest icons and
+Quest arrow are "Quests"). A login that finds the game's own layout active switches back to the
+character's layout by itself; "Use my layout" and "Remove the old shared layout" are new rows. A
+test build switches the Debug log on, runs checks on itself (layout not active, pieces off the
+screen, new overlaps, a missing bar, refused actions, errors), has a "Flag this" button, and a
+"Start as a new player" reset. The log reader has `--report`. Grey items Sell junk would sell
+carry a gold coin in the bag. The code paths a folded-in row no longer reaches are still in the
+files; removing them is a later change. Waiting for the device test: `docs/TESTING.md` 41.
+Unproven off the device: `docs/ARCHITECTURE.md` ("Unverified API": `OnLayoutDeleted`, the switch
+back at login, the coin overlay). Spec `2026-12-14-0.26.0-cleanup.md`. Next, on mockups first: the
+look of the bars, map, empty slots and PE button.
+
 **0.25.0, room on the screen, teammates, raids, timers by side and marks you can read, built
 2026-12-03, not yet tested on a device** (branch `batch-0.25.0`, on top of 0.24.0): nine new rows
 under a "0.25.0" heading on the Controller tab, all Off by default, with their own "Turn all on"

@@ -3494,3 +3494,65 @@ Things to watch for (known, not fixed):
 - In a dungeon or a hard fight the game may hide threat, debuffs, health
   numbers and casts from addons: then that mark shows nothing, and the log
   says so.
+
+### 41. Version 0.26.0: the clean-up build
+
+Not yet tested on a device. One build on top of 0.25.0. This test is different
+from the ones before it: there is no checklist to walk. You set up once, then
+play for as long as you like, and one file comes back.
+
+**What changed, in short.** The 37 test rows are gone from the settings: what
+they did is now simply part of the addon. The Controller tab is called
+**Screen layout** and is about a screen and a half long. Ten tabs are eight
+(Quests, Bags, Vendors, Chat, Screen layout, Game fixes, General, Help). The
+Debug log is on by itself in this test build.
+
+**Part 1, install over 0.25.0 (two minutes).**
+
+1. Install the build (both folders, PocketEssentials and QuestieDB, in place
+   of the old ones) and log in on a character that had the layout. The addon
+   may ask for one reload; tap it.
+2. Does the screen look as it did before the game dropped your layout: slim
+   bars, your spell pictures, the map in the middle? If the game's own
+   Gamepad layout was showing at login, a chat line should say Pocket
+   Essentials switched back, with one reload.
+3. Round button, then **Settings**, then **Screen layout**. It should be
+   short: about eleven rows and a **More settings** row at the end.
+
+**Part 2, start as a new player (ten minutes).**
+
+4. Settings, **Help** tab, the **Testing** card: **Start as a new player**,
+   tap **Reset**, then **Tap again**. Do it out of a fight. The game reloads.
+5. The setup guide should open, as on a first install. Go through it the way
+   a stranger would, switching on what you want. Take a screenshot of anything
+   that confuses you.
+6. When you finish the guide: is the screen the one you want to play with? The
+   map is round again (that is the starting look). What is missing or
+   different from your old screen? Screenshots help most here.
+7. Open Edit Mode once and look at the layout list. There should be one layout
+   of ours, "<your character> -PE", and no "Pocket Essentials". Your own
+   layouts (Shards, rp6, shardspr6, Bank) should be untouched.
+
+**Part 3, play.**
+
+8. Play as long as you like. Open your bags once near junk: grey items that
+   Sell junk would sell should carry a small gold coin.
+9. When something looks wrong, open the round button's window and tap **Flag
+   this**. That is all: it marks the moment and records where every piece is.
+   A screenshot right then helps, and so does one whenever a chat line from
+   Pocket Essentials asks for it.
+10. When you stop: Settings, Help, **Save the log (reloads)**. Then send
+    `SavedVariables/PocketEssentials.lua` and the screenshots, in one folder.
+
+**Reading it afterwards** (on the computer):
+`scripts/read-log.sh --report <the folder>`.
+
+**Known limits.**
+
+- Removing a layout (step 4, and **Remove the old shared layout** under More
+  settings) has never run on the device. If it fails, the log says so and the
+  layout simply stays in the Edit Mode list; delete it there by hand.
+- The switch back to your layout at login has never run on the device either.
+  If it does not happen, Screen layout has a **Use my layout** button.
+- The bag's short first row of slots is unchanged in this build.
+- The checks the addon runs on itself only run while the Debug log is on.
