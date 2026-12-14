@@ -3,7 +3,7 @@
 - `scripts/test.sh`: offline tests: API fast check, calls into Blizzard's Lua (`tests/taint/`), log reader, probe reader, QuestieDB harness, feature rule tests, the restriction probe's own tests, whole-addon smoke test (`tests/`, `docs/TESTING.md`).
 - `scripts/check-questiedb-latest.sh`: asks GitHub for the newest QuestieDB release, prints "pinned X, newest Y", and if newer runs the offline tests against it (`PE_QUESTIEDB_ZIP=<zip> scripts/test.sh` does the same by hand). Changes no files. Run it before a test build.
 - `scripts/audit-api.sh`: full API audit against Blizzard's source (clones it once); about 45 s; rewrites `tests/api/*.txt`. Run it after adding a game call.
-- `scripts/build.sh`: builds the release zips (GitHub bundle and CurseForge) into `dist/`, plus `dist/PocketProbe.zip` (the restriction probe, testing only, never in the player zips).
+- `scripts/build.sh`: builds the release zips (GitHub bundle and CurseForge) into `dist/`, plus `dist/PocketProbe.zip` (the restriction probe, testing only, never in the player zips). Its last line says whether `PE.TEST_BUILD` in `Core.lua` made it a test build or a release.
 - `scripts/read-log.sh <saved PocketEssentials.lua>`: prints the debug log and the Errors page from a device's saved file (`--grep`, `--errors`; `--report <file or folder>` for a short report of the newest sessions).
 - `scripts/read-probe.sh <saved PocketProbe.lua>`: prints the restriction probe's results as tables (`--markdown`, `--details`, `--log`, `--diff <other file>`, `--perf` for the performance recording).
 - `python3 scripts/make_art.py`: regenerates the CurseForge art.

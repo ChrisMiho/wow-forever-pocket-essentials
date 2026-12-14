@@ -4,6 +4,71 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.26.0] - 2026-12-14
+
+Forty-sixth test build: the clean-up. The settings are short again, the addon
+puts your layout back by itself, and it collects its own evidence while you
+play. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md`. It sits on top of
+0.25.0. This is a test build: the Debug log switches itself on.
+
+### Changed
+
+- **The 37 test rows of 0.22.0 to 0.25.0 are gone from the settings.** What 33
+  of them did is now simply part of the addon. Four stay as ordinary settings:
+  **Teammate boxes**, **Hide the game's quest list**, **Place the game's
+  timers** and **Step aside without the Gamepad UI**. The first login after
+  0.25.0 may ask for one reload.
+- **The Controller tab is "Screen layout"** and holds about eleven rows: Slim
+  bars, Map look, Map size, Spell panel size, Teammate boxes, Hide the game's
+  quest list, Your debuffs, Place the game's timers, Arrange it yourself,
+  Rebuild the layout, and **More settings** (Show / Hide) for the rest. "Buff
+  timer bars" is removed; it had no effect any more.
+- **Eight tabs, not ten.** Quest icons and Quest arrow are one tab,
+  **Quests**. Errors and Debug log are one tab, **Help**.
+- **A layout for each character, always.** Each character has its own Edit
+  Mode layout, named after it.
+- New installs start with Slim bars On and Step aside Off.
+- The login lines in the Debug log that listed every row are one line,
+  `layout settings: ...`.
+
+### Added
+
+- **Your layout comes back by itself.** A login that finds the game's own
+  layout active, where yours was active before, switches back and asks for
+  one reload. A layout you picked yourself in Edit Mode during play is left
+  alone. **Use my layout** on the Screen layout tab does the same on a tap,
+  and so does **Rebuild the layout**.
+- **Remove the old shared layout** (under More settings): removes the
+  "Pocket Essentials" layout from Edit Mode once your character has its own.
+- **Flag this.** A button at the end of the round button's window, and on the
+  Help tab. One tap marks the moment in the Debug log and records where every
+  piece is. It replaces "Mark a test section" and "Save a snapshot".
+- **The addon checks itself** while the Debug log is on: the layout not
+  active or not placed, a piece off the screen, pieces that newly overlap,
+  your own bar missing, a refused action, a new error. What it finds goes in
+  the log; for something you could see, one chat line asks for a screenshot.
+- **Start as a new player** (Help tab, test builds only): removes our layouts,
+  clears the addon's saved settings and reloads into the setup guide.
+- **Coin on junk** (Bags, On by default): a small gold coin on every item in
+  the bag that Sell junk would sell.
+- `scripts/read-log.sh --report <file or folder>`: a one-screen summary of a
+  saved file (sessions, flags, what the checks found, errors, what came up in
+  play and what never did).
+
+### Removed
+
+- `scripts/rows-off-diff.sh` and `tests/sidebyside/`: with the rows folded in
+  there is no "every row Off" build to compare with.
+
+### Known
+
+- Removing a layout and the switch back at login have not run on the device
+  (`docs/ARCHITECTURE.md`, "Unverified API").
+- The code a folded-in row no longer reaches is still in the files; removing
+  it is a later change that alters nothing in the game.
+- The bag's short first row of slots is unchanged.
+
 ## [0.25.0] - 2026-12-03
 
 Forty-fifth test build: room on the screen, your teammates, raids, timers by
