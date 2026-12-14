@@ -461,6 +461,36 @@ test("Start over with ours active is as before: rebuilt in place, nothing switch
     eq(reloadReason(PE), RELOAD)
 end)
 
+-- 0.26.0: the row that let a layout the game did not keep be tried again is built in; Start over
+-- does it now, and the tab says so.
+test("Start over lets a layout the game did not keep be tried again at the next reload", function()
+    local NOT_KEPT = "The game did not keep this character's own layout, so the shared layout \"Pocket Essentials\" stays in use. "
+        .. "Rebuild the layout (Start over) tries again."
+    local a = client({ setup = function(c2) c2.world.characterLayouts = "drop" end })
+    eq(charDB(a).ctrlOwn.notKept, OWN)
+    eq(names(a), { SHARED })
+    -- The next login does not try by itself, and the tab says what does.
+    local c, PE, mod = relogin(a)
+    eq(calls(c, "SaveLayouts"), 0, "tried again by itself")
+    eq(charDB(c).ctrlOwn.notKept, OWN)
+    check(has(status(mod), NOT_KEPT), T.show(status(mod)))
+    eq(reloadReason(PE), nil)
+    tap(c, PE, mod, "Rebuild the layout")
+    eq(charDB(c).ctrlOwn.notKept, OWN, "one tap changed something")
+    tap(c, PE, mod, "Rebuild the layout")
+    eq(charDB(c).ctrlOwn.notKept, nil)
+    eq(reloadReason(PE), RELOAD)
+    eq(logged(c, "start over: the character's own layout is tried again at the next reload"), 1)
+    eq(#PE.errors, 0)
+    -- After the reload the character's own layout is made and active.
+    local c2, PE2 = relogin(c)
+    check(indexOf(c2, OWN, 2) ~= nil, "not tried once more: " .. T.show(names(c2)))
+    eq(c2.world.layouts.activeLayout, indexOf(c2, OWN, 2))
+    eq(charDB(c2).ctrlOwn.notKept, nil)
+    eq(#PE2.errors, 0)
+    c2:assertClean()
+end)
+
 ---------------------------------------------------------------------------
 -- B4: Remove the old shared layout
 ---------------------------------------------------------------------------

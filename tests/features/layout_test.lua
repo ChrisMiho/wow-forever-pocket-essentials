@@ -5869,7 +5869,7 @@ local OL = {
     OLD = "The older shared layout \"Pocket Essentials\" is no longer used. More settings has a row that removes it.",
     FIVE = "This character already has five layouts of its own, so the shared layout \"Pocket Essentials\" stays in use.",
     NOT_KEPT = "The game did not keep this character's own layout, so the shared layout \"Pocket Essentials\" stays in use. "
-        .. "Turn the row off and on again to try once more.",
+        .. "Rebuild the layout (Start over) tries again.",
     NO_NAME = "This character's name could not be read, so the shared layout \"Pocket Essentials\" stays in use.",
     OWN = "Forgot Shards -PE",
 }

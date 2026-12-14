@@ -3853,7 +3853,8 @@ end
 -- Where the game takes no layout of ours (five of the type already, the name refused, the
 -- layout gone again after saving, or the save raising), the shared layout is used for the
 -- session exactly as with the row Off (Snap.Fallback), the tab and the log say so, and a layout
--- the game did not keep is not tried again until the row is turned off and on (rec.notKept).
+-- the game did not keep is not tried again until Start over is tapped (rec.notKept; 0.26.0: the
+-- row that did it before is built in).
 --
 -- Order and index (Blizzard_EditMode/Shared/EditModeManager.lua): GetLayouts lists the saved
 -- layouts after the presets (UpdateLayoutInfo, 1018-1020), the account ones before the character
@@ -3872,7 +3873,7 @@ Snap.OWN_TEXT = {
     old = "The older shared layout \"Pocket Essentials\" is no longer used. More settings has a row that removes it.",
     five = "This character already has five layouts of its own, so the shared layout \"Pocket Essentials\" stays in use.",
     notKept = "The game did not keep this character's own layout, so the shared layout \"Pocket Essentials\" stays in use. "
-        .. "Turn the row off and on again to try once more.",
+        .. "Rebuild the layout (Start over) tries again.",
     noName = "This character's name could not be read, so the shared layout \"Pocket Essentials\" stays in use.",
     noType = "This game version has no layouts for one character, so the shared layout \"Pocket Essentials\" stays in use.",
 }
@@ -5658,6 +5659,15 @@ end
 
 local function RunStartOver()
     if not wanted then return end
+    -- 0.26.0: a layout of the character's own that the game did not keep is tried once more at
+    -- the next reload (Snap.OwnStart reads the mark at login), which is asked for below.
+    local char = CharDB()
+    local rec = char and char.ctrlOwn
+    local again = type(rec) == "table" and rec.notKept ~= nil
+    if again then
+        rec.notKept = nil
+        if PE.debugOn then PE:Debug("ctrlLayout", "layout: start over: the character's own layout is tried again at the next reload") end
+    end
     local rebuilt = Rebuild()
     -- 0.26.0 (B2): with another layout active, ours is made active as well (and made, if it is
     -- not saved); SwitchOn asks for the reload.
@@ -5665,7 +5675,8 @@ local function RunStartOver()
         local state = ReadState()
         Snap.backFrom = state and state.current and state.current.name or "another layout"
         Snap.Back(false)
-    elseif rebuilt then
+        if again then mod:RequestReload(RELOAD_REASON) end
+    elseif rebuilt or again then
         mod:RequestReload(RELOAD_REASON)
     end
 end
@@ -6227,6 +6238,28 @@ function mod:AsideBack()
     PE:RunOutOfCombat("ctrlLayout:asideBack", Snap.AsideBack)
 end
 
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C2), for the self-checks (Checks.lua). It only reads.
+--   on          the feature is on
+--   waiting     the login check or a switch-on has not settled yet
+--   oursActive  true / false: our layout is the active Edit Mode layout; nil when the layouts
+--               do not read
+--   placed      the bars are where the addon put them
+--   layoutName  the active layout's name (a string), or nil
+function mod:CheckState()
+    return Snap.CheckState()
+end
+Snap.CheckState = function()
+    local out = { on = wanted == true, waiting = pending == true or (wanted == true and Snap.settled ~= true), placed = placed == true }
+    if not EditModeReady() then return out end
+    local state = ReadState()
+    if not state then return out end
+    local index = OursIndex(state)
+    out.oursActive = index ~= nil and state.active == index
+    local name = state.current and state.current.name
+    if type(name) == "string" and not (issecretvalue ~= nil and issecretvalue(name) == true) then out.layoutName = name end
+    return out
+end
+
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, B5, the layout half of "Start as a new player"):
 -- PE.ControllerLayout:ForgetLayouts(done). Out of a fight and with Edit Mode closed: if a layout
 -- of ours is the active one, the game's Gamepad preset is made active (as a switch-off with
@@ -6427,7 +6460,57 @@ Snap.Build = function()
         if line ~= "" or first then Out() end
     end
 
-    local function Write()
+    -- Every piece, measured: the list (see mod:SnapshotPieces) and how many were not found.
+    -- say(text), when given, gets one "piece: ..." line for each.
+    local function Collect(ui, say)
+        local pieces, missing = {}, 0
+        local function add(name, region, flags)
+            name = tostring(name)
+            if type(region) ~= "table" then
+                missing = missing + 1
+                if say then say("piece: " .. name .. " | not found") end
+                return
+            end
+            local ok, text, rect = pcall(Measure, region, ui)
+            if not ok then
+                if say then say("piece: " .. name .. " | not readable") end
+                return
+            end
+            if say then say("piece: " .. name .. " | " .. text) end
+            flags = type(flags) == "table" and flags or nil
+            pieces[#pieces + 1] = { name = name, rect = (not (flags and flags.skip)) and rect or nil, with = flags and flags.with }
+        end
+        BuiltIn(add)
+        for i, source in ipairs(Snap.sources) do
+            local ok, err = pcall(source, add)
+            if not ok and say then say("source " .. i .. " failed: " .. tostring(err)) end
+        end
+        return pieces, missing
+    end
+
+    -- The pairs of pieces whose rects overlap: { { a =, b =, w =, h = }, ... }, a before b by
+    -- name, in the list's order. Two pieces that belong together (`with`) are not a pair.
+    Snap.PiecePairs = function(pieces)
+        local out = {}
+        for i = 1, #pieces do
+            local a = pieces[i]
+            for j = i + 1, #pieces do
+                local b = pieces[j]
+                if a.rect and b.rect and a.with ~= b.name and b.with ~= a.name then
+                    local w = math.min(a.rect[3], b.rect[3]) - math.max(a.rect[1], b.rect[1])
+                    local h = math.min(a.rect[4], b.rect[4]) - math.max(a.rect[2], b.rect[2])
+                    if w > 0.05 and h > 0.05 then
+                        local first, second = a.name, b.name
+                        if second < first then first, second = second, first end
+                        out[#out + 1] = { a = first, b = second, w = w, h = h }
+                    end
+                end
+            end
+        end
+        return out
+    end
+
+    local function Write(quiet)
         taken = taken + 1
         local n = taken
         PE:Debug("snapshot", "==== snapshot " .. n .. " ==== section " .. PE:Section())
@@ -6457,53 +6540,21 @@ Snap.Build = function()
         for _, k in ipairs(keys) do items[#items + 1] = k .. "=" .. PE.Plain(opts[k]) end
         WriteList("options", items)
 
-        local pieces, missing = {}, 0
-        local function add(name, region, flags)
-            name = tostring(name)
-            if type(region) ~= "table" then
-                missing = missing + 1
-                PE:Debug("snapshot", "piece: " .. name .. " | not found")
-                return
-            end
-            local ok, text, rect = pcall(Measure, region, ui)
-            if not ok then
-                PE:Debug("snapshot", "piece: " .. name .. " | not readable")
-                return
-            end
-            PE:Debug("snapshot", "piece: " .. name .. " | " .. text)
-            flags = type(flags) == "table" and flags or nil
-            pieces[#pieces + 1] = { name = name, rect = (not (flags and flags.skip)) and rect or nil, with = flags and flags.with }
+        local pieces, missing = Collect(ui, function(text) PE:Debug("snapshot", text) end)
+        local pairsFound = Snap.PiecePairs(pieces)
+        for _, o in ipairs(pairsFound) do
+            PE:Debug("snapshot", format("overlap: %s + %s | %.1f x %.1f units (%d x %d px)", o.a, o.b, o.w, o.h,
+                floor(o.w * ui + 0.5), floor(o.h * ui + 0.5)))
         end
-        BuiltIn(add)
-        for i, source in ipairs(Snap.sources) do
-            local ok, err = pcall(source, add)
-            if not ok then PE:Debug("snapshot", "source " .. i .. " failed: " .. tostring(err)) end
-        end
-
-        local overlaps = 0
-        for i = 1, #pieces do
-            local a = pieces[i]
-            for j = i + 1, #pieces do
-                local b = pieces[j]
-                if a.rect and b.rect and a.with ~= b.name and b.with ~= a.name then
-                    local w = math.min(a.rect[3], b.rect[3]) - math.max(a.rect[1], b.rect[1])
-                    local h = math.min(a.rect[4], b.rect[4]) - math.max(a.rect[2], b.rect[2])
-                    if w > 0.05 and h > 0.05 then
-                        overlaps = overlaps + 1
-                        local first, second = a.name, b.name
-                        if second < first then first, second = second, first end
-                        PE:Debug("snapshot", format("overlap: %s + %s | %.1f x %.1f units (%d x %d px)", first, second, w, h,
-                            floor(w * ui + 0.5), floor(h * ui + 0.5)))
-                    end
-                end
-            end
-        end
+        local overlaps = #pairsFound
         PE:Debug("snapshot", "==== snapshot " .. n .. " end ==== " .. (#pieces + missing) .. " pieces, " .. missing
             .. " not found, " .. overlaps .. (overlaps == 1 and " overlap" or " overlaps"))
-        PE:Print("Snapshot " .. n .. " saved to the debug log.")
+        if not quiet then PE:Print("Snapshot " .. n .. " saved to the debug log.") end
+        return true
     end
 
-    Snap.Take = function()
+    -- quiet (0.26.0, PE:Flag): without the "saved" chat line, the flag says its own.
+    Snap.Take = function(quiet)
         if not PE.debugOn then
             PE:Print(PE.TEXT_DEBUG_FIRST)
             return false
@@ -6511,15 +6562,31 @@ Snap.Build = function()
         if PE:InCombat() then
             PE:Print("In a fight: the snapshot is saved when the fight is over.")
             PE:RunOutOfCombat("ctrlLayout:snapshot", function()
-                if PE.debugOn then PE:Safe("ctrlLayout", Write) end
+                if PE.debugOn then PE:Safe("ctrlLayout", Write, quiet) end
             end)
             return false
         end
-        return (PE:Safe("ctrlLayout", Write)) == true
+        return (PE:Safe("ctrlLayout", Write, quiet)) == true
     end
 
-    function mod:Snapshot()
-        return Snap.Take()
+    function mod:Snapshot(quiet)
+        return Snap.Take(quiet == true)
+    end
+
+    -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C2), for the self-checks (Checks.lua): the
+    -- snapshot's pieces as they are now, nothing written. { w =, h = (the screen, UI units),
+    -- pieces = { { name =, rect = { l, b, r, t } or nil, with = }, ... } }: rect is nil for a
+    -- piece that is hidden, see-through, hidden by the game or only listed (as in the snapshot).
+    -- nil when the screen's size does not read. It only reads, as the snapshot does.
+    function mod:SnapshotPieces()
+        local ui, w, h = Read(UIParent, "GetEffectiveScale"), Read(UIParent, "GetWidth"), Read(UIParent, "GetHeight")
+        if type(ui) ~= "number" or type(w) ~= "number" or type(h) ~= "number" or ui <= 0 then return nil end
+        return { w = w, h = h, pieces = (Collect(ui, nil)) }
+    end
+
+    -- The same, as the pairs of visible pieces that overlap (Snap.PiecePairs).
+    function mod:SnapshotOverlaps(list)
+        return Snap.PiecePairs(type(list) == "table" and list or {})
     end
 
     function mod:AddSnapshotSource(fn)

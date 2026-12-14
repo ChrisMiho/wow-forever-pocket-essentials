@@ -256,6 +256,12 @@ local gameOrder = {}      -- the frames in gameAlpha, in order
 -- except view.marks: SlimMarks.lua's own table, where each mark's frames go when they are built.
 Slim.view = { bars = bars, guards = guards, marks = {} }
 
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C2), for the self-checks (Checks.lua). It only
+-- reads: whether the bars are started, and the player bar's frame (nil before it is made).
+Slim.CheckState = function()
+    return running == true and not stopping, bars.player and bars.player.frame or nil
+end
+
 local function IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) == true
 end
