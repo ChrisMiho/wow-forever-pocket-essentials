@@ -141,15 +141,15 @@ On the device:
 1. Settings, **Help** tab, **Testing** card. Turn **Debug log** on if it is
    off (it stays as you left it across logins). `/pe debug on` and `/pe debug
    off` do the same if the settings window is the thing that is broken.
-2. Play. When something looks wrong, tap **Flag this**. It writes
-   `==== flag N ====`, records where every piece of the screen layout is and
+2. Play. When something looks wrong, tap **Flag** on the **Flag this** row.
+   It writes `==== flag N ====`, records where every piece of the screen layout is and
    which pieces overlap (in a fight it waits for the end), runs the addon's
    checks on itself, and says "Flag N saved. A screenshot now would help." in
-   chat. The same button is at the end of the round button's window while the
-   **Chat** feature and the Debug log are on. Both close their window first,
-   so a screenshot shows the screen.
-3. When you stop, tap **Save the log (reloads)**. This reloads the interface,
-   which is when the game writes the file. Logging out writes it too.
+   chat. A **Flag this** button is also at the end of the round button's
+   window while **Chat picker** and the Debug log are on. Both close their
+   window first, so a screenshot shows the screen.
+3. When you stop, tap **Save** on the **Save the log (reloads)** row. This
+   reloads the interface, which is when the game writes the file. Logging out writes it too.
 4. Send this file:
    `World of Warcraft/_forever_/WTF/Account/<account>/SavedVariables/PocketEssentials.lua`
 
@@ -157,8 +157,8 @@ The line under the switch ("N of 6,000 lines") shows how much is held. When
 it is full the middle is dropped: the first 60 lines of each session, every
 flag, section mark, snapshot and check line, and the newest 3,000 lines stay,
 and a line says how many were dropped. Switching the log off keeps the lines;
-**Empty the log** removes them (and starts the counts again). The log never
-holds player names or chat text.
+**Empty** on the **Empty the log** row removes them (and starts the counts
+again). The log never holds player names or chat text.
 
 Reading the file on a computer:
 
@@ -3508,10 +3508,10 @@ Not yet tested on a device. One build on top of 0.25.0. This test is different
 from the ones before it: there is no checklist to walk. You set up once, then
 play for as long as you like, and one file comes back.
 
-**What changed, in short.** The 37 test rows are gone from the settings: what
-they did is now simply part of the addon. The Controller tab is called
-**Screen layout** and is about a screen and a half long. Ten tabs are eight
-(Quests, Bags, Vendors, Chat, Screen layout, Game fixes, General, Help). The
+**What changed, in short.** The 37 test rows are gone from the settings: 33
+are now simply part of the addon, and 4 stay as normal settings. The
+Controller tab is called **Screen layout** and is about a screen and a half
+long. Ten tabs are eight (Quests, Bags, Vendors, Chat, Screen layout, Game fixes, General, Help). The
 Debug log is on by itself in this test build.
 
 **Part 1, install over 0.25.0 (two minutes).**
@@ -3525,49 +3525,63 @@ Debug log is on by itself in this test build.
    Gamepad layout was showing at login, chat should say "This character now
    uses the controller layout. Open the settings and tap Reload now to
    finish." Tap **Reload now**, once.
-3. Round button, then **Settings**, then **Screen layout**. Under the
-   **Controller layout** switch it should be short: about eleven rows and a
-   **More settings** row (**Show**) at the end.
+3. Tap the round button (if the chat window opens, tap **Settings** in it),
+   then the **Screen layout** tab. Under the **Controller layout** switch it
+   should be short: about eleven rows and a **More settings** row (**Show**)
+   at the end.
 
 **Part 2, start as a new player (ten minutes).**
 
-4. Settings, **Help** tab, the **Testing** card: **Start as a new player**,
-   tap **Reset**. Pocket Essentials then says "Tap again to forget every setting and
-   this character's layouts, then reload." Tap **Tap again** within 20
-   seconds. Do it out of a fight. It first switches every feature off, so the
-   game's own settings come back, then forgets this character's layout and
-   every setting on the account (the Debug log keeps its lines), and the game
+4. Out of a fight and with Edit Mode closed: Settings, **Help** tab, the
+   **Testing** card, the row **Start as a new player**, tap **Reset**. A line
+   appears under the row: "Tap again to forget every setting and this
+   character's layouts, then reload." Tap **Tap again** within 20 seconds.
+   (With Edit Mode open, chat says "Close Edit Mode first." and nothing
+   changes; in a fight it says "Not in a fight.") In this order: if our layout
+   was the active one, the game's own Gamepad layout is made active; this
+   character's "<your character> -PE" layout and the shared "Pocket
+   Essentials" layout are removed from Edit Mode; every feature is switched
+   off, so the game's own settings come back; every setting on the account is
+   forgotten (the Debug log keeps its lines and stays on); and the game
    reloads.
 5. The setup guide should open, as on a first install. Go through it the way
    a stranger would, switching on what you want. Take a screenshot of anything
-   that confuses you.
-6. When you finish the guide: is the screen the one you want to play with? The
-   map is round again (that is the starting look). What is missing or
+   that confuses you. Every feature now starts off, so for the rest of this
+   test switch on at least **Controller layout** (for steps 6 and 7) and
+   **Chat picker** (for the **Flag this** button in step 10). **Bigger bag**
+   (step 9) can be switched on here or later on the **Bags** tab.
+6. When you finish the guide: is the screen the one you want to play with? If
+   you switched the Controller layout on, the map is round again (that is the
+   starting look); with it off, the map is the game's own. What is missing or
    different from your old screen? Screenshots help most here.
 7. If you switched the Controller layout on in the guide, open Edit Mode once
    and look at the layout list. There should be one layout of ours,
    "<your character> -PE", and no "Pocket Essentials". Your own layouts
    (Shards, rp6, shardspr6, Bank) should be untouched.
 8. Your other characters keep their own "<name> -PE" layout in Edit Mode.
-   The settings are account-wide, so the Controller layout is now off for
-   them too: at the next login of one of them, chat should say "This
-   character's own screen layout is back. Open the settings and tap Reload
-   now to finish." Tap **Reload now**, once.
+   The on/off switches are account-wide, so what you chose in step 5 counts
+   for them too. If you left the Controller layout off in step 5, at the next
+   login of one of them chat should say "This character's own screen layout
+   is back. Open the settings and tap Reload now to finish." Tap **Reload
+   now**, once. If you switched it on, that character's own layout simply
+   stays, and nothing is said.
 
 **Part 3, play.**
 
-9. Play as long as you like. Open your bags once near junk: with **Coin on
-   junk** On (Bags tab, **Bigger bag** card, On by itself), grey items that
-   **Auto sell junk** would sell should carry a small gold coin.
+9. Play as long as you like. Open your bags once near junk. The coins show
+   only while **Bigger bag** is on (**Bags** tab); **Coin on junk**, in its
+   card, is On by itself. Grey items that **Auto sell junk** would sell
+   should carry a small gold coin (Auto sell junk itself may stay off).
 10. When something looks wrong, tap **Flag this**. It is at the end of the
-    round button's window while the **Chat** feature and the Debug log are
-    on; otherwise it is in Settings, **Help**, **Flag this**. Both close
-    their window first, so a screenshot shows the screen. That is all: it
-    marks the moment and records where every piece is. A screenshot right
-    then helps, and so does one whenever a chat line from Pocket Essentials
-    asks for it.
-11. When you stop: Settings, **Help**, **Save the log (reloads)**. Then send
-    `SavedVariables/PocketEssentials.lua` and the screenshots, in one folder.
+    round button's window while **Chat picker** and the Debug log are on;
+    otherwise it is in Settings, **Help**, the **Flag this** row, button
+    **Flag**. Both close their window first, so a screenshot shows the
+    screen. That is all: it marks the moment and records where every piece
+    is. A screenshot right then helps, and so does one whenever a chat line
+    from Pocket Essentials asks for it.
+11. When you stop: Settings, **Help**, the **Save the log (reloads)** row,
+    button **Save**. Then send `SavedVariables/PocketEssentials.lua` and the
+    screenshots, in one folder.
 
 **Reading it afterwards** (on the computer):
 `scripts/read-log.sh --report <the folder>`.
@@ -3577,14 +3591,17 @@ Debug log is on by itself in this test build.
 - Removing a layout (step 4, and **Remove the old shared layout** under More
   settings, tap **Remove** then **Tap again**) has never run on the device. If
   it fails, the log says so and the layout simply stays in the Edit Mode list;
-  delete it there by hand. If the game took the removal only halfway, Pocket
-  Essentials says "The old shared layout was removed from the saved list;
-  reload to finish." Tap **Reload now**.
+  delete it there by hand. If the game took the removal only halfway, a
+  status line on the Screen layout tab says "The old shared layout was
+  removed from the saved list; reload to finish." Tap **Reload now**.
 - The switch back to your layout at login has never run on the device either.
   It is skipped while the game's Gamepad UI is off, and it stops after two
   logins in a row that had to switch back: the third leaves the game's layout
   and writes that in the log. A layout you pick in Edit Mode yourself is left
-  alone. **Use my layout** on Screen layout (button **Use it**) always works;
-  it is shown while another layout than ours is active.
+  alone. **Use my layout** on Screen layout (button **Use it**) works
+  whenever it is shown: while the Controller layout is on, another layout
+  than ours is active, and no switch of ours is waiting for its reload. In a
+  fight a tap waits for the fight to end; with Edit Mode open it says to
+  close Edit Mode first.
 - The bag's short first row of slots is unchanged in this build.
 - The checks the addon runs on itself only run while the Debug log is on.

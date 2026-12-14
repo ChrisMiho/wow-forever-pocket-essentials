@@ -13,7 +13,7 @@ stays off does nothing at all. No libraries.
 
 ![Everything in one addon, use what you want](curseforge/images/overview.png)
 
-> **Status: test builds (0.15.0).** Developed and played on a Retroid Pocket 6
+> **Status: test builds (0.26.0).** Developed and played on a Retroid Pocket 6
 > at 720p. Quest icons, the quest arrow, bag sorting, auto sell junk, auto
 > repair, the chat picker, the settings and the setup guide have all run on
 > the device. Controller layout is **experimental** and still changing between
@@ -111,7 +111,8 @@ The two quest helpers stay off and the settings say why. Everything else works.
   opens the guide.
 - The **General** tab has a **Reload** button, so a reload never needs typing.
 - Something wrong? Open the **Help** tab. For a bug report, switch on the
-  **Debug log**, play until it happens, tap **Save the log (reloads)**, and send the file
+  **Debug log**, play until it happens, tap **Save** on the **Save the log
+  (reloads)** row, and send the file
   `WTF/Account/<account>/SavedVariables/PocketEssentials.lua`.
 
 ## Feedback

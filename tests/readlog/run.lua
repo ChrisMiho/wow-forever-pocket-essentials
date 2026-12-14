@@ -3,7 +3,7 @@
 --   luajit tests/readlog/run.lua <repo root>
 --
 -- Sources: docs/superpowers/specs/2026-11-17-debug-log.md ("scripts/read-log.sh <file> prints
--- the log and the Errors page as plain text, one block per play session"; "the saved file is
+-- the log and the saved errors as plain text, one block per play session"; "the saved file is
 -- loaded with no access to files or the system") and Core.lua "Debug log" (the ring: once
 -- full, the oldest line is at `next`).
 -- The report: docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md, C6 ("--report").
@@ -78,7 +78,7 @@ do
 end
 
 ---------------------------------------------------------------------------
--- Output: one block per session, --grep, the Errors page
+-- Output: one block per session, --grep, the saved errors
 ---------------------------------------------------------------------------
 
 local db = {
@@ -117,7 +117,7 @@ eq(R.format(db), {
     "10:00:07.000 sellJunk: sold 2",
     "10:00:08.000 core: fight started",
     "",
-    "== Errors page: 2 entries ==",
+    "== Saved errors (Help tab): 2 entries ==",
     "",
     "bags   x3",
     "  attempt to index a nil value",
@@ -151,10 +151,10 @@ do
     check(out == nil and type(err) == "string" and err:find("bad pattern", 1, true), "a bad pattern is reported, not raised")
 end
 
-eq(R.format(db, { errorsOnly = true })[1], "== Errors page: 2 entries ==", "--errors prints the Errors page only")
+eq(R.format(db, { errorsOnly = true })[1], "== Saved errors (Help tab): 2 entries ==", "--errors prints the saved errors only")
 eq(#R.format(db, { errorsOnly = true }), 9, "--errors line count")
-eq(R.format({}), { "Debug log: 0 lines, switch off", "", "== Errors page: 0 entries ==" }, "saved settings with no debug table and no errors")
-eq(R.format({ debug = "junk", errors = "junk" }), { "Debug log: 0 lines, switch off", "", "== Errors page: 0 entries ==" }, "damaged tables")
+eq(R.format({}), { "Debug log: 0 lines, switch off", "", "== Saved errors (Help tab): 0 entries ==" }, "saved settings with no debug table and no errors")
+eq(R.format({ debug = "junk", errors = "junk" }), { "Debug log: 0 lines, switch off", "", "== Saved errors (Help tab): 0 entries ==" }, "damaged tables")
 
 ---------------------------------------------------------------------------
 -- Catch all errors: the others' list grouped by source (spec 2026-11-20-
@@ -188,7 +188,7 @@ do
         "    ExampleAddon/Main.lua:40: boom",
     }, "the others' list grouped by source, the busiest first")
     local all = R.format(others, { errorsOnly = true })
-    eq(all[3], "== Other errors (Catch all errors): 3 entries, 2 Lua warnings ==", "--errors prints the others' list after the Errors page")
+    eq(all[3], "== Other errors (Catch all errors): 3 entries, 2 Lua warnings ==", "--errors prints the others' list after the saved errors")
     eq(R.formatOthers({ otherErrors = "junk" }), { "== Other errors (Catch all errors): 0 entries, 0 Lua warnings ==" }, "a damaged others' list")
 end
 
@@ -254,7 +254,7 @@ do
         "    found off-screen | the map lies partly off the screen (first at 10:01:20, 1 time)",
         "    error lines: 1, refused actions: 1",
         "    12 lines dropped at 10:00:03: the log was full",
-        "2026-12-13  09:00:00 to 09:03:00  addon 0.25.0  build ?  game 1.60.1 (71346)  rows on: 3 of 5",
+        "2026-12-13  09:00:00 to 09:03:00  addon 0.25.0  build unknown  game 1.60.1 (71346)  rows on: 3 of 5",
         "    mark 4 at 09:01:00",
         "    error lines: 0, refused actions: 0",
         "",
@@ -267,7 +267,7 @@ do
         "mount square: 1 line",
         "never came up: pet happiness, totems, raid frames, your debuffs, quest timer, spell wheels, resting zzz, sell junk, repair, chat picker, arrange, quest icons, quest arrow",
         "",
-        "== Errors page: 1 entry ==",
+        "== Saved errors (Help tab): 1 entry ==",
         "",
         "bags   x1",
         "  attempt to index a nil value",
@@ -294,14 +294,14 @@ do
         "    flag 3 at 09:00:07: snapshot 2, its end is not in the log",
         "    self-checks: ok, 7 checks",
         "    error lines: 0, refused actions: 0",
-        "(start no longer in the log)  08:59:59 to 08:59:59  addon ?  build ?  game ?  layout settings ?",
+        "(start no longer in the log)  08:59:59 to 08:59:59  addon ?  build unknown  game ?  layout settings ?",
         "    error lines: 0, refused actions: 0",
         "",
         "== What came up ==",
         "bag sort: 1 line",
         "never came up: fights, combo points, pet happiness, totems, teammate boxes, raid frames, your debuffs, quest timer, spell wheels, resting zzz, junk coins, sell junk, repair, chat picker, mount square, arrange, quest icons, quest arrow",
         "",
-        "== Errors page: 0 entries ==",
+        "== Saved errors (Help tab): 0 entries ==",
         "",
         "== Other errors (Catch all errors): 1 entry, 0 Lua warnings ==",
         "",
@@ -314,7 +314,7 @@ do
         "Debug log: 0 lines, switch off, 0 sessions",
         "No debug lines: nothing to report from the log.",
         "",
-        "== Errors page: 0 entries ==",
+        "== Saved errors (Help tab): 0 entries ==",
     }, "a report from a file with an empty log")
     eq(R.formatReport({ debug = "junk", errors = "junk" })[2], "No debug lines: nothing to report from the log.", "a report from damaged tables")
 

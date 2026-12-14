@@ -96,7 +96,7 @@ function M.formatLog(db, pattern)
     return out
 end
 
--- The Errors page entries as output lines.
+-- The saved errors (the list on the Help tab) as output lines.
 function M.formatErrors(db)
     local list = type(db) == "table" and db.errors
     local out, shown = {}, 0
@@ -117,7 +117,7 @@ function M.formatErrors(db)
             end
         end
     end
-    table.insert(out, 1, "== Errors page: " .. shown .. " entr" .. (shown == 1 and "y" or "ies") .. " ==")
+    table.insert(out, 1, "== Saved errors (Help tab): " .. shown .. " entr" .. (shown == 1 and "y" or "ies") .. " ==")
     return out
 end
 
@@ -177,7 +177,7 @@ function M.format(db, opts)
         if not log then return nil, err end
         for _, line in ipairs(log) do out[#out + 1] = line end
     end
-    -- A search is for log lines: the Errors page is left out unless asked for.
+    -- A search is for log lines: the saved errors are left out unless asked for.
     if opts.errorsOnly or not opts.grep then
         if #out > 0 then out[#out + 1] = "" end
         for _, line in ipairs(M.formatErrors(db)) do out[#out + 1] = line end
@@ -353,7 +353,7 @@ local function sessionLines(session)
         s.headless and "(start no longer in the log)" or (s.date or "date ?"),
         (s.first or "?") .. " to " .. (s.last or "?"),
         "addon " .. (s.addon or "?"),
-        "build " .. (s.build or "?"),
+        "build " .. (s.build or "unknown"),
         "game " .. (s.game or "?"),
         settings,
     }, "  ") }
@@ -496,7 +496,7 @@ function M.main(args)
     end
     if not path then return 2, { USAGE } end
     if opts.report then
-        -- The report is one fixed reading: a search or the Errors page alone are other commands.
+        -- The report is one fixed reading: a search or the saved errors alone are other commands.
         if opts.grep or opts.errorsOnly then return 2, { USAGE } end
         local file, fromFolder = M.resolve(path)
         if not file then return 1, { "error: " .. fromFolder } end

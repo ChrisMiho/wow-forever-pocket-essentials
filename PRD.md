@@ -130,8 +130,9 @@ and a "More settings" row, ten tabs are eight (Errors and Debug log are "Help", 
 Quest arrow are "Quests"). A login that finds the game's own layout active switches back to the
 character's layout by itself (not while the Gamepad UI is off, and not after two such logins in
 a row); "Use my layout" and "Remove the old shared layout" are new rows. A test build switches the
-Debug log on and has a "Start as a new player" reset (every feature off first, then everything
-forgotten). While the Debug log is on the addon checks itself (layout not active, pieces off the
+Debug log on and has a "Start as a new player" reset (with Edit Mode closed and out of a fight: the Gamepad layout
+made active if ours was and our two layouts removed, then every feature off, then everything
+forgotten, then a reload). While the Debug log is on the addon checks itself (layout not active, pieces off the
 screen, new overlaps, a missing bar, refused actions, errors), and "Flag this" marks a moment. The
 log reader has `--report`. Grey items Auto sell junk would sell carry a gold coin in the bag
 ("Coin on junk", Bigger bag card). The code paths a folded-in row no longer reaches are still in the

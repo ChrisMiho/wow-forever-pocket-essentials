@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prints the debug log and the Errors page from a saved-settings file as plain
+# Prints the debug log and the saved errors (Help tab) from a saved-settings file as plain
 # text, one block per play session, then other addons' and the game's errors
 # (Catch all errors) grouped by source. The file is the one the game writes at
 # logout and at a reload:
@@ -7,7 +7,7 @@
 #
 #     scripts/read-log.sh path/to/PocketEssentials.lua
 #     scripts/read-log.sh path/to/PocketEssentials.lua --grep sellJunk   # only lines matching a Lua pattern
-#     scripts/read-log.sh path/to/PocketEssentials.lua --errors          # the Errors page only
+#     scripts/read-log.sh path/to/PocketEssentials.lua --errors          # the saved errors only
 #     scripts/read-log.sh --report path/to/PocketEssentials.lua          # a short report: the newest 10 sessions, what came up
 #     scripts/read-log.sh --report path/to/folder                        # the same, from the folder's newest .lua
 #

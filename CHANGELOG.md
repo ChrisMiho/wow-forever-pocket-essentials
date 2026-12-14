@@ -45,22 +45,29 @@ play. **Not yet tested on a device.** Spec
   the next login. The switch back is skipped while the Gamepad UI is off, and
   stops after two logins in a row that had to switch back (the third leaves
   the game's layout and says so in the log). **Use my layout** on the Screen
-  layout tab does the same on a tap, always, and so does **Rebuild the
-  layout**.
+  layout tab does the same on a tap, and works whenever it is shown: while
+  the layout is on, another layout than yours is active and no switch of
+  ours is waiting for its reload. A tap waits out a fight and asks you to
+  close Edit Mode first if it is open. **Rebuild the layout** switches back
+  too.
 - **Remove the old shared layout** (under More settings): removes the
   "Pocket Essentials" layout from Edit Mode once your character has its own.
 - **Flag this.** A button at the end of the round button's window (while
-  the Chat feature and the Debug log are on), and on the Help tab. Both close
+  **Chat picker** and the Debug log are on), and on the Help tab (the **Flag
+  this** row, button **Flag**). Both close
   their window first, so a screenshot shows the screen. One tap marks the moment in the Debug log and records where every
   piece is. It replaces "Mark a test section" and "Save a snapshot".
 - **The addon checks itself** while the Debug log is on: the layout not
   active or not placed, a piece off the screen, pieces that newly overlap,
   your own bar missing, a refused action, a new error. What it finds goes in
   the log; for something you could see, one chat line asks for a screenshot.
-- **Start as a new player** (Help tab, test builds only, two taps): first
-  switches every feature off so the game's own settings come back, then
-  removes this character's layouts, clears the addon's saved settings and
-  reloads into the setup guide. Other characters keep their own layout.
+- **Start as a new player** (Help tab, test builds only, two taps, out of a
+  fight and with Edit Mode closed): first makes the game's Gamepad layout
+  active if ours was, and removes this character's "<name> -PE" layout and
+  the shared "Pocket Essentials" layout; then switches every feature off so
+  the game's own settings come back; then clears the addon's saved settings
+  (the Debug log stays) and reloads into the setup guide. Other characters
+  keep their own layout.
 - **Coin on junk** (Bags tab, Bigger bag card, On by default): a small gold
   coin on every item in the bag that Auto sell junk would sell.
 - `scripts/read-log.sh --report <file or folder>`: a one-screen summary of a
