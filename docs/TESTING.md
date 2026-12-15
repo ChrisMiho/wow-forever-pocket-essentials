@@ -3512,7 +3512,9 @@ play for as long as you like, and one file comes back.
 are now simply part of the addon, and 4 stay as normal settings. The
 Controller tab is called **Screen layout** and is about a screen and a half
 long. Ten tabs are eight (Quests, Bags, Vendors, Chat, Screen layout, Game fixes, General, Help). The
-Debug log is on by itself in this test build.
+Debug log is on by itself in this test build. A safer second round went in
+on 12-15: the switch is now called **Screen layout**, the round button is the
+**PE button**, and the focus frame moved clear of the quest list.
 
 **Part 1, install over 0.25.0 (two minutes).**
 
@@ -3520,14 +3522,15 @@ Debug log is on by itself in this test build.
    of the old ones) and log in on a character that had the layout. The addon
    may ask for one reload, sometimes two: a chat line says so. Open the
    settings and tap **Reload now** at the top. (On a game that reports layout
-   changes late, the login after that reload may ask for one more.)
+   changes late, the login after that reload may ask for one more. The focus
+   frame's new spot can also ask for one reload, once.)
 2. Does the screen look as it did before the game dropped your layout: slim
    bars, your spell pictures, the map in the middle? If the game's own
    Gamepad layout was showing at login, chat should say "This character now
-   uses the controller layout. Open the settings and tap Reload now to
+   uses the Screen layout. Open the settings and tap Reload now to
    finish." Tap **Reload now**, once.
-3. Tap the round button (if the chat window opens, tap **Settings** in it),
-   then the **Screen layout** tab. Under the **Controller layout** switch it
+3. Tap the PE button (if the chat window opens, tap **Settings** in it),
+   then the **Screen layout** tab. Under the **Screen layout** switch it
    should be short: about eleven rows and a **More settings** row (**Show**)
    at the end.
 
@@ -3536,7 +3539,7 @@ Debug log is on by itself in this test build.
 4. If the **Help** tab shows any errors, save the log first (step 11's
    **Save**): starting as a new player also clears the errors saved on the
    Help tab. Then, out of a fight and with Edit Mode closed: Settings,
-   **Help** tab, the **Testing** card, the row **Start as a new player**, tap
+   **Help** tab, the **Report a problem** card, the row **Start as a new player**, tap
    **Reset**. A line
    appears under the row: "Tap again to forget every setting and this
    character's layouts, then reload." Tap **Tap again** within 20 seconds.
@@ -3551,20 +3554,20 @@ Debug log is on by itself in this test build.
 5. The setup guide should open, as on a first install. Go through it the way
    a stranger would, switching on what you want. Take a screenshot of anything
    that confuses you. Every feature now starts off, so for the rest of this
-   test switch on at least **Controller layout** (for steps 6 and 7) and
+   test switch on at least **Screen layout** (for steps 6 and 7) and
    **Chat picker** (for the **Flag this** button in step 10). **Bigger bag**
    (step 9) can be switched on here or later on the **Bags** tab.
 6. When you finish the guide: is the screen the one you want to play with? If
-   you switched the Controller layout on, the map is round again (that is the
+   you switched the Screen layout on, the map is round again (that is the
    starting look); with it off, the map is the game's own. What is missing or
    different from your old screen? Screenshots help most here.
-7. If you switched the Controller layout on in the guide, open Edit Mode once
+7. If you switched the Screen layout on in the guide, open Edit Mode once
    and look at the layout list. There should be one layout of ours,
    "<your character> -PE", and no "Pocket Essentials". Your own layouts
    (Shards, rp6, shardspr6, Bank) should be untouched.
 8. Your other characters keep their own "<name> -PE" layout in Edit Mode.
    The on/off switches are account-wide, so what you chose in step 5 counts
-   for them too. If you left the Controller layout off in step 5, at the next
+   for them too. If you left the Screen layout off in step 5, at the next
    login of one of them chat should say "This character's own screen layout
    is back. Open the settings and tap Reload now to finish." Tap **Reload
    now**, once. If you switched it on, that character's own layout simply
@@ -3577,12 +3580,16 @@ Debug log is on by itself in this test build.
    card, is On by itself. Grey items that **Auto sell junk** would sell
    should carry a small gold coin (Auto sell junk itself may stay off).
 10. When something looks wrong, tap **Flag this**. It is at the end of the
-    round button's window while **Chat picker** and the Debug log are on;
+    PE button's window while **Chat picker** and the Debug log are on;
     otherwise it is in Settings, **Help**, the **Flag this** row, button
     **Flag**. Both close their window first, so a screenshot shows the
     screen. That is all: it marks the moment and records where every piece
     is. A screenshot right then helps, and so does one whenever a chat line
     from Pocket Essentials asks for it.
+
+    While you play, notice: the focus frame no longer sits over the quest
+    list. And if you switch Screen layout off with Edit Mode open, nothing
+    happens until you close Edit Mode; then it switches off.
 11. When you stop: Settings, **Help**, the **Save the log (reloads)** row,
     button **Save**. Then send `SavedVariables/PocketEssentials.lua` and the
     screenshots, in one folder.
@@ -3603,7 +3610,7 @@ Debug log is on by itself in this test build.
   logins in a row that had to switch back: the third leaves the game's layout
   and writes that in the log. A layout you pick in Edit Mode yourself is left
   alone. **Use my layout** on Screen layout (button **Use it**) works
-  whenever it is shown: while the Controller layout is on, another layout
+  whenever it is shown: while the Screen layout is on, another layout
   than ours is active, and no switch of ours is waiting for its reload. In a
   fight a tap waits for the fight to end; with Edit Mode open it says to
   close Edit Mode first.

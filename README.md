@@ -16,7 +16,7 @@ stays off does nothing at all. No libraries.
 > **Status: test builds (0.26.0).** Developed and played on a Retroid Pocket 6
 > at 720p. Quest icons, the quest arrow, bag sorting, auto sell junk, auto
 > repair, the chat picker, the settings and the setup guide have all run on
-> the device. Controller layout is **experimental** and still changing between
+> the device. Screen layout is **experimental** and still changing between
 > builds. Bug reports are very welcome (see [Feedback](#feedback)).
 
 ## Features
@@ -43,13 +43,13 @@ stays off does nothing at all. No libraries.
 - **Auto repair:** fixes your gear from your own gold.
 
 ### Chat
-- **Chat picker:** tap the round **PE** button and pick who to talk to: Say,
+- **Chat picker:** tap the **PE button** and pick who to talk to: Say,
   Party, Guild, General, Trade and so on, one big button each, plus your last
   six whisperers. A badge shows when someone is waiting on a reply.
 - **Chat text size:** a simple - size + control for every chat window.
 
-### Controller (experimental)
-- **Controller layout:** the map at the bottom middle with a spell panel each
+### Screen layout (experimental)
+- **Screen layout:** the map at the bottom middle with a spell panel each
   side, drawn the way you hold the controller (d-pad spells on the left, face
   buttons on the right). Hold LT or RT and that side swaps to the trigger's
   spells. Frames, XP bar, chat and quest tracker are moved out of the way so
@@ -61,7 +61,7 @@ stays off does nothing at all. No libraries.
   read them.
 - **Loot sparkles:** keeps the sparkle on things you can loot or use, even on
   the lowest graphics.
-- **Catch all errors:** every Lua error, from the game and other addons, in one
+- **Catch all errors:** every error, from the game and other addons, in one
   list in the settings, instead of pop-ups in the middle of a fight.
 
 ### Settings and setup
@@ -69,7 +69,7 @@ stays off does nothing at all. No libraries.
   helper and carry its switch and choices. Open it again any time.
 - **Settings:** one window, a tab per area, a green dot on the ones that are
   on, big switches. Works by touch, or with the d-pad, A and B.
-- **Move on screen:** nudge the quest arrow, the chat prompt and the round
+- **Move on screen:** nudge the quest arrow, the chat prompt and the PE
   button with big arrow buttons or the d-pad. No dragging.
 - **Help tab:** if something of ours goes wrong, it shows what happened in
   plain words, and a debug log you can switch on and send.
@@ -103,9 +103,9 @@ The two quest helpers stay off and the settings say why. Everything else works.
 
 ## Using it
 
-- **Tap the round PE button** to open the settings. With the Chat picker on, a
+- **Tap the PE button** to open the settings. With the Chat picker on, a
   tap opens the picker; **hold the button a moment** to open the settings.
-- While the world map is open, the round button sits on the map's book icon,
+- While the world map is open, the PE button sits on the map's book icon,
   out of the way.
 - The addon button on the minimap and `/pe` open the settings too; `/pe setup`
   opens the guide.

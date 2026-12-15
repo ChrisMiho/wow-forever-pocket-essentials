@@ -10,7 +10,53 @@ Forty-sixth test build: the clean-up. The settings are short again, the addon
 puts your layout back by itself, and it collects its own evidence while you
 play. **Not yet tested on a device.** Spec
 `docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md`. It sits on top of
-0.25.0. This is a test build: the Debug log switches itself on.
+0.25.0. This is a test build: the Debug log switches itself on. A second
+round on 2026-12-15 made it safer before the device test (spec
+`docs/superpowers/specs/2026-12-15-0.26.0-hardening.md`); nothing you see in
+play changes, apart from the focus frame and the wording below.
+
+### Safer (2026-12-15)
+
+- **Layout changes wait for Edit Mode to close.** Switching Screen layout off,
+  Rebuild the layout and the addon's own layout updates no longer write while
+  Edit Mode is open: they wait until you close it (and the fight ends), then
+  run.
+- **No put-back at every login.** The addon now knows your layout from the
+  first moment of a login, so it no longer puts the game's screen back and
+  places everything again each time you log in.
+- **The focus frame moved** a little left and up, clear of the quest list. A
+  layout made before this is updated once, with one reload. If you moved the
+  focus frame yourself in Arrange, it stays where you put it.
+- **Debug log off when you move to a release.** A release build switches off
+  the Debug log a test build switched on, once. Its lines stay; if you switch
+  it on again, it stays on.
+- **Bigger bag switches off more safely.** Each step of putting the game's bag
+  back runs on its own, so one problem no longer skips the rest, and the bag's
+  size is forgotten only after it was put back.
+- **The A button is given back safely** when the chat prompt closes.
+- **Less work in fights.** Your debuffs on the target are redrawn at most once
+  a frame, combo points only when they change, and spell pictures you cannot
+  see right now catch up when they show. Nothing looks different.
+
+### Wording (2026-12-15)
+
+- One name each: **Screen layout** (the switch, its tab, the setup guide page
+  and chat lines) and **PE button** (was "round button").
+- **Rebuild the layout**: the button reads **Tap again** while it waits for
+  the second tap, like Remove and Reset.
+- Short grey help lines under Your debuffs, Place the game's timers, Arrange
+  it yourself, Arrange the screen and Step aside without the Gamepad UI.
+- The Help tab's **Testing** card is now **Report a problem**. Tabs are always
+  named "Settings, Help tab" and so on.
+- When the game blocks an action, chat says so once a session and names no
+  code (the Help tab keeps the details). `/qd blizz` is gone.
+
+### Also (2026-12-15)
+
+- The licence (`LICENSE`) and the credits (`CREDITS.txt`: QuestieDB, the
+  pfQuest icons, ForeverLootSparkles) are now in the addon folder.
+- The offline tests all follow today's settings; tests of paths players can
+  no longer reach are gone.
 
 ### Changed
 
@@ -52,7 +98,7 @@ play. **Not yet tested on a device.** Spec
   too.
 - **Remove the old shared layout** (under More settings): removes the
   "Pocket Essentials" layout from Edit Mode once your character has its own.
-- **Flag this.** A button at the end of the round button's window (while
+- **Flag this.** A button at the end of the PE button's window (while
   **Chat picker** and the Debug log are on), and on the Help tab (the **Flag
   this** row, button **Flag**). Both close
   their window first, so a screenshot shows the screen. One tap marks the moment in the Debug log and records where every
