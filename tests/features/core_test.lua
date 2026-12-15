@@ -427,8 +427,9 @@ test("core: a feature's pending timer does not fire after the feature is switche
 end)
 
 -- Spec 2026-11-16-blocked-action-report: a block of ours goes on the Errors page with the function's
--- name and the features that were on; one chat line per function per session.
-test("core: a block of ours is logged with its function, and announced once per function", function()
+-- name and the features that were on. 0.26.0 (H7): the chat line names no function, so it is
+-- said once a session; every block is still saved.
+test("core: a block of ours is logged with its function, and announced once a session", function()
     local c, PE = T.new({ on = { "chat" } })
     c:fire("ADDON_ACTION_FORBIDDEN", "PocketEssentials", "UseContainerItem")
     c:fire("ADDON_ACTION_FORBIDDEN", "PocketEssentials", "UseContainerItem")
@@ -442,7 +443,8 @@ test("core: a block of ours is logged with its function, and announced once per 
     check(forbade.msg:find("forbade", 1, true), "entry does not say forbade: " .. forbade.msg)
     check(forbade.msg:find("Chat picker", 1, true), "entry does not list the features on: " .. forbade.msg)
     -- 0.26.0 (H6): the chat line names no function; the saved entry above keeps it.
-    eq(linesWith(c, "The game blocked an action of Pocket Essentials. Details in Settings, Help tab."), 2)
+    eq(linesWith(c, "The game blocked an action of Pocket Essentials. Details in Settings, Help tab."), 1,
+        "the chat line once a session, though two functions were blocked")
     eq(linesWith(c, "UseContainerItem"), 0, "a function's name in chat")
     eq(linesWith(c, "hit a problem"), 0, "the generic problem line is not added for blocks")
     eq(PE.blockedSerial, 3)

@@ -11,7 +11,7 @@
 -- Passing here means "passes offline": it proves the code runs against our
 -- stand-in, not that the game accepts what it does.
 --
--- Prints one line on pass: "Smoke: 7 scenarios, 0 errors". Exit 1 and FAIL
+-- Prints one line on pass: "Smoke: 8 scenarios, 0 errors". Exit 1 and FAIL
 -- lines otherwise.
 
 local root, qdbDir, addonDir
@@ -103,6 +103,8 @@ local function newClient(opts)
     opts = opts or {}
     opts.root = root
     opts.addonDir = addonDir
+    -- An Edit Mode layout written in a fight fails the scenario (tests/lib/fakeclient.lua, H7).
+    opts.combatWriteRule = true
     local c = Client.new(opts)
     clients[#clients + 1] = c
     -- 0.19.0: the map's pieces as the game builds them (its frame, the strip, the clock, the
@@ -400,8 +402,22 @@ local EVENT_ORDER = {
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "CVAR_UPDATE",
     "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LUA_WARNING",
+    -- 0.26.0 (scenario 8, today's rows with the Gamepad UI on): the slim bars, their marks, the
+    -- face bars and the team boxes.
+    "EDIT_MODE_LAYOUTS_UPDATED", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "PLAYER_LEVEL_UP",
+    "PLAYER_PVP_FLAG_CHANGED", "RAID_TARGET_UPDATE", "PLAYER_TOTEM_UPDATE", "COOLDOWN_VIEWER_DATA_LOADED",
+    "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_STATE", "SPELL_UPDATE_COOLDOWN", "UPDATE_BONUS_ACTIONBAR",
+    "UPDATE_POSSESS_BAR", "UPDATE_SHAPESHIFT_FORM",
+    "UNIT_AURA", "UNIT_CLASSIFICATION_CHANGED", "UNIT_CONNECTION", "UNIT_DISPLAYPOWER", "UNIT_FACTION", "UNIT_HEALTH",
+    "UNIT_LEVEL", "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "UNIT_NAME_UPDATE", "UNIT_PET", "UNIT_POWER_UPDATE",
+    "UNIT_TARGET", "UNIT_THREAT_SITUATION_UPDATE",
+    "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
+    "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
+    "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP",
     "PLAYER_LOGOUT",
 }
+-- The units a unit event is sent for, one after the other.
+local EVENT_UNITS = { "player", "target", "pet", "party1" }
 -- Fired once per session by the client; firing it again would not be plausible.
 local NOT_REFIRED = { PLAYER_LOGIN = "fires once per session (Core.lua ignores a second one)" }
 
@@ -430,6 +446,16 @@ local function fireWorldEvent(c, event)
         c:fire(event, "SomeOtherAddon", "CastSpellByName")
     -- A Lua warning (Catch all errors counts it while on), as the game's error box gets it.
     elseif event == "LUA_WARNING" then c:luaWarning("Couldn't open a texture")
+    -- EditModeManagerDocumentation.lua:145-154: the layouts and whether to reconcile them.
+    elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then c:fire(event, c.env.C_EditMode.GetLayouts(), false)
+    -- (unit, updateInfo): a full update.
+    elseif event == "UNIT_AURA" then
+        for _, unit in ipairs(EVENT_UNITS) do c:fire(event, unit, { isFullUpdate = true }) end
+    -- (unit, castGUID, spellID)
+    elseif event:find("^UNIT_SPELLCAST_") then
+        for _, unit in ipairs(EVENT_UNITS) do c:fire(event, unit, "Cast-3-0", 133) end
+    elseif event:find("^UNIT_") then
+        for _, unit in ipairs(EVENT_UNITS) do c:fire(event, unit) end
     else c:fire(event) end
 end
 
@@ -467,8 +493,9 @@ end
 -- had them: every batch row and Slim bars Off, and no stepping aside while the Gamepad UI is off.
 -- Their clients are loaded that way (Client.OldRows, tests/lib/fakeclient.lua), so the walk
 -- through every window stays what it was. Today's rules are in scenario 1 (a first install),
--- scenario 5 (an old save) and scenario 7 (the layout on with every row On, and a fight).
-local function everythingOn(c, PE, hasQDB)
+-- scenario 5 (an old save), scenario 7 (the layout on with every row On, and a fight) and
+-- scenario 8 (this same walk with today's rows and the Gamepad UI on from the start: gamepad).
+local function everythingOn(c, PE, hasQDB, gamepad)
     -- Not a first install: the setup guide must not open in the middle of this.
     PE.db.setup = "skipped"
     for _, key in ipairs(FEATURES) do PE:SetModuleEnabled(key, true) end
@@ -603,22 +630,32 @@ local function everythingOn(c, PE, hasQDB)
     c:advance(0.2)
     c:assertClean("settings pages")
 
-    -- The player turns on the Gamepad UI (chat and bags depend on it); the client
-    -- says so with this event.
-    c.world.gamepadUI = true
-    c:fire("INPUT_DEVICE_INTERFACE_TRANSITION", 1, 0)
-    c:advance(1.5)
-    c:assertClean("switching to the Gamepad UI")
-    -- Controller layout was blocked until now (saved on, not running): switched on again, it
-    -- saves its Edit Mode layout and asks for a reload.
-    for key in pairs(GAMEPAD_FEATURES) do
-        check(not PE:IsModuleEnabled(key), key .. " ran without the Gamepad UI")
-        PE:SetModuleEnabled(key, true)
-        check(PE:IsModuleEnabled(key), key .. " did not switch on with the Gamepad UI")
+    if gamepad then
+        -- The Gamepad UI was on from the start: Controller layout ran from the first switch-on
+        -- and has saved its Edit Mode layout.
+        for key in pairs(GAMEPAD_FEATURES) do
+            check(PE:IsModuleEnabled(key), key .. " is not on with the Gamepad UI on")
+        end
+        check(#c:callsTo("C_EditMode.SaveLayouts") >= 1, "Controller layout did not save its layout")
+        c:assertClean("Controller layout on")
+    else
+        -- The player turns on the Gamepad UI (chat and bags depend on it); the client
+        -- says so with this event.
+        c.world.gamepadUI = true
+        c:fire("INPUT_DEVICE_INTERFACE_TRANSITION", 1, 0)
+        c:advance(1.5)
+        c:assertClean("switching to the Gamepad UI")
+        -- Controller layout was blocked until now (saved on, not running): switched on again, it
+        -- saves its Edit Mode layout and asks for a reload.
+        for key in pairs(GAMEPAD_FEATURES) do
+            check(not PE:IsModuleEnabled(key), key .. " ran without the Gamepad UI")
+            PE:SetModuleEnabled(key, true)
+            check(PE:IsModuleEnabled(key), key .. " did not switch on with the Gamepad UI")
+        end
+        c:advance(0.2)
+        check(#c:callsTo("C_EditMode.SaveLayouts") == 1, "Controller layout did not save its layout")
+        c:assertClean("Controller layout on")
     end
-    c:advance(0.2)
-    check(#c:callsTo("C_EditMode.SaveLayouts") == 1, "Controller layout did not save its layout")
-    c:assertClean("Controller layout on")
 
     -- every feature's options, at each button size (switches and reload left alone)
     local skip = function(label, ctx, w) return isSwitch(label, w) or ctx == "Size of all buttons" end
@@ -1124,13 +1161,106 @@ scenarios[#scenarios + 1] = { name = "7 every 0.24.0 mark row On, Slim bars On, 
     collectMissing(c)
 end }
 
+-- 0.26.0 (H7): what a player gets today. Everything on with today's rows (no Client.OldRows),
+-- the Gamepad UI on from the start and the game's unit frames there; the same walk as scenarios 2
+-- and 3 (every event, walking, the map, a vendor, the bag, chat, every settings tab and option,
+-- the setup guide), then fights (one with the game's answers hidden), the group changing
+-- (party, raid, alone), and two reloads that keep the saved settings. Edit Mode layouts written
+-- in a fight fail it (opts.combatWriteRule, set in newClient).
+local function todayClient(saved, savedChar)
+    local c = newClient({ questieDB = qdbDir, gamepadUI = true, saved = saved, savedChar = savedChar })
+    setupWorld(c)
+    c.world.layouts = { layouts = {}, activeLayout = 3 }
+    c:addUnitFrames()
+    -- The combined bag as the game builds it, with its Gamepad bag bar (there with the Gamepad UI on).
+    c:buildBag()
+    return c
+end
+
+local function fightAndGroups(c, PE, where)
+    local w = c.world
+    w.units.target = { name = "Ogre", level = 12, health = 300, healthMax = 400, power = 0, powerMax = 0, attackable = true,
+        reaction = 2, classification = "elite", raidMarker = 8,
+        auras = { { icon = 132100, id = 701, duration = 15, start = c.now, count = 2 } } }
+    c:fire("PLAYER_TARGET_CHANGED")
+    c:enterCombat()
+    c:fire("UNIT_AURA", "target", {})
+    c:fire("UNIT_HEALTH", "target")
+    c:advance(1)
+    -- Settings, bags and the group changing in the fight: anything that writes waits for its end.
+    PE:OpenSettings("controller")
+    c:advance(0.2)
+    PE:CloseSettings()
+    c:openBag()
+    c:advance(0.2)
+    c:closeBag()
+    w.group = "raid"
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.5)
+    c:restrict(true)
+    c:fire("UNIT_AURA", "target", {})
+    c:fire("UNIT_HEALTH", "target")
+    c:fire("RAID_TARGET_UPDATE")
+    c:advance(1)
+    c:restrict(false)
+    c:leaveCombat()
+    c:advance(1)
+    check(#c.secretShown == 0, where .. ": SetShown was given a secret value")
+    check(#c.combatWrites == 0, where .. ": an Edit Mode layout was written in a fight: " .. table.concat(c.combatWrites, ", "))
+    c:assertClean(where .. ": a fight in a raid")
+    w.group = "none"
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.5)
+    w.group = "party"
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.5)
+    w.units.target = nil
+    c:fire("PLAYER_TARGET_CHANGED")
+    c:advance(0.5)
+    c:assertClean(where .. ": the group changing")
+end
+
+scenarios[#scenarios + 1] = { name = "8 everything on, today's rows, Gamepad UI on, with the game's unit frames", run = function()
+    local c = todayClient()
+    local PE = c:loadAddon()
+    c:assertClean("loading")
+    everythingOn(c, PE, qdbDir ~= nil, true)
+    -- Today's rows: Slim bars On and the built-in rows On without being saved.
+    check(PE.SlimBars["Running"](), "Slim bars do not run with today's rows")
+    for key in pairs(PE.Batch.BUILT_IN) do check(PE.Batch.On(key), "the built-in row " .. key .. " is not On") end
+    fightAndGroups(c, PE, "everything on")
+    -- Two reloads: the saved settings go to a fresh client, as the game does.
+    for i = 1, 2 do
+        local saved, savedChar = rawget(c.env, "PocketEssentialsDB"), rawget(c.env, "PocketEssentialsCharDB")
+        local layouts = c.world.layouts
+        collectMissing(c)
+        c = todayClient(saved, savedChar)
+        c.world.layouts = layouts
+        PE = c:loadAddon()
+        c:advance(2)
+        c:assertClean("reload " .. i)
+        for _, key in ipairs(FEATURES) do
+            local want = (QUEST_FEATURES[key] and not qdbDir) and "blocked" or "on"
+            check(PE:GetModuleState(key) == want, "after reload " .. i .. ", " .. key .. " is "
+                .. tostring(PE:GetModuleState(key)) .. ", expected " .. want)
+        end
+        for _, page in ipairs(PAGES) do openPage(c, PE, page) end
+        PE:CloseSettings()
+        c:advance(0.2)
+        fightAndGroups(c, PE, "after reload " .. i)
+        canary(c, PE, "today, reload " .. i)
+    end
+    c:assertClean("end")
+    collectMissing(c)
+end }
+
 ---------------------------------------------------------------------------
 -- Run
 ---------------------------------------------------------------------------
 
 -- Scenario 4 switches off what scenario 2 switched on, on the same client, so
 -- it runs straight after 2; every other scenario has a client of its own.
-local RUN_ORDER = { 1, 2, 4, 3, 5, 7, 6 }
+local RUN_ORDER = { 1, 2, 4, 3, 5, 7, 8, 6 }
 local failures, known, ran, skipped = {}, {}, 0, 0
 for _, index in ipairs(RUN_ORDER) do
     local s = scenarios[index]

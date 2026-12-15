@@ -1646,11 +1646,12 @@ end
 -- the addon's name and the blocked function, but the game shows neither.
 -- Both fire synchronously (RestrictedActionsDocumentation.lua), inside the
 -- blocked call, so the call stack here leads back to our line that made it.
--- Each block goes on the Errors page; one chat line per function per session.
+-- Each block goes on the Errors page and in the debug log; one chat line per session
+-- (the line names no function, so a second one would say nothing new).
 ---------------------------------------------------------------------------
 
 PE.blockedSerial = 0          -- goes up by one for every block of ours
-local blockedAnnounced = {}   -- [function name] = true
+local blockedAnnounced = false -- true once the chat line was said this session
 
 local function IsPlainString(v)
     if type(v) ~= "string" then return false end
@@ -1727,9 +1728,10 @@ local function RecordBlock(kind, func)
     end
     PE:LogError("blocked", "The game " .. kind .. " " .. func .. (from and (" (from " .. from .. ")") or "")
         .. inCombat .. ". Features on: " .. FeaturesOn() .. ".", stack)
-    if not blockedAnnounced[func] then
-        blockedAnnounced[func] = true
-        -- In chat no function or file name: the saved error above keeps them.
+    if not blockedAnnounced then
+        blockedAnnounced = true
+        -- In chat no function or file name: the saved error above keeps them. Once a
+        -- session: every later block is still saved on the Errors page.
         PE:Print("The game blocked an action of Pocket Essentials. Details in Settings, Help tab.")
     end
 end

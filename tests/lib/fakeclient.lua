@@ -1278,6 +1278,20 @@ function Client.new(opts)
     })
     env._G = env
     c.env = env
+    -- 0.26.0 (H7): in the game a secret value keeps its own type: type() of a hidden number says
+    -- "number", so a `type(v) == "number"` guard does not stop one (and the arithmetic after it
+    -- then fails). The stand-in's secret is a table, so the addon's type() (only the one in the
+    -- game's global table; this file and the test runners keep Lua's own) answers the type of
+    -- the value the secret stands for.
+    do
+        local luaType = type
+        rawset(env, "type", function(v)
+            if v ~= nil and luaType(v) == "table" and getmetatable(v) == secretMeta then
+                return luaType(c.secretValue[v])   -- c:secret(nil) stands for nothing: "nil"
+            end
+            return luaType(v)
+        end)
+    end
 
     local definedGlobals = {} -- functions this file installs (checked against the snapshot)
     local function Global(name, fn, side)
@@ -2955,6 +2969,21 @@ function Client.new(opts)
     end })
 
     local function NumPresets() return #PRESETS end
+    -- 0.26.0 (H7): the project's rule is that the addon writes Edit Mode layouts only out of a
+    -- fight (PE:RunOutOfCombat). EditModeManagerDocumentation.lua (forever branch) marks none of
+    -- these four calls as protected or restricted, so the game would most likely take them; the
+    -- stand-in still lets the call through, but records it as an error ("written in a fight"),
+    -- so c:problems() and c:assertClean fail a test whose code skips the wait. Each such call is
+    -- also kept in c.combatWrites (the call's name). Only with opts.combatWriteRule (the rule
+    -- tests and the smoke test set it): the restriction probe makes such calls in fights on
+    -- purpose, to see what the game allows.
+    c.combatWrites = {}
+    local function CombatWrite(name)
+        if not world.inCombat then return end
+        if not opts.combatWriteRule then return end
+        c.combatWrites[#c.combatWrites + 1] = name
+        Record("C_EditMode." .. name, "an Edit Mode layout written in a fight (the addon must wait with PE:RunOutOfCombat)")
+    end
     Namespace("C_EditMode", {
         GetLayouts = function()
             if world.layoutsBroken then error("the stand-in's layout list is broken") end
@@ -2965,6 +2994,7 @@ function Client.new(opts)
             return type(name) == "string" and name ~= "" and not world.layoutNameRefused
         end,
         SetActiveLayout = function(index)
+            CombatWrite("SetActiveLayout")
             if world.layoutCallFails.SetActiveLayout then error("the stand-in's SetActiveLayout fails") end
             if world.layoutsLag then return end
             if type(index) == "number" and index >= 1 and index <= NumPresets() + #world.layouts.layouts then
@@ -2975,6 +3005,7 @@ function Client.new(opts)
         -- 1567-1589), and activeLayout counts them. What the game does with any other list is
         -- unknown, so a list that does not start with the presets is recorded as an error.
         SaveLayouts = function(info)
+            CombatWrite("SaveLayouts")
             if world.layoutCallFails.SaveLayouts then error("the stand-in's SaveLayouts fails") end
             local list = type(info) == "table" and info.layouts or {}
             for i = 1, NumPresets() do
@@ -2999,6 +3030,7 @@ function Client.new(opts)
             world.layouts = { layouts = saved, activeLayout = info.activeLayout or world.layouts.activeLayout }
         end,
         OnLayoutAdded = function(index, activate)
+            CombatWrite("OnLayoutAdded")
             if world.layoutCallFails.OnLayoutAdded then error("the stand-in's OnLayoutAdded fails") end
             -- An index that holds no saved layout (counting the presets) is refused, as a real call
             -- on a missing layout plausibly would be.
@@ -3017,6 +3049,7 @@ function Client.new(opts)
         -- next layout, or nothing), so the addon's own repair is tested too. A preset's index, or
         -- an index beyond where the list ended before the removal, is recorded as an error.
         OnLayoutDeleted = function(index)
+            CombatWrite("OnLayoutDeleted")
             if world.layoutCallFails.OnLayoutDeleted then error("the stand-in's OnLayoutDeleted fails") end
             if type(index) ~= "number" or index <= NumPresets() or index > NumPresets() + #world.layouts.layouts + 1 then
                 Record("C_EditMode.OnLayoutDeleted", "no layout was at index " .. tostring(index))

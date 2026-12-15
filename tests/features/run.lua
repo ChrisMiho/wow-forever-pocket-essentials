@@ -97,6 +97,8 @@ end
 -- log switches itself on once for each version, "Start as a new player" is there). Without it
 -- every client is a release, whatever Core.lua says today, so the Debug log starts Off as the
 -- tests written before 0.26.0 count on, and the tests pass for a release build as well.
+-- Every client has the combat write rule (0.26.0 H7, tests/lib/fakeclient.lua): an Edit Mode
+-- layout written in a fight is a problem, so c:assertClean fails on it.
 local OldRows = Client.OldRows
 
 function T.new(opts)
@@ -118,7 +120,7 @@ function T.new(opts)
     end
     local c = Client.new({ root = root, addonDir = opts.addonDir or addonDir, saved = saved, savedChar = opts.savedChar, gamepadUI = opts.gamepadUI,
         questieDB = opts.quest and qdbDir or nil, shareQuestieDB = true, screen = opts.screen,
-        testBuild = opts.testBuild == true })
+        testBuild = opts.testBuild == true, combatWriteRule = true })
     clients[#clients + 1] = c
     if opts.setup then opts.setup(c) end
     local oldRows = opts.oldRows
