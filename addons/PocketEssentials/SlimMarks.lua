@@ -934,7 +934,10 @@ Marks["Part"]({
 --     (:3976), PLAYER_ENTERING_WORLD (DOC/SystemDocumentation.lua:136), and for "player"
 --     UNIT_POWER_FREQUENT (:4532), UNIT_POWER_UPDATE (:4554), UNIT_POWER_POINT_CHARGE (:4543) and
 --     UNIT_MAXPOWER (:4409) (ComboFrame.lua:26-31); COMBO_TARGET_CHANGED (:3571), sent when the
---     points move to a new target with the same count (TargetBoundComboPointBar.lua:6-8). The red
+--     points move to a new target with the same count (TargetBoundComboPointBar.lua:6-8). Both
+--     power events carry the power's name second (powerType, :4537 and :4559; "COMBO_POINTS" as
+--     U/Camelot/DruidComboPointBar.xml:6): 0.26.0 reads only on that one. FREQUENT stays: it
+--     comes with every change, UPDATE is the slower one, and the game's frame holds both. The red
 --     is the game's points' (uf-roguecp-icon-red, U/Mainline/RogueComboPoint.xml:29).
 --   * Cat form is told by the power's kind: a druid whose UnitPowerType("player") (:2859) is
 --     ENERGY, read again on UNIT_DISPLAYPOWER (:4237). GetShapeshiftFormID is not in the generated
@@ -1095,6 +1098,10 @@ local function ReadCombo()
     if not pcall(combo.bar.SetValue, combo.bar, n) then Once("combo: the points could not be shown") end
 end
 
+-- The power's name the game gives with a change of the combo points (listed as not an
+-- event in tests/api/extract.lua).
+local COMBO_POWER = "COMBO_POINTS"
+
 Marks["Part"]({
     row = "b24Combo",
     classes = { ROGUE = true, DRUID = true },
@@ -1205,7 +1212,13 @@ Marks["Part"]({
     events = { "PLAYER_TARGET_CHANGED", "COMBO_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" },
     unitEvents = { player = { "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_POWER_POINT_CHARGE", "UNIT_MAXPOWER",
         "UNIT_DISPLAYPOWER" } },
-    onEvent = function(event)
+    onEvent = function(event, _, powerType)
+        -- 0.26.0: a power event names the power that changed; energy, rage or mana changes are
+        -- skipped. One with no readable name (missing or hidden) reads the points to be safe.
+        if (event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT") and type(powerType) == "string"
+            and not IsSecret(powerType) and powerType ~= COMBO_POWER then
+            return
+        end
         if event == "UNIT_DISPLAYPOWER" or event == "PLAYER_ENTERING_WORLD" then ReadForm() end
         ReadCombo()
         if event == "UNIT_DISPLAYPOWER" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_TARGET_CHANGED" then
@@ -2419,7 +2432,20 @@ local function HideDebuffs()
     end
 end
 
+-- 0.26.0: a target's UNIT_AURA only marks the icons as changed; they are read once on the next
+-- frame, however many came in between (several can come in one frame in a fight). The frame's
+-- OnUpdate is set only while a read waits and is taken off before the read, so nothing ticks
+-- otherwise. A new target or a start reads at once and drops the waiting read.
+local auraLater          -- the frame for that one OnUpdate, made at the first UNIT_AURA
+local auraWaiting = false
+
+local function DropAuraRead()
+    if auraWaiting and auraLater then auraLater:SetScript("OnUpdate", nil) end
+    auraWaiting = false
+end
+
 local function ReadDebuffs()
+    DropAuraRead()
     if debuffs.hidden then -- Off, or Auto with the game's large row there: nothing is read
         HideDebuffs()
         debuffs.shown = nil
@@ -2457,6 +2483,15 @@ local function ReadDebuffs()
         debuffs.shown = n
         Note("debuffs: " .. n .. " shown")
     end
+end
+
+local AuraRead = PE:Wrap(KEY, function() ReadDebuffs() end)
+
+local function AuraChanged()
+    if auraWaiting then return end
+    if not auraLater then auraLater = CreateFrame("Frame") end
+    auraWaiting = true
+    auraLater:SetScript("OnUpdate", AuraRead)
 end
 
 -- Whether the game's large timer row is in use, and why: true or false, and the reason's text
@@ -2581,6 +2616,7 @@ Marks["Part"]({
     end,
     off = function()
         debuffs.on, debuffs.hidden, debuffs.pending = false, false, false
+        DropAuraRead()
         debuffs.room:Hide()
         HideDebuffs()
     end,
@@ -2616,6 +2652,9 @@ Marks["Part"]({
             if type(name) == "string" and not IsSecret(name) and name:lower() == "cooldownviewerenabled" then
                 DebuffsMayChange()
             end
+            return
+        elseif event == "UNIT_AURA" then
+            AuraChanged() -- read on the next frame
             return
         end
         ReadDebuffs()

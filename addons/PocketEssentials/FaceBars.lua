@@ -1092,7 +1092,7 @@ local function RefreshMarked(pic)
         pic.dCount = false
         RefreshCount(pic)
     end
-    if pic.dChecked then
+    if pic.dChecked and pic.inView then
         pic.dChecked = false
         RefreshChecked(pic)
     end
@@ -1163,6 +1163,10 @@ end
 -- Places the halves for the trigger held now (Plan.FaceStates; no active bar known is
 -- the "nothing held" state): each listed half to its spot, at full strength or quiet,
 -- shown; every other half hidden. Plain calls on our own frames, fine in a fight.
+-- 0.26.0: each picture keeps whether its half shows (pic.inView). The sweep and the
+-- checked colour are copied only onto pictures in view; a hidden one keeps its marks
+-- (dCooldown, dChecked) and is copied when its half shows again, in the same update
+-- (picsDirty), before it is drawn.
 local function ApplyState()
     local list = states and states[activeGroup and GROUPS[activeGroup].state or "rest"] or {}
     local want = {}
@@ -1178,6 +1182,14 @@ local function ApplyState()
                 f:Show()
             else
                 f:Hide()
+            end
+            local first = (half - 1) * 4
+            for q = 1, 4 do
+                local pic = g.pics[first + q]
+                if pic then
+                    if c and not pic.inView then picsDirty = true end
+                    pic.inView = c and true or false
+                end
             end
         end
     end
@@ -1451,8 +1463,9 @@ Flush = function()
             for _, pic in ipairs(g.pics) do
                 RefreshMarked(pic)
                 if allCooldowns or pic.dCooldown then
-                    pic.dCooldown = false
-                    RefreshCooldown(pic)
+                    -- A picture out of view keeps the mark until its half shows.
+                    pic.dCooldown = not pic.inView
+                    if pic.inView then RefreshCooldown(pic) end
                 end
             end
         end
@@ -1460,7 +1473,9 @@ Flush = function()
     if stateDirty then
         stateDirty = false
         for _, g in ipairs(groups) do
-            for _, pic in ipairs(g.pics) do RefreshChecked(pic) end
+            for _, pic in ipairs(g.pics) do
+                if pic.inView then RefreshChecked(pic) else pic.dChecked = true end
+            end
         end
     end
     if changed and PE.debugOn then LogDrawn() end
@@ -1711,6 +1726,7 @@ function Public.Place()
     end
     LogPanels(face)
     ApplyState()
+    if picsDirty then Schedule() end -- a half that shows now copies what it missed
     return true
 end
 

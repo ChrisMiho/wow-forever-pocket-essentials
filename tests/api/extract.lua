@@ -175,8 +175,10 @@ local INDIRECT = {
 -- Event names held as table keys rather than strings.
 -- Strings that look like events but are other constants.
 -- (SMART_NAV_INPUT_DIRECTION is the name of a Blizzard table, listed in INDIRECT above.)
--- (ANCHOR_RIGHT is a tooltip anchor, SlimMarks.lua.)
-local NOT_AN_EVENT = { PIN_FRAME_LEVEL_QUEST_PING = true, SMART_NAV_INPUT_DIRECTION = true, ANCHOR_RIGHT = true }
+-- (ANCHOR_RIGHT is a tooltip anchor, SlimMarks.lua; COMBO_POINTS is a power name, the second
+-- argument of the power events, SlimMarks.lua.)
+local NOT_AN_EVENT = { PIN_FRAME_LEVEL_QUEST_PING = true, SMART_NAV_INPUT_DIRECTION = true, ANCHOR_RIGHT = true,
+    COMBO_POINTS = true }
 local EVENT_TABLES = { ["QuestData.lua"] = "EVENTS" }
 -- Tables whose first string in each row is a method name called as obj[name](...).
 local METHOD_TABLES = { ["QuestIcons.lua"] = "BLOB_SETTINGS" }

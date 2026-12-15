@@ -2597,6 +2597,7 @@ end
 local function aurasAre(c, list)
     c.world.units.target.auras = list
     c:fire("UNIT_AURA", "target", { isFullUpdate = true })
+    c:advance(0) -- 0.26.0: the auras are read on the next frame
 end
 local function debuffButtons(Slim) return marksOf(Slim).debuffs or {} end
 local function shownDebuffs(Slim)

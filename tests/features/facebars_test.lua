@@ -1187,10 +1187,16 @@ test("face: while the game hides its bars nothing is drawn; all is drawn again w
     eq(reads(), 0, "the darkening is not read while hidden")
     root:Show()
     eq(st(c, p1.icon).texture, 5555, "drawn at once when the bars come back")
+    checkState(c, Face, LT, "LT active")
+    eq(onUpdates(c), 0)
+    -- 0.26.0: the main bar's d-pad half is out of view with LT held: its sweep and darkening
+    -- wait for it to show, then are copied in the same update.
+    eq(#c.cdCalls, cd, "no cooldown work for the hidden half")
+    c:pressTriggers(false, false)
+    c:advance(0.1)
     eq(st(c, p1.cd).cooldown.duration, 4)
     eq(shown(c, p1.dim), true)
     eq(shown(c, p2.dim), false)
-    checkState(c, Face, LT, "LT active")
     eq(onUpdates(c), 0)
     c:assertClean()
 end)
@@ -1787,6 +1793,7 @@ test("shapes: On, Off, On with a cooldown, glow and dimming showing leaves no ro
     check(Face:Start() == true, "Start failed")
     -- The main bar's four face buttons hold the game's special icons; the LT bar's hold spells.
     local p, button = pic(Face, 2, 5), c.barButtons.LeftCenteredAnchor[5]
+    c:pressTriggers(true, false) -- 0.26.0: the LT face half in view, so its sweep is drawn
     c:setAction(button.action, { texture = 4321, start = 0, duration = 8, count = "", usable = true })
     c:fire("SPELL_UPDATE_COOLDOWN")
     c:spellAlert(button, true)
