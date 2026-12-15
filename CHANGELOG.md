@@ -4,18 +4,16 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.26.0] - 2026-12-14
+## [0.27.0] - 2026-12-15
 
-Forty-sixth test build: the clean-up. The settings are short again, the addon
-puts your layout back by itself, and it collects its own evidence while you
-play. **Not yet tested on a device.** Spec
-`docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md`. It sits on top of
-0.25.0. This is a test build: the Debug log switches itself on. A second
-round on 2026-12-15 made it safer before the device test (spec
-`docs/superpowers/specs/2026-12-15-0.26.0-hardening.md`); nothing you see in
-play changes, apart from the focus frame and the wording below.
+Forty-seventh test build: 0.26.0 made safer before its device test. It holds
+everything in 0.26.0 below (which never went to the device on its own), plus
+a safety round found by eight reviewers reading the whole addon. **Not yet
+tested on a device.** Spec `docs/superpowers/specs/2026-12-15-0.26.0-hardening.md`.
+Nothing you see in play changes, apart from the focus frame and the wording
+below. This is a test build: the Debug log switches itself on.
 
-### Safer (2026-12-15)
+### Safer
 
 - **Layout changes wait for Edit Mode to close.** Switching Screen layout off,
   Rebuild the layout and the addon's own layout updates no longer write while
@@ -38,7 +36,7 @@ play changes, apart from the focus frame and the wording below.
   a frame, combo points only when they change, and spell pictures you cannot
   see right now catch up when they show. Nothing looks different.
 
-### Wording (2026-12-15)
+### Wording
 
 - One name each: **Screen layout** (the switch, its tab, the setup guide page
   and chat lines) and **PE button** (was "round button").
@@ -51,12 +49,20 @@ play changes, apart from the focus frame and the wording below.
 - When the game blocks an action, chat says so once a session and names no
   code (the Help tab keeps the details). `/qd blizz` is gone.
 
-### Also (2026-12-15)
+### Also
 
 - The licence (`LICENSE`) and the credits (`CREDITS.txt`: QuestieDB, the
   pfQuest icons, ForeverLootSparkles) are now in the addon folder.
 - The offline tests all follow today's settings; tests of paths players can
   no longer reach are gone.
+
+## [0.26.0] - 2026-12-14
+
+Forty-sixth test build: the clean-up. The settings are short again, the addon
+puts your layout back by itself, and it collects its own evidence while you
+play. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md`. It sits on top of
+0.25.0. This is a test build: the Debug log switches itself on.
 
 ### Changed
 

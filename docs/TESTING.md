@@ -3502,7 +3502,7 @@ Things to watch for (known, not fixed):
   numbers and casts from addons: then that mark shows nothing, and the log
   says so.
 
-### 41. Version 0.26.0: the clean-up build
+### 41. Version 0.27.0: the clean-up build (0.26.0) made safer
 
 Not yet tested on a device. One build on top of 0.25.0. This test is different
 from the ones before it: there is no checklist to walk. You set up once, then
