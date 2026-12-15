@@ -8,6 +8,28 @@ local test, eq, check = T.test, T.eq, T.check
 local KNOWN_FAILURES = {
 }
 
+-- 0.26.0: the built-in row b23Options (GameOptions.lua) adds the addon's page to the game's
+-- Options at every load: exactly these eight calls, in this order. optionsPageAside(calls) checks
+-- them and returns the other calls.
+local OPTIONS_PAGE_CALLS = {
+    "Settings.RegisterVerticalLayoutCategory", "Settings.RegisterAddOnCategory",
+    "CreateSettingsListSectionHeaderInitializer", "Settings.RegisterInitializer",
+    "CreateSettingsListSectionHeaderInitializer", "Settings.RegisterInitializer",
+    "CreateSettingsButtonInitializer", "Settings.RegisterInitializer",
+}
+local function optionsPageAside(calls)
+    local page, rest = {}, {}
+    for _, call in ipairs(calls) do
+        if call.name:match("^Settings%.") or call.name:match("^CreateSettings") then
+            page[#page + 1] = call.name
+        else
+            rest[#rest + 1] = call
+        end
+    end
+    eq(page, OPTIONS_PAGE_CALLS, "the Options page's calls")
+    return rest
+end
+
 -- One bag item. id must be unique in a test: the item database is looked up by id.
 local function item(id, quality, price, extra)
     local it = { itemID = id, name = "Item " .. id, quality = quality, price = price, count = 1 }
@@ -326,7 +348,7 @@ test("sell junk: never calls a confirm function (only UseContainerItem and Repai
     c:openMerchant()
     c:advance(5)
     local names = {}
-    for _, call in ipairs(c.calls) do names[call.name] = true end
+    for _, call in ipairs(optionsPageAside(c.calls)) do names[call.name] = true end
     -- Core.lua WatchBlockedMessage: one hook on Blizzard's "action blocked" message once a feature is on.
     names.hooksecurefunc = nil
     eq(names, { ["C_Container.UseContainerItem"] = true, RepairAllItems = true })
@@ -467,7 +489,7 @@ test("sell junk: nothing happens with the feature off", function()
     c:closeMerchant()
     c:advance(2)
     eq(T.sold(c), {})
-    eq(T.gameCalls(c), {})
+    eq(optionsPageAside(T.gameCalls(c)), {})
     eq(T.chatLines(c), {})
 end)
 
@@ -550,7 +572,7 @@ test("repair: nothing happens with the feature off", function()
     c.world.merchant.canRepair, c.world.merchant.repairCost = true, 800
     c:openMerchant()
     c:advance(2)
-    eq(T.gameCalls(c), {})
+    eq(optionsPageAside(T.gameCalls(c)), {})
     eq(T.chatLines(c), {})
     eq(c.world.money, 100000)
 end)

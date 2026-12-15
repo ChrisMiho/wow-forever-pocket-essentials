@@ -7,6 +7,28 @@ local test, eq, check = T.test, T.eq, T.check
 local KNOWN_FAILURES = {
 }
 
+-- 0.26.0: the built-in row b23Options (GameOptions.lua) adds the addon's page to the game's
+-- Options at every load: exactly these eight calls, in this order. optionsPageAside(calls) checks
+-- them and returns the other calls.
+local OPTIONS_PAGE_CALLS = {
+    "Settings.RegisterVerticalLayoutCategory", "Settings.RegisterAddOnCategory",
+    "CreateSettingsListSectionHeaderInitializer", "Settings.RegisterInitializer",
+    "CreateSettingsListSectionHeaderInitializer", "Settings.RegisterInitializer",
+    "CreateSettingsButtonInitializer", "Settings.RegisterInitializer",
+}
+local function optionsPageAside(calls)
+    local page, rest = {}, {}
+    for _, call in ipairs(calls) do
+        if call.name:match("^Settings%.") or call.name:match("^CreateSettings") then
+            page[#page + 1] = call.name
+        else
+            rest[#rest + 1] = call
+        end
+    end
+    eq(page, OPTIONS_PAGE_CALLS, "the Options page's calls")
+    return rest
+end
+
 local function centre(f)
     local x, y = f:GetCenter()
     return { x = x, y = y }
@@ -131,7 +153,7 @@ test("hub: nothing ticks for the map", function()
     c:assertClean("hub map")
 end)
 
-test("hub: at first install its only game calls are the two hooks after the map's Maximize and Minimize", function()
+test("hub: at first install its only game calls are the two hooks after the map's Maximize and Minimize (and the Options page's)", function()
     local c, PE = T.new({})
     local hooks = {}
     for _, call in ipairs(c.calls) do
@@ -139,7 +161,7 @@ test("hub: at first install its only game calls are the two hooks after the map'
     end
     table.sort(hooks)
     eq(hooks, { "Maximize", "Minimize" })
-    eq(#c.calls, 2, "other game calls at first install")
+    eq(#optionsPageAside(c.calls), 2, "other game calls at first install")
 end)
 
 -- Spec 0.15.0 A9 and CLAUDE.md "Event handlers and callbacks go through PE:Safe or PE:Wrap":

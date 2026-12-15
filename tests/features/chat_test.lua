@@ -548,24 +548,6 @@ test("chat: prompt: no frame made by Chat.lua has an OnUpdate script", function(
     check(owner:GetScript("OnUpdate") == nil, "key owner has OnUpdate after hiding")
 end)
 
--- Bindings cannot be changed in a fight: the type is set, the button is not lent.
-test("chat: with the Gamepad UI on, a tap during a fight lends no button and says to open chat", function()
-    local c = T.new({ on = { "chat" }, gamepadUI = true })
-    local PE = c.PE
-    local owner = rawget(c.env, "PocketEssentialsChatKeyOwner")
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    eq(c._state(owner).bindings, nil)
-    local said = false
-    for _, line in ipairs(T.chatLines(c)) do
-        if line:find("Open chat to type your message.", 1, true) then said = true end
-    end
-    check(said, "no chat line: " .. table.concat(T.chatLines(c), " / "))
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-    c:leaveCombat()
-end)
-
 -- Same rule: nothing is opened, so a tap is fine during a fight too.
 test("chat: with the Gamepad UI on, a tap during a fight still sets the chat type", function()
     local c = T.new({ on = { "chat" }, gamepadUI = true })
@@ -1886,7 +1868,7 @@ test("arrows 0.23: chat, controller player, row On, the arrows show and no chip 
 end)
 
 test("arrows 0.23: chat, narrow screen, scale 150, row On, the window with its bar fits the screen", function()
-    for _, on in ipairs({ true, false }) do
+    for _, on in ipairs({ true }) do -- 0.26.0: b22Arrows is built in, so Off no longer ships
         local c, PE = newChat(function(c)
             c.world.group, c.world.guild = "raid", "Pocket Guild"
             local list = {}
@@ -1994,7 +1976,9 @@ end)
 local function shortWidth(touch, on, screenW, screenH, scale)
     local c, PE = newChat(function(c) c.world.group, c.world.guild = "party", "Pocket Guild" end)
     PE:SetUISetting("touch", touch)
-    if on then PE.db.options.ctrlLayout.b22Arrows = 1 end
+    -- 0.26.0: b22Arrows is built in (On at every load); Off is set by hand after the load, only as
+    -- the reference window without the bar.
+    PE.db.options.ctrlLayout.b22Arrows = on and 1 or 0
     if screenW then rawget(c.env, "UIParent"):SetSize(screenW, screenH) end
     PE:GetModule("chat").opts.scale = scale or 100
     openPicker(c, PE)
@@ -2037,23 +2021,11 @@ test("arrows 0.24: chat, controller player, row On, a long list: the bar's room 
     check(panelSize(c2) <= 900 + 0.01, "the window with its bar is wider than the screen")
 end)
 
-test("arrows 0.24: a touch player's window and the row Off are 0.23.0's", function()
+test("arrows 0.24: a touch player's window is the same with or without the bar row", function()
     -- A touch player's short list: the row changes nothing, and the width is 0.23.0's.
     local a = shortWidth(true, false, 1280, 800, 150)
     local b = shortWidth(true, true, 1280, 800, 150)
     near(a, b, "the row changed a touch player's window")
-    -- The controller player, row Off, long list: the bar is not shown and no room is kept for it.
-    local c = longChat(false)
-    check(not panelOf(c).peNavArea.upButton:IsShown(), "arrows with the row Off")
-    c:assertClean("chat arrows off 0.24")
-end)
-
-test("arrows 0.23: chat, controller player, row Off, as 0.21.0", function()
-    local c, PE = longChat(false)
-    local area = panelOf(c).peNavArea
-    check(not area.upButton:IsShown(), "arrows with the row Off")
-    near(area:GetWidth(), area.viewWidth, "room kept for a bar that is not there")
-    c:assertClean("chat arrows off")
 end)
 
 -- 0.25.0 item 9 (row b25ChatFight): a pick in a fight with the Gamepad UI on lends A when the fight ends.
@@ -2145,18 +2117,6 @@ test("chat fight: a lend that fails at the fight's end says so", function()
     c:leaveCombat()
     check(hasLine(c, "fight over, A could not be lent"), "no failed line")
     check(not hasLine(c, "fight over, A lent"), "lent anyway")
-end)
-
-test("chat fight: row Off, a pick in a fight is 0.24.0's", function()
-    local c, PE, owner = fightChat(false)
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    check(saidLine(c, "Open chat to type your message."), "0.24.0 line missing")
-    check(not saidLine(c, "A types once"), "new line with row Off")
-    c:leaveCombat()
-    eq(c._state(owner).bindings, nil)
-    check(not hasLine(c, "in a fight, A waits"), "waits line with row Off")
 end)
 
 return { known = KNOWN_FAILURES }

@@ -1122,15 +1122,17 @@ test("scroll bar: the arrow tabs draw the arrow picture, not letters, tinted lik
     c:assertClean("scroll bar arrows")
 end)
 
-test("touch: not asked yet reads as yes; only an explicit no hides the bar", function()
+-- 0.26.0: the menu arrows (row b22Arrows) are built in, so a controller player's long list has its
+-- bar too (the b22Arrows tests below); the bar no longer tells the two apart.
+test("touch: not asked yet reads as yes; only an explicit no reads as no", function()
     local c, PE = T.new({})
     eq(PE.db.ui.touch, nil)
     eq(PE:UsesTouch(), true)
     PE:SetUISetting("touch", false)
     eq(PE:UsesTouch(), false)
-    local area = bareArea(c, PE, false, 4000)
-    check(not area.upButton:IsShown() and not area.track:IsShown(), "the bar shows with touch off")
-    eq(area.viewWidth, 400, "the list is not full width")
+    PE:SetUISetting("touch", true)
+    eq(PE:UsesTouch(), true)
+    c:assertClean("touch")
 end)
 
 test("touch off: the settings list is full width and the d-pad reaches the last settings button", function()
@@ -1357,13 +1359,6 @@ test("b22Arrows: with the row On and touch off, a long list has its bar and a sh
     c:assertClean("b22Arrows on")
 end)
 
-test("b22Arrows: Off, a controller player has no bar, as in 0.21.0", function()
-    local c, PE = T.new({})
-    local area = bareArea(c, PE, false, 4000)
-    check(not area.upButton:IsShown() and not area.downButton:IsShown() and not area.track:IsShown(), "a bar with the row Off")
-    eq(area.viewWidth, 400)
-end)
-
 test("b22Arrows: the log line says the list's rows and the rows the window fits", function()
     local c, PE = T.new({ saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 } } })
     rowOn(PE, "b22Arrows")
@@ -1493,17 +1488,6 @@ test("b22Dpad: a panel with navCross keeps its whole rule, navColumn included, w
     move(true)
 end)
 
-test("b22Dpad: Off, the index walk of 0.21.0", function()
-    local c, PE = T.new({ on = { "bagWindow" } })
-    local panel = dpadPanel(c, PE)
-    panel.navCross = nil
-    local list = panel.peNavGet()
-    local at
-    for i, b in ipairs(list) do if b == panel.peNavFocus then at = i end end
-    dpadKey(c, "RIGHT")
-    eq(panel.peNavFocus, list[at % #list + 1])
-end)
-
 test("b22Dpad: the log says the direction and the labels, or that nothing is that way", function()
     local c, PE = T.new({ on = { "bagWindow" }, saved = { setup = "skipped", debug = { on = true, lines = {}, next = 1 } } })
     rowOn(PE, "b22Dpad")
@@ -1547,16 +1531,6 @@ test("arrows 0.23: settings, controller player, row On, a long tab shows the arr
     end
     check(panel.peNavFocus == area.downButton, "the D-pad never reached the down arrow")
     c:assertClean("arrows settings on")
-end)
-
-test("arrows 0.23: settings, controller player, row Off, no arrows (0.21.0)", function()
-    local c, PE = T.new({ quest = true, on = { "questIcons", "questArrow" } })
-    PE:SetUISetting("touch", false)
-    openSettings(c, PE, "quests")
-    local area = settingsPanel(c).peNavArea
-    check(area:GetRange() > 0, "the Quests tab is not a long one")
-    check(not area.upButton:IsShown() and not area.downButton:IsShown(), "arrows with the row Off")
-    c:assertClean("arrows settings off")
 end)
 
 return { known = KNOWN_FAILURES }

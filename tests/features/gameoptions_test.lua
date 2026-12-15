@@ -71,22 +71,6 @@ local function settingsCalls(c)
     return out
 end
 
-test("options: row Off, nothing registered and nothing hooked", function()
-    local c, PE = login(false)
-    eq(PE.GameOptions.state, "off")
-    eq(settingsCalls(c), {})
-    eq(#c.gameOptions.pages, 0)
-    eq(menuCalls(c), {})
-    eq(logLines(c), {})
-    c:openGameOptions()
-    c:closeGameOptions()
-    c:closeGameMenu()
-    c:advance(1)
-    eq(menuCalls(c), {})
-    eq(windowShown(c), false)
-    c:assertClean()
-end)
-
 test("options: row On, the page, two lines and the button are registered once", function()
     local c, PE = login(true)
     eq(PE.GameOptions.state, "added")

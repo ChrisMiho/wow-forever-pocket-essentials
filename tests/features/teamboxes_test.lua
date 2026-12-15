@@ -535,7 +535,9 @@ test("party: the layout puts the game's party frames at the first box's corner, 
     eq(party({ slim = 1 }), nil, "row Off")
 end)
 
-test("party: the layout's view knows the group only while the row is On, so Arrange lists the four boxes in a party", function()
+-- 0.26.0: the raid frames' row (b25Raid) is built in and also needs the group, so the view knows the
+-- group with this row Off too; with it Off no teammate piece is listed.
+test("party: the layout's view knows the group, and Arrange lists the four boxes in a party only while the row is On", function()
     -- Slim bars On: the boxes run on them, and so do their Arrange pieces (final review Minor 6).
     local c, PE = new({ mates = { mate("Ana") }, rows = { slim = 1 } })
     local mod = PE:GetModule("ctrlLayout")
@@ -550,15 +552,10 @@ test("party: the layout's view knows the group only while the row is On, so Arra
     c.world.group = "raid"
     eq(mod:View().group, "raid")
     eq(PE.LayoutPlan.TeamShown(mod:View()), false)
-    local asked = 0
-    local c2, PE2 = new({ on = false, mates = { mate("Ana") }, setup = function(c3)
-        for _, name in ipairs({ "IsInGroup", "IsInRaid" }) do
-            local real = rawget(c3.env, name)
-            rawset(c3.env, name, function(...) asked = asked + 1 return real(...) end)
-        end
-    end })
-    eq(PE2:GetModule("ctrlLayout"):View().group, nil, "row Off")
-    eq(asked, 0, "the group was asked with the row Off")
+    local c2, PE2 = new({ on = false, mates = { mate("Ana") }, rows = { slim = 1 } })
+    local view2 = PE2:GetModule("ctrlLayout"):View()
+    eq(view2.group, "party", "row Off: the group is still known (b25Raid is built in)")
+    eq(PE2.LayoutPlan.TeamShown(view2), false, "row Off: a teammate piece is listed")
     c:assertClean()
     c2:assertClean()
 end)

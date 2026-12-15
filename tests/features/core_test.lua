@@ -52,6 +52,16 @@ test("core: this character's saved table is the game's per-character one, or a n
     c2:assertClean()
 end)
 
+-- 0.26.0: the built-in row b23Options (GameOptions.lua) adds the addon's page to the game's
+-- Options at every load. These eight calls, in this order, are the only game calls a first
+-- install makes (the map hooks of the round button aside, T.gameCalls).
+local OPTIONS_PAGE_CALLS = {
+    "Settings.RegisterVerticalLayoutCategory", "Settings.RegisterAddOnCategory",
+    "CreateSettingsListSectionHeaderInitializer", "Settings.RegisterInitializer",
+    "CreateSettingsListSectionHeaderInitializer", "Settings.RegisterInitializer",
+    "CreateSettingsButtonInitializer", "Settings.RegisterInitializer",
+}
+
 test("core: every feature is off on first install", function()
     local c, PE = T.new({})
     eq(PE.db.enabled, {})
@@ -60,7 +70,10 @@ test("core: every feature is off on first install", function()
         check(not PE:IsModuleEnabled(key), key .. " is on at first install")
         check(not PE:IsModuleSavedOn(key), key .. " is saved on at first install")
     end
-    eq(#T.gameCalls(c), 0, "the addon called game functions that change something at first install")
+    local names = {}
+    for _, call in ipairs(T.gameCalls(c)) do names[#names + 1] = call.name end
+    eq(names, OPTIONS_PAGE_CALLS, "the addon called game functions other than the Options page's at first install")
+    eq(c.gameOptions.pages[1] and c.gameOptions.pages[1].name, "Pocket Essentials")
 end)
 
 -- Core.lua Login line 714: `PE.db.enabled[mod.key] == true`.
@@ -1155,16 +1168,6 @@ local function oldQuestieDB(c)
     c.world.questieVersion = "0.9.0"
 end
 
-test("questie 0.24: row Off, no chat line, no new call, the reason and the setup line as 0.23.0", function()
-    local c, PE = T.new({ saved = questieSaved(false, { questIcons = true }) })
-    eq(linesWith(c, "QuestieDB"), 0)
-    eq(#debugLines(c, "questie:"), 0)
-    local state, reason = PE:GetModuleState("questIcons")
-    eq(state, "blocked")
-    eq(reason, "Needs the QuestieDB addon, which is not installed or did not load.")
-    c:assertClean()
-end)
-
 test("questie 0.24: row On, Quest icons On, QuestieDB missing: the chat line once a login, the reason with where to get it, and the log line", function()
     local c, PE = T.new({ saved = questieSaved(true, { questIcons = true }) })
     eq(linesWith(c, MISSING_LINE), 1)
@@ -1201,20 +1204,6 @@ test("questie 0.24: row On, neither helper On: no chat line", function()
     local c = T.new({ saved = questieSaved(true, {}) })
     eq(linesWith(c, "QuestieDB"), 0)
     eq(#debugLines(c, "questie: warned"), 0)
-    c:assertClean()
-end)
-
-test("questie 0.24: the row turned On in a session prints once, and a second On prints nothing", function()
-    local c, PE = T.new({ saved = questieSaved(false, { questIcons = true }) })
-    eq(linesWith(c, MISSING_LINE), 0)
-    PE.db.options.ctrlLayout.b24Questie = 1
-    PE.Batch.Changed("b24Questie")
-    eq(linesWith(c, MISSING_LINE), 1)
-    PE.db.options.ctrlLayout.b24Questie = 0
-    PE.Batch.Changed("b24Questie")
-    PE.db.options.ctrlLayout.b24Questie = 1
-    PE.Batch.Changed("b24Questie")
-    eq(linesWith(c, MISSING_LINE), 1)
     c:assertClean()
 end)
 

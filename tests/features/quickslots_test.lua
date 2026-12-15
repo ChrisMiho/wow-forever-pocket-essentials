@@ -917,21 +917,6 @@ test("mount square live: with the window closed nothing is redrawn or asked of t
     eq(j.calls.GetMountIDs, asked)
 end)
 
-test("mount square live: with the row Off nothing is registered and the open square stays as drawn", function()
-    local c, PE, j, world = liveClient(false, HORSE())
-    tapHub(c, PE)
-    eq(listening(c), 0)
-    local asked = j.calls.GetMountIDs
-    world.mounted = true
-    c:fire("PLAYER_MOUNT_DISPLAY_CHANGED")
-    c:fire("MOUNT_JOURNAL_USABILITY_CHANGED")
-    c:enterCombat()
-    c:leaveCombat()
-    eq(j.calls.GetMountIDs, asked)
-    eq(texts(c)["Brown Horse"], true)
-    c:assertClean("row off")
-end)
-
 test("mount square live: the window closing for good (Chat picker off) drops the events", function()
     local c, PE = liveClient(true, HORSE())
     tapHub(c, PE)
