@@ -1020,8 +1020,11 @@ scenarios[#scenarios + 1] = { name = "6 zip contents", run = function()
                 zipsChecked = zipsChecked + 1
                 local l = assert(io.popen("unzip -Z1 '" .. z.path .. "' 2>/dev/null"))
                 local n = 0
+                -- The licence and the credits ship with the addon (spec 2026-12-15 H5).
+                local want = { ["PocketEssentials/LICENSE"] = false, ["PocketEssentials/CREDITS.txt"] = false }
                 for line in l:lines() do
                     n = n + 1
+                    if want[line] ~= nil then want[line] = true end
                     check(not line:find("tests/", 1, true) and not line:find("scripts/", 1, true), name .. " contains " .. line)
                     -- The restriction probe (probe/PocketProbe) is for testing only: players never get it.
                     check(not line:lower():find("pocketprobe", 1, true) and not line:find("probe/", 1, true),
@@ -1029,7 +1032,8 @@ scenarios[#scenarios + 1] = { name = "6 zip contents", run = function()
                 end
                 l:close()
                 check(n > 0, "could not list " .. name)
-                notes[#notes + 1] = "zip contents: " .. name .. " (" .. version .. ", " .. n .. " files) has nothing from tests/, scripts/ or the probe"
+                for file, found in pairs(want) do check(found, name .. " has no " .. file) end
+                notes[#notes + 1] = "zip contents: " .. name .. " (" .. version .. ", " .. n .. " files) has LICENSE and CREDITS.txt and nothing from tests/, scripts/ or the probe"
             end
         end
     end

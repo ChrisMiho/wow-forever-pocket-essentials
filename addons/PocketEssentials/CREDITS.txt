@@ -1,0 +1,28 @@
+Pocket Essentials: credits and thanks
+=====================================
+
+Pocket Essentials is free software under the GNU General Public License,
+version 3 (GPL-3.0). The full text is in the LICENSE file in this folder.
+
+QuestieDB, by the Questie team
+  https://github.com/Questie/QuestieDB
+  https://www.curseforge.com/wow/addons/questiedb
+  Licence: GPL-3.0.
+  All quest data used by the quest icons and the quest arrow comes from
+  QuestieDB. It is a separate addon (folder QuestieDB) and is not part of
+  this folder.
+
+pfQuest, by Shagu
+  https://github.com/shagu/pfQuest
+  Licence: MIT.
+  Three of the quest objective icons come from pfQuest:
+    Icons/loot_mono.tga
+    Icons/object_mono.tga
+    Icons/slay_mono.tga
+  Their MIT notice is in Icons/MIT.txt. The other pictures in Icons/ are
+  made for Pocket Essentials.
+
+ForeverLootSparkles, by Ashtar Senior
+  https://github.com/svengabr/ForeverLootSparkles
+  Licence: GPL-3.0-or-later.
+  The Loot sparkles feature (LootSparkles.lua) is based on it.

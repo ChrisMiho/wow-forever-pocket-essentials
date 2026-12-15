@@ -301,9 +301,10 @@ end
 local function TypeKeyDisarm(why)
     if not typeKeyArmed then return end
     typeKeyArmed = false
-    PromptHide(why)
     typeKeySerial = typeKeySerial + 1
+    -- The A button first: a prompt that fails to hide must not keep it lent.
     if ClearOverrideBindings then pcall(ClearOverrideBindings, typeKeyOwner) end
+    PromptHide(why)
     if PE.debugOn then PE:Debug("chat", "A button given back: " .. tostring(why)) end
 end
 

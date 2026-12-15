@@ -1141,8 +1141,10 @@ end
 local function RestoreScaleNow(frame)
     clamped = false
     local was, orig = applied, base
-    applied, base = nil, nil
-    if not was or not orig then return end
+    if not was or not orig then
+        applied, base = nil, nil
+        return
+    end
     local current = Plain(frame:GetScale())
     local point, rel, relPoint, x, y = frame:GetPoint(1)
     if frame:GetNumPoints() == 1 and point == "BOTTOMRIGHT" and relPoint == "BOTTOMRIGHT"
@@ -1153,6 +1155,8 @@ local function RestoreScaleNow(frame)
     elseif PE.debugOn then
         PE:Debug("bags", "switched off: bag scale left alone, it is no longer what was set here")
     end
+    -- Forgotten only now: if putting it back failed, the next try still knows the game's own.
+    applied, base = nil, nil
 end
 
 local function SyncScale()
@@ -1781,18 +1785,21 @@ local function FeatureOff(sorter)
     local announce = not sorter and windowOn
     if sorter then sorterOn = false else windowOn = false end
     active = sorterOn or windowOn
-    SyncButton()
-    SyncBinding()
+    local key = sorter and "bags" or "bagWindow"
+    -- Each step on its own: one that fails is logged and the others still run
+    -- (above all the bag setting going back at the end).
+    PE:Safe(key, SyncButton)
+    PE:Safe(key, SyncBinding)
     -- The bag's buttons go back to the game's own places (with the bag open;
     -- closed, the game lays them out afresh at the next opening).
-    SyncIcons(announce)
-    SyncScale()
+    PE:Safe(key, SyncIcons, announce)
+    PE:Safe(key, SyncScale)
     -- A goes back now; the jumps come off now, or after the fight (until
     -- then they point at a hidden tab, which the cursor never goes to).
-    DropFocus()
-    RefreshSortJump()
-    Coin.Sync()
-    if active then WantCombined() else RestoreCVar() end
+    PE:Safe(key, DropFocus)
+    PE:Safe(key, RefreshSortJump)
+    PE:Safe(key, Coin.Sync)
+    if active then PE:Safe(key, WantCombined) else PE:Safe(key, RestoreCVar) end
 end
 
 ---------------------------------------------------------------------------
