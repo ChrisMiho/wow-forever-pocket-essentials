@@ -11,9 +11,6 @@ local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
 local KNOWN_FAILURES = {
-    ["arrange plan: the overlap check finds nothing in the built-in arrangement up to 100%"] =
-        "suspected bug: the focus frame (b22More, built in; ControllerLayout.lua Plan.MORE) overlaps the quest tracker "
-        .. "(b25Quests Off) at every size, and the tooltip with Slim bars Off",
 }
 
 local NAME = "Pocket Essentials"
@@ -586,10 +583,9 @@ test("arrange plan: bad and old saved offsets are ignored without an error", fun
     sameRect(Plan.Rects(v).chat, shifted(base.chat, 4, 6), "chat")
 end)
 
--- Suspected bug under today's rules (KNOWN_FAILURES): the focus frame (b22More, built in) stands
--- over the quest tracker (shown: "Hide the game's quest list" starts Off) at every size, and over
--- the tooltip with Slim bars Off. The same finding as layout_test.lua's "plan 0.26: a new
--- player's screen has no overlapping pieces".
+-- Today's rules: the focus frame (b22More, built in) is clear of the quest tracker (shown: "Hide
+-- the game's quest list" starts Off) and of the tooltip, at every size (its spot moved in the
+-- 0.26.0 hardening, ControllerLayout.lua Plan.MORE).
 test("arrange plan: the overlap check finds nothing in the built-in arrangement up to 100%", function()
     local Plan = plan()
     for _, size in ipairs(SIZES) do
@@ -616,7 +612,7 @@ test("arrange plan: the overlap check names a pair that overlaps", function()
     eq(Plan.Overlaps(nil), {})
     -- The chat moved down: with Slim bars Off onto the round button and the pet frame; with them On
     -- (today's default) onto the pet's boxes and the game's timers. Only the pairs the move made
-    -- (the built-in arrangement's own pair is the known failure above).
+    -- (none are there before the move; the set taken first keeps the test to the move's own pairs).
     local before = {}
     for _, slim in ipairs({ 0, 1 }) do
         before[slim] = {}

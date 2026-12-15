@@ -11,8 +11,6 @@ local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
 local KNOWN_FAILURES = {
-    ["map look layout: Square places the square map with the layout and the disc is not drawn"] =
-        "suspected addon bug, 0.26.0 H7: at 1280x720 the built-in focus frame (b22More) overlaps the quest tracker (b25Quests Off), so the card says 1 pair overlaps",
 }
 
 local W = 768 * 1280 / 720 -- the stand-in's screen in UI units

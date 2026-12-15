@@ -1132,6 +1132,7 @@ MoreActive	-
 MoreAnchor	-
 MoreAtPreset	-
 MoreBack	-
+MoreCarry	-
 MoreEntry	-
 MoreJudge	-
 MoreKept	-

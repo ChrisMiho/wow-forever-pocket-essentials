@@ -1593,12 +1593,28 @@ end
 -- spot marks it as the layout's own, which is what makes it movable.
 -- A piece whose entry our layout holds somewhere else when the row is first turned On was moved
 -- by the player in Edit Mode: it is left alone (opts.b22MoreAlone, Snap.MoreJudge).
+--
+-- 0.26.0 (hardening): the focus frame no longer stays at the preset's spot. There its top 28 stood
+-- over the game's quest list (shown for a new player: "Hide the game's quest list" starts Off), 142
+-- across, and with Slim bars Off its bottom 20 over the tooltip's corner. The quest list is 400 tall
+-- at least, so its quests reach the frame's spot with seven or more quests (screenshot of 12-14 on
+-- the device: seven quests end about 14 above it); the device's own box for the frame (139 by 67)
+-- overlaps the list by about 17 as well. It is written at 240, 416: 146 to the left and 100 up,
+-- still right of the middle, just above the cast bar's height. That is the nearest spot clear of
+-- the quest list (its left edge 417.7 right of the middle), of the tooltip at 110% and 120% with
+-- Slim bars Off (up to 413 up) and of the large timer icons with Slim bars On, at every Spell
+-- panel size. preset: the preset's spot, which Snap.MoreJudge still compares with. version: the
+-- spots' version in the record of what our layout holds (Snap.WroteNow, field more), so a layout
+-- written with the old spot (record 1) has the frame written once more at the next login
+-- (Snap.InStep: out of a fight, Edit Mode closed, the one reload), and a focus frame the player
+-- moved in Arrange keeps its place on screen (Snap.MoreCarry).
 Plan.MORE = {
+    version = 2,
     order = { "your cast bar", "focus frame" },
     ["your cast bar"] = { system = "CastBar", point = "BOTTOM", relativeTo = "GamepadMainActionBarFrame",
         relativePoint = "TOP", x = 0, y = 20, rect = { -104, 332, 104, 343 } },
     ["focus frame"] = { system = "UnitFrame", index = "Focus", point = "BOTTOMLEFT", relativeTo = UI,
-        relativePoint = "BOTTOM", x = 386, y = 316, rect = { 386, 316, 560, 391 } },
+        relativePoint = "BOTTOM", x = 240, y = 416, rect = { 240, 416, 414, 491 }, preset = { x = 386, y = 316 } },
 }
 
 -- Whether the row b22More (Batch.lua) is On.
@@ -2661,6 +2677,13 @@ local function Migrate()
     local state = ReadState()
     local index = state and OursIndex(state)
     local kept = index ~= nil and state.active == index
+    -- Ours here is either of ours: in a session with the character's own layout, the shared
+    -- layout the 0.11.0 file made counts too (SwitchOn then makes the character's own).
+    local e = Enums()
+    if not kept and state and e and Plan.own then
+        local shared = FindSaved(state, Plan.NAME, e.layoutType.Account)
+        kept = shared ~= nil and state.active == shared
+    end
     if kept then SetThisPrev(legacy) end
     if PE.debugOn then PE:Debug("ctrlLayout", "the 0.11.0 layout to go back to was " .. (kept and "kept for this character" or "dropped")) end
 end
@@ -3902,7 +3925,13 @@ Snap.OwnStart = function()
     end
     local real = mod.opts
     Snap.real = real
-    Plan.own = { rec = rec }
+    -- The name the record keeps (once the layout was made) is known from the start, so the first
+    -- look at the active layout in this login (SyncBars from OnEnable, before Settle) already finds
+    -- ours: without it ours read as not active there, the screen was put back and placed again at
+    -- every login, and Migrate dropped a 0.11.0 entry. A name still to be read waits for Settle
+    -- (Snap.OwnResolve): early in a login the game may answer "Unknown".
+    local known = type(rec.name) == "string" and rec.name ~= "" and rec.name or nil
+    Plan.own = { rec = rec, name = known }
     mod.opts = setmetatable({}, {
         __index = function(_, k) if Snap.OWN_KEYS[k] then return rec[k] end return real[k] end,
         __newindex = function(_, k, v) if Snap.OWN_KEYS[k] then rec[k] = v else real[k] = v end end,
@@ -3945,12 +3974,14 @@ end
 -- record, else the one read now; or the shared layout for the session.
 Snap.OwnResolve = function()
     local own = Plan.own
-    if not own or own.name then return end
+    if not own or own.resolved then return end
     local e = Enums()
     if not (e and e.layoutType.Character) then
         Snap.Fallback("layout: this game version has no character layouts, the shared layout stays", Snap.OWN_TEXT.noType)
         return
     end
+    own.resolved = true
+    if own.name then return end -- the record's name, known since OwnStart
     local name = own.rec.name
     if type(name) ~= "string" or name == "" then name = Plan.LayoutName(Snap.ReadName()) end
     if not name then
@@ -5090,12 +5121,34 @@ Snap.MoreEntry = function(layout, e, key)
     if not sys or (m.index ~= nil and not idx) or type(layout) ~= "table" then return nil end
     return FindEntry(layout, sys, idx)
 end
--- Whether the entry is at the spot the preset gives the piece.
+-- Whether the entry is at the spot the preset gives the piece, or at the one we write (0.26.0:
+-- they differ for the focus frame, Plan.MORE).
 Snap.MoreAtPreset = function(entry, key)
     local a, m = entry.anchorInfo, Plan.MORE[key]
     if type(a) ~= "table" or entry.anchorInfo2 ~= nil then return false end
-    return a.point == m.point and a.relativeTo == m.relativeTo and a.relativePoint == m.relativePoint
-        and math.abs((a.offsetX or 0) - m.x) < 1e-6 and math.abs((a.offsetY or 0) - m.y) < 1e-6
+    if not (a.point == m.point and a.relativeTo == m.relativeTo and a.relativePoint == m.relativePoint) then return false end
+    local function at(x, y) return math.abs((a.offsetX or 0) - x) < 1e-6 and math.abs((a.offsetY or 0) - y) < 1e-6 end
+    return at(m.x, m.y) or (m.preset ~= nil and at(m.preset.x, m.preset.y))
+end
+-- 0.26.0: the focus frame's spot moved (Plan.MORE). A layout last written with the old spot
+-- (record more = 1) is written again once (Snap.InStep); before that, an Arrange move saved for the
+-- frame is counted from the new spot, so the frame stays where the player put it. Only a saved,
+-- usable offset changes; a frame never moved takes the new spot. The changed offset is marked
+-- (spots = the version), so a write that fails and is tried again at a later login does not count
+-- it twice. Returns true when one changed.
+Snap.MoreCarry = function(o, was)
+    local m = Plan.MORE["focus frame"]
+    if was ~= 1 or type(o) ~= "table" or type(o.offsets) ~= "table" or not m.preset then return false end
+    local saved = o.offsets["focus frame"]
+    local x, y = Plan.Usable(saved)
+    if not x or saved.spots == Plan.MORE.version then return false end
+    local nx, ny = x + m.preset.x - m.x, y + m.preset.y - m.y
+    o.offsets["focus frame"] = { x = nx, y = ny, spots = Plan.MORE.version }
+    if PE.debugOn then
+        PE:Debug("ctrlLayout", "arrange: focus frame's move counted from its new spot: " .. PE.Plain(x) .. "," .. PE.Plain(y)
+            .. " -> " .. PE.Plain(nx) .. "," .. PE.Plain(ny))
+    end
+    return true
 end
 Snap.MoreKept = function(layout, e)
     if type(layout) ~= "table" then return nil end
@@ -5185,7 +5238,9 @@ end
 -- record for its own layout, the account's options for the shared one), saved after every write
 -- that succeeds (RunRewrites, AddOurs, Rebuild), for the parts that write touched:
 --   menuLift  1 when the target frame was written lifted (Plan.MenuActive: the row and Slim bars)
---   more    1 when the cast bar and the focus frame were written (the row b22More)
+--   more    when the cast bar and the focus frame were written (the row b22More): the version of
+--           their spots (Plan.MORE.version; 1 before 0.26.0 moved the focus frame), so such a layout
+--           is written again once
 --   timers  1 when the game's timers were written (Plan.TimersActive: the row and Slim bars), and
 --           with them their side, the Spell panel size (sizes up to 100% place them alike, so they
 --           count as 100) and the row b22Panels where it moves them (Plan.SlimLift above 0: 120%);
@@ -5218,7 +5273,7 @@ Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
     return {
         menuLift = Plan.MenuActive(o) and 1 or 0,
-        more = Plan.MoreOn() and 1 or 0,
+        more = Plan.MoreOn() and Plan.MORE.version or 0, -- 0.26.0: the version of their spots (Plan.MORE)
         timers = timers and 1 or 0,
         side = timers and Plan.TimersSide(o) or 0,
         size = timers and math.max(Plan.PanelSize(o), Plan.PANEL_SIZE_DEFAULT) or 0,
@@ -5283,6 +5338,7 @@ Snap.InStep = function()
     end
     if EditModeOpen() then return end -- tried again at the next placement
     Snap.inStepDone = true
+    if parts.more and now.more ~= 0 then Snap.MoreCarry(o, was.more) end -- 0.26.0: the focus frame's new spot
     if PE.debugOn then
         PE:Debug("ctrlLayout", "in step: the layout was last written with other settings (" .. table.concat(names, ", ")
             .. "): written again as the settings are now")

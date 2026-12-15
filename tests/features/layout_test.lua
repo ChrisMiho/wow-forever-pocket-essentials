@@ -6,19 +6,6 @@ local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
 local KNOWN_FAILURES = {
-    ["plan 0.26: a new player's screen has no overlapping pieces"] =
-        "suspected bug: focus frame (b22More, built in) overlaps the quest tracker while b25Quests is Off",
-    ["plan: no piece overlaps another"] =
-        "suspected bug: with Slim bars Off too, the focus frame (b22More) overlaps the quest tracker (b25Quests Off)",
-    -- The next three: at every login IsOursActive reads false until the own layout's name is
-    -- known (Snap.OwnResolve), so the screen is put back and placed again (ControllerLayout.lua
-    -- SyncBars, OursIndex), and Migrate drops a 0.11.0 entry.
-    ["migrate: old prev moved or dropped once"] =
-        "suspected bug: Migrate keeps a 0.11.0 entry only while the own layout is active, so the shared one's entry is dropped",
-    ["hints: turned back on by the player while on, it is left alone, also at the next login"] =
-        "suspected bug: the own layout reads not active at login, so the hint box is put back, then written 0 again",
-    ["raid: a login out of the raid after a raid write writes the reminder's value once"] =
-        "suspected bug: the own layout reads not active at login, so the hint box setting is written twice",
 }
 
 local function near(a, b, msg)
@@ -672,20 +659,18 @@ local OWN = "Tester -PE"
 local CHARACTER = 2
 local OWN_LINE = "Pocket Essentials uses its own screen layout for this character. Your own layouts are not changed. "
     .. "Turning Screen layout off puts back the one you had."
--- The overlap line that today's defaults add (Slim bars On, b22More built in, b25Quests Off for a
--- new player): the focus frame overlaps the quest tracker by 142 by 28 at every Spell panel size.
--- Suspected bug, proven by the known failure "plan 0.26: a new player's screen has no
--- overlapping pieces" below; when it is fixed, drop OVERLAP_ONE from USING_TODAY.
+-- The overlap line for one pair. Until the 0.26.0 hardening today's defaults (Slim bars On, b22More
+-- built in, b25Quests Off for a new player) added it: the focus frame stood over the quest tracker
+-- (142 by 28). Its spot moved (Plan.MORE), so today's status has no overlap line.
 local OVERLAP_ONE = "1 pair of pieces overlaps. Arrange the screen shows which, and moves them."
 -- Status lines joined as statusText joins them.
 local function statusLines(...) return table.concat({ ... }, "\n") end
-local USING_TODAY = statusLines(USING, OVERLAP_ONE, OWN_LINE)
+local USING_TODAY = statusLines(USING, OWN_LINE)
 local ANOTHER_OWN = "Another Edit Mode layout is active. Tap Use my layout to go back to \"" .. OWN .. "\"."
 
--- Suspected bug under today's rules (KNOWN_FAILURES): with a new player's settings the focus
--- frame (row b22More, built in) stands over the quest tracker (shown: b25Quests is Off for a new
--- player), so the status says a pair overlaps from the first switch-on. The checks before 0.26.0
--- only ever had b22More On together with b25Quests On.
+-- With a new player's settings (row b22More built in, the quest tracker shown: b25Quests is Off for
+-- a new player) nothing overlaps: until the 0.26.0 hardening the focus frame stood over the quest
+-- tracker, and the status said a pair overlaps from the first switch-on.
 test("plan 0.26: a new player's screen has no overlapping pieces", function()
     local c, PE = T.new({})
     local Plan = PE.LayoutPlan
@@ -1576,9 +1561,9 @@ function R2.shared(c)
     return nil
 end
 -- The status line of a session whose character's name does not read (Snap.OWN_TEXT.noName), and
--- the whole status while that session uses the shared layout (with today's known overlap line).
+-- the whole status while that session uses the shared layout.
 R2.NONAME = "This character's name could not be read, so the shared layout \"Pocket Essentials\" stays in use."
-R2.USING_SHARED = statusLines(USING, OVERLAP_ONE, R2.NONAME)
+R2.USING_SHARED = statusLines(USING, R2.NONAME)
 -- The status line while the shared layout of an older version is still saved (Snap.OWN_TEXT.old).
 R2.OLD = "The older shared layout \"Pocket Essentials\" is no longer used. More settings has a row that removes it."
 -- A list of saved layouts as a character sees it in the game: the account's layouts, and of the
@@ -2916,27 +2901,20 @@ end)
 -- 0.26.0: helpers of the tests from here to the 0.19.0 Map look tests. ours(c): this
 -- character's own layout (OWN, type Character): the row b22OwnLayout is built in.
 local R3 = {}
--- checkClear's exceptions for today's plan at Spell panel size `size`: bigSize's pairs, no piece
--- under the bottom edge (the row b22Panels, built in, lifts the panels to 1), and the focus frame
--- (row b22More, built in) over the quest tracker: the suspected bug proven by the known failure
--- "plan 0.26: a new player's screen has no overlapping pieces". checkClear fails once a named pair
--- no longer overlaps, so this goes when the bug is fixed.
+-- checkClear's exceptions for today's plan at Spell panel size `size`: bigSize's pairs and no piece
+-- under the bottom edge (the row b22Panels, built in, lifts the panels to 1). (Until the 0.26.0
+-- hardening the focus frame over the quest tracker was one more; its spot moved, Plan.MORE.)
 function R3.except(size)
     local except = bigSize(size) or { pairs = {} }
     except.low = {}
-    except.pairs["focus frame|quest tracker"] = true
     return except
 end
--- The overlapping pairs pairsOf gives today for a plan that has `list` (bigSize's pairs or none)
--- plus the suspected bugs of the focus frame (row b22More, built in): over the quest tracker
--- always (see R3.except), and over the tooltip with Slim bars Off (the tooltip then stands over
--- the target of target, 236 to 336 up; the focus frame is 316 to 391). Both are reported to the
--- owner; when fixed, they go from here.
-function R3.withKnown(list, slim)
+-- The overlapping pairs pairsOf gives today for a plan that has `list` (bigSize's pairs or none):
+-- `list` itself, with Slim bars On or Off. Until the 0.26.0 hardening the focus frame (row b22More,
+-- built in) added its pair with the quest tracker, and with the tooltip with Slim bars Off.
+function R3.withKnown(list)
     local out = {}
     for _, p in ipairs(list) do out[#out + 1] = p end
-    out[#out + 1] = "focus frame|quest tracker"
-    if slim == 0 then out[#out + 1] = "focus frame|tooltip" end
     return out
 end
 function R3.ours(c)
@@ -2979,14 +2957,14 @@ test("face: the status line says when and why the game's own spell bars are show
     local face = faceStub(c, PE)
     switchOn(c, PE)
     PE:GetModule("ctrlLayout"):CancelReload()
-    -- 0.26.0: today's lines (USING_TODAY): the usual line, the known overlap line, the own-layout line.
+    -- 0.26.0: today's lines (USING_TODAY): the usual line and the own-layout line.
     eq(statusText(PE), USING_TODAY)
     face.reason = "the game's bars were not found"
     eq(statusText(PE), statusLines(USING_LINE, "Pocket Essentials' spell pictures are off: the game's bars were not found.",
-        OVERLAP_ONE, OWN_LINE))
+        OWN_LINE))
     face.reason = "they hit an error"
     eq(statusText(PE), statusLines(USING_LINE, "Pocket Essentials' spell pictures are off: they hit an error.",
-        OVERLAP_ONE, OWN_LINE))
+        OWN_LINE))
     -- A status that raises or is not text: the usual lines only.
     face.statusFails = true
     eq(statusText(PE), USING_TODAY)
@@ -3261,8 +3239,7 @@ test("size: a change rewrites the frames and asks for a reload; after it the bar
     near(y * 1.2, 50 + 9.8, "inner left diamond y (lifted 9.8 by the built-in row b22Panels)")
     near(Face.view[1].pics[1].frame:GetWidth() * h:GetScale(), 50.4, "a picture on screen")
     -- (0.20.0: at 120% the built-in arrangement's targeting pictures meet the larger inner panels; the card says so.)
-    -- 0.26.0: and the known focus frame | quest tracker pair (OVERLAP_ONE's), so three.
-    eq(statusText(PE2), statusLines(USING, "3 pairs of pieces overlap. Arrange the screen shows which, and moves them.", OWN_LINE))
+    eq(statusText(PE2), statusLines(USING, "2 pairs of pieces overlap. Arrange the screen shows which, and moves them.", OWN_LINE))
     c2:assertClean()
 end)
 
@@ -4851,19 +4828,18 @@ end)
 -- 0.19.0 said "With the square map 3 pairs of pieces overlap" for Square with Slim bars On and
 -- nothing moved. 0.20.0's built-in arrangement has no overlap there, so the line is gone; it
 -- is only shown when the check really finds a pair (the two largest Spell panel sizes).
--- 0.26.0 (today's rules): every count holds one more pair, the focus frame over the quest tracker
--- (row b22More built in, b25Quests Off: the known failure "plan 0.26: a new player's screen has no
--- overlapping pieces"); KNOWN is that one pair, to drop once it is fixed.
+-- 0.26.0 (today's rules): until the hardening every count held one more pair, the focus frame over
+-- the quest tracker (row b22More built in, b25Quests Off); its spot moved, so KNOWN is 0.
 test("0.20.0: the status line names overlapping pieces only when the check finds a pair", function()
-    local KNOWN = 1
+    local KNOWN = 0
     local LINE_SQUARE = "With the square map " .. (2 + KNOWN) .. " pairs of pieces overlap. Arrange the screen shows which, and moves them."
     local LINE_ROUND = (2 + KNOWN) .. " pairs of pieces overlap. Arrange the screen shows which, and moves them."
-    local SQUARE_ONE = statusLines(USING, "With the square map " .. OVERLAP_ONE, OWN_LINE)
+    local SQUARE_ONE = USING_TODAY -- no pair, so no "With the square map" line
     local c, PE = onClient()
     eq(statusText(PE), USING_TODAY)
     choose(c, PE, "mapLook", 1)
     PE:GetModule("ctrlLayout"):CancelReload()
-    eq(statusText(PE), SQUARE_ONE, "Square: only the known pair")
+    eq(statusText(PE), SQUARE_ONE, "Square: no pair")
     -- A login with these saved files changed: slim, the Spell panel size, the look.
     local function again(change)
         local file, char = deepCopy(db(c)), deepCopy(charDB(c))
@@ -5751,13 +5727,15 @@ test("0.22.0 more: the row adds exactly the two pieces; a Spell panel size or ni
     eq(#MC.list(On.Pieces(100)), 0)
 end)
 
-test("0.22.0 more: row On, both pieces at the preset's spots, their rectangles, and a saved offset moves them", function()
+-- 0.26.0 (hardening): the focus frame is written at 240, 416, no longer at the preset's 386, 316
+-- (there it stood over the quest tracker, Plan.MORE).
+test("0.22.0 more: row On, both pieces at their spots, their rectangles, and a saved offset moves them", function()
     local Plan = TM.plan({ b22More = 1 })
     local list = Plan.Pieces(MC.opts())
     local cast, focus = piece(list, "CastBar"), piece(list, "UnitFrame", "Focus")
     check(cast and focus, "a piece is missing")
     eq(cast.anchor, { point = "BOTTOM", relativeTo = "GamepadMainActionBarFrame", relativePoint = "TOP", x = 0, y = 20 })
-    eq(focus.anchor, { point = "BOTTOMLEFT", relativeTo = "UIParent", relativePoint = "BOTTOM", x = 386, y = 316 })
+    eq(focus.anchor, { point = "BOTTOMLEFT", relativeTo = "UIParent", relativePoint = "BOTTOM", x = 240, y = 416 })
     eq({ cast.moved, focus.moved, cast.settings, focus.settings }, { true, true, nil, nil })
     eq({ cast.arrange, cast.dx, cast.dy }, { MC.CAST, 0, 0 })
     eq({ focus.arrange, focus.dx, focus.dy }, { MC.FOCUS, 0, 0 })
@@ -5765,16 +5743,16 @@ test("0.22.0 more: row On, both pieces at the preset's spots, their rectangles, 
     -- (110 + 202) + 20; the small focus frame 232 * 0.75 by 100 * 0.75 at its corner.
     local r = Plan.Rects(MC.opts())
     eq(r[MC.CAST], { -104, 332, 104, 343 })
-    eq(r[MC.FOCUS], { 386, 316, 560, 391 })
+    eq(r[MC.FOCUS], { 240, 416, 414, 491 })
     -- A saved offset (kind "apply": the Edit Mode pieces' store) moves the spot and the rectangle.
     local o = MC.opts({ offsets = { [MC.CAST] = { x = 7, y = -3 }, [MC.FOCUS] = { x = -20, y = 11 } } })
     local moved = Plan.Pieces(o)
     eq({ piece(moved, "CastBar").anchor.x, piece(moved, "CastBar").anchor.y }, { 7, 17 })
-    eq({ piece(moved, "UnitFrame", "Focus").anchor.x, piece(moved, "UnitFrame", "Focus").anchor.y }, { 366, 327 })
+    eq({ piece(moved, "UnitFrame", "Focus").anchor.x, piece(moved, "UnitFrame", "Focus").anchor.y }, { 220, 427 })
     eq({ piece(moved, "UnitFrame", "Focus").dx, piece(moved, "UnitFrame", "Focus").dy }, { -20, 11 })
     local rm = Plan.Rects(o)
     eq(rm[MC.CAST], { -97, 329, 111, 340 })
-    eq(rm[MC.FOCUS], { 366, 327, 540, 402 })
+    eq(rm[MC.FOCUS], { 220, 427, 394, 502 })
     -- The pieces are pending once an offset is saved and not yet written.
     local pend = {}
     for _, k in ipairs(Plan.Pending(o)) do pend[k] = true end
@@ -5808,7 +5786,7 @@ test("0.22.0 more: Plan.Apply writes the two entries, and leaves them out on a g
     local l = layout()
     eq(Plan.Apply(l, MC.list(Plan.Pieces(MC.opts({ offsets = { [MC.FOCUS] = { x = 10, y = 0 } } }))), e), 2)
     eq(MC.spot(l.systems[1]), { "BOTTOM", "GamepadMainActionBarFrame", "TOP", 0, 20 })
-    eq(MC.spot(l.systems[2]), { "BOTTOMLEFT", "UIParent", "BOTTOM", 396, 316 })
+    eq(MC.spot(l.systems[2]), { "BOTTOMLEFT", "UIParent", "BOTTOM", 250, 416 })
     eq({ l.systems[1].isInDefaultPosition, l.systems[2].isInDefaultPosition }, { false, false })
     local e2 = fakeEnums()
     e2.system.CastBar, e2.index.UnitFrame.Focus = nil, nil
@@ -5847,11 +5825,11 @@ function R4.upgrade(o)
     return c2, PE2, PE2:GetModule("ctrlLayout"), deepCopy(entry)
 end
 
-test("0.22.0 more: a layout built with the row Off gets both pieces at the next login, at the preset's spots", function()
+test("0.22.0 more: a layout built with the row Off gets both pieces at the next login, at their spots", function()
     local c, PE, m = R4.upgrade()
     eq(PE.Batch.On("b22More"), true)
     eq(MC.spot(MC.cast(c)), { "BOTTOM", "GamepadMainActionBarFrame", "TOP", 0, 20 })
-    eq(MC.spot(MC.focus(c)), { "BOTTOMLEFT", "UIParent", "BOTTOM", 386, 316 })
+    eq(MC.spot(MC.focus(c)), { "BOTTOMLEFT", "UIParent", "BOTTOM", 240, 416 })
     eq({ MC.cast(c).isInDefaultPosition, MC.focus(c).isInDefaultPosition }, { false, false }, "held as the layout's own")
     check(type(m.opts.b22MoreBefore) == "table" and #m.opts.b22MoreBefore == 2, "what was there is kept")
     eq(m.opts.b22MoreAlone, nil)
@@ -5860,7 +5838,7 @@ end)
 
 test("0.22.0 more: a saved offset is written with the layout, and is not pending afterwards", function()
     local c, PE, m = MC.client({ offsets = { [MC.FOCUS] = { x = 10, y = -6 } } })
-    eq(MC.spot(MC.focus(c)), { "BOTTOMLEFT", "UIParent", "BOTTOM", 396, 310 }, "the saved offset counts")
+    eq(MC.spot(MC.focus(c)), { "BOTTOMLEFT", "UIParent", "BOTTOM", 250, 410 }, "the saved offset counts")
     eq(MC.spot(MC.cast(c)), { "BOTTOM", "GamepadMainActionBarFrame", "TOP", 0, 20 })
     -- The write is noted, so the offset is not pending any more.
     local Plan = PE.LayoutPlan
@@ -5892,7 +5870,7 @@ test("0.22.0 more: the login that adds the pieces in a fight writes them when th
     c:leaveCombat()
     c:advance(0.1)
     eq(MC.cast(c).isInDefaultPosition, false)
-    eq(MC.spot(MC.focus(c)), { "BOTTOMLEFT", "UIParent", "BOTTOM", 386, 316 })
+    eq(MC.spot(MC.focus(c)), { "BOTTOMLEFT", "UIParent", "BOTTOM", 240, 416 })
     eq(MC.focus(c).isInDefaultPosition, false)
 end)
 
@@ -6635,10 +6613,10 @@ test("0.22.0 in step: with a layout for each character, Slim bars changed on one
 end)
 
 -- 0.26.0: what a fresh own layout's record holds with a new player's settings: menuLift (b22Menu,
--- with Slim bars), more (b22More), timers/size/spots (b22Timers, kept, On for a new player; the
+-- with Slim bars), more (b22More; 2: the version of its spots, Plan.MORE.version), timers/size/spots (b22Timers, kept, On for a new player; the
 -- default 100%; Plan.CDM.version 23), bySide (b25Timers), text16 (b25Text, with Slim bars), party
 -- (b25Party, kept, On, with Slim bars), raid (b25Raid). Panels 0: no lift at 100%.
-IS.FRESH = { menuLift = 1, more = 1, timers = 1, size = 100, spots = 23, bySide = 1, text16 = 1, party = 1, raid = 1 }
+IS.FRESH = { menuLift = 1, more = 2, timers = 1, size = 100, spots = 23, bySide = 1, text16 = 1, party = 1, raid = 1 }
 
 test("0.22.0 in step: a record that matches writes nothing; with Slim bars Off it keeps only what does not need them", function()
     -- (0.26.0: "a layout with no record and every row Off" is gone: the rows are built in.)
@@ -6652,7 +6630,7 @@ test("0.22.0 in step: a record that matches writes nothing; with Slim bars Off i
     -- Slim bars Off: the target frame's lift, Text at 16's tooltip, the timers and the party
     -- frames need them; the cast bar and focus frame and the raid frames do not.
     choose(c2, PE2, "slim", 0)
-    eq(charDB(c2).ctrlOwn.b22Wrote, { more = 1, raid = 1 })
+    eq(charDB(c2).ctrlOwn.b22Wrote, { more = 2, raid = 1 })
     local c3, PE3 = OL.relogin(c2)
     eq(layoutCalls(c3), 0)
     eq(reloadReason(PE3), nil)
