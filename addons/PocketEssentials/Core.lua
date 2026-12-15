@@ -983,6 +983,12 @@ local function InitDB()
             dbg.testOn = version
             dbg.on = true
         end
+    elseif dbg.testOn then
+        -- 0.26.0 (H1): a release that finds the mark a test build left switches the log off
+        -- once and forgets the mark. The lines stay, so the player can still save or empty
+        -- them. A player who switches the log on again afterwards keeps it on.
+        dbg.testOn = nil
+        dbg.on = false
     end
     debugStore = dbg
     PE.debugOn = dbg.on

@@ -4508,6 +4508,57 @@ Snap.AsideTarget = function(state, prev)
     return e.preset.Modern ~= nil and (FindPreset(state, e.preset.Modern)) or nil
 end
 
+-- 0.26.0 (H2, spec 2026-12-15-0.26.0-hardening.md): a job that changes the active Edit Mode layout
+-- or saves the layout list checks Edit Mode when it comes to run, not only when it was tapped (a
+-- job held for after a fight may come to run while Edit Mode is open). Snap.EditWait(key, fn):
+-- with Edit Mode closed it returns false and the job goes on as before; with Edit Mode open it
+-- keeps fn under key (a later wish of the same key replaces it), writes one debug line, and
+-- returns true. The jobs run once Edit Mode is closed: when the game says it closed (its
+-- EventRegistry event "EditMode.Exit", Blizzard_EditMode/Shared/EditModeManager.lua:124, sent by
+-- ExitEditMode), and as fallbacks at the next PLAYER_ENTERING_WORLD or EDIT_MODE_LAYOUTS_UPDATED
+-- (the events the login check already waits on) or when the settings window opens; each runs
+-- through PE:RunOutOfCombat under its own key. Nothing listens while no job waits. No chat line.
+Snap.editJobs, Snap.editOrder = {}, {}
+Snap.EDIT_KEY = "ctrlLayout:editWait"
+
+Snap.EditWait = function(key, fn)
+    if not EditModeOpen() then return false end
+    if Snap.editJobs[key] == nil then
+        Snap.editOrder[#Snap.editOrder + 1] = key
+        if PE.debugOn then PE:Debug("ctrlLayout", "layout: " .. key .. " waits for Edit Mode to close") end
+    end
+    Snap.editJobs[key] = fn
+    if not Snap.editListening then
+        Snap.editListening = true
+        Snap.onEditEvent = Snap.onEditEvent or PE:Wrap("ctrlLayout", function() Snap.EditClosed() end)
+        for _, event in ipairs(WAIT_EVENTS) do PE:RegisterCoreEvent(event, Snap.EDIT_KEY, Snap.onEditEvent) end
+        -- Registered under the Snap table: the game does not take a number as the key to register under.
+        if type(EventRegistry) == "table" and type(EventRegistry.RegisterCallback) == "function" then
+            -- The jobs run on the next frame, after the game's own exit steps have finished.
+            Snap.onEditExit = Snap.onEditExit or PE:Wrap("ctrlLayout", function()
+                if C_Timer and C_Timer.After then C_Timer.After(0, Snap.onEditEvent) else Snap.EditClosed() end
+            end)
+            Snap.exitHeard = pcall(EventRegistry.RegisterCallback, EventRegistry, "EditMode.Exit", Snap.onEditExit, Snap)
+        end
+    end
+    return true
+end
+
+-- Runs the jobs that waited, once Edit Mode reads as closed. Does nothing while none waits.
+Snap.EditClosed = function()
+    if #Snap.editOrder == 0 or EditModeOpen() then return end
+    Snap.editListening = nil
+    for _, event in ipairs(WAIT_EVENTS) do PE:UnregisterCoreEvent(event, Snap.EDIT_KEY) end
+    if Snap.exitHeard and type(EventRegistry) == "table" and type(EventRegistry.UnregisterCallback) == "function" then
+        pcall(EventRegistry.UnregisterCallback, EventRegistry, "EditMode.Exit", Snap)
+    end
+    Snap.exitHeard = nil
+    local order, jobs = Snap.editOrder, Snap.editJobs
+    Snap.editOrder, Snap.editJobs = {}, {}
+    if PE.debugOn then PE:Debug("ctrlLayout", "layout: Edit Mode is closed: running what waited (" .. table.concat(order, ", ") .. ")") end
+    for _, key in ipairs(order) do PE:RunOutOfCombat(key, jobs[key]) end
+end
+
 -- Puts back this character's own layout, if ours is the active one, and forgets
 -- the entry. atLogin: Settle's check with the feature off, which asks for the
 -- reload only when it changed the layout (a tap on the switch always asks).
@@ -4521,6 +4572,8 @@ local function SwitchOff(atLogin)
     Migrate()
     local prev = ThisPrev()
     if not prev then return end
+    -- 0.26.0 (H2): with Edit Mode open it waits, and runs again once Edit Mode is closed.
+    if Snap.EditWait("ctrlLayout:off", function() SwitchOff(atLogin) end) then return end
     local aside = PE.SteppedAside ~= nil and PE:SteppedAside()
     if aside and not EditModeReady() then
         if PE.debugOn then PE:Debug("ctrlLayout", "step aside: waiting for Edit Mode's layouts") end
@@ -5250,6 +5303,8 @@ end
 
 local function RunRewrites()
     if not wanted or #pendingRewrites == 0 then return end -- kept for the next switch-on
+    -- 0.26.0 (H2): with Edit Mode open the changes stay listed and are written once it is closed.
+    if Snap.EditWait("ctrlLayout:rewrite", RunRewrites) then return end
     local list = pendingRewrites
     pendingRewrites = {}
     local state, pos, e = ReadOurs()
@@ -5782,6 +5837,8 @@ end
 
 local function RunStartOver()
     if not wanted then return end
+    -- 0.26.0 (H2): with Edit Mode open it waits, and runs once Edit Mode is closed.
+    if Snap.EditWait("ctrlLayout:startOver", RunStartOver) then return end
     -- 0.26.0: a layout of the character's own that the game did not keep is tried once more at
     -- the next reload (Snap.OwnStart reads the mark at login), which is asked for below.
     local char = CharDB()
@@ -5811,6 +5868,8 @@ end
 -- keeps the old version saved, so the next login tries again.
 local function UpdateTemplate(byTap)
     if byTap or SavedTemplate() >= Plan.TEMPLATE or not IsOursActive() then return end
+    -- 0.26.0 (H2): with Edit Mode open the rebuild waits until it is closed.
+    if Snap.EditWait("ctrlLayout:template", function() if wanted then UpdateTemplate(false) end end) then return end
     if not Rebuild() then return end
     mod:RequestReload(RELOAD_REASON)
     PE:Print(CHAT_UPDATED)
@@ -6188,7 +6247,10 @@ mod = PE:RegisterModule({
     defaults = defaults,
     options = OPTIONS,
     -- 0.26.0: More settings is closed each time the settings window opens (Settings.lua).
-    OnSettingsOpen = function() Plan.moreOpen = false end,
+    OnSettingsOpen = function()
+        Plan.moreOpen = false
+        Snap.EditClosed() -- 0.26.0 (H2): a job that waited for Edit Mode, if it is closed by now
+    end,
 
     blocked = function()
         -- Once a switch-on has changed this character's layout, never blocked: switching off

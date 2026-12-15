@@ -373,6 +373,7 @@ AtlasOf	-
 AttachNav	-
 AttachOptions	-
 AuraCall	-
+AuraChanged	-
 AuraContainer	-
 AuraFrame	-
 AuraFrameName	-
@@ -647,14 +648,18 @@ DpadGlyph	-
 DrawArrow	-
 DrawPortrait	-
 Drop	-
+DropAuraRead	-
 DropCount	-
 DropFocus	-
 DropNote	-
 DropStrip	-
+EDIT_KEY	-
+EditClosed	-
 EditModeManagerFrame	-
 EditModeOpen	-
 EditModePresetLayoutManager	-
 EditModeReady	-
+EditWait	-
 EmptyOn	-
 EmptySlot	-
 EnableModule	-
@@ -1579,7 +1584,6 @@ RestOn	-
 Restore	-
 RestoreBars	-
 RestoreButtons	-
-RestoreCVar	-
 RestoreCoords	-
 RestoreExtras	-
 RestoreFrame	-
@@ -2361,6 +2365,8 @@ dy	-
 e	-
 each	-
 edge	-
+editJobs	-
+editOrder	-
 elite	-
 empty	-
 enabled	-
@@ -2628,6 +2634,8 @@ oldScriptErrors	-
 on	-
 onClick	-
 onDone	-
+onEditEvent	-
+onEditExit	-
 onEvent	-
 onFight	-
 onOff	-
