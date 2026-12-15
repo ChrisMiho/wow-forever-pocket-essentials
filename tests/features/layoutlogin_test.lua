@@ -13,11 +13,11 @@ local KNOWN_FAILURES = {
 local OWN = "Forgot Growl -PE"
 local SHARED = "Pocket Essentials"
 local RELOAD = "Reload to finish the layout change."
-local SWITCHED_ON = "This character now uses the controller layout. Open the settings and tap Reload now to finish."
+local SWITCHED_ON = "This character now uses the Screen layout. Open the settings and tap Reload now to finish."
 local ANOTHER = "Another Edit Mode layout is active. Tap Use my layout to go back to \"" .. OWN .. "\"."
 local EDIT_MODE = "Close Edit Mode first."
 local WAIT_FIGHT = "Updating the layout after this fight."
-local OLD_ASK = "Tap Remove again to delete the old shared layout \"Pocket Essentials\". No other layout is touched."
+local OLD_ASK = "Tap again to delete the old shared layout \"Pocket Essentials\". No other layout is touched."
 local BACK_LINE = "ours was active when last seen, \"%s\" is active now: switching back"
 
 local function deepCopy(v)
@@ -1085,7 +1085,7 @@ local function freshChecks(a, PEa, lag)
     eq(inStepLines(c), 0, "a fresh layout was written again after the reload")
     eq(#PE.reloadReasons, 0, "a second reload was asked for")
     for _, line in ipairs(T.chatLines(c)) do
-        check(not line:find("controller layout was", 1, true), "a chat line about the layout after the reload: " .. line)
+        check(not line:find("Screen layout was", 1, true), "a chat line about the layout after the reload: " .. line)
     end
     eq(#PE.errors, 0)
     c:assertClean()
@@ -1130,7 +1130,7 @@ test("in step: a layout written with other settings is written again, and the li
     local c, PE = relogin(c0)
     eq(calls(c, "SaveLayouts"), 1)
     eq(inStepLines(c), 1)
-    eq(chatCount(c, "The controller layout was updated. Open the settings and tap Reload now to finish."), 1)
+    eq(chatCount(c, "The Screen layout was updated. Open the settings and tap Reload now to finish."), 1)
     for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
         check(not (line:find("in step:", 1, true) and line:find("rows", 1, true)), line)
     end

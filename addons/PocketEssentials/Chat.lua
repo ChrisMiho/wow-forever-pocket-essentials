@@ -1480,7 +1480,7 @@ end
 mod = PE:RegisterModule({
     key = "chat",
     label = "Chat picker",
-    desc = "Tap the round button to pick who to talk to.",
+    desc = "Tap the PE button to pick who to talk to.",
     order = 60,
     defaults = { scale = SCALE_DEFAULT },
 

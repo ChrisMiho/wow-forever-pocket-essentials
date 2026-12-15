@@ -494,7 +494,7 @@ end)
 test("general: two cards with the core rows, I play with saves touch and moves the Sort button", function()
     local c, PE = T.new({})
     openSettings(c, PE, "general")
-    for _, name in ipairs({ "Size of all buttons", "Round button colour", "I play with", "Move on screen", "Setup guide",
+    for _, name in ipairs({ "Size of all buttons", "PE button colour", "I play with", "Move on screen", "Setup guide",
         "Reload the interface" }) do
         check(shownText(c, name), "no row " .. name)
     end
@@ -1206,7 +1206,7 @@ end)
 test("settings: the Button colour row has Gold, Horde and Alliance, and a tap repaints the round button", function()
     local c, PE = T.new({})
     openSettings(c, PE, "general")
-    check(textRegionOf(c, "Round button colour"), "no Round button colour row")
+    check(textRegionOf(c, "PE button colour"), "no Round button colour row")
     check(shownButtons(c, "Gold")[1] and shownButtons(c, "Alliance")[1], "buttons missing")
     press(c, "Horde")
     eq(PE.db.ui.hubColor, "horde")

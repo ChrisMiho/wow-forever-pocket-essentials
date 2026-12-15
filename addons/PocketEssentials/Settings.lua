@@ -23,7 +23,7 @@ local COLOR = {
 }
 
 local TEXT_SWITCH_ON_FIRST = "Switch it on to choose how it works."
-local TEXT_FAILED = "Switched on, but it hit a problem. See the Help tab."
+local TEXT_FAILED = "Switched on, but it hit a problem. See Settings, Help tab."
 
 -- The tabs, top to bottom. `features`: the helpers whose cards the tab holds,
 -- in order (its dot is green while any of them is on). `heading`: the tab
@@ -757,7 +757,7 @@ local function BuildFeatureTab(t, width)
         end
     end
     if drawn == 0 then
-        y = y + list:Text("font", "This part of the addon did not load. See the Help tab.", 0, y, width) + M.gap
+        y = y + list:Text("font", "This part of the addon did not load. See Settings, Help tab.", 0, y, width) + M.gap
     end
     return y
 end
@@ -817,7 +817,7 @@ local function BuildGeneral(width)
         local yy = iy
         yy = list:ChoiceRow("Size of all buttons", Items(SIZE_CHOICES, M.size,
             function(v) PE:SetUISetting("size", v) end), ix, yy, iw)
-        yy = list:ChoiceRow("Round button colour", Items(COLOR_CHOICES, ui.hubColor or "gold",
+        yy = list:ChoiceRow("PE button colour", Items(COLOR_CHOICES, ui.hubColor or "gold",
             function(v) PE:SetUISetting("hubColor", v) end), ix, yy, iw)
         yy = list:ChoiceRow("I play with", Items({
             { value = true, label = "Touch controls" },
@@ -888,12 +888,12 @@ local function DebugCard(y, width)
         local tw = max(iw - sw - M.gap, 10)
         local on = PE.debugOn == true
         -- The card's name, then the Debug log's own header: name, what it is for, line count.
-        iy = iy + list:Text("font", "Testing", ix, iy, iw, COLOR.font) + M.gap
+        iy = iy + list:Text("font", "Report a problem", ix, iy, iw, COLOR.font) + M.gap
         local ty = iy
         ty = ty + list:Text("font", "Debug log", ix, ty, tw, COLOR.font) + M.gap * 0.2
         ty = ty + list:Text("small", "While it is on, the addon writes down what it does and checks itself. "
             .. "Play, tap Flag this when something looks wrong, then tap Save and "
-            .. "send the file SavedVariables/PocketEssentials.lua. "
+            .. "send the file WTF/Account/<account>/SavedVariables/PocketEssentials.lua. "
             .. "When it is full, each session's start and the newest lines stay; the middle goes.", ix, ty, tw, COLOR.small)
         ty = ty + M.gap * 0.3
         ty = ty + list:Text("small", WithCommas(PE:DebugCount()) .. " of " .. WithCommas(PE.DEBUG_CAP) .. " lines",
@@ -1129,7 +1129,7 @@ local function BuildKey(width)
     local y = M.button + M.gap
     local key = PE.QuestIconKey -- made when QuestIcons.lua loads, so read it here
     if type(key) ~= "table" or #key == 0 then
-        return y + list:Text("font", "The quest icons part of this addon did not load. See the Help tab.", 0, y, width) + M.gap
+        return y + list:Text("font", "The quest icons part of this addon did not load. See Settings, Help tab.", 0, y, width) + M.gap
     end
     return list:Card(0, y, width, function(ix, iy, iw)
         local side = M.button

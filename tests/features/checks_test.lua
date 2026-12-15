@@ -309,7 +309,7 @@ test("off-screen: a visible piece lying over the screen's edge is found, named i
     local lines = found(c, "off-screen")
     eq(#lines, 1)
     check(lines[1]:find("^chat is off the left of the screen by up to 40 units"), lines[1])
-    eq(chatCount(c, "Part of your screen layout lies off the edge of the screen (chat)." .. SHOT), 1)
+    eq(chatCount(c, "Part of your screen layout lies off the edge of the screen (Chat)." .. SHOT), 1)
     -- The same piece again, a little further: the same finding, not a new line.
     chat:SetPoint("BOTTOMLEFT", rawget(c.env, "UIParent"), "BOTTOMLEFT", -45, 20)
     PE.Checks.Run("asked")

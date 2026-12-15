@@ -84,7 +84,7 @@ test("catcher: off by default, with no listener, no warning event and the popup 
     local original = c.errorBox.DisplayMessageInternal
     eq(PE:IsModuleEnabled("errors"), false)
     eq(PE:GetModule("errors").label, "Catch all errors")
-    eq(PE:GetModule("errors").desc, "Keeps every Lua error, from the game and other addons, in one list.")
+    eq(PE:GetModule("errors").desc, "Keeps every error, from the game and other addons, in one list.")
     check(c.errorBox.DisplayMessageInternal == original, "the error box was hooked while off")
     eq(#c:callsTo("seterrorhandler"), 0, "the error handler was replaced while off")
     c:otherError("ExampleAddon", "Interface/AddOns/ExampleAddon/Main.lua:40: boom")
@@ -360,7 +360,7 @@ test("chat: others' errors give one chat line per session", function()
     c:otherError("OtherAddon", "Interface/AddOns/OtherAddon/Main.lua:2: two")
     local lines = T.chatLines(c)
     eq(#lines, 1)
-    check(lines[1]:find("ExampleAddon", 1, true) and lines[1]:find("Settings > Help", 1, true), lines[1])
+    check(lines[1]:find("ExampleAddon", 1, true) and lines[1]:find("Settings, Help tab", 1, true), lines[1])
 end)
 
 -- Spec 0.15.0 A6: the line reads as a sentence for a macro and for an unknown source.
@@ -369,14 +369,14 @@ test("chat: a macro's error and one from nowhere readable each give a plain sent
     c:luaError("[string \"/run x()\"]:1: attempt to call a nil value")
     local lines = T.chatLines(c)
     eq(#lines, 1)
-    check(lines[1]:find("An error from a macro or script was caught. See Settings > Help.", 1, true), lines[1])
+    check(lines[1]:find("An error from a macro or script was caught. See Settings, Help tab.", 1, true), lines[1])
     local c2 = on()
     local msg, stack = "a hidden message", "a hidden stack"
     c2.world.secrets[msg], c2.world.secrets[stack] = true, true
     c2:luaError(msg, stack)
     lines = T.chatLines(c2)
     eq(#lines, 1)
-    check(lines[1]:find("An error was caught. See Settings > Help.", 1, true), lines[1])
+    check(lines[1]:find("An error was caught. See Settings, Help tab.", 1, true), lines[1])
     check(not lines[1]:find("Unknown", 1, true), lines[1])
 end)
 

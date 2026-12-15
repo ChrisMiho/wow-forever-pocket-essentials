@@ -144,6 +144,24 @@ local function HubOnMap()
 end
 local HUB_PIECE = "PE button" -- its name among the snapshot's pieces (ControllerLayout.lua)
 
+-- A piece's name for chat: the Arrange window's name when the piece is one of its parts
+-- (Plan.ARRANGE), "PE button" as it is, else nil (the log line keeps the piece's own name).
+local function PlainName(name)
+    if name == HUB_PIECE then return name end
+    local plan = PE.LayoutPlan
+    local list = type(plan) == "table" and plan.ARRANGE
+    if type(list) ~= "table" then return nil end
+    for _, part in ipairs(list) do
+        if type(part) == "table" and type(part.label) == "string" then
+            if part.key == name then return part.label end
+            for _, r in ipairs(type(part.rects) == "table" and part.rects or {}) do
+                if r == name then return part.label end
+            end
+        end
+    end
+    return nil
+end
+
 -- The snapshot's pieces (mod:SnapshotPieces), or nil.
 local function Pieces(ctx)
     if ctx.pieces == nil then
@@ -220,7 +238,8 @@ Checks.Add("off-screen", function(ctx)
                         p.name, where, floor(most + 0.5), r[1], r[2], r[3], r[4], floor(got.w + 0.5), floor(got.h + 0.5)),
                     key = p.name .. " " .. where,
                     visible = true,
-                    chat = "Part of your screen layout lies off the edge of the screen (" .. p.name .. ")." .. TEXT_SHOT,
+                    chat = "Part of your screen layout lies off the edge of the screen"
+                        .. (PlainName(p.name) and (" (" .. PlainName(p.name) .. ")") or "") .. "." .. TEXT_SHOT,
                 }
             end
         end

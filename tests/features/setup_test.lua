@@ -20,8 +20,8 @@ local NAV_NAME = "PocketEssentialsNavButton"
 local ALL_KEYS = { PADDUP = NAV_NAME, PADDDOWN = NAV_NAME, PADDLEFT = NAV_NAME, PADDRIGHT = NAV_NAME, PAD1 = NAV_NAME, PAD2 = NAV_NAME }
 local TITLE = "Setup guide"
 -- The screens while Quest icons is off: "Quest icon details" is skipped.
-local ALL_SCREENS = { "Welcome", "Quest icons", "Quest arrow", "Bags", "Vendors and game fixes", "Round button and chat",
-    "Controller", "Your screen", "All set" }
+local ALL_SCREENS = { "Welcome", "Quest icons", "Quest arrow", "Bags", "Vendors and game fixes", "PE button and chat",
+    "Screen layout", "Your screen", "All set" }
 local IDS = { "welcome", "questIcons", "questArrow", "bags", "vendors", "chat", "controller", "layout", "finish" }
 local N = #ALL_SCREENS
 local AT = { welcome = 1, questIcons = 2, questArrow = 3, bags = 4, vendors = 5, chat = 6, controller = 7, layout = 8, finish = 9 }
@@ -499,7 +499,7 @@ test("setup: Round button and chat says once that the PE button is always on scr
     goTo(c, AT.chat)
     check(hasText(c, "The PE button is always on screen."), "the screen line is not just \"The PE button is always on screen.\"")
     check(not textWith(c, "With Chat picker on"), "the screen still explains the tap")
-    check(hasText(c, "Tap the round button to pick who to talk to."), "the chat card lost its description")
+    check(hasText(c, "Tap the PE button to pick who to talk to."), "the chat card lost its description")
     check(not textWith(c, "How: "), "the chat screen still has a How: line")
     for _ = AT.chat, AT.vendors + 1, -1 do c:click(button(c, "Back")); c:advance(0.1) end
     eq(screenId(PE), "vendors")
@@ -643,7 +643,7 @@ test("setup: the finish screen lists what is on and what is off, then the Tap, H
     PE:SetModuleEnabled("chat", true)
     c:advance(0.1)
     check(hasText(c, "|cff59eb73On: |rAuto sell junk, Chat picker"), "the On line is wrong: " .. tostring(textWith(c, "On: |r")))
-    eq(textWith(c, "Off: |r"), "|cff9e9ea3Off: |rQuest icons, Quest arrow, Bigger bag, Bag sorting, Auto repair, Menu background, Loot sparkles, Controller layout")
+    eq(textWith(c, "Off: |r"), "|cff9e9ea3Off: |rQuest icons, Quest arrow, Bigger bag, Bag sorting, Auto repair, Menu background, Loot sparkles, Screen layout")
     for _, t in ipairs({ "Tap", "Hold", "Move on screen", "Opens the settings, or the Chat picker when that is on.",
         "Always opens the settings.", "Settings, General tab." }) do
         check(hasText(c, t), "the tiles have no \"" .. t .. "\"")
@@ -855,7 +855,7 @@ test("setup: Your screen gives each gold box's label the width it needs", functi
         PE:SetUISetting("size", size)
         open(c, PE)
         goTo(c, AT.layout)
-        for _, t in ipairs({ "Round button", "Quest arrow" }) do
+        for _, t in ipairs({ "PE button", "Quest arrow" }) do
             local found = shownRegion(c, t)
             check(found, size .. ": no label " .. t)
             check(found.region:GetWidth() >= PE.UI:TextWidth(t, "small"),
@@ -882,7 +882,7 @@ test("setup: Round button and chat shows a live round button that follows the co
     open(c, PE)
     goTo(c, AT.chat)
     check(hasText(c, "The PE button is always on screen."), "no lead line")
-    check(textWith(c, "Round button colour") and textWith(c, "Size of all buttons"), "no Colour or size rows")
+    check(textWith(c, "PE button colour") and textWith(c, "Size of all buttons"), "no Colour or size rows")
     switch(c, "chat")
     local preview = hubPreview(c)
     check(preview, "no round button picture")
@@ -908,7 +908,7 @@ test("setup: Your screen shows a gold box for each of the three pieces, with Ope
     open(c, PE)
     goTo(c, AT.layout)
     check(hasText(c, "This is where each piece sits now. Move any of them to suit your screen."), "no lead line")
-    for _, t in ipairs({ "Quest arrow", "Press A to type", "Round button", "Gold boxes show where each piece is now.",
+    for _, t in ipairs({ "Quest arrow", "Press A to type", "PE button", "Gold boxes show where each piece is now.",
         "You can do this later too: Settings, General tab." }) do
         check(hasText(c, t), "Your screen has no \"" .. t .. "\"")
     end
@@ -930,11 +930,11 @@ test("setup: a moved round button moves its box in the screen picture", function
         local _, _, t = c._rect(found)
         return t
     end
-    local before = labelTop("Round button")
+    local before = labelTop("PE button")
     PE.db.ui.moved.hub = { x = 0, y = 200 }
     PE:RefreshSettings()
     c:advance(0.1)
-    check(labelTop("Round button") > before + 1, "the box did not follow the round button up")
+    check(labelTop("PE button") > before + 1, "the box did not follow the round button up")
 end)
 
 test("setup: Open Move on screen hides the guide and opens Move on screen; closing it brings the guide back on the same screen", function()

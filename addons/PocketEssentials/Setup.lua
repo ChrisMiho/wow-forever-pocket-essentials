@@ -38,8 +38,8 @@ local FIRST_LOGIN_DELAY = 1.5 -- seconds after the first loading screen
 local TEXT_CLOSED = "Setup guide closed. It will show again next time you log in. Press Skip in it to stop that. "
     .. "You can open it any time from the settings."
 local TEXT_FIGHT = "The setup guide cannot be opened during a fight. Try again afterwards."
-local TEXT_BROKEN = "The setup guide could not be opened. See Settings > Help."
-local TEXT_FAILED = "Switched on, but it hit a problem. See Settings > Help."
+local TEXT_BROKEN = "The setup guide could not be opened. See Settings, Help tab."
+local TEXT_FAILED = "Switched on, but it hit a problem. See Settings, Help tab."
 
 local COLOR = {
     line = { 0.88, 0.88, 0.88 },
@@ -96,11 +96,12 @@ local SCREENS = {
     { id = "bags", title = "Bags", cards = { { key = "bagWindow" }, { key = "bags" } } },
     { id = "vendors", title = "Vendors and game fixes",
       cards = { { key = "sellJunk" }, { key = "repair" }, { key = "menuBg" }, { key = "sparkles" } } },
-    { id = "chat", title = "Round button and chat", draw = "RoundButton",
+    { id = "chat", title = "PE button and chat", draw = "RoundButton",
       lines = { "The PE button is always on screen." },
       cards = { { key = "chat" } } },
-    { id = "controller", title = "Controller",
-      lines = { "Made for playing with a controller. Needs the game's Gamepad UI." },
+    { id = "controller", title = "Screen layout",
+      lines = { "Made for playing with a controller. Needs the game's Gamepad UI.",
+                "Its settings: Settings, Screen layout tab." },
       cards = { { key = "ctrlLayout", only = {} } } },
     { id = "layout", title = "Your screen", draw = "Layout",
       lines = { "This is where each piece sits now. Move any of them to suit your screen." } },
@@ -470,7 +471,7 @@ function DRAW.QuestDetails(y, width)
     end)
 end
 
--- Round button and chat: a live picture of the round button beside its two choices.
+-- PE button and chat: a live picture of the PE button beside its two choices.
 function DRAW.RoundButton(y, width)
     local ui = PE.db and PE.db.ui or {}
     return list:Card(0, y, width, function(ix, iy, iw)
@@ -479,7 +480,7 @@ function DRAW.RoundButton(y, width)
         local rx = ix + pv + M.gap * 2
         local rw = max(iw - pv - M.gap * 2, 10)
         local ry = iy
-        ry = list:ChoiceRow("Round button colour", Items(COLOR_CHOICES, ui.hubColor or "gold", handlers.color), rx, ry, rw)
+        ry = list:ChoiceRow("PE button colour", Items(COLOR_CHOICES, ui.hubColor or "gold", handlers.color), rx, ry, rw)
         ry = list:ChoiceRow("Size of all buttons", Items(SIZE_CHOICES, M.size, handlers.size), rx, ry, rw)
         return max(iy + pv + M.gap, ry)
     end)
@@ -612,6 +613,7 @@ function DRAW.Finish(y, width)
         return yy + M.gap * 0.5
     end) + M.gap
     y = Tiles(0, y, width) + M.gap
+    y = y + list:Text("small", "Something wrong? Settings, Help tab.", 0, y, width, COLOR.dim) + M.gap
 
     local reasons = PE.reloadReasons
     if type(reasons) == "table" and #reasons > 0 then

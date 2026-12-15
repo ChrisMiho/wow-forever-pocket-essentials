@@ -740,7 +740,7 @@ function Move:Open(key)
         end
     end
     if not built then
-        PE:Print("Move on screen could not be opened. See Settings > Help.")
+        PE:Print("Move on screen could not be opened. See Settings, Help tab.")
         return false
     end
     -- From the setup guide: it goes away now and comes back when this closes.

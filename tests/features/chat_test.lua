@@ -1565,7 +1565,7 @@ test("chat: the switch is called Chat picker, with its line under it", function(
     local c, PE = T.new({})
     local mod = PE:GetModule("chat")
     eq(mod.label, "Chat picker")
-    eq(mod.desc, "Tap the round button to pick who to talk to.")
+    eq(mod.desc, "Tap the PE button to pick who to talk to.")
 end)
 
 ---------------------------------------------------------------------------

@@ -249,7 +249,7 @@ test("core: /pe reset restores the round button position and the button size", f
     eq(PE.db.ui, { size = "medium", hubPos = "LEFT", moved = {} })
     eq(hub:GetWidth(), widthMedium)
     eq(hub:GetPoint(1), pointMedium)
-    eq(T.chatLines(c), { "Button size and round button position were reset." })
+    eq(T.chatLines(c), { "Button size and PE button position were reset." })
     c:assertClean("/pe reset")
 end)
 
@@ -428,8 +428,9 @@ test("core: a block of ours is logged with its function, and announced once per 
     eq(forbade.count, 2, "the repeat was counted")
     check(forbade.msg:find("forbade", 1, true), "entry does not say forbade: " .. forbade.msg)
     check(forbade.msg:find("Chat picker", 1, true), "entry does not list the features on: " .. forbade.msg)
-    eq(linesWith(c, "The game blocked Pocket Essentials from using UseContainerItem"), 1)
-    eq(linesWith(c, "The game blocked Pocket Essentials from using SetAttribute"), 1)
+    -- 0.26.0 (H6): the chat line names no function; the saved entry above keeps it.
+    eq(linesWith(c, "The game blocked an action of Pocket Essentials. Details in Settings, Help tab."), 2)
+    eq(linesWith(c, "UseContainerItem"), 0, "a function's name in chat")
     eq(linesWith(c, "hit a problem"), 0, "the generic problem line is not added for blocks")
     eq(PE.blockedSerial, 3)
 end)

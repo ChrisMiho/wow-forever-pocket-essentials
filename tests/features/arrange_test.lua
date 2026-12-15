@@ -1151,7 +1151,7 @@ test("arrange refused: a step that would leave the screen is not taken, and the 
     -- The layout switched off: nothing moves.
     PE:SetModuleEnabled("ctrlLayout", false)
     c:advance(0.1)
-    eq({ A:Step("map", 1, 0) }, { false, "the Controller layout is off" })
+    eq({ A:Step("map", 1, 0) }, { false, "the Screen layout is off" })
     eq(opts(PE).offsets.map, nil)
 end)
 
@@ -1250,7 +1250,7 @@ test("arrange apply: refused while Edit Mode is open; a write the game refuses l
     eq(reloadReason(PE), nil)
     check(panel(c):IsShown(), "the window closed though nothing was written")
     check(not chatHas(c, "Arrangement written. Tap Reload now in the settings to see the moved pieces."), "it said written")
-    check(chatHas(c, "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings > Help."), "not said: " .. T.show(T.chatLines(c)))
+    check(chatHas(c, "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings, Help tab."), "not said: " .. T.show(T.chatLines(c)))
     check(windowText(c):find("Not moved: the layout was not written", 1, true), "the window: " .. windowText(c))
     check(notedLike(c, "^the layout could not be written %(C_EditMode.SaveLayouts failed"), "not in the log: " .. T.show(notes(c)))
     A:Close("test")
@@ -1523,7 +1523,7 @@ test("arrange window: the layout going off closes it", function()
     c:advance(0.1)
     check(not panel(c):IsShown(), "the window stayed open")
     eq(A:Open(), false)
-    check(chatHas(c, "Arrange cannot be opened: the Controller layout is off."), "not said: " .. T.show(T.chatLines(c)))
+    check(chatHas(c, "Arrange cannot be opened: the Screen layout is off."), "not said: " .. T.show(T.chatLines(c)))
 end)
 
 ---------------------------------------------------------------------------
@@ -1832,7 +1832,7 @@ local function slimAt(c, PE, key)
     return { l - W / 2, b, r - W / 2, t }
 end
 
-local NEW_ARRANGEMENT = "The controller layout has a new built-in arrangement. Open the settings and tap Reload now to finish."
+local NEW_ARRANGEMENT = "The Screen layout has a new built-in arrangement. Open the settings and tap Reload now to finish."
 
 test("0.20.0 carried over: the device's saved offsets all read 0, every piece stays where it was, nothing is written and no reload is asked for", function()
     local o = owner()

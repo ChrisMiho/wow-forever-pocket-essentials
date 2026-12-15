@@ -2253,7 +2253,7 @@ end
 local tostring, pcall = tostring, pcall
 
 local TEXT_OFF = "Needs a reload to switch on or off. Off brings back your own layout."
-local TEXT_USING = "Using the Pocket Essentials layout. Move the map, chat or frames in Edit Mode if you like."
+local TEXT_USING = "Using your layout. Move the map, chat or frames in Edit Mode if you like."
 -- 0.26.0 (B2): followed by the name of ours and where the button is (Snap.Another).
 local TEXT_ANOTHER = "Another Edit Mode layout is active."
 local TEXT_NEEDS_GAMEPAD = "Needs the game's Gamepad UI (Options, Controller, Enable Gamepad UI)."
@@ -2263,9 +2263,9 @@ local TEXT_NAME_REFUSED = "The game refused the layout name."
 local RELOAD_REASON = "Reload to finish the layout change."
 -- Said in chat when a login, not a tap, changed this character's layout: the reload
 -- request itself only shows in the settings window, which is closed at login.
-local CHAT_SWITCHED_ON = "This character now uses the controller layout. Open the settings and tap Reload now to finish."
+local CHAT_SWITCHED_ON = "This character now uses the Screen layout. Open the settings and tap Reload now to finish."
 local CHAT_SWITCHED_OFF = "This character's own screen layout is back. Open the settings and tap Reload now to finish."
-local CHAT_UPDATED = "The controller layout was updated to the new arrangement (changes you made to it in Edit Mode are replaced). Open the settings and tap Reload now to finish."
+local CHAT_UPDATED = "The Screen layout was updated to the new arrangement (changes you made to it in Edit Mode are replaced). Open the settings and tap Reload now to finish."
 -- Status lines while the login check waits (0.12.0 spec, "Getting it without taps"): no silent waiting.
 local TEXT_WAIT_FIGHT = "Updating the layout after this fight."
 local TEXT_WAIT_LAYOUTS = "Waiting for the game's layouts."
@@ -2710,7 +2710,7 @@ local function Begin(byTap)
     PE:RunOutOfCombat("ctrlLayout:settle", Settle)
 end
 
-local TEXT_AUTO_FAILED = "This character could not be switched to the Pocket Essentials layout. It tries again at the next login."
+local TEXT_AUTO_FAILED = "This character could not be switched to your layout. It tries again at the next login."
 
 -- After a tap: switches the feature back off after a refusal, once OnEnable has
 -- returned. From a login check (autoSwitch) the switch is account-wide and other
@@ -3704,7 +3704,7 @@ Snap.ArrangeBack = function()
             .. table.concat(Plan.Pending(o), ", ") .. "): written " .. (older and "at" or "back to") .. " their built-in spots")
     end
     if Snap.RewritePieces(Snap.ArrangeFilter, nil) and Snap.lastWrite and Snap.lastWrite.ok then
-        PE:Print(older and "The controller layout has a new built-in arrangement. Open the settings and tap Reload now to finish."
+        PE:Print(older and "The Screen layout has a new built-in arrangement. Open the settings and tap Reload now to finish."
             or "Arrange it yourself is Off: the pieces you had moved go back. Open the settings and tap Reload now to finish.")
     end
 end
@@ -3869,7 +3869,7 @@ Snap.OWN_KEYS = { template = true, offsetsWritten = true, offsets = true, arrang
     b22TimersBefore = true, b22MoreBefore = true, b22MoreAlone = true, b22Wrote = true }
 Snap.OWN_TEXT = {
     note = "Pocket Essentials uses its own screen layout for this character. Your own layouts are not changed. "
-        .. "Turning Controller layout off puts back the one you had.",
+        .. "Turning Screen layout off puts back the one you had.",
     old = "The older shared layout \"Pocket Essentials\" is no longer used. More settings has a row that removes it.",
     five = "This character already has five layouts of its own, so the shared layout \"Pocket Essentials\" stays in use.",
     notKept = "The game did not keep this character's own layout, so the shared layout \"Pocket Essentials\" stays in use. "
@@ -4686,7 +4686,7 @@ end
 -- place the bars again at once. Both run out of combat.
 ---------------------------------------------------------------------------
 
-local TEXT_START_OVER = "Tap Start over again to put every piece back. Changes you made in Edit Mode are lost."
+local TEXT_START_OVER = "Tap again to put every piece back. Changes you made in Edit Mode are lost."
 local START_OVER_SECONDS = 20
 
 local applied = {}         -- the option values last applied: what a refused change is put back to
@@ -5297,7 +5297,7 @@ Snap.InStep = function()
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
     if now.spots ~= 0 and (type(was.spots) == "number" and was.spots or 0) ~= now.spots then parts.spots = true end
     if Snap.RewritePieces(filter, nil, parts) and Snap.lastWrite and Snap.lastWrite.ok then
-        PE:Print("The controller layout was updated. Open the settings and tap Reload now to finish.")
+        PE:Print("The Screen layout was updated. Open the settings and tap Reload now to finish.")
     end
 end
 
@@ -5533,7 +5533,7 @@ end
 -- is missing nothing is removed and the row is not drawn.
 ---------------------------------------------------------------------------
 Snap.TEXT = {
-    oldAsk = "Tap Remove again to delete the old shared layout \"Pocket Essentials\". No other layout is touched.",
+    oldAsk = "Tap again to delete the old shared layout \"Pocket Essentials\". No other layout is touched.",
     oldFailed = "The old shared layout could not be removed. The debug log says why.",
     oldHalf = "The old shared layout was removed from the saved list; reload to finish.",
     forgetFight = "Not in a fight.",
@@ -5959,6 +5959,7 @@ do
     -- in use; On moves the large icons one row up, so the game's timers are written again (when
     -- that differs from what was last written).
     OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs",
+        help = "Yours and your pet's on the target, above its bar. Auto hides them while the game's timers are there.",
         choices = { { value = 0, label = "Auto" }, { value = 1, label = "On" }, { value = 2, label = "Off" } },
         OnChange = function()
             local o = mod.opts
@@ -5978,13 +5979,16 @@ do
     -- 0.22.0 (spec item 8): the game's timers stand on the slim bars' spots, so without Slim bars
     -- the row places nothing and says so in its name.
     OPTIONS[#OPTIONS + 1] = { key = "b22Timers", label = "Place the game's timers", choices = ON_OFF,
-        value = function(m) if type(m.opts) == "table" and m.opts.slim ~= 1 then return "needs Slim bars" end end,
+        help = "The game's cooldown and buff timers, placed around your bars.",
+        value = function(m) if type(m.opts) == "table" and m.opts.slim ~= 1 then return "Needs Slim bars" end end,
         OnChange = function() PE.Batch.Changed("b22Timers") end }
     -- 0.18.0: arrange it yourself (Arrange.lua), Off by default. A change counts from the
     -- next reload: the Edit Mode pieces whose offset in our layout is not what the new value
     -- asks for (On: the saved offsets; Off: none) are rewritten, out of a fight, and the
     -- reload is asked for. What the session started with decides the rest (Snap.View).
-    OPTIONS[#OPTIONS + 1] = { key = "arrange", label = "Arrange it yourself", choices = ON_OFF, OnChange = function()
+    OPTIONS[#OPTIONS + 1] = { key = "arrange", label = "Arrange it yourself", choices = ON_OFF,
+        help = "On: the pieces you moved are used, from the next reload. Off: the built-in spots.",
+        OnChange = function()
         if not RewritePieces(Snap.ArrangeFilter, "arrange") then return end
         if mod.opts.arrange ~= 1 then Snap.ArrangeCall("Close", "the switch was set to Off") end
         if PE.debugOn then
@@ -5997,7 +6001,9 @@ do
     end }
     -- (0.20.0: the row "Arrange: spell wheels" that stood here is gone; the piece is always
     -- in the Arrange window. See Snap.Carry.)
-    OPTIONS[#OPTIONS + 1] = { label = "Arrange the screen", button = "Arrange", action = function()
+    OPTIONS[#OPTIONS + 1] = { label = "Arrange the screen", button = "Arrange",
+        help = "Opens the window where you move the pieces. Needs Arrange it yourself On.",
+        action = function()
         Snap.View()
         if Snap.arrangeOn ~= true then
             PE:Print(mod.opts.arrange == 1 and "Arrange it yourself starts with the next reload. Tap Reload now first."
@@ -6013,7 +6019,9 @@ do
     -- 0.26.0 (B2): drawn only while another Edit Mode layout than ours is active.
     OPTIONS[#OPTIONS + 1] = { label = "Use my layout", button = "Use it", shown = function() return Snap.MineShown() end,
         action = function() Snap.UseMine() end }
-    OPTIONS[#OPTIONS + 1] = { label = "Rebuild the layout", button = "Start over", action = function() StartOver() end }
+    OPTIONS[#OPTIONS + 1] = { label = "Rebuild the layout",
+        button = function() return startOverUntil > 0 and Now() <= startOverUntil and "Tap again" or "Start over" end,
+        action = function() StartOver() end }
     -- More settings: Show or Hide. `always`: one of its rows (Step aside) also counts while the
     -- layout is Off.
     OPTIONS[#OPTIONS + 1] = { label = "More settings", always = true,
@@ -6051,6 +6059,7 @@ do
     -- 0.24.0: step aside while the game's Gamepad UI is off (Core.lua). `always`: it counts for
     -- every screen part, with the layout Off too.
     OPTIONS[#OPTIONS + 1] = { key = "b24StepAside", label = "Step aside without the Gamepad UI", shown = More, always = true,
+        help = "Hides Pocket Essentials' screen parts, on every tab, while the game's Gamepad UI is off.",
         choices = ON_OFF, OnChange = function() PE.Batch.Changed("b24StepAside") end }
     -- 0.26.0 (B4): drawn only while the character's own layout is active and the shared one is
     -- still saved; two taps.
@@ -6239,7 +6248,7 @@ defaults.b22BarsSide = 0
 
 mod = PE:RegisterModule({
     key = "ctrlLayout",
-    label = "Controller layout",
+    label = "Screen layout",
     desc = "Map bottom middle, a spell panel each side (hold LT or RT to swap), chat on the left above the PE button.",
     order = 60,
     experimental = true,
@@ -6482,7 +6491,7 @@ function mod:ForgetLayouts(done)
     local ran, err = pcall(Snap.Forget, finish)
     if not ran then
         PE:LogError("ctrlLayout", "Forgetting the layouts failed: " .. tostring(err))
-        finish(true, "forgetting the layouts failed part way; see the Help tab")
+        finish(true, "forgetting the layouts failed part way; see Settings, Help tab")
     end
 end
 
@@ -6815,8 +6824,8 @@ Snap.ArrangeBuild = function()
         Snap.View()
         if Snap.arrangeOn ~= true then return false, "Arrange it yourself was off when this session began" end
         if mod.opts.arrange ~= 1 then return false, "Arrange it yourself is Off from the next reload" end
-        if not wanted then return false, "the Controller layout is off" end
-        if not placed then return false, "the Controller layout is not placed (another Edit Mode layout is active?)" end
+        if not wanted then return false, "the Screen layout is off" end
+        if not placed then return false, "the Screen layout is not placed (another Edit Mode layout is active?)" end
         return true
     end
 

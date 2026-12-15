@@ -654,7 +654,7 @@ test("layout: registered, off, with its defaults, a Controller tab and no work w
     local c, PE = T.new({})
     local mod = PE:GetModule("ctrlLayout")
     check(mod ~= nil, "the feature did not register")
-    eq(mod.label, "Controller layout")
+    eq(mod.label, "Screen layout")
     eq(mod.desc, "Map bottom middle, a spell panel each side (hold LT or RT to swap), chat on the left above the PE button.")
     eq(mod.order, 60)
     eq(mod.experimental, true)
@@ -678,7 +678,7 @@ end)
 
 local NAME = "Pocket Essentials"
 local RELOAD = "Reload to finish the layout change."
-local USING = "Using the Pocket Essentials layout. Move the map, chat or frames in Edit Mode if you like."
+local USING = "Using your layout. Move the map, chat or frames in Edit Mode if you like."
 -- 0.26.0 (B2): the line names ours and the Use my layout row (layoutlogin_test.lua).
 local ANOTHER = "Another Edit Mode layout is active. Tap Use my layout to go back to \"Pocket Essentials\"."
 local OFF_TEXT = "Needs a reload to switch on or off. Off brings back your own layout."
@@ -1349,7 +1349,7 @@ end)
 -- Option rows (spec "Options on the card")
 ---------------------------------------------------------------------------
 
-local START_OVER_ASK = "Tap Start over again to put every piece back. Changes you made in Edit Mode are lost."
+local START_OVER_ASK = "Tap again to put every piece back. Changes you made in Edit Mode are lost."
 
 local function optRow(PE, keyOrLabel)
     for _, o in ipairs(PE:GetModule("ctrlLayout").options or {}) do
@@ -1434,7 +1434,8 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
         eq(out, { { 0, "Always" }, { 1, "In combat" }, { 2, "Hidden" } })
     end
     local over = optRow(PE, "Rebuild the layout")
-    eq(over.button, "Start over")
+    eq(type(over.button), "function")
+    eq(over.button(PE:GetModule("ctrlLayout")), "Start over")
     eq(type(over.action), "function")
 end)
 
@@ -2209,11 +2210,11 @@ test("switch: a login that changes the layout says so in chat, a tap does not", 
         return false
     end
     local a = testerOn()
-    check(not said(a, "now uses the controller layout"), "a tap said it in chat")
+    check(not said(a, "now uses the Screen layout"), "a tap said it in chat")
     local list = a.world.layouts.layouts
     list[#list + 1] = saved("Mine", 2)
     local c = login(db(a), list, 5)
-    check(said(c, "now uses the controller layout"), "no chat line after the login switch-on")
+    check(said(c, "now uses the Screen layout"), "no chat line after the login switch-on")
     local a2, PEa2, b2 = testerAndBee()
     switchOff(a2, PEa2)
     local c2 = login(db(a2), b2.world.layouts.layouts, 4, { char = charDB(b2) })
@@ -2369,7 +2370,7 @@ local function systemEntry(layout, system, index)
     return nil
 end
 
-local UPDATED = "The controller layout was updated to the new arrangement (changes you made to it in Edit Mode are replaced). Open the settings and tap Reload now to finish."
+local UPDATED = "The Screen layout was updated to the new arrangement (changes you made to it in Edit Mode are replaced). Open the settings and tap Reload now to finish."
 
 local function saidIn(c, text)
     local n = 0
@@ -2691,7 +2692,7 @@ end)
 -- whether the real bars were placed at that moment.
 ---------------------------------------------------------------------------
 
-local USING_LINE = "Using the Pocket Essentials layout. Move the map, chat or frames in Edit Mode if you like."
+local USING_LINE = "Using your layout. Move the map, chat or frames in Edit Mode if you like."
 
 local function faceStub(c, PE)
     local s = { calls = {}, reason = nil }
@@ -3669,7 +3670,7 @@ end
 test("0.16.4 mark: with the Debug log off nothing is counted and chat says to switch it on", function()
     local c, PE = T.new({})
     eq(PE:MarkSection(), nil)
-    eq(lastChat(c), "Switch the Debug log on first (Settings, Help).")
+    eq(lastChat(c), "Switch the Debug log on first (Settings, Help tab).")
     eq(#logOf(c).lines, 0)
     PE:SetDebug(true)
     eq(PE:MarkSection(), 1, "the tap with the log off was counted")
@@ -3723,7 +3724,7 @@ end)
 test("0.16.4 snapshot: with the Debug log off nothing is written and chat says to switch it on", function()
     local c, PE = onClient()
     eq(PE.ControllerLayout:Snapshot(), false)
-    eq(lastChat(c), "Switch the Debug log on first (Settings, Help).")
+    eq(lastChat(c), "Switch the Debug log on first (Settings, Help tab).")
     eq(#logOf(c).lines, 0)
 end)
 
@@ -5299,7 +5300,7 @@ test("0.22.0 timers: without Slim bars the row writes nothing, asks for no reloa
     local c, PE, m = TM.client({ slim = 0 })
     local row = optRow(PE, "b22Timers")
     eq(row.label, "Place the game's timers") -- 0.26.0: one of the four rows kept, under its new name
-    eq(row.value(m), "needs Slim bars")
+    eq(row.value(m), "Needs Slim bars")
     local saves = #c:callsTo("C_EditMode.SaveLayouts")
     choose(c, PE, "b22Timers", 1)
     eq(#c:callsTo("C_EditMode.SaveLayouts"), saves, "written without Slim bars")
@@ -5863,7 +5864,7 @@ end)
 
 local OL = {
     NOTE = "Pocket Essentials uses its own screen layout for this character. Your own layouts are not changed. "
-        .. "Turning Controller layout off puts back the one you had.",
+        .. "Turning Screen layout off puts back the one you had.",
     OLD = "The older shared layout \"Pocket Essentials\" is no longer used. More settings has a row that removes it.",
     FIVE = "This character already has five layouts of its own, so the shared layout \"Pocket Essentials\" stays in use.",
     NOT_KEPT = "The game did not keep this character's own layout, so the shared layout \"Pocket Essentials\" stays in use. "
@@ -6312,7 +6313,7 @@ test("0.22.0 in step: Turn all on, a layout of its own, Turn all off: the shared
     -- 0.23.0 final review: the chat line names no version (0.23.0's rows rewrite too).
     local said = 0
     for _, line in ipairs(c5.chat) do
-        if line:find("The controller layout was updated. Open the settings and tap Reload now to finish.", 1, true) then said = said + 1 end
+        if line:find("The Screen layout was updated. Open the settings and tap Reload now to finish.", 1, true) then said = said + 1 end
     end
     eq(said, 1, "the chat line once")
     local o = PE5.db.options.ctrlLayout

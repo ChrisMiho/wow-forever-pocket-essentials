@@ -694,11 +694,13 @@ test("sell junk: stops at the first sale the game refuses", function()
     eq(#T.sold(c), 1, "kept trying after the game refused")
     eq(#lineStartingWith(c, "The game would not let Pocket Essentials sell items here"), 1)
     eq(#lineStartingWith(c, "Sold "), 0, "reported a sale that did not happen")
+    -- 0.26.0 (H6): the saved entry names the function and Vendor.lua; chat names neither.
     local named = false
-    for _, line in ipairs(T.chatLines(c)) do
-        if line:find("UseContainerItem (Vendor.lua:", 1, true) then named = true end
+    for _, e in ipairs(c.PE.errors) do
+        if e.module == "blocked" and tostring(e.msg):find("UseContainerItem (from Vendor.lua:", 1, true) then named = true end
     end
-    check(named, "the block line does not name Vendor.lua: " .. table.concat(T.chatLines(c), " / "))
+    check(named, "the saved block entry does not name Vendor.lua")
+    for _, line in ipairs(T.chatLines(c)) do check(not line:find("Vendor.lua", 1, true), "chat names the file: " .. line) end
 end)
 
 -- Spec 2026-11-16-blocked-action-report: Blizzard's ADDON_ACTION_BLOCKED handler
@@ -715,7 +717,7 @@ test("sell junk: a blocked sale is reported once, not again through Blizzard's m
     end)
     c:openMerchant()
     c:advance(5)
-    eq(#lineStartingWith(c, "The game blocked Pocket Essentials"), 1)
+    eq(#lineStartingWith(c, "The game blocked an action of Pocket Essentials"), 1)
     local blocked = 0
     for _, e in ipairs(c.PE.errors) do if e.module == "blocked" then blocked = blocked + 1 end end
     eq(blocked, 1, "Errors entries for the one block")

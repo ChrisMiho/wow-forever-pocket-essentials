@@ -66,7 +66,7 @@ local BOXES = 20                     -- outlines made, at most shown at once
 local TEXT_FIGHT = "Arrange cannot be opened during a fight. Try again afterwards."
 local TEXT_CLOSED_FIGHT = "Arrange closed for the fight. Your moves are kept."
 local TEXT_SAVED = "Your arrangement is saved. Nothing needs a reload."
-local TEXT_NOT_WRITTEN = "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings > Help."
+local TEXT_NOT_WRITTEN = "Arrange: NOT written. Your moves are kept; tap Apply again. See Settings, Help tab."
 local TEXT_HELD = "In a fight: the arrangement is written when the fight is over. Then tap Reload now in the settings."
 local TEXT_WRITTEN = "Arrangement written. Tap Reload now in the settings to see the moved pieces."
 
@@ -345,7 +345,7 @@ end
 -- The piece, the view, or nil and why not.
 local function Ready(key)
     local layout, plan = Layout(), Plan()
-    if not layout or not plan or type(layout.ArrangeReady) ~= "function" then return nil, nil, "the Controller layout is missing" end
+    if not layout or not plan or type(layout.ArrangeReady) ~= "function" then return nil, nil, "the Screen layout is missing" end
     local ok, why = layout:ArrangeReady()
     if not ok then return nil, nil, why end
     local view = View()
@@ -655,7 +655,7 @@ end
 -- Returns true and how many pieces were sent, or false and why.
 Arrange["Apply"] = function()
     local layout, view = Layout(), View()
-    if not layout or not view or type(layout.ArrangeApply) ~= "function" then return Refuse("apply", "the Controller layout is missing") end
+    if not layout or not view or type(layout.ArrangeApply) ~= "function" then return Refuse("apply", "the Screen layout is missing") end
     local ready, why = layout:ArrangeReady()
     if not ready then return Refuse("apply", why) end
     lastNote, confirmAll = nil, false
@@ -1010,7 +1010,7 @@ Arrange["Open"] = function()
         return false
     end
     local layout = Layout()
-    local ready, why = false, "the Controller layout is missing"
+    local ready, why = false, "the Screen layout is missing"
     if layout and Plan() and type(layout.ArrangeReady) == "function" then ready, why = layout:ArrangeReady() end
     if ready and not View() then ready, why = false, "the saved offsets are not loaded" end
     if not ready then
@@ -1027,7 +1027,7 @@ Arrange["Open"] = function()
         end
     end
     if not built then
-        PE:Print("Arrange could not be opened. See Settings > Help.")
+        PE:Print("Arrange could not be opened. See Settings, Help tab.")
         return false
     end
     backToSettings = SettingsShown() or (backToSettings and panel:IsShown())

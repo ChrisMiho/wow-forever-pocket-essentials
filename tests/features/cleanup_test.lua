@@ -233,7 +233,7 @@ test("rows: Place the game's timers says it needs Slim bars while they are Off",
     local timers = row(PE, "b22Timers")
     eq(timers.value(mod), nil)
     opts(PE).slim = 0
-    eq(timers.value(mod), "needs Slim bars")
+    eq(timers.value(mod), "Needs Slim bars")
 end)
 
 test("rows: with the layout on the tab draws the main rows; More settings opens and closes the rest", function()
@@ -491,10 +491,10 @@ end)
 
 test("help: the lines that named the old tabs name Help", function()
     local c, PE = T.new({})
-    eq(PE.TEXT_DEBUG_FIRST, "Switch the Debug log on first (Settings, Help).")
+    eq(PE.TEXT_DEBUG_FIRST, "Switch the Debug log on first (Settings, Help tab).")
     PE:Safe("questArrow", function() error("boom") end)
     local said = table.concat(T.chatLines(c), "\n")
-    check(said:find("See Settings > Help.", 1, true) ~= nil, said)
+    check(said:find("See Settings, Help tab.", 1, true) ~= nil, said)
     check(said:find("Errors", 1, true) == nil, said)
 end)
 

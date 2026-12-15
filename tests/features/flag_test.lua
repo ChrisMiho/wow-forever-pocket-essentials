@@ -10,7 +10,7 @@ local KNOWN_FAILURES = {
 }
 
 local VERSION = "0.0.0-test" -- the stand-in's answer for the addon's version
-local DEBUG_FIRST = "Switch the Debug log on first (Settings, Help)."
+local DEBUG_FIRST = "Switch the Debug log on first (Settings, Help tab)."
 local SHOT = " A screenshot now would help."
 
 local function deepCopy(v)
@@ -321,7 +321,7 @@ end)
 ---------------------------------------------------------------------------
 
 test("help: the Testing card's rows in order; Start as a new player only in a test build", function()
-    local ORDER = { "Testing", "Debug log", "Flag this", "Save the log (reloads)", "Empty the log" }
+    local ORDER = { "Report a problem", "Debug log", "Flag this", "Save the log (reloads)", "Empty the log" }
     for _, testBuild in ipairs({ false, true }) do
         local c, PE = T.new({ testBuild = testBuild })
         local tops, buttons = help(c, PE)
@@ -331,7 +331,7 @@ test("help: the Testing card's rows in order; Start as a new player only in a te
             check(tops[label], tostring(testBuild) .. ": no " .. label)
             if i > 1 then check(tops[want[i - 1]] > tops[label], tostring(testBuild) .. ": " .. label .. " is out of order") end
         end
-        check(tops["Catch all errors"] > tops["Testing"] and tops["Empty the log"] > tops["No errors recorded."], "the cards are out of order")
+        check(tops["Catch all errors"] > tops["Report a problem"] and tops["Empty the log"] > tops["No errors recorded."], "the cards are out of order")
         local count
         for text in pairs(tops) do if text:find("^[%d,]+ of 6,000 lines$") then count = text end end
         check(count, "no line count")

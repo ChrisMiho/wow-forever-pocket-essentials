@@ -792,7 +792,7 @@ end)
 -- snapshot, the status line)
 ---------------------------------------------------------------------------
 
-local USING = "Using the Pocket Essentials layout. Move the map, chat or frames in Edit Mode if you like."
+local USING = "Using your layout. Move the map, chat or frames in Edit Mode if you like."
 
 -- The Gamepad UI on, the map's pieces, the layout switched on (ours built and active), the
 -- reload request cleared. opts.square: "Map look" is Square before the switch-on.

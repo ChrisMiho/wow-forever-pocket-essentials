@@ -1060,7 +1060,7 @@ local function OnEnable()
     QD = PE.QuestData
     if type(QD) ~= "table" or type(QD.Acquire) ~= "function" then
         QD = nil
-        blocked = "The quest data part of this addon did not load. See the Help tab."
+        blocked = "The quest data part of this addon did not load. See Settings, Help tab."
         if PE.debugOn then PE:Debug(KEY, "not drawing: quest data did not load") end
         return
     end
@@ -1275,9 +1275,6 @@ local function SlashCommand(msg)
         else
             PE:Print(toggle.name .. ": " .. (opts[toggle.key] and "on" or "off") .. ".")
         end
-    elseif cmd == "blizz" then
-        PE:Print("Hiding Blizzard's quest pins was removed.")
-        return
     elseif cmd == "show" and SHOW_WORDS[value] then
         opts.show = value
         changed = "show"

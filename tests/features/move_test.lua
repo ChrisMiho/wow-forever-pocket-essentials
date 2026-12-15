@@ -199,11 +199,11 @@ test("move: the General tab's Move on screen row opens the panel and closes the 
     c:advance(0.2)
     check(not settings:IsShown(), "the settings stayed open")
     check(movePanel(c) and movePanel(c):IsShown(), "the Move on screen panel did not open")
-    for _, label in ipairs({ "Up", "Down", "Left", "Right", "Reset", "Close", "Round button" }) do
+    for _, label in ipairs({ "Up", "Down", "Left", "Right", "Reset", "Close", "PE button" }) do
         button(c, label)
     end
     eq(movePanel(c).peTitle:GetText(), "Move on screen")
-    check(button(c, "Round button").peSelected, "the round button is not selected")
+    check(button(c, "PE button").peSelected, "the round button is not selected")
     c:assertClean("open from settings")
 end)
 
@@ -278,7 +278,7 @@ test("move: the panel lists every piece in order, an unavailable one dimmed with
     local hidden = button(c, "Hidden piece (off)")
     eq(hidden.peStyle, "disabled")
     check(not hidden.peSelected, "the unavailable piece is selected")
-    local first, hub = button(c, "Test piece"), button(c, "Round button")
+    local first, hub = button(c, "Test piece"), button(c, "PE button")
     local _, offY = hidden:GetCenter()
     check(offY > select(2, first:GetCenter()), "the unavailable piece is not in its place in the order")
     c:click(hidden)
@@ -559,13 +559,13 @@ test("move: the panel sits bottom right and hops to the bottom left when the box
     local p = rectOf(c, panel)
     check(screen.r - p.r < 40 and p.b - screen.b < 40, "the panel is not in the bottom right corner")
     where = "BOTTOMRIGHT"
-    c:click(button(c, "Round button"))
+    c:click(button(c, "PE button"))
     c:click(button(c, "Corner piece")) -- selecting re-checks the corner
     p = rectOf(c, panel)
     check(p.l - screen.l < 40 and p.b - screen.b < 40, "the panel did not hop to the bottom left")
     check(not overlaps(p, rectOf(c, outlineBox(c))), "the panel still overlaps the box")
     -- Back when the box no longer overlaps the bottom right.
-    c:click(button(c, "Round button"))
+    c:click(button(c, "PE button"))
     p = rectOf(c, panel)
     check(screen.r - p.r < 40, "the panel did not come back to the bottom right")
     c:assertClean("hop")
@@ -585,7 +585,7 @@ test("move: the d-pad reaches every button; A down then up on an arrow nudges on
         c:script(nav(c), "OnClick", "RIGHT", false)
         if panel.peNavFocus then seen[T.labelOf(panel.peNavFocus)] = true end
     end
-    for _, label in ipairs({ "Round button", "Up", "Down", "Left", "Right", "Reset", "Close" }) do
+    for _, label in ipairs({ "PE button", "Up", "Down", "Left", "Right", "Reset", "Close" }) do
         check(seen[label], "the d-pad never reached " .. label)
     end
     dpadTo(c, panel, button(c, "Right"))
@@ -648,7 +648,7 @@ test("move: the debug log has the lines of the spec, one per press, never per re
     c:script(button(c, "Up"), "OnMouseDown", "LeftButton")
     c:advance(1)
     c:script(button(c, "Up"), "OnMouseUp", "LeftButton")
-    c:click(button(c, "Round button"))
+    c:click(button(c, "PE button"))
     PE.Move:Close("Close")
     eq(debugLines(c, "move"), {
         "panel opened",
@@ -792,7 +792,7 @@ local PROMPT = "\"Press A to type\""
 test("move: Quest arrow, Press A to type and Round button are always listed, the off ones dimmed with (off)", function()
     local c, PE = T.new({})
     openMove(c, PE)
-    local arrow, prompt, hub = button(c, "Quest arrow (off)"), button(c, PROMPT .. " (off)"), button(c, "Round button")
+    local arrow, prompt, hub = button(c, "Quest arrow (off)"), button(c, PROMPT .. " (off)"), button(c, "PE button")
     eq({ arrow.peStyle, prompt.peStyle, hub.peStyle }, { "disabled", "disabled", "normal" })
     local _, ay = arrow:GetCenter()
     local _, py = prompt:GetCenter()
@@ -818,7 +818,7 @@ end)
 test("move: the piece buttons are 4.2 buttons wide", function()
     local c, PE = T.new({})
     openMove(c, PE)
-    local l, r = c._rect(button(c, "Round button"))
+    local l, r = c._rect(button(c, "PE button"))
     near(r - l, PE.UI:Metrics().button * 4.2, "piece width")
 end)
 
@@ -826,7 +826,7 @@ test("move: opened for a piece whose helper is off, the round button is picked",
     local c, PE = T.new({})
     PE.Move:Open("questArrow")
     c:advance(0.1)
-    check(button(c, "Round button").peSelected, "the round button is not picked")
+    check(button(c, "PE button").peSelected, "the round button is not picked")
     check(not button(c, "Quest arrow (off)").peSelected, "the off arrow is picked")
     eq(#shownButtons(c, movePanel(c), "Size"), 0)
 end)
@@ -894,7 +894,7 @@ test("move: with the quest arrow picked, a Size row under the cross steps its si
     eq(PE.db.options.questArrow.scale, 50)
     eq(button(c, "-").peStyle, "stepDim")
     -- the round button again: no Size row, the panel back to its size
-    c:click(button(c, "Round button"))
+    c:click(button(c, "PE button"))
     c:advance(0.1)
     near(panel.peHeight, plain, "the panel did not shrink back")
     check(not panelTexts(c)["Size"], "the Size row stayed")

@@ -242,7 +242,7 @@ function PE:ClearDebug()
     self:RefreshSettings()
 end
 
-local TEXT_DEBUG_FIRST = "Switch the Debug log on first (Settings, Help)."
+local TEXT_DEBUG_FIRST = "Switch the Debug log on first (Settings, Help tab)."
 PE.TEXT_DEBUG_FIRST = TEXT_DEBUG_FIRST
 
 -- 0.16.4 (spec 2026-11-24-0.16.4-cleanup.md, 6): a mark for the device test. Writes
@@ -449,7 +449,7 @@ local function LogErrorBody(moduleKey, msg, stack)
 
     if not announced[moduleKey] and moduleKey ~= "blocked" then
         announced[moduleKey] = true
-        PE:Print(PE:ModuleLabel(moduleKey) .. " hit a problem. See Settings > Help.")
+        PE:Print(PE:ModuleLabel(moduleKey) .. " hit a problem. See Settings, Help tab.")
     end
     -- Only a new entry asks for a redraw (a handler failing many times a
     -- second must not), and RefreshSettings itself only marks the panel as
@@ -1729,8 +1729,8 @@ local function RecordBlock(kind, func)
         .. inCombat .. ". Features on: " .. FeaturesOn() .. ".", stack)
     if not blockedAnnounced[func] then
         blockedAnnounced[func] = true
-        PE:Print("The game blocked Pocket Essentials from using " .. func
-            .. (from and (" (" .. from .. ")") or "") .. ". Details in Settings > Help.")
+        -- In chat no function or file name: the saved error above keeps them.
+        PE:Print("The game blocked an action of Pocket Essentials. Details in Settings, Help tab.")
     end
 end
 
@@ -1976,7 +1976,7 @@ function PE:StartAsNew()
             note = "the layouts were left as they are: forgetting them failed (" .. tostring(ran and "no answer" or err) .. ")"
         end
     else
-        note = "the layouts were left as they are: the Controller layout part is missing"
+        note = "the layouts were left as they are: the Screen layout part is missing"
     end
     if not go then
         if PE.debugOn then PE:Debug("reset", "refused: " .. tostring(note)) end
@@ -2019,12 +2019,12 @@ local function SlashCommand(msg)
         end
         PE:SetDebug(msg == "debug on")
         PE:Print(PE.debugOn
-            and "Debug log on. Play until the problem happens, then use Save on Settings > Help (or /reload)."
+            and "Debug log on. Play until the problem happens, then tap Save on Settings, Help tab (or /reload)."
             or "Debug log off. The lines so far are kept until you empty them.")
     elseif msg == "reset" then
         PE:SetUISetting("size", "medium")
         PE:SetUISetting("hubPos", "LEFT")
-        PE:Print("Button size and round button position were reset.")
+        PE:Print("Button size and PE button position were reset.")
     elseif msg == "setup" then
         if PE.Setup and PE.Setup.Open then PE.Setup:Open("slash") else PE:ToggleSettings() end
     else

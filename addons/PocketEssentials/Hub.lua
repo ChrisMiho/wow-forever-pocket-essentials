@@ -337,7 +337,7 @@ if PE.OnCoreLogin then PE:OnCoreLogin(Create) end
 if PE.Move and PE.Move.Register then
     PE.Move:Register({
         key = MOVE_KEY,
-        label = "Round button",
+        label = "PE button",
         order = 30,
         available = function() return true end,
         apply = function() Hub:Refresh() end,
