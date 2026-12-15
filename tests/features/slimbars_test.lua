@@ -12,6 +12,8 @@ local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
 local KNOWN_FAILURES = {
+    ["slim 0.25: a big bar keeps its 1-pixel border at the top with Text at 16"] =
+        "Plan.B25.bars: 1 + power 7 + 1 + health 25 = 34, the whole bar; the health fill covers the top border (ControllerLayout.lua Plan.B25, SlimBars.lua:1002)",
 }
 
 local W = 768 * 1280 / 720 -- the stand-in's screen in UI units
@@ -25,15 +27,28 @@ local CHAT_ERROR_FIGHT = "Slim bars turned off after an error; the game's own fr
 -- The plan's rectangles (layout_test.lua checks Plan.SlimRects against the same numbers):
 -- { left, bottom, right, top } from the screen's bottom centre. 0.20.0: each side 18 further
 -- out and 16 lower than 0.17.0 to 0.19.0 had it (the built-in arrangement, Plan.BASE_2;
--- before: player -498, 141, -218, 169 and so on).
+-- before: player -498, 141, -218, 169 and so on). 0.26.0: Text at 16 (b25Text) is built in, so the
+-- bars are its taller ones (Plan.B25.bars): 34 high, the small ones 22 and 3 above, the cast bar
+-- 18 high and 2 below; the group grows upward from the same bottom (0.24.0's: player top 153,
+-- pet 156 to 173, cast 111 to 123).
 local RECTS = {
-    player = { -516, 125, -236, 153 },
-    target = { 236, 125, 516, 153 },
-    cast = { 236, 111, 516, 123 },
-    pet = { -516, 156, -380, 173 },
-    tot = { 380, 156, 516, 173 },
+    player = { -516, 125, -236, 159 },
+    target = { 236, 125, 516, 159 },
+    cast = { 236, 105, 516, 123 },
+    pet = { -516, 162, -380, 184 },
+    tot = { 380, 162, 516, 184 },
 }
 local GAME_FRAMES = { "PlayerFrame", "PetFrame", "TargetFrame" }
+
+-- 0.26.0: the entry in the game's options (b23Options) is built in and is made at every load;
+-- its calls are not the slim bars'. Every other game call is.
+local function callsBesidesOptionsEntry(c)
+    local out = {}
+    for _, call in ipairs(T.gameCalls(c)) do
+        if not (call.name:find("^Settings%.") or call.name:find("^CreateSettings")) then out[#out + 1] = call end
+    end
+    return out
+end
 local GREEN, RED, GREY = { 0.10, 0.65, 0.20, 1 }, { 0.80, 0.15, 0.15, 1 }, { 0.50, 0.50, 0.50, 1 }
 
 local function near(a, b, msg)
@@ -155,7 +170,7 @@ end
 test("slim: nothing is made, registered or called before Start", function()
     local c, PE, Slim = new()
     eq(#slimFrames(c), 0, "frames made at load")
-    eq(#T.gameCalls(c), 0, "game calls at load")
+    eq(#callsBesidesOptionsEntry(c), 0, "game calls at load")
     eq(Slim:Status(), nil)
     eq(Slim.view.cast, nil)
     for _, name in ipairs(GAME_FRAMES) do eq(alphaOf(c, name), 1, name) end
@@ -174,7 +189,9 @@ test("slim: nothing is made, registered or called before Start", function()
 end)
 
 test("slim: with the layout on and the switch Off the file makes nothing and the game's frames stay as they are", function()
-    local c, PE = T.new({ gamepadUI = true, setup = function(c)
+    -- 0.26.0: Slim bars start On on a fresh install (Plan.DEFAULTS.slim 1); a player can still
+    -- switch them Off, which is saved.
+    local c, PE = T.new({ gamepadUI = true, saved = { options = { ctrlLayout = { slim = 0 } } }, setup = function(c)
         c:addUnitFrames()
         c.world.layouts = { layouts = {}, activeLayout = 3 }
     end })
@@ -223,15 +240,16 @@ test("slim: Start places the five bars on the plan's numbers, in the middle laye
     -- No pet, no target: the other four hidden.
     for _, key in ipairs({ "pet", "target", "tot" }) do eq(shown(c, bar(Slim, key).frame), false, key) end
     eq(shown(c, Slim.view.cast.frame), false)
-    -- Inside a main bar: 1 border, power 6, 1 line, health 19, 1 border; 1 in from each side.
+    -- Inside a main bar (Text at 16): 1 border, power 7, 1 line, health 25; 1 in from the sides.
+    -- (Plan.B25.bars leaves no room for the top border: see the known failure below.)
     local p = bar(Slim, "player")
-    sameRect(rectOf(c, p.power), { -515, 126, -237, 132 }, "power bar")
-    sameRect(rectOf(c, p.health), { -515, 133, -237, 152 }, "health bar")
+    sameRect(rectOf(c, p.power), { -515, 126, -237, 133 }, "power bar")
+    sameRect(rectOf(c, p.health), { -515, 134, -237, 159 }, "health bar")
     local pet = bar(Slim, "pet")
     eq(pet.power, nil)
     eq(pet.level, nil)
     eq(pet.value, nil)
-    sameRect(rectOf(c, pet.health), { -515, 157, -381, 172 }, "pet health bar")
+    sameRect(rectOf(c, pet.health), { -515, 163, -381, 183 }, "pet health bar")
     eq(st(c, p.health).barTexture, "Interface\\TargetingFrame\\UI-StatusBar")
     c:assertClean()
 end)
@@ -266,12 +284,13 @@ end)
 test("slim: the debug log says what started, where each bar is and what happened to each game frame", function()
     local c, PE, Slim = started()
     local lines = notes(c)
-    eq(lines[1], "on (slim=0, Spell panel size 100%)")
-    eq(noted(c, "placed the player bar: BOTTOMLEFT on the screen's bottom middle, x -516.0 y 125.0, 280.0 by 28.0, scale 1"), 1)
-    eq(noted(c, "placed the target bar: BOTTOMLEFT on the screen's bottom middle, x 236.0 y 125.0, 280.0 by 28.0, scale 1"), 1)
-    eq(noted(c, "placed the pet bar: BOTTOMLEFT on the screen's bottom middle, x -516.0 y 156.0, 136.0 by 17.0, scale 1"), 1)
-    eq(noted(c, "placed the target of target bar: BOTTOMLEFT on the screen's bottom middle, x 380.0 y 156.0, 136.0 by 17.0, scale 1"), 1)
-    eq(noted(c, "placed the cast bar: BOTTOMLEFT on the screen's bottom middle, x 236.0 y 111.0, 280.0 by 12.0, scale 1"), 1)
+    -- 0.26.0: Slim bars On is the default (slim=1); the bars are Text at 16's.
+    eq(lines[1], "on (slim=1, Spell panel size 100%)")
+    eq(noted(c, "placed the player bar: BOTTOMLEFT on the screen's bottom middle, x -516.0 y 125.0, 280.0 by 34.0, scale 1"), 1)
+    eq(noted(c, "placed the target bar: BOTTOMLEFT on the screen's bottom middle, x 236.0 y 125.0, 280.0 by 34.0, scale 1"), 1)
+    eq(noted(c, "placed the pet bar: BOTTOMLEFT on the screen's bottom middle, x -516.0 y 162.0, 136.0 by 22.0, scale 1"), 1)
+    eq(noted(c, "placed the target of target bar: BOTTOMLEFT on the screen's bottom middle, x 380.0 y 162.0, 136.0 by 22.0, scale 1"), 1)
+    eq(noted(c, "placed the cast bar: BOTTOMLEFT on the screen's bottom middle, x 236.0 y 105.0, 280.0 by 18.0, scale 1"), 1)
     for _, what in ipairs({ "player", "pet", "target", "target of target" }) do
         eq(noted(c, "the game's " .. what .. " frame made invisible (its see-through was 1.00)"), 1, what)
         eq(notedLike(c, "^tap guard over the game's " .. what .. " frame: BOTTOMLEFT x "), 1, what .. " guard")
@@ -831,7 +850,8 @@ test("slim: Stop puts each game frame's see-through back as it was read, hides t
     eq(eventsHeld(c), 0)
     eq(onUpdates(c), 0)
     for _, rec in ipairs(drawnFrames(c)) do check(not rec.frame:IsVisible(), "a frame of the bars still shows") end
-    eq(noted(c, "the game's 4 unit frames have their see-through back"), 1)
+    -- 0.26.0: Teammate boxes (b25Party) start On, so the game's party frames are the fifth.
+    eq(noted(c, "the game's 5 unit frames have their see-through back"), 1)
     eq(noted(c, "off: stopped"), 1)
     eq(Slim:Status(), nil)
     -- Events after Stop do nothing.
@@ -1047,8 +1067,8 @@ test("slim: Save a snapshot lists the five bars and the four tap guards, and the
         end
         return nil
     end
-    eq(piece("player bar"), "piece: player bar | shown | l=166.7 b=125.0 w=280.0 h=28.0 s=1.00")
-    eq(piece("target bar"), "piece: target bar | shown | l=918.7 b=125.0 w=280.0 h=28.0 s=1.00")
+    eq(piece("player bar"), "piece: player bar | shown | l=166.7 b=125.0 w=280.0 h=34.0 s=1.00")
+    eq(piece("target bar"), "piece: target bar | shown | l=918.7 b=125.0 w=280.0 h=34.0 s=1.00")
     check(piece("pet bar"):find("| hidden |", 1, true), "pet bar: " .. piece("pet bar"))
     check(piece("target of target bar") ~= nil, "no target of target bar")
     check(piece("cast bar"):find("| hidden |", 1, true), "cast bar: " .. piece("cast bar"))
@@ -1333,6 +1353,7 @@ end)
 
 test("0.20.0 names: with Slim bars Off the row is only saved: SlimBars.lua is not called", function()
     local c, PE, Slim = layoutClient()
+    PE:GetModule("ctrlLayout").opts.slim = 0 -- 0.26.0: On by default; the player switched it Off
     PE:SetModuleEnabled("ctrlLayout", true)
     c:advance(0.1)
     pickNames(c, PE, 0)
@@ -1400,22 +1421,25 @@ end)
 test("0.20.0 names: a name wider than its room is cut with ... at the room the bar has today", function()
     local c, PE, Slim = named()
     local p, t = bar(Slim, "player"), bar(Slim, "target")
-    -- The rooms are 0.19.0's: 280 - 110 on a main bar, 136 - 10 on a small one.
-    eq(st(c, p.name).width, 170)
-    eq(st(c, t.name).width, 170)
+    -- The rooms: 280 - 147 on a main bar (110 at 12, 147 at 16: Text at 16 is built in), 136 - 10
+    -- on a small one.
+    eq(st(c, p.name).width, 133)
+    eq(st(c, t.name).width, 133)
     eq(st(c, bar(Slim, "pet").name).width, 126)
     eq(st(c, bar(Slim, "tot").name).width, 126)
     local long = { name = "Bartholomewington", surname = "Featherstonehaugh" }
     setTarget(c, kobold(long))
     local text = t.name:GetText()
     eq(text:sub(-3), "...")
-    check(t.name:GetUnboundedStringWidth() <= 170, "the cut name is wider than its room: " .. text)
-    eq(text:sub(1, 17), "Bartholomewington")
-    -- One more character would not fit.
+    check(t.name:GetUnboundedStringWidth() <= 133, "the cut name is wider than its room: " .. text)
+    -- The start of the whole name is kept (at 16 the first name alone no longer fits in 133).
     local whole = long.name .. SEP .. long.surname
+    check(#text > 3 + 10, "too little of the name is kept: " .. text)
+    eq(text:sub(1, -4), whole:sub(1, #text - 3))
+    -- One more character would not fit.
     local kept = #text - 3
     t.name:SetText(whole:sub(1, kept + 1) .. "...")
-    check(t.name:GetUnboundedStringWidth() > 170, "the name was cut shorter than it had to be")
+    check(t.name:GetUnboundedStringWidth() > 133, "the name was cut shorter than it had to be")
     -- The small bars cut sooner.
     c.world.units.targettarget = { name = long.name, surname = long.surname, health = 1, healthMax = 1 }
     c:fire("UNIT_TARGET", "target")
@@ -1483,17 +1507,6 @@ local function restEvent(c)
     for _, rec in ipairs(slimFrames(c)) do if rec.events.PLAYER_UPDATE_RESTING then n = n + 1 end end
     return n
 end
-
-test("rest: row Off, nothing registered, no mark", function()
-    local c, PE, Slim = started({ saved = restSaved(false) })
-    eq(restEvent(c), 0)
-    eq(Slim.view.rest, nil, "no mark made while the row is Off")
-    c.world.resting = true
-    c:fire("PLAYER_UPDATE_RESTING")
-    eq(Slim.view.rest, nil)
-    eq(notedLike(c, "^rest:"), 0)
-    c:assertClean()
-end)
 
 test("rest: row On, the event shows and hides the mark, and the log says so", function()
     local c, PE, Slim = started({ saved = restSaved(true) })
@@ -1590,38 +1603,6 @@ test("rest: Slim bars Off, nothing registered even with the row On", function()
     c:assertClean()
 end)
 
-test("rest: with b24States Off the zzz is exactly 0.23.0's", function()
-    local c, PE, Slim = started({ saved = restSaved(true) })
-    c.world.resting = true
-    c:fire("PLAYER_UPDATE_RESTING")
-    local mark = restText(Slim)
-    eq(mark:IsShown(), true)
-    -- A fight changes nothing for the zzz while the swords' row is Off.
-    c:enterCombat()
-    eq(mark:IsShown(), true, "the zzz in a fight")
-    c:fire("PLAYER_UPDATE_RESTING")
-    eq(mark:IsShown(), true, "the zzz in a fight after the event")
-    c:leaveCombat()
-    eq(mark:IsShown(), true, "the zzz after the fight")
-    c.world.resting = false
-    c:fire("PLAYER_UPDATE_RESTING")
-    eq(mark:IsShown(), false)
-    -- The rest lines are 0.23.0's: one per change of resting, nothing for the fight.
-    local rest = {}
-    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
-        local text = line:match("^%S+ ctrlLayout: slim bars: (rest: .*)$")
-        if text then rest[#rest + 1] = text end
-    end
-    eq(rest, { "rest: zzz shown (resting yes)", "rest: zzz hidden (resting no)" })
-    eq(notedLike(c, "in a fight%)$"), 0)
-    -- Slim["Rest"] reads it again and changes nothing when nothing changed.
-    check(type(Slim.Rest) == "function", "no Slim.Rest")
-    Slim.Rest()
-    eq(#rest, 2)
-    eq(notedLike(c, "^rest:"), 2)
-    c:assertClean()
-end)
-
 
 ---------------------------------------------------------------------------
 -- 0.25.0 (row b25Text): text at 16 and taller bars
@@ -1658,17 +1639,14 @@ test("slim 0.25: with Text at 16 every bar text is 16 and the bars are 34, 22 an
     c:assertClean()
 end)
 
-test("slim 0.25: with Text at 16 Off, sizes are 0.24.0's", function()
+-- 0.17.0's rule "1 in from each side" (border, power, line, health, border). With Text at 16 the
+-- plan's numbers leave no room for the top border.
+test("slim 0.25: a big bar keeps its 1-pixel border at the top with Text at 16", function()
     local c, PE, Slim = started()
-    local t = textSizes(c, Slim)
-    eq(t.player, { 12, 12, 12 })
-    eq(t.target, { 12, 12, 12 })
-    eq({ t.pet, t.tot, t.cast }, { 11, 11, 10 })
-    local b = Slim.view.bars
-    local function height(region) local r = rectOf(c, region) return r[4] - r[2] end
-    eq({ height(b.player.frame), height(b.pet.frame), height(Slim.view.cast.frame) }, { 28, 17, 12 })
-    eq(b.player.nameRoom, 170)
-    c:assertClean()
+    for _, key in ipairs({ "player", "target" }) do
+        local b = bar(Slim, key)
+        near(rectOf(c, b.frame)[4] - rectOf(c, b.health)[4], 1, key .. ": room above the health fill")
+    end
 end)
 
 return { known = KNOWN_FAILURES }

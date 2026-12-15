@@ -115,7 +115,13 @@ end
 test("face: nothing is made, hooked or registered before Start", function()
     local c, PE, Face = new()
     eq(#faceFrames(c), 0, "frames made at load")
-    eq(#T.gameCalls(c), 0, "game calls at load")
+    -- 0.26.0: the entry in the game's options (b23Options, built in) is made at every load; its
+    -- calls are not the pictures'. Every other game call is.
+    local calls = {}
+    for _, call in ipairs(T.gameCalls(c)) do
+        if not (call.name:find("^Settings%.") or call.name:find("^CreateSettings")) then calls[#calls + 1] = call end
+    end
+    eq(#calls, 0, "game calls at load")
     eq(Face:Status(), nil)
     eq(alphaOf(c, anchor(c, "TopCenteredAnchor")), 1)
     c:advance(1)
@@ -177,8 +183,9 @@ test("face: the glyph, range dot and count grow with the picture (drawn for 28, 
     near(p.range:GetWidth(), 6, "range dot")
     local _, size = p.count:GetFont()
     eq(size, 14, "count font")
+    -- 0.26.0: Text at 16 (b25Text) is built in: the tags are 16 (8 grown with the picture before).
     local _, tagSize = Face.view[2].tags[1]:GetFont()
-    eq(tagSize, 12, "tag font")
+    eq(tagSize, 16, "tag font")
 end)
 
 test("face: strata MEDIUM, between the bars (LOW) and the wheels (DIALOG)", function()
@@ -281,6 +288,10 @@ end)
 test("face: range dot copies the real RangeIndicator (shown, colour)", function()
     local c, PE, Face = started()
     local real, p = c.barButtons.LeftCenteredAnchor[2], pic(Face, 2, 2)
+    -- 0.26.0: an empty slot shows no dot (b22Empty, built in), so the slot holds a spell.
+    c:setAction(10, { texture = 4321, duration = 0, count = "" })
+    c:advance(0.1)
+    eq(p.empty, false)
     eq(shown(c, p.range), false)
     c:setRange(real, true, false)
     c:advance(0.1)
@@ -324,6 +335,11 @@ end)
 test("face: the proc glow follows the game's alert on that button only", function()
     local c, PE, Face = started()
     local p = pic(Face, 3, 4)
+    -- 0.26.0: an empty slot shows no glow (b22Empty, built in), so both slots hold a spell.
+    c:setAction(20, { texture = 4321, duration = 0, count = "" })
+    c:setAction(19, { texture = 4322, duration = 0, count = "" })
+    c:advance(0.1)
+    eq(p.empty, false)
     c:spellAlert(c.barButtons.RightCenteredAnchor[4], true)
     c:advance(0.1)
     eq(shown(c, p.glow), true)
@@ -839,25 +855,28 @@ local function overlaps(a, b)
 end
 
 -- Every rectangle of the game's that takes a tap under the face, worked out from
--- Blizzard's numbers rather than ours: each real bar (208 by 68, enableMouse,
--- Blizzard_GamepadActionBars/ActionBarTemplates.xml:606-699; ActionBarStyles.lua:172)
--- at 60%, centred at x -170 (main, LT) and +170 (RT, LT+RT), 71 (main, RT) and 29 (LT,
--- LT+RT) up (0.20.0: with their panels, 16 lower than until 0.19.0), and its eight buttons
--- where the collapsed style puts them
--- (ActionBarStyles.lua:158-195: the d-pad group square, 32; the face group round, 30).
-local function realTapRects()
+-- Blizzard's numbers rather than ours. 0.26.0: "Spell wheels inside the screen" (b23Wheels) is
+-- built in, so the real bars stand at 100 up, x -170 (main, LT) and +170 (RT, LT+RT), at bar
+-- scale k = 0.6 * Spell panel size: each bar (208 by 68, enableMouse,
+-- Blizzard_GamepadActionBars/ActionBarTemplates.xml:606-699; ActionBarStyles.lua:172) and its
+-- eight buttons where the collapsed style puts them (ActionBarStyles.lua:158-195: the d-pad group
+-- square, 32; the face group round, 30). A pressed button sits 2 lower (ActionBarStyles.lua:11-12,
+-- 140-143: anchor y round(-4 * 0.5), size -4); it is counted at its full size there too.
+local function realTapRects(k)
+    k = k or 0.6
     local out = {}
-    local s = 0.6
     local buttons = {
         { -92, 0, 32 }, { -58, 17, 32 }, { -24, 0, 32 }, { -58, -17, 32 },
         { 25, 0, 30 }, { 55, 18, 30 }, { 85, 0, 30 }, { 55, -18, 30 },
     }
-    for _, bar in ipairs({ { "main", -170, 71 }, { "LT", -170, 29 }, { "RT", 170, 71 }, { "LT+RT", 170, 29 } }) do
-        local cx, cy = bar[2], bar[3]
-        out[#out + 1] = { name = bar[1] .. " bar", r = { cx - 104 * s, cy - 34 * s, cx + 104 * s, cy + 34 * s } }
+    for _, bar in ipairs({ { "main and LT", -170 }, { "RT and LT+RT", 170 } }) do
+        local cx, cy = bar[2], 100
+        out[#out + 1] = { name = bar[1] .. " bar", r = { cx - 104 * k, cy - 34 * k, cx + 104 * k, cy + 34 * k } }
         for i, b in ipairs(buttons) do
-            local x, y, h = cx + b[1] * s, cy + b[2] * s, b[3] / 2 * s
+            local x, y, h = cx + b[1] * k, cy + b[2] * k, b[3] / 2 * k
             out[#out + 1] = { name = bar[1] .. " button " .. i, r = { x - h, y - h, x + h, y + h } }
+            local py = y - 2 * k
+            out[#out + 1] = { name = bar[1] .. " button " .. i .. " pressed", r = { x - h, py - h, x + h, py + h } }
         end
     end
     return out
@@ -870,8 +889,12 @@ end
 -- The LB / RB targeting pictures are no longer among them: 0.20.0's built-in arrangement has
 -- them in beside the map (84 to 120 either side, 99 to 131 up), level with the panels' top,
 -- and the 4 unit margin over a panel lies under the lower edge of its side's picture: 21 by 4
--- (TOUCHED). The frame draws nothing and the picture takes no tap.
+-- (TOUCHED). The frame draws nothing and the picture takes no tap. The frames over the real
+-- bars (3 and 4) reach further under them; DRAWN_ONLY are the other pieces that take no tap and
+-- that those two frames may touch at their edge (the cast bar and the druid mana bar, under the
+-- big bars: SlimBars.lua's frames do not take the mouse).
 local TOUCHED = { ["LB targeting picture"] = 1, ["RB targeting picture"] = 2 } -- [name] = the side whose frame reaches it
+local DRAWN_ONLY = { ["LB targeting picture"] = true, ["RB targeting picture"] = true, ["cast bar"] = true, ["druid mana"] = true }
 local KEEP_CLEAR = {
     { name = "LB+LT button", r = { -138 - 19, 188 - 19, -138 + 19, 188 + 19 } },
     { name = "RB+RT button", r = { 138 - 19, 188 - 19, 138 + 19, 188 + 19 } },
@@ -883,8 +906,11 @@ local KEEP_CLEAR = {
     { name = "target frame", r = { 395, 56, 395 + 232, 156 } },
 }
 
-local function checkBacking(c, PE, Face, what)
-    eq(#Face.backing, 2, what .. ": two frames, one per side")
+-- Today's four frames under the pictures (0.23.0 wheels row, built in): [1] and [2] each inner
+-- panel, [3] and [4] each side's real bars. size: the Spell panel size (100 when nil).
+local function checkBacking(c, PE, Face, what, size)
+    size = size or 100
+    eq(#Face.backing, 4, what .. ": four frames, two per side")
     local holder = holderOf(c, Face)
     local lowestPicture = math.huge
     for g = 1, 4 do
@@ -892,7 +918,7 @@ local function checkBacking(c, PE, Face, what)
         for n = 1, 8 do lowestPicture = math.min(lowestPicture, pic(Face, g, n).frame:GetFrameLevel()) end
     end
     local rects = {}
-    for side, f in ipairs(Face.backing) do
+    for i, f in ipairs(Face.backing) do
         local rec = st(c, f)
         eq(rec.parent, holder, what .. ": in the holder")
         eq(rec.mouse, true, what .. ": takes a tap")
@@ -901,30 +927,43 @@ local function checkBacking(c, PE, Face, what)
         eq(#rec.regions, 0, what .. ": draws nothing")
         for name in pairs(rec.scripts) do error(what .. ": the frame under the pictures has a " .. name .. " script") end
         check(f:IsVisible(), what .. ": shown with the pictures")
-        rects[side] = rectOf(f)
+        rects[i] = rectOf(f)
     end
-    -- Every real bar and button, whole (the d-pad's left button pokes 4.8 past its bar,
-    -- -170 - 108 * 0.6 = -234.8, still inside the inner diamond's -237).
-    for _, t in ipairs(realTapRects()) do
-        check(inside(t.r, rects[1]) or inside(t.r, rects[2]), what .. ": " .. t.name .. " is not under a frame of ours that takes a tap")
+    -- Every real bar and button, whole, pressed or not, lies under one frame of ours.
+    local tapped = 0
+    for _, t in ipairs(realTapRects(0.6 * size / 100)) do
+        local under = false
+        for _, r in ipairs(rects) do if inside(t.r, r) then under = true end end
+        check(under, what .. ": " .. t.name .. " is not under a frame of ours that takes a tap")
+        tapped = tapped + 1
     end
+    check(tapped == 2 * (1 + 16), what .. ": the game's bars and buttons were checked")
     local clear = {}
-    for _, k in ipairs(KEEP_CLEAR) do clear[#clear + 1] = k end
-    for name, r in pairs(PE.LayoutPlan.Rects()) do
+    if size == 100 then for _, k in ipairs(KEEP_CLEAR) do clear[#clear + 1] = k end end
+    for name, r in pairs(PE.LayoutPlan.Rects(size)) do
         if name ~= "inner left diamond" and name ~= "inner right diamond" then clear[#clear + 1] = { name = name, r = r } end
     end
-    for side, r in ipairs(rects) do
+    local compared = 0
+    for i, r in ipairs(rects) do
         for _, k in ipairs(clear) do
-            if TOUCHED[k.name] == side then
+            compared = compared + 1
+            if i <= 2 and size == 100 and TOUCHED[k.name] == i then
                 local w = math.min(r[3], k.r[3]) - math.max(r[1], k.r[1])
                 local h = math.min(r[4], k.r[4]) - math.max(r[2], k.r[2])
-                near(w, 21, what .. ": the frame on side " .. side .. " under the " .. k.name .. ", width")
-                near(h, 4, what .. ": the frame on side " .. side .. " under the " .. k.name .. ", height")
-            else
-                check(not overlaps(r, k.r), what .. ": the frame on side " .. side .. " covers the " .. k.name)
+                near(w, 21, what .. ": the frame on side " .. i .. " under the " .. k.name .. ", width")
+                near(h, 4, what .. ": the frame on side " .. i .. " under the " .. k.name .. ", height")
+            elseif i > 2 and k.name:find("^outer .* diamond$") then
+                -- At 80% the game's d-pad left button reaches the outer diamond's inner edge
+                -- (-170 - 108 * 0.48 = -221.8, the diamond from -222.2): the 4 margin round it may
+                -- lie under that diamond's pictures (they take their own taps), never more.
+                local w = math.min(r[3], k.r[3]) - math.max(r[1], k.r[1])
+                check(not overlaps(r, k.r) or w <= 4 + 1e-6, what .. ": frame " .. i .. " reaches " .. w .. " into the " .. k.name)
+            elseif not (DRAWN_ONLY[k.name] and (i > 2 or size ~= 100)) then
+                check(not overlaps(r, k.r), what .. ": frame " .. i .. " covers the " .. k.name)
             end
         end
     end
+    check(compared > 4 * #KEEP_CLEAR, what .. ": the pieces to keep clear were compared")
     return rects
 end
 
@@ -1246,25 +1285,20 @@ test("face: built at the Spell panel size given; every half scaled and on its sp
         at(half(Face, 3, 2), "outerRight", what .. " RT face")
         c:pressTriggers(false, false)
         c:advance(0.1)
-        -- The frames under the pictures: each side's inner diamond and both real bars, plus
-        -- 4 (cut at 112: 0.15.0's guard of 128, 16 lower with the panels), clear of everything
-        -- else but the targeting pictures, which the built-in arrangement has at the panels' top
-        -- (checkBacking has the numbers at 100%).
+        -- The frames under the pictures: each side's inner diamond plus 4 (cut at 112: 0.15.0's
+        -- guard of 128, 16 lower with the panels), and each side's real bars under a frame of
+        -- their own, clear of everything else (checkBacking).
         local real = PE.LayoutPlan.RealBarRects(size)
         local rects = PE.LayoutPlan.Rects(size)
-        for side, f in ipairs(Face.backing) do
-            local r = rectOf(f)
+        local frames = checkBacking(c, PE, Face, what, size)
+        for side = 1, 2 do
+            local r = frames[side]
             local d = rects[side == 1 and "inner left diamond" or "inner right diamond"]
             near(r[2], d[2] - 4, what .. " backing bottom")
             near(r[4], math.min(d[4] + 4, 112), what .. " backing top")
             near(side == 1 and r[1] or r[3], side == 1 and d[1] - 4 or d[3] + 4, what .. " backing outer edge")
             for _, bar in ipairs(side == 1 and { "main", "lt" } or { "rt", "both" }) do
-                check(inside(real[bar], r), what .. ": the " .. bar .. " bar is not under a frame that takes a tap")
-            end
-            for name, o in pairs(rects) do
-                if name ~= "inner left diamond" and name ~= "inner right diamond" and not name:find("targeting picture") then
-                    check(not overlaps(r, o), what .. ": the frame on side " .. side .. " covers the " .. name)
-                end
+                check(inside(real[bar], frames[side + 2]), what .. ": the " .. bar .. " bar is not under its side's bar frame")
             end
         end
         c:assertClean()
@@ -1458,21 +1492,6 @@ local function emptyLines(c)
     return out
 end
 
-test("0.22.0 empty slots: with the row Off an empty slot is drawn as in 0.21.0 and nothing is logged", function()
-    local c, PE, Face = new()
-    PE:SetDebug(true)
-    check(Face:Start() == true, "Start failed")
-    local real, p = c.barButtons.TopCenteredAnchor[3], pic(Face, 1, 3)
-    lingerOn(c, real, 3)
-    c:advance(0.1)
-    eq(p.empty, true)
-    -- 0.21.0: only the icon and the face are hidden; the glow, edge, dot and count follow the real button.
-    eq(overlaysOf(c, p), { glow = true, checked = true, range = true, dim = false, cd = false, count = "7", icon = false, face = false })
-    eq(st(c, p.back).color, { 1, 1, 1, 0.12 })
-    eq(emptyLines(c), {}, "no line while the row is Off")
-    c:assertClean()
-end)
-
 test("0.22.0 empty slots: with the row On an empty picture shows only the faint outline, in every state", function()
     local c, PE, Face = new({ setup = function(cl) cl:addTargetingBars() end })
     emptyOn(PE, true)
@@ -1532,25 +1551,6 @@ test("0.22.0 empty slots: a spell that arrives gets its glow, edge, dot and coun
     eq(p.empty, true)
     eq(overlaysOf(c, p).glow, false)
     eq(overlaysOf(c, p).count, "")
-    c:assertClean()
-end)
-
-test("0.22.0 empty slots: the row changing redraws the pictures at once, both ways", function()
-    local c, PE, Face = started()
-    local real, p = c.barButtons.TopCenteredAnchor[3], pic(Face, 1, 3)
-    lingerOn(c, real, 3)
-    c:advance(0.1)
-    eq(overlaysOf(c, p).glow, true)
-    emptyOn(PE, true)
-    PE.Batch.Changed("b22Empty")
-    c:advance(0.1)
-    eq(overlaysOf(c, p), { glow = false, checked = false, range = false, dim = false, cd = false, count = "", icon = false, face = false })
-    emptyOn(PE, false)
-    PE.Batch.Changed("b22Empty")
-    c:advance(0.1)
-    eq(overlaysOf(c, p).glow, true)
-    eq(overlaysOf(c, p).count, "7")
-    eq(onUpdates(c), 0, "nothing ticks after the redraw")
     c:assertClean()
 end)
 
@@ -1679,31 +1679,6 @@ end
 local function isSquare(c, p)
     return p.round ~= true and maskCount(c, p) == 0 and (st(c, p.cd).swipeTexture or "") == ""
 end
-
-test("shapes: row Off, every picture is square with its small mark and no mask", function()
-    local c, PE, Face = started()
-    PE:SetDebug(true)
-    everyPic(Face, function(p)
-        eq(isSquare(c, p), true, "square")
-        eq(p.masks, nil, "no mask is built while the row is Off")
-        eq(smallShown(c, p), #p.small, "the small mark shows")
-    end)
-    eq(#pic(Face, 1, 1).small, 6, "a d-pad glyph: backing, middle dot, four dots")
-    eq(#pic(Face, 1, 5).small, 5, "a face glyph: backing and four dots")
-    -- Recorded from commit 34c7455 (0.22.0 before any mark code): the same login made 108 frames and 438 regions.
-    local frames, regions = 0, 0
-    for _, rec in ipairs(faceFrames(c)) do
-        frames = frames + 1
-        regions = regions + #rec.regions
-    end
-    eq({ frames, regions }, { 108, 438 }, "with the row Off the pictures make what 0.21.0 made")
-    eq(shapeLines(c), {}, "no line while the row is Off")
-    -- With the row never On the build makes no Show, Hide or SetShown call on a small mark (0.22.0 made none).
-    everyPic(Face, function(p)
-        for _, t in ipairs(p.small) do eq(st(c, t).showCalls, nil, "a small mark was shown or hidden at build") end
-    end)
-    c:assertClean()
-end)
 
 test("shapes: row On, face pictures round, d-pad square, no marks", function()
     local c, PE, Face = new()
@@ -1881,7 +1856,9 @@ test("shapes: a special icon on the main bar keeps its rim backing through On, O
     c:assertClean()
 end)
 
-test("shapes: the row switched On after Start builds the masks once and keeps them", function()
+-- 0.26.0: the row is built in and can no longer change; a restart (the layout off and on again)
+-- reuses the pictures and their masks and gives each its shape again.
+test("shapes: a restart reuses the masks built at the first Start and keeps the shapes", function()
     local c, PE, Face = started()
     local function regionsMade()
         local n = 0
@@ -1889,35 +1866,30 @@ test("shapes: the row switched On after Start builds the masks once and keeps th
         return n
     end
     local r0 = regionsMade()
-    shapesOn(PE, true)
-    PE.Batch.Changed("b22Marks")
-    local r1 = regionsMade()
-    eq(r1 - r0, 16 * 3, "three masks for each of the 16 face pictures")
-    shapesOn(PE, false)
-    PE.Batch.Changed("b22Marks")
-    shapesOn(PE, true)
-    PE.Batch.Changed("b22Marks")
-    eq(regionsMade(), r1, "built once, kept")
-    c:assertClean()
-end)
-
--- Final review: the row changed while the pictures are halted; the restart reuses them and gives
--- each its shape then. A row never On makes no shape call at the restart.
-test("shapes: the row changed while the pictures are stopped takes effect at the restart", function()
-    local c, PE, Face = started()
-    Face:Stop()
-    check(Face:Start() == true, "restart failed")
-    everyPic(Face, function(p) eq(p.masks, nil, "a mask built with the row never On") end)
-    for _, on in ipairs({ true, false, true }) do
+    local first = {}
+    local n = 0
+    everyPic(Face, function(p, g, i)
+        if i >= 5 then
+            check(p.masks ~= nil, "group " .. g .. " face picture " .. i .. " has no masks")
+            first[p] = p.masks.pic
+            n = n + 1
+        end
+    end)
+    eq(n, 16, "the 16 face pictures")
+    for round = 1, 3 do
         Face:Stop()
-        shapesOn(PE, on)
-        PE.Batch.Changed("b22Marks")
         check(Face:Start() == true, "restart failed")
         c:advance(0.1)
-        everyPic(Face, function(p, g, n)
-            local what = tostring(on) .. ": group " .. g .. " picture " .. n
-            if n >= 5 then eq(on and isRound(c, p) or isSquare(c, p), true, what .. " shape") end
-            eq(smallShown(c, p), on and 0 or #p.small, what .. " marks")
+        eq(regionsMade(), r0, "restart " .. round .. ": nothing new made")
+        everyPic(Face, function(p, g, i)
+            local what = "restart " .. round .. ": group " .. g .. " picture " .. i
+            if i >= 5 then
+                eq(p.masks.pic, first[p], what .. " mask kept")
+                eq(isRound(c, p), true, what .. " round")
+            else
+                eq(isSquare(c, p), true, what .. " square")
+            end
+            eq(smallShown(c, p), 0, what .. " marks")
         end)
     end
     c:assertClean()
@@ -1961,15 +1933,10 @@ local function panelLines(c)
     return out
 end
 
-test("0.22.0 panels: the row Off logs nothing; On, the pictures say their size and the lowest bottom", function()
+test("0.22.0 panels: the pictures say their size and the lowest bottom", function()
     local c, PE, Face = new()
     PE:SetDebug(true)
     check(Face:Start(nil, 120) == true, "Start failed")
-    eq(panelLines(c), {}, "no line while the row is Off")
-    c, PE, Face = new()
-    PE:SetDebug(true)
-    PE.db.options.ctrlLayout.b22Panels = 1
-    check(Face:Start(nil, 120) == true, "second Start failed")
     local lines = panelLines(c)
     eq(#lines, 1)
     eq(lines[1], "panels: size 120%, lowest button's bottom at 1.0")
@@ -2007,13 +1974,6 @@ function WF.tapRects(k)
     end
     return out
 end
-
-test("wheels: row Off, two frames under the pictures as in 0.22.0", function()
-    local c, PE, Face = WF.new(false)
-    eq(Face:Start(), true)
-    checkBacking(c, PE, Face, "row Off")
-    c:assertClean()
-end)
 
 test("wheels: row On, four frames that take a tap: each inner panel alone under the cap, and each side's real bars", function()
     for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
@@ -2100,10 +2060,6 @@ test("faces 0.25: with Text at 16, the LB + LT and RB + RT prompts' text is 16 a
             check(tag:GetStringHeight() <= face.button, "tag " .. tag:GetText() .. " too high")
         end
     end
-    -- Off: 0.24.0's 12.
-    local c2, PE2, Face2 = started()
-    local _, size = Face2.view[2].tags[1]:GetFont()
-    eq(size, 12)
 end)
 
 return { known = KNOWN_FAILURES }

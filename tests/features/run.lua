@@ -198,7 +198,7 @@ end
 -- rules passes oldRows = false. A file not listed here runs with today's rules. Take a file off
 -- the list when its tests no longer need it.
 local OLD_ROWS_FILES = {}
-for _, name in ipairs({ "arrange", "batch", "facebars", "layout", "move", "slimbars", "slimmarks", "stepaside" }) do
+for _, name in ipairs({}) do
     OLD_ROWS_FILES[name .. "_test.lua"] = true
 end
 -- TODAY_ROWS=<file>,<file> runs those files with today's rules, while taking them off the list.

@@ -84,11 +84,37 @@ local function touchHold(c, btn, seconds)
     c:script(btn, "OnClick", "LeftButton", false)
 end
 
+local function press(c, key)
+    c:script(nav(c), "OnClick", key, true)
+    c:script(nav(c), "OnClick", key, false)
+end
+
+local function centre(c, w)
+    local l, r, t, b = c._rect(w)
+    return (l + r) / 2, (t + b) / 2
+end
+
+-- Today the d-pad moves by direction (the built-in row b22Dpad): press the direction that
+-- points at the target, the axis with the larger gap first, the other axis when nothing lies
+-- that way. The first press with nothing highlighted lands on the first stop.
 local function dpadTo(c, panel, target)
     local n = 0
     while panel.peNavFocus ~= target and n < 40 do
-        c:script(nav(c), "OnClick", "RIGHT", true)
-        c:script(nav(c), "OnClick", "RIGHT", false)
+        local focus = panel.peNavFocus
+        if not focus then
+            press(c, "RIGHT")
+        else
+            local fx, fy = centre(c, focus)
+            local tx, ty = centre(c, target)
+            local dx, dy = tx - fx, ty - fy
+            local h = dx > 0 and "RIGHT" or "LEFT"
+            local v = dy > 0 and "UP" or "DOWN"
+            local first, second = h, v
+            if math.abs(dy) > math.abs(dx) then first, second = v, h end
+            press(c, first)
+            if panel.peNavFocus == focus then press(c, second) end
+            check(panel.peNavFocus ~= focus, "the d-pad found nothing toward " .. T.labelOf(target) .. " from " .. T.labelOf(focus))
+        end
         n = n + 1
     end
     check(panel.peNavFocus == target, "the d-pad never reached " .. T.labelOf(target))
@@ -579,14 +605,12 @@ test("move: the d-pad reaches every button; A down then up on an arrow nudges on
     local c, PE = T.new({})
     openMove(c, PE)
     local panel = movePanel(c)
-    local seen = {}
-    for _ = 1, 12 do
-        c:script(nav(c), "OnClick", "RIGHT", true)
-        c:script(nav(c), "OnClick", "RIGHT", false)
-        if panel.peNavFocus then seen[T.labelOf(panel.peNavFocus)] = true end
-    end
-    for _, label in ipairs({ "PE button", "Up", "Down", "Left", "Right", "Reset", "Close" }) do
-        check(seen[label], "the d-pad never reached " .. label)
+    check(PE.UI.DpadByDirection(), "the d-pad does not move by direction today")
+    press(c, "RIGHT")
+    check(panel.peNavFocus ~= nil, "the first press highlighted nothing")
+    -- Every button is reached by pressing directions toward it, from wherever the last one left off.
+    for _, label in ipairs({ "PE button", "Up", "Down", "Left", "Right", "Reset", "Close", "Up", "PE button" }) do
+        dpadTo(c, panel, button(c, label))
     end
     dpadTo(c, panel, button(c, "Right"))
     c:script(nav(c), "OnClick", "A", true)

@@ -5,6 +5,8 @@
 -- again the parts start again.
 -- Sources: docs/superpowers/specs/2026-11-30-0.24.0-batch.md, item 14; the plan's Task 8 and the
 -- controller's rulings (decided at the first PLAYER_ENTERING_WORLD; charDB.ctrlAside; Review Focus 3).
+-- 0.26.0: runs with today's rules (the batch rows built in, so ours is the character's own layout,
+-- row b22OwnLayout); b24StepAside is one of the four rows kept as a setting, Off for a new player.
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
@@ -59,14 +61,24 @@ local function indexOf(c, name)
     return nil
 end
 
-local function oursActive(c) return indexOf(c, NAME) ~= nil and c.world.layouts.activeLayout == indexOf(c, NAME) end
+-- The name of our layout in c's session: the character's own (row b22OwnLayout, built in since
+-- 0.26.0): this session's name once known, else the one its saved record names (before Edit Mode
+-- has its layouts), else the shared one.
+local function ourName(c)
+    local own = c.PE and c.PE.LayoutPlan and c.PE.LayoutPlan.own
+    if not own then return NAME end
+    return own.name or (type(own.rec) == "table" and own.rec.name) or NAME
+end
+
+local function oursActive(c) return indexOf(c, ourName(c)) ~= nil and c.world.layouts.activeLayout == indexOf(c, ourName(c)) end
 
 local function count(c, name) return #c:callsTo(name) end
 
-local function addonEvents(c)
+-- The addon's files with a frame listening for `event`, as a set.
+local function filesListening(c, event)
     local set = {}
     for _, rec in ipairs(c:frames()) do
-        if rec.addonFile then for e in pairs(rec.events) do set[e] = true end end
+        if rec.addonFile and rec.events[event] then set[rec.addonFile] = true end
     end
     return set
 end
@@ -189,7 +201,11 @@ end
 
 test("step aside: row Off, no CVAR_UPDATE listener and nothing changes when the style changes", function()
     local c, PE = start({ saved("Mine", 1, MKB) }, 4, { keep = false })
-    check(not addonEvents(c).CVAR_UPDATE, "CVAR_UPDATE is listened for with the row Off")
+    -- 0.26.0: your debuffs' Auto (row b25Debuffs, built in) listens for the game's timers switch
+    -- in SlimMarks.lua; no other file of the addon listens with the row Off.
+    local listening = filesListening(c, "CVAR_UPDATE")
+    listening["SlimMarks.lua"] = nil
+    eq(listening, {}, "files listening for CVAR_UPDATE with the row Off")
     check(not coreEvents(c).CVAR_UPDATE, "Core listens for CVAR_UPDATE with the row Off")
     local layoutsBefore = deepCopy(c.world.layouts)
     local calls = count(c, "C_EditMode.SetActiveLayout") + count(c, "C_EditMode.SaveLayouts")
@@ -587,7 +603,7 @@ end)
 
 test("step aside: the game reports the layout change only after a reload: the way back still makes ours active", function()
     local c, PE = start({ saved("Mine", 1, MKB) }, 4, { row = true })
-    local oursAt = indexOf(c, NAME)
+    local oursAt = indexOf(c, ourName(c))
     c.world.layoutsLag = true -- SetActiveLayout changes nothing GetLayouts reads until the reload
     setStyle(c, MKB)
     local calls = c:callsTo("C_EditMode.SetActiveLayout")
