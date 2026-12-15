@@ -3889,7 +3889,7 @@ end
 -- EditModeManagerConstantsDocumentation.lua:1044; MAX_LAYOUTS above).
 ---------------------------------------------------------------------------
 Snap.OWN_KEYS = { template = true, offsetsWritten = true, offsets = true, arrangeBase = true,
-    b22TimersBefore = true, b22MoreBefore = true, b22MoreAlone = true, b22Wrote = true }
+    b22TimersBefore = true, b22MoreBefore = true, b22MoreAlone = true, b22Wrote = true, focusCarried = true }
 Snap.OWN_TEXT = {
     note = "Pocket Essentials uses its own screen layout for this character. Your own layouts are not changed. "
         .. "Turning Screen layout off puts back the one you had.",
@@ -4381,6 +4381,8 @@ local function Rebuild()
         return false
     end
     base.layoutIndex = nil
+    -- 0.26.0: a layout written with the old focus spot keeps an Arrange move of the frame in place.
+    Snap.MoreCarry(mod.opts, type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.more or nil)
     local kept = Plan.TimersActive(mod.opts) and Snap.TimersKept(base, e) or nil -- 0.22.0, before the build
     mod.opts.b22MoreAlone = nil -- 0.22.0: the layout is the preset's again, so nothing is left alone
     local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
@@ -5131,23 +5133,52 @@ Snap.MoreAtPreset = function(entry, key)
     return at(m.x, m.y) or (m.preset ~= nil and at(m.preset.x, m.preset.y))
 end
 -- 0.26.0: the focus frame's spot moved (Plan.MORE). A layout last written with the old spot
--- (record more = 1) is written again once (Snap.InStep); before that, an Arrange move saved for the
--- frame is counted from the new spot, so the frame stays where the player put it. Only a saved,
--- usable offset changes; a frame never moved takes the new spot. The changed offset is marked
--- (spots = the version), so a write that fails and is tried again at a later login does not count
--- it twice. Returns true when one changed.
+-- (record more = 1) has the frame written again once (Snap.InStep), or rebuilt whole (Rebuild);
+-- before that, an Arrange move saved for the frame is counted from the new spot, so the frame stays
+-- where the player put it. Only a saved, usable offset changes; a frame never moved takes the new
+-- spot. Done once for the layout: opts.focusCarried (Snap.OWN_KEYS) remembers it, so a write that
+-- waits or fails, and an Arrange move made after the carry, are never counted a second time.
+-- Returns true when an offset changed.
 Snap.MoreCarry = function(o, was)
     local m = Plan.MORE["focus frame"]
-    if was ~= 1 or type(o) ~= "table" or type(o.offsets) ~= "table" or not m.preset then return false end
-    local saved = o.offsets["focus frame"]
+    if was ~= 1 or type(o) ~= "table" or not m.preset or o.focusCarried == Plan.MORE.version then return false end
+    o.focusCarried = Plan.MORE.version
+    local saved = type(o.offsets) == "table" and o.offsets["focus frame"] or nil
     local x, y = Plan.Usable(saved)
-    if not x or saved.spots == Plan.MORE.version then return false end
+    if not x then return false end
     local nx, ny = x + m.preset.x - m.x, y + m.preset.y - m.y
-    o.offsets["focus frame"] = { x = nx, y = ny, spots = Plan.MORE.version }
+    o.offsets["focus frame"] = { x = nx, y = ny }
     if PE.debugOn then
         PE:Debug("ctrlLayout", "arrange: focus frame's move counted from its new spot: " .. PE.Plain(x) .. "," .. PE.Plain(y)
             .. " -> " .. PE.Plain(nx) .. "," .. PE.Plain(ny))
     end
+    return true
+end
+-- 0.26.0: at the login that brings the new focus spot (record more = 1, Snap.InStep): whether the
+-- player moved the focus frame in Edit Mode since our last write. Our layout then holds it
+-- somewhere else than the old preset spot plus the Arrange move last written (opts.offsetsWritten);
+-- it is left alone as Snap.MoreJudge leaves a piece (opts.b22MoreAlone, logged) and true is
+-- returned. Reads our layout only; false when it cannot be read or the frame is where we put it.
+Snap.MoreMovedAlone = function(o)
+    local m = Plan.MORE["focus frame"]
+    local alone = type(o.b22MoreAlone) == "table" and o.b22MoreAlone or nil
+    if alone and alone["focus frame"] then return true end
+    local state, e = ReadState(), Enums()
+    local index = state and OursIndex(state)
+    local entry = index and Snap.MoreEntry(state.saved[index - state.numPresets], e, "focus frame")
+    local a = entry and entry.anchorInfo
+    if type(a) ~= "table" then return false end
+    local wx, wy = Plan.Usable(type(o.offsetsWritten) == "table" and o.offsetsWritten["focus frame"] or nil)
+    wx, wy = wx or 0, wy or 0
+    local function at(x, y) return math.abs((a.offsetX or 0) - x - wx) < 1e-6 and math.abs((a.offsetY or 0) - y - wy) < 1e-6 end
+    if entry.anchorInfo2 == nil and a.point == m.point and a.relativeTo == m.relativeTo and a.relativePoint == m.relativePoint
+        and (at(m.preset.x, m.preset.y) or at(m.x, m.y)) then
+        return false
+    end
+    alone = alone or {}
+    alone["focus frame"] = true
+    o.b22MoreAlone = alone
+    if PE.debugOn then PE:Debug("ctrlLayout", "arrange: focus frame left alone: the player moved it in Edit Mode") end
     return true
 end
 Snap.MoreKept = function(layout, e)
@@ -5338,13 +5369,27 @@ Snap.InStep = function()
     end
     if EditModeOpen() then return end -- tried again at the next placement
     Snap.inStepDone = true
-    if parts.more and now.more ~= 0 then Snap.MoreCarry(o, was.more) end -- 0.26.0: the focus frame's new spot
+    -- 0.26.0: only the focus frame's spot is newer (record more = 1): the cast bar is not written,
+    -- and the focus frame only while it is where we last put it (Snap.MoreMovedAlone); a frame the
+    -- player moved in Edit Mode is left alone, and the record takes the new version with no write.
+    local bump = parts.more and was.more == 1 and now.more ~= 0
+    if bump then
+        if Snap.MoreMovedAlone(o) then
+            parts.more = nil
+            Snap.WroteSet({ more = true })
+            for i = #names, 1, -1 do if names[i] == Snap.WROTE_NAMES.more then table.remove(names, i) end end
+            if #names == 0 then return end
+        else
+            Snap.MoreCarry(o, was.more)
+        end
+    end
     if PE.debugOn then
         PE:Debug("ctrlLayout", "in step: the layout was last written with other settings (" .. table.concat(names, ", ")
             .. "): written again as the settings are now")
     end
     local filter = function(p)
-        return (parts.menuLift and REWRITES.b22Menu(p)) or (parts.more and REWRITES.b22More(p))
+        return (parts.menuLift and REWRITES.b22Menu(p))
+            or (parts.more and (bump and p.system == "UnitFrame" and p.index == "Focus" or not bump and REWRITES.b22More(p)))
             or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.b25Text(p))
             or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p))
             or (parts.map and REWRITES.mapSize(p)) or false
@@ -5822,6 +5867,7 @@ Snap.OldTap = function()
         rowNote = nil
         if PE.debugOn then PE:Debug("ctrlLayout", "layout: remove: first tap on Remove the old shared layout") end
         mod:RefreshPanel()
+        Snap.ArmEnd() -- the button reads Remove again when the time is up
         return
     end
     Snap.oldUntil = 0
@@ -5931,12 +5977,20 @@ local function UpdateTemplate(byTap)
     PE:Print(CHAT_UPDATED)
 end
 
+-- 0.26.0: once the time for the second tap is up, the settings are drawn again so Start over (or
+-- Remove) reads as before at once. One timer for each first tap, nothing that repeats; with the
+-- settings closed the redraw does nothing.
+Snap.ArmEnd = function()
+    mod:After(START_OVER_SECONDS + 0.1, function() mod:RefreshPanel() end)
+end
+
 local function StartOver()
     local now = Now()
     if startOverUntil == 0 or now > startOverUntil then
         startOverUntil = now + START_OVER_SECONDS
         rowNote = nil
         mod:RefreshPanel()
+        Snap.ArmEnd() -- the button reads Start over again when the time is up
         return
     end
     startOverUntil = 0

@@ -204,7 +204,10 @@ local function oldSpot(offset)
     eq(rec.b22Wrote.more, 2)
     rec.b22Wrote.more = 1
     if offset then
+        -- As 0.25.0 left it: the move saved and written into the layout (opts.offsetsWritten).
         rec.offsets = { ["focus frame"] = { x = offset.x, y = offset.y } }
+        rec.offsetsWritten = rec.offsetsWritten or {}
+        rec.offsetsWritten["focus frame"] = { x = offset.x, y = offset.y }
         rawget(b.env, "PocketEssentialsDB").options.ctrlLayout.arrange = 1
     end
     return b
@@ -234,14 +237,14 @@ test("focus spot: a frame moved in Arrange stays where the player put it", funct
     local b = oldSpot({ x = 10, y = -6 })
     local c, PE = relogin(b)
     eq(spot(c), { 396, 310 }, "the frame moved on screen")
-    eq(charDB(c).ctrlOwn.offsets["focus frame"], { x = 156, y = -106, spots = 2 })
+    eq(charDB(c).ctrlOwn.offsets["focus frame"], { x = 156, y = -106 })
     eq(charDB(c).ctrlOwn.b22Wrote.more, 2)
     eq(#PE.reloadReasons, 1)
     c:assertClean()
     -- Counted once: the next login leaves the move as it is.
     local c2 = relogin(c)
     eq(spot(c2), { 396, 310 })
-    eq(charDB(c2).ctrlOwn.offsets["focus frame"], { x = 156, y = -106, spots = 2 })
+    eq(charDB(c2).ctrlOwn.offsets["focus frame"], { x = 156, y = -106 })
     eq(calls(c2, "C_EditMode.SaveLayouts"), 0)
     c2:assertClean()
 end)
@@ -275,6 +278,94 @@ test("focus spot: the new spot, the preset's kept for judging a move made in Edi
     local m = Plan.MORE["focus frame"]
     eq({ m.x, m.y, m.preset.x, m.preset.y, Plan.MORE.version }, { 240, 416, 386, 316, 2 })
     eq(m.rect, { 240, 416, 414, 491 })
+end)
+
+-- Our layout's entry of the stand-in's system `system` (and index), or nil.
+local function entryOf(c, system, index)
+    for _, l in ipairs(c.world.layouts.layouts) do
+        if l.layoutName == OWN then
+            for _, e in ipairs(l.systems) do
+                if e.system == system and (index == nil or e.systemIndex == index) then return e end
+            end
+        end
+    end
+    return nil
+end
+local CAST_BAR = 1 -- the stand-in's CastBar system
+
+test("focus spot: the new spot leaves a cast bar moved in Edit Mode where the player put it", function()
+    local b = oldSpot()
+    entryOf(b, CAST_BAR).anchorInfo.offsetY = 77 -- moved in Edit Mode
+    local c, PE = relogin(b)
+    eq(entryOf(c, CAST_BAR).anchorInfo.offsetY, 77, "the cast bar was written over")
+    eq(spot(c), { 240, 416 })
+    eq(#PE.reloadReasons, 1)
+    c:assertClean()
+end)
+
+test("focus spot: a focus frame moved in Edit Mode is left alone, with no write and no reload", function()
+    local b = oldSpot()
+    local e = focusEntry(b)
+    e.anchorInfo.offsetX, e.anchorInfo.offsetY = 500, 200
+    local c, PE = relogin(b)
+    eq(spot(c), { 500, 200 }, "the player's move was written over")
+    eq(charDB(c).ctrlOwn.b22MoreAlone, { ["focus frame"] = true })
+    eq(charDB(c).ctrlOwn.b22Wrote.more, 2)
+    eq(calls(c, "C_EditMode.SaveLayouts"), 0)
+    eq(#PE.reloadReasons, 0)
+    eq(logged(c, "^arrange: focus frame left alone: the player moved it in Edit Mode"), 1)
+    c:assertClean()
+    local c2 = relogin(c)
+    eq(spot(c2), { 500, 200 })
+    eq(calls(c2, "C_EditMode.SaveLayouts"), 0)
+    c2:assertClean()
+end)
+
+test("focus spot: a layout rebuilt from an older template keeps an Arrange move of the frame in place", function()
+    local b = oldSpot({ x = 10, y = -6 })
+    charDB(b).ctrlOwn.template = 4
+    local c, PE = relogin(b)
+    eq(charDB(c).ctrlOwn.template, PE.LayoutPlan.TEMPLATE, "not rebuilt")
+    eq(spot(c), { 396, 310 }, "the frame moved on screen")
+    eq(charDB(c).ctrlOwn.offsets["focus frame"], { x = 156, y = -106 })
+    eq(charDB(c).ctrlOwn.focusCarried, 2)
+    eq(charDB(c).ctrlOwn.b22Wrote.more, 2)
+    c:assertClean()
+end)
+
+test("focus spot: an Arrange move made after the carry is never counted twice", function()
+    local b = oldSpot({ x = 10, y = -6 })
+    local c = relogin(b)
+    eq(charDB(c).ctrlOwn.focusCarried, 2)
+    -- As if the write was lost to a reload: the record still says 1, and the player has moved the
+    -- frame in Arrange since, counted from the new spot.
+    local rec = charDB(c).ctrlOwn
+    rec.b22Wrote.more = 1
+    rec.offsets["focus frame"] = { x = 20, y = -100 }
+    local c2, PE2 = relogin(c)
+    eq(charDB(c2).ctrlOwn.offsets["focus frame"], { x = 20, y = -100 }, "counted twice")
+    eq(spot(c2), { 260, 316 })
+    eq(charDB(c2).ctrlOwn.b22Wrote.more, 2)
+    eq(#PE2.reloadReasons, 1)
+    c2:assertClean()
+end)
+
+test("start over: the button reads Start over again once the 20 seconds are up, without another tap", function()
+    local c, PE = client()
+    local mod = PE:GetModule("ctrlLayout")
+    local row
+    for _, o in ipairs(mod.options) do if o.label == "Rebuild the layout" then row = o end end
+    check(row ~= nil and type(row.button) == "function", "no Start over row")
+    local draws = 0
+    local refresh = PE.RefreshSettings
+    PE.RefreshSettings = function(...) draws = draws + 1 return refresh(...) end
+    PE:Safe("ctrlLayout", row.action, mod)
+    eq(row.button(mod), "Tap again")
+    local before = draws
+    c:advance(21)
+    eq(row.button(mod), "Start over")
+    check(draws > before, "the settings were not drawn again when the time ran out")
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

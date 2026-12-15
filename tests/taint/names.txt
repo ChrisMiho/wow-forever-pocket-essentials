@@ -353,6 +353,7 @@ ApplyTextSize	-
 AreaMetrics	-
 AreaName	-
 Arm	-
+ArmEnd	-
 Armed	-
 ArrangeApply	-
 ArrangeBack	-
@@ -1136,6 +1137,7 @@ MoreCarry	-
 MoreEntry	-
 MoreJudge	-
 MoreKept	-
+MoreMovedAlone	-
 MoreOn	-
 MoreRow	-
 Mount	-
@@ -2164,6 +2166,7 @@ b22Empty	-
 b22Marks	-
 b22Menu	-
 b22More	-
+b22MoreAlone	-
 b22MoreBefore	-
 b22Mount	-
 b22OwnLayout	-
