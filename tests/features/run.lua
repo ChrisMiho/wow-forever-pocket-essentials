@@ -86,6 +86,7 @@ end
 -- features to switch on afterwards; opts.saved is the saved-variables table;
 -- opts.addonDir loads another copy of the addon (for a test that needs one changed value);
 -- opts.quest = true loads QuestieDB into the client (T.questieDB must be set);
+-- opts.defaultOn = true loads without the "Quest XP preview was switched On once" marker (see T.new).
 -- opts.firstRun = true leaves the setup guide free to open by itself (without it
 -- the saved settings are marked as "setup skipped").
 -- opts.oldRows = true loads the addon with the batch rows as 0.25.0 had them (Client.OldRows in
@@ -111,6 +112,17 @@ function T.new(opts)
     -- added to it. Scenario 1 of the smoke test and the firstRun tests in
     -- setup_test.lua cover a login with no saved table at all.
     local saved = opts.saved
+    -- 0.29.0: Quest XP preview switches itself On once for a player who never touched it
+    -- (PE:DefaultOnOnce). Unless opts.defaultOn is set, the saved settings already carry that
+    -- marker, so the other tests keep their "nothing is on" start; the tests of the mechanism
+    -- (core_test.lua) hand in opts.defaultOn = true.
+    if not opts.defaultOn then
+        if saved == nil then
+            saved = { defaultsApplied = { ["0.29.0:xpPreview"] = true } }
+        elseif type(saved) == "table" and saved.defaultsApplied == nil then
+            saved.defaultsApplied = { ["0.29.0:xpPreview"] = true }
+        end
+    end
     if not opts.firstRun then
         if saved == nil then
             saved = { setup = "skipped" }

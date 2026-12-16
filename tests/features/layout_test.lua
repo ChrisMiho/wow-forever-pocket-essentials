@@ -624,7 +624,7 @@ test("layout: registered, off, with its defaults, a Controller tab and no work w
     eq(mod.label, "Screen layout")
     eq(mod.desc, "Map bottom middle, a spell panel each side (hold LT or RT to swap), chat on the left above the PE button.")
     eq(mod.order, 60)
-    eq(mod.experimental, true)
+    eq(mod.experimental, nil, "0.29.0: Screen layout is a full feature")
     eq(mod.statusWhenOff, true)
     check(not PE:IsModuleEnabled("ctrlLayout"), "the feature is on at first install")
     for k, v in pairs(PE.LayoutPlan.DEFAULTS) do eq(mod.defaults[k], v, "default " .. k) end

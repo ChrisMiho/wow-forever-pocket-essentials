@@ -406,4 +406,13 @@ test("xp preview Off leaves nothing: no events, no timers, no frames", function(
     c:assertClean()
 end)
 
+test("xpPreview 0.29.0: a full feature row, no Experimental tag", function()
+    local c, PE = T.new({})
+    local mod = PE:GetModule("xpPreview")
+    check(mod ~= nil, "Quest XP preview did not register")
+    eq(mod.experimental, nil)
+    eq(mod.tweak, true)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

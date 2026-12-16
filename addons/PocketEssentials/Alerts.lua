@@ -412,7 +412,6 @@ PE:RegisterModule({
     desc = "Draws a lighter band on your XP bar showing how far it will jump when you hand in the quests that are already done.",
     order = 99,
     tweak = true,
-    experimental = true,
     OnEnable = function(mod)
         xActive, pending, lastLine, shownOn = true, false, nil, nil
         local poke = function() Schedule(mod) end

@@ -131,7 +131,8 @@ Chat: A only), three quick messages and a Chat background darkness. Your debuffs
 be drawn by the game's own aura box, so they stay in fights. Also new: low-health colour, fade
 teammates out of range, quest mob marks, spot your target, fade other nameplates, no tooltips in
 fights, quiet red errors, smaller stun alert, queue and invite alert, quest XP preview. Everything
-new is Off by default and marked Experimental. The three quest objective icons are our own art now,
+new is Off by default and marked Experimental (0.29.0: Quest XP preview and Screen layout lose the tag,
+and Quest XP preview switches itself On once for a player who never touched it). The three quest objective icons are our own art now,
 Loot sparkles was rewritten from the game's own source, and the credits name QuestieDB only. Spec
 `docs/superpowers/specs/2026-12-15-0.28.0-qol.md`; waiting for the device test: `docs/TESTING.md` 42.
 

@@ -6231,7 +6231,6 @@ mod = PE:RegisterModule({
     label = "Screen layout",
     desc = "Map bottom middle, a spell panel each side (hold LT or RT to swap), chat on the left above the PE button.",
     order = 60,
-    experimental = true,
     statusWhenOff = true,
     defaults = defaults,
     options = OPTIONS,

@@ -950,6 +950,7 @@ local function InitDB()
     if type(db.version) ~= "number" then db.version = 1 end
     if type(db.enabled) ~= "table" then db.enabled = {} end
     if type(db.options) ~= "table" then db.options = {} end
+    if type(db.defaultsApplied) ~= "table" then db.defaultsApplied = {} end
     if type(db.ui) ~= "table" then db.ui = {} end
     if not SIZES[db.ui.size] then db.ui.size = "medium" end
     if type(db.ui.hubPos) ~= "string" then db.ui.hubPos = "LEFT" end
@@ -1024,6 +1025,27 @@ local function EnsureDB()
     }
     for _, mod in ipairs(PE.moduleList) do pcall(AttachOptions, mod) end
     pcall(DropBatchKeys)
+end
+
+---------------------------------------------------------------------------
+-- Default On, once (0.29.0)
+---------------------------------------------------------------------------
+
+-- Switches `key` On the first time `marker` is seen, and only if the player never touched it
+-- (no saved On or Off). The marker is saved at once, so a player who later switches the key Off
+-- keeps it Off at every login after. `key` is a feature or tweak key in db.enabled (tweaks live
+-- there too). Returns true when it switched the key On. Run at login before the features start.
+function PE:DefaultOnOnce(key, marker)
+    local db = self.db
+    if type(db) ~= "table" or type(key) ~= "string" or type(marker) ~= "string" then return false end
+    if type(db.defaultsApplied) ~= "table" then db.defaultsApplied = {} end
+    if db.defaultsApplied[marker] then return false end
+    db.defaultsApplied[marker] = true
+    if type(db.enabled) == "table" and db.enabled[key] == nil then
+        db.enabled[key] = true
+        return true
+    end
+    return false
 end
 
 ---------------------------------------------------------------------------
@@ -1629,6 +1651,8 @@ local function Login()
         local st = S[mod]
         if st and type(mod.OnLoad) == "function" then xpcall(mod.OnLoad, st.handler, mod) end
     end
+    -- 0.29.0: Quest XP preview starts On for a player who never touched it (once; Off stays Off).
+    xpcall(function() PE:DefaultOnOnce("xpPreview", "0.29.0:xpPreview") end, coreHandler)
     for _, mod in ipairs(list) do
         if PE.db.enabled[mod.key] == true then EnableModule(mod) end
     end

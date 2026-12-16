@@ -63,6 +63,7 @@ local OPTIONS_PAGE_CALLS = {
 }
 
 test("core: every feature is off on first install", function()
+    -- (T.new marks Quest XP preview as already handled; the 0.29.0 tests below load without it.)
     local c, PE = T.new({})
     eq(PE.db.enabled, {})
     for _, key in ipairs(FEATURES) do
@@ -1239,6 +1240,41 @@ test("gamepad UI: a hidden style is tested as hidden before anything compares it
     check(ok2, "PE:GamepadUIState raised: " .. tostring(state))
     eq(state, "unknown", "PE:GamepadUIState")
     rawset(c.env, "issecretvalue", realIs)
+end)
+
+-- 0.29.0 spec section 5: PE:DefaultOnOnce(key, marker) switches a never-touched key On once.
+test("core 0.29.0: DefaultOnOnce switches a never-touched key on, once, and records the marker", function()
+    local c, PE = T.new({ saved = saved({}), defaultOn = true })
+    eq(PE.db.defaultsApplied["0.29.0:xpPreview"], true)
+    eq(PE.db.enabled, { xpPreview = true }, "a first install: Quest XP preview is the only one On")
+    check(PE:IsModuleEnabled("xpPreview"), "Quest XP preview did not start")
+    eq(PE:DefaultOnOnce("someKey", "m1"), true)
+    eq(PE.db.enabled.someKey, true)
+    eq(PE:DefaultOnOnce("someKey", "m1"), false, "the second call switched it again")
+    c:assertClean()
+end)
+
+test("core 0.29.0: a saved Off stays Off, at this login and the next", function()
+    local db = saved({ xpPreview = false })
+    local c, PE = T.new({ saved = db, defaultOn = true })
+    eq(PE.db.enabled.xpPreview, false)
+    eq(PE.db.defaultsApplied["0.29.0:xpPreview"], true)
+    check(not PE:IsModuleEnabled("xpPreview"), "an explicit Off was overridden")
+    c:assertClean()
+    -- Next login: a player who had it On switches it Off; the marker is already there.
+    local db2 = saved({ xpPreview = false })
+    db2.defaultsApplied = { ["0.29.0:xpPreview"] = true }
+    local c2, PE2 = T.new({ saved = db2 })
+    eq(PE2.db.enabled.xpPreview, false)
+    c2:assertClean()
+end)
+
+test("core 0.29.0: the marker alone keeps an unset key unset (it was handled once already)", function()
+    local db = saved({})
+    db.defaultsApplied = { ["0.29.0:xpPreview"] = true }
+    local c, PE = T.new({ saved = db })
+    eq(PE.db.enabled.xpPreview, nil)
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

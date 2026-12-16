@@ -16,8 +16,7 @@ stays off does nothing at all. No libraries.
 > **Status: test builds (0.28.0).** Developed and played on a Retroid Pocket 6
 > at 720p. Quest icons, the quest arrow, bag sorting, auto sell junk, auto
 > repair, the chat picker, the settings and the setup guide have all run on
-> the device. Screen layout is **experimental** and still changing between
-> builds. Bug reports are very welcome (see [Feedback](#feedback)).
+> the device. Bug reports are very welcome (see [Feedback](#feedback)).
 
 ## Features
 
@@ -48,7 +47,7 @@ stays off does nothing at all. No libraries.
   six whisperers. A badge shows when someone is waiting on a reply.
 - **Chat text size:** a simple - size + control for every chat window.
 
-### Screen layout (experimental)
+### Screen layout
 - **Screen layout:** the map at the bottom middle with a spell panel each
   side, drawn the way you hold the controller (d-pad spells on the left, face
   buttons on the right). Hold LT or RT and that side swaps to the trigger's

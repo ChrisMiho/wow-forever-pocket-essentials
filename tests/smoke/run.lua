@@ -819,13 +819,17 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     local c = newClient()
     local PE = c:loadAddon()
     c:assertClean("loading")
+    -- 0.29.0: the one feature a first install starts On is Quest XP preview, once.
+    check(PE:IsModuleEnabled("xpPreview"), "Quest XP preview is not On at first install")
+    check(PE.db.defaultsApplied["0.29.0:xpPreview"] == true, "the Quest XP preview marker was not saved")
     for _, key in ipairs(FEATURES) do
         check(PE:GetModule(key) ~= nil, "feature " .. key .. " did not register")
-        check(not PE:IsModuleEnabled(key), key .. " is on at first install")
+        check(key == "xpPreview" or not PE:IsModuleEnabled(key), key .. " is on at first install")
         local state = PE:GetModuleState(key)
         -- "Step aside without the Gamepad UI" starts Off for a new player (0.26.0 spec, A2), so with
         -- this client's Gamepad UI off no screen part reads "aside".
         local want = (QUEST_FEATURES[key] or GAMEPAD_FEATURES[key]) and "blocked" or "off"
+        if key == "xpPreview" then want = "on" end
         check(state == want, key .. " is " .. state .. " at first install, expected " .. want)
     end
     for _, rec in ipairs(addonFrames(c)) do
@@ -850,7 +854,7 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     check(not guideShown(c), "Finish did not close the setup guide")
     check(PE.db.setup == "finished", "Finish stored " .. tostring(PE.db.setup))
     for _, key in ipairs(FEATURES) do
-        check(not PE:IsModuleEnabled(key), key .. " is on after walking the setup guide without touching a switch")
+        check(key == "xpPreview" or not PE:IsModuleEnabled(key), key .. " is on after walking the setup guide without touching a switch")
     end
     c:assertClean("setup guide at first install")
 
@@ -1100,10 +1104,11 @@ scenarios[#scenarios + 1] = { name = "5 saved settings from 0.0.2", needsQDB = t
     check(PE.db.setup == "skipped", "Skip stored " .. tostring(PE.db.setup))
     local stillOn = 0
     for key, on in pairs(PE.db.enabled) do
-        check(key == "questIcons" and on == true, "the setup guide changed the saved switch " .. tostring(key))
+        -- 0.29.0: Quest XP preview was switched On once at login, before the guide opened.
+        check((key == "questIcons" or key == "xpPreview") and on == true, "the setup guide changed the saved switch " .. tostring(key))
         stillOn = stillOn + 1
     end
-    check(stillOn == 1, "the saved switches changed while the setup guide was open")
+    check(stillOn == 2, "the saved switches changed while the setup guide was open")
     canary(c, PE, "old settings")
     c:assertClean("old settings")
     collectMissing(c)
@@ -1161,7 +1166,8 @@ end }
 -- layout switched Off: nothing of ours may keep an event or an OnUpdate.
 scenarios[#scenarios + 1] = { name = "7 every 0.24.0 mark row On, Slim bars On, a fight, then Controller layout Off", run = function()
     local ctrl = { slim = 1, arrange = 1, arrangeBase = 2 }
-    local c = newClient({ gamepadUI = true, saved = { setup = "skipped", options = { ctrlLayout = ctrl } } })
+    local c = newClient({ gamepadUI = true, saved = { setup = "skipped", options = { ctrlLayout = ctrl },
+        defaultsApplied = { ["0.29.0:xpPreview"] = true } } })
     setupWorld(c)
     local w = c.world
     w.layouts = { layouts = {}, activeLayout = 3 }
