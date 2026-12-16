@@ -8501,4 +8501,68 @@ test("map size: above 100% Arrange reports what the map touches", function()
     c:assertClean()
 end)
 
+-- 0.29.0 (spec §3): the overlap baseline, frozen before the map size work. Task 1 compares its sweeps
+-- with the plan minus the newer rectangles, which no longer catches a piece that moves into an
+-- overlap. So: every pair Plan.Overlaps reported at the head of the round before that work
+-- (f33324d), at the map's own sizes (round 70, square 100), Spell panel sizes 100, 110 and 120,
+-- Arrange Off, over every switch combination MS.Each goes through. A pair not listed here is new.
+local MS = {}
+MS.PANELS = { 100, 110, 120 }
+MS.BIG = { "LB targeting picture|inner left diamond", "RB targeting picture|inner right diamond", "chat|hint box",
+    "outer left diamond|teammate 4" }
+MS.BASELINE = {
+    [0] = { [100] = {}, [110] = MS.BIG, [120] = MS.BIG },
+    [1] = { [100] = {}, [110] = MS.BIG, [120] = MS.BIG },
+}
+
+-- fn(o, what) for every switch combination at one look, Spell panel size and map size, Arrange Off:
+-- the three kept rows (the game's timers, Teammate boxes, Hide the game's quest list) as saved
+-- options, and Slim bars, the group, the hint box and its raid setting, Map buttons and Your
+-- debuffs in the options handed to the plan.
+function MS.Each(PE, look, panel, mapSize, fn)
+    local saved = PE.db.options.ctrlLayout
+    for _, timers in ipairs({ 0, 1 }) do for _, party in ipairs({ 0, 1 }) do for _, quests in ipairs({ 0, 1 }) do
+        saved.b22Timers, saved.b25Party, saved.b25Quests = timers, party, quests
+        for _, slim in ipairs({ 1, 0 }) do for _, group in ipairs({ "alone", "party", "raid" }) do
+            for _, hints in ipairs({ 0, 1 }) do for _, buttons in ipairs({ 0, 1 }) do for _, mode in ipairs({ 0, 1, 2 }) do
+                for _, raidHints in ipairs({ 0, 1 }) do
+                    local o = { mapLook = look, mapSize = mapSize, panelSize = panel, slim = slim, arrange = 0, hints = hints,
+                        mapButtons = buttons, group = group ~= "alone" and group or nil, debuffMode = mode, raidHints = raidHints }
+                    fn(o, string.format("look %d map %s%% panels %d%% timers %d party %d quests %d slim %d %s hints %d buttons %d debuffs %d raidHints %d",
+                        look, tostring(mapSize), panel, timers, party, quests, slim, group, hints, buttons, mode, raidHints))
+                end
+            end end end
+        end end
+    end end end
+    saved.b22Timers, saved.b25Party, saved.b25Quests = nil, nil, nil
+end
+
+-- The pairs of the plan for o that are not in the baseline for its look and Spell panel size.
+function MS.NewPairs(Plan, o)
+    local allowed = {}
+    for _, p in ipairs(MS.BASELINE[o.mapLook][o.panelSize]) do allowed[p] = true end
+    local out = {}
+    for _, ov in ipairs(Plan.Overlaps(Plan.Rects(o))) do
+        local key = ov.a .. "|" .. ov.b
+        if not allowed[key] then out[#out + 1] = key end
+    end
+    return out
+end
+
+test("overlap baseline: at the map's own sizes no pair outside the frozen list", function()
+    local Plan, c, PE = plan()
+    local bad, combos = {}, 0
+    for _, look in ipairs({ 0, 1 }) do
+        for _, panel in ipairs(MS.PANELS) do
+            MS.Each(PE, look, panel, look == 1 and 100 or 70, function(o, what)
+                combos = combos + 1
+                for _, key in ipairs(MS.NewPairs(Plan, o)) do bad[#bad + 1] = what .. ": " .. key end
+            end)
+        end
+    end
+    check(combos == 2 * 3 * 1152, "combinations: " .. combos)
+    check(#bad == 0, table.concat(bad, "\n"))
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }
