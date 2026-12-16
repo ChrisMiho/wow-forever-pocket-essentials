@@ -495,6 +495,7 @@ CANT_TELL	-
 CDM	-
 CLEAN_MAX	-
 CVarOn	-
+CVarText	-
 Call	-
 CanAddress	-
 CanAttack	-
@@ -1273,6 +1274,7 @@ NextStep	-
 NextTextSize	-
 NineSlice	-
 No	-
+NoPlatesNote	-
 Normal	-
 NormalTexture	-
 NotInCombat	-
@@ -1895,6 +1897,7 @@ ShownChildren	-
 ShownFrame	-
 ShowsNow	-
 Side	-
+SideText	-
 Signal	-
 Since	-
 Situation	-
@@ -1904,6 +1907,7 @@ SizeRow	-
 SizeShift	-
 SizeStep	-
 Skip	-
+SkipNote	-
 SlashCommand	-
 Slim	-
 SlimBars	-
@@ -2775,6 +2779,7 @@ msgBig	-
 n	-
 name	-
 nameRoom	-
+nameplateShowAll	-
 nameplateShowEnemies	-
 nameplates	-
 names	-

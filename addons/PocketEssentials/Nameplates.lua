@@ -92,6 +92,44 @@ local function PlateFor(unit)
     if ok and type(plate) == "table" then return plate end
 end
 
+-- Debug lines that say why no plate was usable (the log only; nothing here changes what the addon does).
+local skipLogged = {}      -- [unit name] = true once its refusal was logged this session
+local noPlatesLogged = false
+
+local function CVarText(name)
+    local ok, v = Game(GetCVar, name)
+    if ok and v ~= nil and not IsSecret(v) then return tostring(v) end
+    return "?"
+end
+
+-- Called from a switch's OnEnable, when that switch counts as on although the core marks it so only afterwards.
+local function SettingsLine()
+    if not PE.debugOn then return end
+    Note("game settings enemies=" .. CVarText("nameplateShowEnemies") .. " all=" .. CVarText("nameplateShowAll"))
+end
+
+-- Friendly or hostile as a plain read of the unit (never of the plate frame, so a protected plate is not touched).
+local function SideText(unit)
+    local ok, attack = Game(UnitCanAttack, "player", unit)
+    if not ok then return "unreadable" end
+    if IsSecret(attack) or type(attack) ~= "boolean" then return "side unknown" end
+    return attack and "hostile" or "friendly"
+end
+
+local function SkipNote(unit, why)
+    if not (PE.debugOn and AnyOn()) or skipLogged[unit] then return end
+    skipLogged[unit] = true
+    Note("plate skipped " .. unit .. " " .. why .. " " .. SideText(unit))
+end
+
+-- Once per session, the first pass that finds no plate while the game's own setting shows enemy plates.
+local function NoPlatesNote(n)
+    if n > 0 or noPlatesLogged or not (PE.debugOn and AnyOn()) then return end
+    if CVarText("nameplateShowEnemies") ~= "1" then return end
+    noPlatesLogged = true
+    Note("game shows enemy plates but none reached us")
+end
+
 local function Closed(frame)
     local ok, forbidden = Game(frame.IsForbidden, frame)
     if ok and forbidden == true then return "forbidden" end
@@ -206,7 +244,7 @@ local function Track(unit)
     if e then return e end
     local why = Closed(plate) or Closed(uf)
     if why then
-        Note("plate skipped " .. unit .. " " .. why)
+        SkipNote(unit, why)
         return nil
     end
     -- A plate serves one unit at a time: an older unit still listed on it has gone without a removal.
@@ -274,6 +312,7 @@ local function QuestPass()
         n = n + 1
     end
     if PE.debugOn then Note("quest pass " .. n .. " plates") end
+    NoPlatesNote(n)
 end
 
 local function QueueQuestPass(mod)
@@ -323,9 +362,10 @@ local function ApplyFade()
     local fades = 0
     for unit, e in pairs(entries) do
         local fade = tp ~= nil and e.plate ~= tp and CanAttack(unit)
-        if fade and Closed(e.unitFrame) then
+        local why = fade and Closed(e.unitFrame)
+        if why then
             fade = false
-            Note("plate skipped " .. unit .. " protected")
+            SkipNote(unit, why)
         end
         if fade then
             fades = fades + 1
@@ -341,6 +381,9 @@ local function ApplyFade()
         end
     end
     if PE.debugOn then Note("target plate " .. (tp and "found" or "none") .. ", faded " .. fades) end
+    local n = 0
+    for _ in pairs(entries) do n = n + 1 end
+    NoPlatesNote(n)
 end
 
 ---------------------------------------------------------------------------
@@ -410,9 +453,15 @@ local function QuestOnEvent(mod, event, unit)
     QueueQuestPass(mod)
 end
 
-local function Switches()
-    return "questMobs=" .. tostring(On(questMod)) .. ", targetSpot=" .. tostring(On(spotMod))
-        .. ", fadePlates=" .. tostring(On(fadeMod))
+-- A module is not marked enabled until its OnEnable returns, and at login the others come after it: on the
+-- "on" line the one switching on and every saved-On switch count as on.
+local function Switches(enabling)
+    local function s(mod, key)
+        if enabling then return tostring(mod == enabling or On(mod) or PE:IsModuleSavedOn(key)) end
+        return tostring(On(mod))
+    end
+    return "questMobs=" .. s(questMod, "questMarks") .. ", targetSpot=" .. s(spotMod, "spotTarget")
+        .. ", fadePlates=" .. s(fadeMod, "fadePlates")
 end
 
 questMod = PE:RegisterModule({
@@ -431,7 +480,8 @@ questMod = PE:RegisterModule({
         mod:RegisterEvent("UNIT_QUEST_LOG_CHANGED", QuestOnEvent)
         mod:RegisterEvent("PLAYER_ENTERING_WORLD", QuestOnEvent)
         mod:RegisterEvent("ZONE_CHANGED_NEW_AREA", QuestOnEvent)
-        Note("watcher on (" .. Switches() .. ")")
+        Note("watcher on (" .. Switches(mod) .. ")")
+        SettingsLine()
         local inside = InInstance()
         FirstPass(mod, function(unit) UpdateQuest(unit, entries[unit], inside) end)
     end,
@@ -459,7 +509,8 @@ spotMod = PE:RegisterModule({
         end)
         mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
         mod:RegisterEvent("PLAYER_TARGET_CHANGED", function() ApplyArrow() end)
-        Note("watcher on (" .. Switches() .. ")")
+        Note("watcher on (" .. Switches(mod) .. ")")
+        SettingsLine()
         FirstPass(mod, function() end)
         ApplyArrow()
     end,
@@ -486,7 +537,8 @@ fadeMod = PE:RegisterModule({
         end)
         mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
         mod:RegisterEvent("PLAYER_TARGET_CHANGED", function() ApplyFade() end)
-        Note("watcher on (" .. Switches() .. ")")
+        Note("watcher on (" .. Switches(mod) .. ")")
+        SettingsLine()
         FirstPass(mod, function() end)
         ApplyFade()
     end,

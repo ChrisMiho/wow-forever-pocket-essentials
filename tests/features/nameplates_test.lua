@@ -488,4 +488,93 @@ test("all three are experimental tweak rows, Off for an upgrader", function()
     eq(PE:GetModule("fadePlates").label, "Fade other nameplates")
 end)
 
+test("log: the game's nameplate settings are logged at switch-on", function()
+    local c, PE = T.new({})
+    PE:SetDebug(true)
+    c.world.cvars.nameplateShowEnemies = "1"
+    c.world.cvars.nameplateShowAll = "0"
+    PE:SetModuleEnabled("questMarks", true)
+    check(logged(c, "nameplates: game settings enemies=1 all=0"), "no settings line")
+    local c2, PE2 = T.new({})
+    PE2:SetDebug(true)
+    PE2:SetModuleEnabled("spotTarget", true)
+    check(logged(c2, "game settings enemies=? all=?"), "a CVar that reads nil is not logged as ?")
+end)
+
+test("log: no settings line while the debug log is off", function()
+    local c, PE = T.new({})
+    PE:SetModuleEnabled("questMarks", true)
+    check(not logged(c, "game settings"), "settings line with the debug log off")
+end)
+
+-- A plate the game lends again after it was protected: removed, then added.
+local function readd(c, unit)
+    c:fire("NAME_PLATE_UNIT_REMOVED", unit)
+    c:fire("NAME_PLATE_UNIT_ADDED", unit)
+end
+
+test("log: a refused plate is logged once per plate with the check and the side", function()
+    local c = start({ quest = true })
+    local a = enemy(c, "nameplate1")
+    c._state(a.UnitFrame).protected = true
+    c:fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    c:fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    c:fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    c:fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    local n = 0
+    for _, line in ipairs(lines(c)) do
+        if line:find("plate skipped nameplate1 protected hostile", 1, true) then n = n + 1 end
+    end
+    eq(n, 1, "the refusal is logged once per plate")
+    local f = enemy(c, "nameplate2")
+    c.world.units.nameplate2.attackable = false
+    c._state(f.UnitFrame).protected = true
+    readd(c, "nameplate2")
+    check(logged(c, "plate skipped nameplate2 protected friendly"), "friendly side not logged")
+end)
+
+test("log: a side read that errors or hides is survived", function()
+    local c = start({ quest = true })
+    c.env.UnitCanAttack = function() error("boom") end
+    local a = enemy(c, "nameplate1")
+    c._state(a.UnitFrame).protected = true
+    readd(c, "nameplate1")
+    check(logged(c, "plate skipped nameplate1 protected unreadable"), "no 'unreadable' line")
+    local c2 = start({ quest = true })
+    c2.world.unitAnswerHidden.UnitCanAttack = true
+    local b = enemy(c2, "nameplate1")
+    c2._state(b.UnitFrame).protected = true
+    c2:fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    c2:fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    check(logged(c2, "plate skipped nameplate1 protected side unknown"), "no 'side unknown' line")
+end)
+
+test("log: the watcher line shows all three saved switches at login", function()
+    local c, PE = T.new({})
+    PE:SetDebug(true)
+    PE.db.enabled.questMarks = true
+    PE.db.enabled.spotTarget = true
+    PE.db.enabled.fadePlates = true
+    for _, key in ipairs({ "questMarks", "spotTarget", "fadePlates" }) do PE:SetModuleEnabled(key, true) end
+    local last
+    for _, line in ipairs(lines(c)) do
+        if line:find("watcher on", 1, true) then last = line end
+    end
+    check(last and last:find("questMobs=true, targetSpot=true, fadePlates=true", 1, true), "last watcher line: " .. tostring(last))
+end)
+
+test("log: enemy plates on in the game but none reached us is logged once", function()
+    local c = start({ quest = true })
+    c.world.cvars.nameplateShowEnemies = "1"
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    local n = 0
+    for _, line in ipairs(lines(c)) do
+        if line:find("game shows enemy plates but none reached us", 1, true) then n = n + 1 end
+    end
+    eq(n, 1)
+end)
+
 return { known = KNOWN_FAILURES }
