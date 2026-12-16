@@ -1,10 +1,10 @@
 -- Pocket Essentials: the Quick Menu (module "chat", called "Chat picker" before 0.29.0) and the
 -- Chat card (module "chatLook").
 -- A tap on the PE button opens a window of large buttons made of the Quick Menu's pieces that are
--- on (0.29.0, spec 2026-12-16-0.29.0-after-test-42.md §4), each its own switch:
+-- on (0.29.0, spec 2026-12-16-0.29.0-after-test-42.md §4), each its own switch, in window order:
 --   Talk in         one button for every place the character can talk right now
---   Whispers        one for each person who whispered recently
 --   Quick messages  Hello / Bye / Handheld, sent with one tap
+--   Whispers        one for each person who whispered recently
 --   Mount square    one square, the mount (its rules are in QuickSlots.lua; this file only
 --                   draws the square and passes on the tap)
 -- A tap on a Talk in or Whispers button closes the window and opens the game's own chat box
@@ -43,7 +43,7 @@ local look -- the Chat card (module chatLook), set at the bottom of the file
 ---------------------------------------------------------------------------
 
 local PIECE_KEYS = { talk = "qmTalk", whispers = "qmWhispers", quick = "c28Quick", mount = "quickSlots" }
-local PIECE_ORDER = { "talk", "whispers", "quick", "mount" }
+local PIECE_ORDER = { "talk", "quick", "whispers", "mount" } -- the window's order (0.28.0's)
 
 PE.Chat = PE.Chat or {}
 local Chat = PE.Chat
@@ -867,8 +867,8 @@ end
 ---------------------------------------------------------------------------
 -- The window
 -- As big as its content and centred: the pieces that are on, in this order and with
--- no gap or heading for one that is off: a "Talk in" heading and the targets, a
--- "Whispers" heading and the names, the quick messages, the mount square, in three
+-- no gap or heading for one that is off: a "Talk in" heading and the targets, the
+-- quick messages, a "Whispers" heading and the names, the mount square, in three
 -- columns of chips. Every size in it is the shared size times the "Window size"
 -- setting (opts.scale, 70 to 150 per cent), except the border. So the window
 -- lays out its own title bar and has its own three fonts, set again only when
@@ -1318,11 +1318,10 @@ function QM.On()
     return C28.RowOn("c28Quick")
 end
 
--- Where a line goes now. With Talk in on: the instance group first, then raid, party, else Say
--- (the order of Forever's own radial, GamepadRadial.lua:1038-1054). 0.29.0 (spec §4): with Talk
--- in off, always Say.
+-- Where a line goes now: the instance group first, then raid, party, else Say
+-- (the order of Forever's own radial, GamepadRadial.lua:1038-1054). 0.29.0: the same whether
+-- Talk in is on or off (the pieces are independent).
 function QM.Channel()
-    if not Chat.PieceOn("talk") then return "SAY" end
     local inst = LE_PARTY_CATEGORY_INSTANCE
     if inst ~= nil and type(IsInGroup) == "function" and IsInGroup(inst) then
         return (type(IsInRaid) == "function" and IsInRaid(inst)) and "RAID" or "INSTANCE_CHAT"
@@ -1452,8 +1451,8 @@ local function DoRefresh()
         local parts = {}
         if FixLine.On() then parts[#parts + 1] = FixLine.Height() end
         if talk then parts[#parts + 1] = head + GridHeight(#targets) end
-        if whisper then parts[#parts + 1] = head + (#shown > 0 and GridHeight(#shown + 1) or lineHeight) end
         if quickLines then parts[#parts + 1] = QM.Height(head) end
+        if whisper then parts[#parts + 1] = head + (#shown > 0 and GridHeight(#shown + 1) or lineHeight) end
         if quick then parts[#parts + 1] = QuickHeight(head) end
         if FlagLine.On() then parts[#parts + 1] = FlagLine.Height() end
         contentHeight = 0
@@ -1513,6 +1512,14 @@ local function DoRefresh()
         talkText:Hide()
     end
 
+    -- 0.29.0: the 0.28.0 order stays (a window looks the same after the update): Quick messages under
+    -- Talk in, above Whispers.
+    if quickLines then
+        y = QM.Place(PartTop(), head, contentWidth)
+    else
+        QM.Away()
+    end
+
     if whisper then
         y = PartTop()
         PlaceText(whispersText, "Whispers", y, contentWidth, COLOR_HEAD)
@@ -1544,11 +1551,6 @@ local function DoRefresh()
 
     for i = used + 1, #targetButtons do targetButtons[i]:Hide() end
 
-    if quickLines then
-        y = QM.Place(PartTop(), head, contentWidth)
-    else
-        QM.Away()
-    end
     if quick then
         y = PlaceQuick(quick, PartTop(), head, contentWidth)
     else
@@ -2116,14 +2118,15 @@ end
 
 -- After a piece's switch was saved: the core's saved switch follows the pieces (the module is
 -- on exactly while one is), then the parts and an open window follow. Waits for a fight to end;
--- the saved value is kept at once.
+-- the saved value is kept at once. The core is called only when the saved switch changes: while
+-- stepped aside or after a failed start it would refuse the start anyway.
 local function PiecesChanged()
     PE:RunOutOfCombat("chat:pieces", function()
         local want = Chat.AnyPieceOn()
-        if want ~= PE:IsModuleSavedOn("chat") or want ~= mod:IsEnabled() then
+        if want ~= PE:IsModuleSavedOn("chat") then
             PE:SetModuleEnabled("chat", want) -- OnEnable / OnDisable do the rest
         else
-            SyncPieces()
+            SyncPieces() -- does nothing unless the Quick Menu runs
         end
         Refresh()
         PE:RefreshSettings()
@@ -2178,7 +2181,8 @@ end
 -- The login line: which pieces are on.
 local function PiecesLine()
     local out = {}
-    for i, name in ipairs(PIECE_ORDER) do out[i] = name .. "=" .. (Chat.PieceOn(name) and 1 or 0) end
+    -- The order the spec gives for this line (section 4), not the window's.
+    for i, name in ipairs({ "talk", "whispers", "quick", "mount" }) do out[i] = name .. "=" .. (Chat.PieceOn(name) and 1 or 0) end
     return "quick menu: pieces " .. table.concat(out, " ")
 end
 
@@ -2425,8 +2429,8 @@ mod = PE:RegisterModule({
     -- pieces show with every piece off; the rest only while the Quick Menu is on.
     options = {
         PieceRow("talk", "Talk in", "The places you can talk in now."),
-        PieceRow("whispers", "Whispers", "Who whispered you lately."),
         PieceRow("quick", "Quick messages", "Hello, Bye and Handheld, one tap each."),
+        PieceRow("whispers", "Whispers", "Who whispered you lately."),
         PieceRow("mount", "Mount square", "A square that gets you on your mount.", { experimental = true }),
         { label = "Mount", value = MountValue, stepper = MountStepper, guide = false,
           help = "The mount the square uses." },
@@ -2467,6 +2471,8 @@ mod = PE:RegisterModule({
     OnEnable = function(self)
         running = true
         -- Switched on as a whole (the core's switch, not a piece): the Chat picker's two pieces.
+        -- No player control reaches this (the card has no switch; the guide uses guideSwitch): a
+        -- guard that keeps the saved switch and the pieces in agreement.
         if not Chat.AnyPieceOn() then
             self.opts.qmTalk, self.opts.qmWhispers = 1, 1
             if PE.debugOn then PE:Debug("chat", "quick menu: switched on with no piece, Talk in and Whispers on") end
@@ -2495,8 +2501,9 @@ mod = PE:RegisterModule({
             PE:RunOutOfCombat("chat:typekey", function() TypeKeyDisarm("switched off") end)
         end
         -- Switched off as a whole (the core's switch, not the last piece): every piece goes with
-        -- it, so the saved switch and the pieces agree at the next login. A step aside or a failed
-        -- start keeps the saved switch On and the pieces as they are.
+        -- it, so the saved switch and the pieces agree at the next login. No player control reaches
+        -- this; it is a guard for the saved switch. A step aside or a failed start keeps the saved
+        -- switch On and the pieces as they are.
         local enabled = PE.db and PE.db.enabled
         if type(enabled) == "table" and enabled.chat ~= true and type(self.opts) == "table" then
             for _, name in ipairs(PIECE_ORDER) do self.opts[PIECE_KEYS[name]] = 0 end

@@ -285,7 +285,7 @@ test("test_chat_tab_rows", function()
     local order = {}
     for i, t in ipairs(shownTexts(c)) do order[t] = order[t] or i end
     local last = 0
-    for _, label in ipairs({ "Talk in", "Whispers", "Quick messages", "Mount square", "Mount", "Window size" }) do
+    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Mount square", "Mount", "Window size" }) do
         local at
         for t, i in pairs(order) do if t == label or t:sub(1, #label + 1) == label .. ":" then at = (at and math.min(at, i)) or i end end
         check(at, "the Quick Menu tab has no row " .. label)

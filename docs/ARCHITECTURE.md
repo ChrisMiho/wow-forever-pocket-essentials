@@ -14,7 +14,7 @@ addons/PocketEssentials/
   UI.lua          sizes for touch, big buttons, windows, controller navigation
   Move.lua        "Move on screen" (was "Move things" until 0.8.0): saved offsets for our on-screen pieces, the small panel that nudges them
   Hub.lua         the round button and the minimap addon-list entry
-  Settings.lua    the settings window and its nine tabs (Quests, Bags, Vendors, Chat, Screen layout, Combat, Game fixes, General, Help; since 0.28.0 a tab can end with a "Small tweaks" card, one On/Off line for each module marked `tweak = true`; the Help tab holds Catch all errors, the Report a problem card with the Debug log, Flag this, Save the log, Empty the log and, in a test build, Start as a new player, and the error list); the list drawer both windows draw options with
+  Settings.lua    the settings window and its ten tabs (Quests, Bags, Vendors, Chat, Quick Menu, Screen layout, Combat, Game fixes, General, Help; since 0.28.0 a tab can end with a "Small tweaks" card, one On/Off line for each module marked `tweak = true`; the Help tab holds Catch all errors, the Report a problem card with the Debug log, Flag this, Save the log, Empty the log and, in a test build, Start as a new player, and the error list); the list drawer both windows draw options with
   GameOptions.lua the entry in the game's options (0.23.0, row b23Options; built in since 0.26.0): a page with a button that opens the settings window once the game's options and Esc menu are closed
   Setup.lua       the setup guide: screens that explain each feature with its switch and options (no switch of its own)
   QuestData.lua   reads QuestieDB + the quest log into objective locations (shared, no switch of its own)

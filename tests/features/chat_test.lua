@@ -2961,12 +2961,43 @@ test("test_each_piece_alone: two pieces stack with one gap, in the window's orde
     tapHub(c2, PE2)
     local all = windowShown(c2)
     local tops = {}
-    for _, head in ipairs({ "Talk in", "Whispers", "Quick messages: to Say", "Mount" }) do
+    for _, head in ipairs({ "Talk in", "Quick messages: to Say", "Whispers", "Mount" }) do
         check(all[head], "no heading " .. head)
         local _, _, t = c2._rect(all[head])
         tops[#tops + 1] = t
     end
-    for i = 2, #tops do check(tops[i - 1] > tops[i], "the pieces are not in the order Talk in, Whispers, Quick messages, Mount") end
+    for i = 2, #tops do check(tops[i - 1] > tops[i], "the pieces are not in the order Talk in, Quick messages, Whispers, Mount") end
+end)
+
+-- Ruling after the review: the 0.28.0 window stays as it was (the owner's window looks the same):
+-- with Talk in, Quick messages and Whispers on, every heading and the first chip of each sit where
+-- 0.28.0 (commit 40b80b9) put them: Talk in at the top, Quick messages one grid and a gap under
+-- it, Whispers one heading, one chip row and a gap under that.
+test("test_window_keeps_the_0.28.0_order_and_places", function()
+    local c, PE = qmClient({ "talk", "quick", "whispers" })
+    tapHub(c, PE)
+    local M = PE.UI:Metrics()
+    local gap, head = M.gap, M.smallFontSize * 1.15 + M.gap * 0.4
+    local shown = windowShown(c)
+    local _, _, childTop = c._rect(panelOf(c).peNavArea.child)
+    local function below(region) local _, _, t = c._rect(region) return childTop - t end
+    local function near(a, b, what) check(math.abs(a - b) < 0.01, what .. ": " .. a .. ", expected " .. b) end
+    -- Say and Yell: one row of chips (GridHeight(2) = one button).
+    local quickTop = head + M.button + gap * 1.5
+    local whispersTop = quickTop + head + M.button + gap * 1.5
+    near(below(shown["Talk in"]), 0, "Talk in")
+    near(below(buttonLabelled(c, "Say")), head, "Say")
+    near(below(shown["Quick messages: to Say"]), quickTop, "Quick messages")
+    near(below(buttonLabelled(c, "Hello")), quickTop + head, "Hello")
+    near(below(shown["Whispers"]), whispersTop, "Whispers")
+    near(below(shown["No whispers yet."]), whispersTop + head, "No whispers yet.")
+    -- The Quick Menu tab's switches follow the same order.
+    local labels = {}
+    for _, opt in ipairs(PE.modules.chat.options) do
+        for _, l in pairs(QM_LABELS) do if opt.label == l then labels[#labels + 1] = l end end
+    end
+    eq(labels, { "Talk in", "Quick messages", "Whispers", "Mount square" })
+    c:assertClean()
 end)
 
 test("test_no_piece_on_tap_opens_settings", function()
@@ -3025,18 +3056,21 @@ test("test_type_key_and_fight_rails_only_with_a_chat_opening_piece", function()
     c:assertClean()
 end)
 
-test("test_quick_message_goes_to_say_with_talk_off", function()
+-- Ruling after the review: Quick messages follow the group as in 0.28.0 (instance group, raid,
+-- party, otherwise Say), whether Talk in is on or off.
+test("test_quick_message_follows_the_group_with_talk_off", function()
     local c, PE = qmClient({ "quick" }, { setup = function(cl) cl.world.group = "party" end })
     tapHub(c, PE)
-    check(windowShown(c)["Quick messages: to Say"], "the heading does not say Say")
+    check(windowShown(c)["Quick messages: to Party"], "the heading does not say Party")
     c:click(buttonLabelled(c, "Hello"))
     eq(#c.sent, 1)
-    eq(c.sent[1], { text = "Hi everyone!", chatType = "SAY" })
-    -- With Talk in on, the group's channel as before.
-    local c2, PE2 = qmClient({ "talk", "quick" }, { setup = function(cl) cl.world.group = "party" end })
+    eq(c.sent[1], { text = "Hi everyone!", chatType = "PARTY" })
+    -- Alone: Say.
+    local c2, PE2 = qmClient({ "quick" })
     tapHub(c2, PE2)
+    check(windowShown(c2)["Quick messages: to Say"], "the heading does not say Say")
     c2:click(buttonLabelled(c2, "Hello"))
-    eq(c2.sent[1].chatType, "PARTY")
+    eq(c2.sent[1], { text = "Hi everyone!", chatType = "SAY" })
 end)
 
 -- The saved settings of an older version: enabled.chat is the old Chat picker switch.
@@ -3048,9 +3082,11 @@ local function carried(enabled, options, debugOn)
 end
 
 test("test_carry_over", function()
-    -- Chat picker on, Quick messages and Quick slots on: all four kept.
-    local c, PE, o = carried(true, { c28Quick = 1, quickSlots = 1, chatDark = 40 })
+    -- Chat picker on, Quick messages and Quick slots on: all four kept; the stuck check's old row
+    -- value is dropped.
+    local c, PE, o = carried(true, { c28Quick = 1, quickSlots = 1, chatDark = 40, c28Stuck = 1 })
     eq({ o.qmTalk, o.qmWhispers, o.c28Quick, o.quickSlots, o.qmCarried, o.chatDark }, { 1, 1, 1, 1, 1, 40 })
+    eq(o.c28Stuck, nil, "c28Stuck kept")
     check(PE:IsModuleEnabled("chat"), "picker on: the Quick Menu is off")
     eq(PE.db.enabled.chat, true)
     -- Chat picker on, nothing else: Talk in and Whispers.
@@ -3061,9 +3097,11 @@ test("test_carry_over", function()
     check(windowShown(c)["Whispers"], "the owner's window lost its Whispers")
     -- Chat picker off, Quick messages and Quick slots on: all four off, both cleared, the
     -- background Off.
-    c, PE, o = carried(nil, { c28Quick = 1, quickSlots = 1, chatDark = 40 })
+    c, PE, o = carried(nil, { c28Quick = 1, quickSlots = 1, chatDark = 40, c28Stuck = 1 })
     eq({ o.qmTalk == 1, o.qmWhispers == 1, o.c28Quick == 1, o.quickSlots == 1, o.chatDark, o.qmCarried },
         { false, false, false, false, nil, 1 })
+    eq(o.c28Stuck, nil, "c28Stuck kept")
+    eq(#c:callsTo("SetChatWindowAlpha"), 0, "the leftover chat background was written to the game at login")
     check(not PE:IsModuleEnabled("chat"), "picker off: the Quick Menu is on")
     eq(PE:IsModuleSavedOn("chat"), false)
     tapHub(c, PE)
@@ -3113,6 +3151,28 @@ test("test_piece_switched_in_a_fight_waits", function()
     check(windowShown(c)["Quick messages: to Say"], "the window was not drawn again after the fight")
     check(isReg("CHAT_MSG_WHISPER"), "no whisper events after the fight")
     c:assertClean()
+end)
+
+-- Review minor 2: after a failed start (or while stepped aside) the core would refuse to start
+-- the Quick Menu, so a piece tap that leaves the saved switch as it is does not call it (no
+-- misleading "switched on in the settings" line).
+test("test_piece_tap_after_a_failed_start_leaves_the_core_alone", function()
+    local c, PE = qmClient({})
+    PE:SetDebug(true)
+    PE.modules.chat.OnEnable = function() error("start broke", 0) end
+    setPiece(c, PE, "talk", true)
+    eq(PE:IsModuleSavedOn("chat"), true)
+    eq((PE:GetModuleState("chat")), "failed")
+    local function switchedLines()
+        local n = 0
+        for _, line in ipairs(debugLines(c, "chat")) do if line == "switched on in the settings" then n = n + 1 end end
+        return n
+    end
+    eq(switchedLines(), 1)
+    setPiece(c, PE, "quick", true)
+    setPiece(c, PE, "whispers", true)
+    eq(switchedLines(), 1, "a piece tap called the core again")
+    eq(PE.modules.chat.opts.c28Quick, 1)
 end)
 
 return { known = KNOWN_FAILURES }
