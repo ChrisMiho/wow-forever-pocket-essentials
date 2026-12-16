@@ -32,7 +32,15 @@ local ADDON_NAME, PE = ...
 local type, pcall, pairs, ipairs, tostring = type, pcall, pairs, ipairs, tostring
 local floor, max = math.floor, math.max
 
-local OUT_X, OUT_Y = 6, 3                 -- how far the panel reaches past the menu
+local OUT_X, OUT_Y = 6, 3                 -- how far the panel reaches past the menu's corners (no readable items)
+-- How far the panel reaches past the items: the game's own menu style inset (MenuStyle1Mixin:GetInset,
+-- Blizzard_Menu/Mainline/MenuTemplates.lua). The value is copied; the game's getter is never called.
+local INSET = { left = 8, top = 8, right = 8, bottom = 15 }
+-- Children of the menu that are not items: named fields of the menu frame, read with rawget.
+-- FrameGlow is the focus glow (Blizzard_Menu/Camelot/Menu.xml), a frame 18 wider on the left and 17 on the
+-- right than the menu itself; the jump hints and the scroll bar are drawn beside the items.
+local SKIP = { "footer", "FrameGlow", "LeftJumpHint", "RightJumpHint", "FocusJumpHint", "ScrollBar" }
+local MAX_ANCHORS = 6
 local FILL = { 0.05, 0.05, 0.05, 0.95 }
 local EDGE = { 0.52, 0.52, 0.57, 1 }
 local MAX_PANELS = 6
@@ -177,7 +185,7 @@ end
 
 -- The game draws the items inside a scroll box under the menu frame, and (with the
 -- Gamepad UI on) puts its "A Select / B Close" footer there too. So: the shown
--- children, except the footer; a child that has a scroll target stands for the
+-- children, except the footer, the focus glow, the jump hints and the scroll bar (SKIP); a child that has a scroll target stands for the
 -- children of that target. Fields are read with rawget; the one game getter that runs is GetScrollTarget
 -- (it only returns self.ScrollTarget), in pcall.
 -- Returns left, bottom, width, height of the union of what was readable, and how
@@ -185,6 +193,12 @@ end
 local function ItemsRect(menu)
     local footer = rawget(menu, "footer")
     local legend = type(footer) == "table" and rawget(footer, "inputLegend") or nil
+    local skip = {}
+    for _, name in ipairs(SKIP) do
+        local f = rawget(menu, name)
+        if f ~= nil then skip[f] = true end
+    end
+    if legend ~= nil then skip[legend] = true end
     local lo, bo, ro, to, n
     local function Add(frame)
         local l, b, w, h = RectOf(frame)
@@ -196,7 +210,7 @@ local function ItemsRect(menu)
         n = (n or 0) + 1
     end
     for _, child in ipairs(ShownChildren(menu)) do
-        if child ~= footer and child ~= legend then
+        if not skip[child] then
             local getTarget = rawget(child, "GetScrollTarget")
             local target
             if type(getTarget) == "function" then
@@ -221,7 +235,7 @@ local function Rect4(l, b, w, h)
     return Whole(l) .. "," .. Whole(b) .. " " .. Whole(w) .. " x " .. Whole(h)
 end
 
--- Pins the panel: around the items when they can be read, else to the menu's corners.
+-- Pins the panel: the items plus INSET when they can be read, else the menu's corners.
 -- Returns the text for the log (menu, items and panel rects, Gamepad UI state).
 local function Place(panel, menu)
     local ml, mb, mw, mh = RectOf(menu)
@@ -238,8 +252,9 @@ local function Place(panel, menu)
     local pl, pb, pw, ph
     if il and ml then
         -- Relative to the menu's bottom-left, so the panel stays in the menu's own scale.
-        local x1, y1 = il - ml - OUT_X, ib - mb - OUT_Y
-        local x2, y2 = il + iw - ml + OUT_X, ib + ih - mb + OUT_Y
+        -- The menu's own size is not used: it can be 0 wide a frame after it opens.
+        local x1, y1 = il - ml - INSET.left, ib - mb - INSET.bottom
+        local x2, y2 = il + iw - ml + INSET.right, ib + ih - mb + INSET.top
         panel:SetPoint("BOTTOMLEFT", menu, "BOTTOMLEFT", x1, y1)
         panel:SetPoint("TOPRIGHT", menu, "BOTTOMLEFT", x2, y2)
         pl, pb, pw, ph = ml + x1, mb + y1, x2 - x1, y2 - y1
@@ -253,6 +268,29 @@ local function Place(panel, menu)
         .. "; gamepad UI " .. YesNo(PE:GamepadUI())
 end
 
+-- The menu's anchors for the log: "N: POINT x,y; ..." (the game's frame, read only).
+local function AnchorText(menu)
+    if type(menu.GetNumPoints) ~= "function" or type(menu.GetPoint) ~= "function" then return "unread" end
+    local ok, n = pcall(menu.GetNumPoints, menu)
+    if not ok or not Plain(n) then return "unread" end
+    local parts = {}
+    for i = 1, math.min(n, MAX_ANCHORS) do
+        local ok2, point, _, _, x, y = pcall(menu.GetPoint, menu, i)
+        if not ok2 then return n .. ": unread" end
+        parts[#parts + 1] = PE.Plain(point) .. " " .. Whole(x) .. "," .. Whole(y)
+    end
+    return n .. ": " .. table.concat(parts, "; ")
+end
+
+-- Whether the menu has a background of its own, for the log. The style the game sets draws it as
+-- the first texture attached to the menu (Compositor.lua attachments); read as plain fields.
+local function OwnBackgroundText(menu)
+    local list = rawget(menu, "attachments")
+    if type(list) ~= "table" then return "own background unknown" end
+    local first = list[1]
+    return "own background " .. YesNo(first ~= nil) .. ", shown " .. YesNo(ShownFrame(first))
+end
+
 -- One look on the next frame: the game positions the menu after it shows it.
 local function Remeasure(menu, panel, first)
     if panel.peMenu ~= menu or byMenu[menu] ~= panel then return end
@@ -260,6 +298,16 @@ local function Remeasure(menu, panel, first)
     local text = Place(panel, menu)
     if PE.debugOn and (first == nil or text ~= first) and shownCount <= MAX_LINES then
         Say("re-measured: " .. text)
+    end
+    if PE.debugOn and shownCount <= MAX_LINES then
+        local _, _, mw, mh = RectOf(menu)
+        if mw and (mw <= 0 or mh <= 0) then
+            Say("collapsed " .. Whole(mw) .. " x " .. Whole(mh))
+        elseif mw then
+            Say("healthy")
+        end
+        Say("anchors " .. AnchorText(menu))
+        Say(OwnBackgroundText(menu))
     end
 end
 

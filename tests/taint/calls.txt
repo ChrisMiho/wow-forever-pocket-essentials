@@ -172,6 +172,7 @@ GetName	probe/PocketProbe/Trials.lua	engine	Frame widget method, called by name 
 GetNumPoints	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags and the bag's item buttons and bag pictures (read only)
 GetNumPoints	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on the game's bar anchors, BottomCenteredAnchor.Bar, the shoulder textures, TargetFrame.totFrame and GamepadPersistentInputLegend (read only)
 GetNumPoints	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Num on MinimapCluster.MinimapContainer (a plain Frame) and its PlayerCoords (MinimapPlayerCoordsMixin has no GetNumPoints; the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:371); read only
+GetNumPoints	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame (the game calls menuFrame:GetNumPoints itself, Blizzard_Menu/Menu.lua:1652-1654; the Lua one is the restricted environment's frame handle); read only, in pcall, for the debug log
 GetNumPoints	probe/PocketProbe/Trials.lua	engine	widget method on the game's bar anchors (plain Frames); read only
 GetOpenMenu	addons/PocketEssentials/MenuBackground.lua	clean	Blizzard_Menu/Menu.lua:2667 MenuManagerProxyMixin:GetOpenMenu > MenuManagerMixin:GetOpenMenu (:1995, self.menus:GetValue(1), SecureTypes.lua:109 a rawget) and menu:ToProxy() (ProxyUtil.lua:76, returns tbl.proxy); no write
 GetParent	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags (read only)
@@ -186,6 +187,7 @@ GetPinFrameLevelsManager	addons/PocketEssentials/QuestIcons.lua	clean	Blizzard_M
 GetPoint	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags and the bag's item buttons and bag pictures (read only)
 GetPoint	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on the game's bar anchors, BottomCenteredAnchor.Bar, the shoulder textures, TargetFrame.totFrame and GamepadPersistentInputLegend (read only)
 GetPoint	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.MinimapContainer (a plain Frame) and its PlayerCoords (MinimapPlayerCoordsMixin has no GetPoint; the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:375); read only
+GetPoint	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame (the game calls menuFrame:GetPoint itself, Blizzard_Menu/Menu.lua:1652-1654; the Lua one is the restricted environment's frame handle); read only, in pcall, for the debug log
 GetPoint	probe/PocketProbe/Trials.lua	engine	widget method on the bag frame and the game's bar anchors (read only)
 GetPortrait	addons/PocketEssentials/Hub.lua	clean	Blizzard_SharedXML/PortraitFrame.lua:34 returns self.PortraitContainer.portrait; no write
 GetRealmName	addons/PocketEssentials/ControllerLayout.lua	engine	the C global GetRealmName (the Lua functions of this name are TransferRealmEditboxMixin methods of the login screen)
@@ -256,7 +258,7 @@ IsShown	addons/PocketEssentials/FaceBars.lua	engine	widget method on the game's 
 IsShown	addons/PocketEssentials/GameOptions.lua	engine	widget method on SettingsPanel, GameMenuFrame and EditModeManagerFrame (SettingsPanelMixin, GameMenuFrameMixin, EditModeManagerFrameMixin and their templates have no Lua IsShown), as Blizzard_SettingsPanel.lua:41 reads it; read only
 IsShown	addons/PocketEssentials/Hub.lua	engine	widget method on WorldMapFrame and its portrait texture (read only)
 IsShown	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.ZoneTextButton, TimeManagerClockButton, PlayerCoords and, for the debug log, the pieces the game hangs on the map (see GetBottom); none has a Lua IsShown; read only
-IsShown	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's open menu frame (MenuProxyMixin has no IsShown); read only
+IsShown	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's open menu frame, and on the first texture the game attached to it (MenuProxyMixin has no IsShown); read only
 IsShown	addons/PocketEssentials/QuestIcons.lua	engine	widget method on our own frames and on WorldMapFrame (read only)
 IsShown	addons/PocketEssentials/QuestTimer.lua	engine	widget method on ObjectiveTrackerFrame (none of its mixins has a Lua IsShown); read only
 IsShown	addons/PocketEssentials/Vendor.lua	engine	widget method on MerchantFrame and TradeFrame (read only)
