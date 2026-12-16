@@ -32,7 +32,7 @@
 ## Global Constraints
 
 **Owner decisions**
-- **Licence:** **GPL-3.0** for our code. `Icons/MIT.txt` (pfQuest, Shagu) stays as it is.
+- **Licence:** **GPL-3.0** for our code. (The three icons this once credited were replaced by our own art in 0.28.0.)
 - **Prepare only, no upload.** No task creates the CurseForge project, uploads a file, adds `.pkgmeta`, or adds a CurseForge GitHub Action.
 - **Framing:** the project exists **to help anyone playing WoW Forever on a handheld**. Dev notes may say the reference test device is a Retroid Pocket 6 running Droid Deck.
   - No faction mentions.
@@ -82,7 +82,7 @@
 - Branch `release-prep` from `build-v1`.
 - The plugin lives in a new sibling repo `../wow-addon-skills`. 🛑 before `gh repo create` or any push.
 
-**Credits:** **QuestieDB and the Questie team** (GPL-3.0, <https://github.com/Questie/QuestieDB>, <https://www.curseforge.com/wow/addons/questiedb>); **pfQuest by Shagu** (icons, MIT); LibDeflate credited in `tests/lib/` only.
+**Credits:** **QuestieDB and the Questie team** (GPL-3.0, <https://github.com/Questie/QuestieDB>, <https://www.curseforge.com/wow/addons/questiedb>); LibDeflate credited in `tests/lib/` only.
 
 ## Review Focus
 
@@ -323,12 +323,12 @@ Expected: FileNotFoundError.
   9. For developers: `scripts/check.sh`, `scripts/test.sh`, `scripts/build.sh`, and the spec-driven workflow.
   10. Project docs table.
   11. Feedback: GitHub issues.
-  12. Credits & thanks: the Questie team, thanked for making the quest database available for other addons to build on, with both links; Shagu for the icons.
+  12. Credits & thanks: the Questie team, thanked for making the quest database available for other addons to build on, with both links.
   13. Licence: GPL-3.0.
 - [ ] **Step 3: Verify.** Run:
 ```bash
 grep -q 'In progress: version 0.0.1 is written but has not run on a device yet' README.md \
- && grep -q QuestDots README.md && grep -q Questie README.md && grep -q Shagu README.md \
+ && grep -q QuestDots README.md && grep -q Questie README.md \
  && ! grep -n -i -E '\bthe owner\b|horde' README.md && echo PASS
 ```
 Then rerun the full Task 7 check. Expected: `PASS` both times.

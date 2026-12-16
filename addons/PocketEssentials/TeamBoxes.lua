@@ -363,10 +363,90 @@ local function UpdateLife(b)
     UpdateHealth(b)
 end
 
+---------------------------------------------------------------------------
+-- 0.28.0 (spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md section 5, row rangeFade "Fade
+-- teammates out of range"): a box of a teammate out of range is drawn at alpha 0.5, as the game's
+-- own party frames do. UNIT_IN_RANGE_UPDATE is held only while the row is On. A hidden answer goes
+-- to SetAlphaFromBoolean as it came and is never compared.
+---------------------------------------------------------------------------
+
+local FAR_ALPHA = 0.5
+local RANGE_EVENT = "UNIT_IN_RANGE_UPDATE"
+local rangeHeld = false -- the event is registered
+
+local function RangeRowOn()
+    local db = PE.db
+    local o = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout or nil
+    return type(o) == "table" and o.rangeFade == 1
+end
+
+-- One box's alpha from the game's answer. Plain answers: out of range (and checked) is 0.5, else 1;
+-- said once per change. A hidden answer: the game picks (SetAlphaFromBoolean).
+local function CheckRange(b)
+    if not (active and RangeRowOn()) then return end
+    local ok, inRange, checked = Call("UnitInRange", UnitInRange, b.unit)
+    if not ok then
+        b.far = nil
+        Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", 1)
+        return
+    end
+    -- A hidden in-range answer with a plain "not checked" (the game cannot range-check this
+    -- teammate): never faded, the same as with plain answers.
+    if IsSecret(inRange) and not IsSecret(checked) and checked ~= true then
+        b.far = nil
+        Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", 1)
+        return
+    end
+    if IsSecret(inRange) or IsSecret(checked) then
+        Once("range answer hidden: the game fades the box")
+        b.far = nil
+        if not Widget("Frame:SetAlphaFromBoolean (a teammate's box)", b.frame, "SetAlphaFromBoolean", inRange, 1, FAR_ALPHA) then
+            Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", 1)
+        end
+        return
+    end
+    local far = checked == true and inRange == false
+    Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", far and FAR_ALPHA or 1)
+    if b.far ~= far then
+        if far or b.far ~= nil then Note(b.unit .. (far and " out of range" or " back in range")) end
+        b.far = far
+    end
+end
+
+local function CheckAllRanges()
+    for _, b in ipairs(boxes) do
+        if b.shown then CheckRange(b) end
+    end
+end
+
+-- The event is held while the row is On and the boxes run; every box back to 1 otherwise.
+local function RangeSync()
+    local want = active and RangeRowOn()
+    if want and not rangeHeld then
+        local ok, err = pcall(listener.RegisterUnitEvent, listener, RANGE_EVENT, unpack(UNITS))
+        if not ok then
+            Once("the event " .. RANGE_EVENT .. " could not be registered: " .. tostring(err))
+            return
+        end
+        rangeHeld = true
+        Note("range fade on")
+        CheckAllRanges()
+    elseif not want and rangeHeld then
+        pcall(listener.UnregisterEvent, listener, RANGE_EVENT)
+        rangeHeld = false
+        Note("range fade off")
+        for _, b in ipairs(boxes) do
+            b.far = nil
+            Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", 1)
+        end
+    end
+end
+
 local function ReadBox(b)
     UpdateName(b)
     UpdateLife(b)
     UpdatePower(b, true)
+    CheckRange(b)
 end
 
 -- true or false; nil when the game's answer cannot be used (the box then stays as it is).
@@ -442,6 +522,16 @@ local function OnEvent(_, event, unit)
         PartyGuard() -- the party frames' guard follows the boxes that show
         return
     end
+    if event == RANGE_EVENT then
+        -- A hidden unit: every shown box is checked again.
+        local b = (not IsSecret(unit) and type(unit) == "string") and boxes[INDEX[unit] or 0] or nil
+        if b then
+            if b.shown then CheckRange(b) end
+        else
+            CheckAllRanges()
+        end
+        return
+    end
     if IsSecret(unit) or type(unit) ~= "string" then return end
     local b = boxes[INDEX[unit] or 0]
     if not (b and b.shown) then return end
@@ -472,9 +562,11 @@ end
 StopNow = function(why)
     if not active then return end
     active = false
+    rangeHeld = false
     if listener then listener:UnregisterAllEvents() end
     for _, b in ipairs(boxes) do
-        b.shown, b.state = nil, nil
+        b.shown, b.state, b.far = nil, nil, nil
+        if b.frame.SetAlpha then pcall(b.frame.SetAlpha, b.frame, 1) end
         b.frame:Hide()
     end
     if holder then holder:Hide() end
@@ -509,6 +601,7 @@ local function StartNow()
     holder:Show()
     Note("on")
     RefreshAll()
+    RangeSync()
 end
 
 -- The public functions are set by string key, as in SlimBars.lua ("Start" and "Stop" are also
@@ -521,6 +614,11 @@ end
 Team["Stop"] = function()
     started = false
     StopNow("stopped")
+end
+
+-- 0.28.0 (row rangeFade): the row changed. Out of a fight or in one: our own frames only.
+Team["RangeFade"] = function()
+    PE:Safe(KEY, RangeSync)
 end
 
 Team["Shown"] = function()

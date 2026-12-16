@@ -193,8 +193,8 @@ Said by the owner on 2026-11-17:
   chat buttons" is on, and every chat window gets the size.
 - **Bags: the game's one big bag box stays.** The complaint was that the
   pictures of the equipped bags are drawn inside the item grid, in a
-  diagonal, and look like loose bags. They go to one row at the top, "like
-  Bagnon". No bag window of our own.
+  diagonal, and look like loose bags. They go to one row at the top. No bag
+  window of our own.
 
 Made without the owner:
 - "D-pad to Sort" and "Bag icons" are choices inside "Bag sorter", and both
@@ -376,7 +376,7 @@ instruction ("without asking questions, apply polish"). Spec
   controller button can be mapped to in the game's key bindings, which needs
   no Blizzard table at all; (c) keep the round button, whose hold-to-open
   already works. Recommendation: (b) first, because it is the safe one.
-- **Icons for quests not yet picked up** (like Questie's "!"). Dropped by the
+- **Icons for quests not yet picked up** (a "!" where a quest can be picked up). Dropped by the
   owner on 2026-11-15 to keep the addon focused on accepted quests. The hard
   part would have been correctness (quest chains, reputation and profession
   quests), not speed.
@@ -390,11 +390,11 @@ instruction ("without asking questions, apply polish"). Spec
 - **"Hide Blizzard's numbered quest pins"** (an option in the old QuestDots).
   Removed: the game's controller map cursor would still react to the hidden
   pins.
-- **Improved Forever** (another addon bundle). Considered and dropped: too
+- **Another addon bundle for Forever.** Considered and dropped: too
   heavy and not verifiable for this build. **Revisit later**: the maintainer liked
   its radial wheels and its L3 bag sort (the L3 sort idea is in our bags
   feature already).
-- Full Questie, TomTom, Bagnon, BetterBags and ForeverLazy were also
+- Other full quest, waypoint, bag and automation addons were also
   considered and rejected (too heavy, unverifiable build, or no licence).
   The only third-party addon in the bundle is QuestieDB.
 

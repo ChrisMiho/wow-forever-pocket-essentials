@@ -71,7 +71,7 @@ local function list(s) local t = {} for w in s:gmatch("%S+") do t[#t + 1] = w en
 local M_OBJECT = list("GetParent IsForbidden")
 local M_SCRIPT_REGION = list([[Show Hide SetShown IsShown IsVisible GetWidth GetHeight GetCenter GetTop
     GetBottom GetLeft GetRight EnableMouse EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
-    SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints]])
+    SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints GetRect]])
 local M_REGION = list("GetAlpha SetAlpha SetAlphaFromBoolean SetVertexColorFromBoolean GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
 local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures SetSpriteSheetCell")
 local M_LINE = list("SetColorTexture SetTexture SetStartPoint SetEndPoint SetThickness")
@@ -79,7 +79,7 @@ local M_FONT_INSTANCE = list("SetFont GetFont SetFontObject SetTextColor SetShad
 local M_FONTSTRING = list("SetText SetFormattedText GetText SetWordWrap SetMaxLines GetStringHeight GetUnboundedStringWidth SetRotation")
 local M_FRAME = list([[GetAlpha SetAlpha SetAlphaFromBoolean GetScale SetScale GetEffectiveScale CreateTexture CreateMaskTexture CreateFontString CreateLine
     CreateAnimationGroup RegisterEvent UnregisterEvent UnregisterAllEvents IsEventRegistered SetFrameStrata
-    GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetHitRectInsets Raise RegisterUnitEvent]])
+    GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetHitRectInsets Raise RegisterUnitEvent GetChildren]])
 local M_BUTTON = list("RegisterForClicks IsEnabled SetText GetText GetAttribute")
 local M_SCROLLFRAME = list("SetScrollChild SetVerticalScroll")
 local M_EDITBOX = list("SetText GetText IsEnabled SetFont GetFont SetFontObject SetTextColor")
@@ -114,14 +114,16 @@ local TYPE_METHODS = {
     ScrollingMessageFrame = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_MESSAGEFRAME),
     Minimap = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_MINIMAP),
     Cooldown = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_COOLDOWN),
+    AuraContainer = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME),
     StatusBar = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_STATUSBAR),
     AnimationGroup = M_ANIMGROUP,
     Alpha = M_ANIM,
     Font = M_FONT,
 }
 local IS_FRAME = { Frame = true, Button = true, ScrollFrame = true, EditBox = true, ScrollingMessageFrame = true, Minimap = true,
-    Cooldown = true, StatusBar = true }
-local CREATABLE = { Frame = true, Button = true, ScrollFrame = true, Cooldown = true, StatusBar = true } -- what CreateFrame accepts here
+    Cooldown = true, StatusBar = true, AuraContainer = true }
+local CREATABLE = { Frame = true, Button = true, ScrollFrame = true, Cooldown = true, StatusBar = true,
+    AuraContainer = true } -- what CreateFrame accepts here
 
 local FRAME_SCRIPTS = list([[OnEvent OnUpdate OnShow OnHide OnMouseDown OnMouseUp OnMouseWheel OnEnter OnLeave
     OnSizeChanged OnLoad OnAttributeChanged OnDragStart OnDragStop OnReceiveDrag OnKeyDown OnKeyUp
@@ -135,6 +137,7 @@ local SCRIPTS = {
     Minimap = FRAME_SCRIPTS,
     Cooldown = concat(FRAME_SCRIPTS, list("OnCooldownDone")),
     StatusBar = FRAME_SCRIPTS,
+    AuraContainer = FRAME_SCRIPTS,
     AnimationGroup = list("OnPlay OnFinished OnStop OnLoop OnPause OnUpdate"),
     Alpha = list("OnPlay OnFinished OnStop OnLoop OnPause OnUpdate"),
     Texture = {}, MaskTexture = {}, Line = {}, FontString = {},
@@ -177,6 +180,23 @@ function Client.new(opts)
     opts = opts or {}
     local root = assert(opts.root, "fakeclient: opts.root (the repo root) is required")
     local snap = ReadSnapshot(root)
+    -- 0.28.0: names the round's modules will call, which the audit (scripts/audit-api.sh) lists only
+    -- once the addon uses them. The stand-ins below are built from Blizzard's forever source (the
+    -- spec cites each file); once the audit lists a name this line changes nothing for it.
+    for kind, names in pairs({
+        global = [[UnitInRange UnitXP UnitXPMax GetQuestLogRewardXP SendChatMessage AuraUtil AuraContainerSortMethod
+            AnchorUtil GamepadMode issecurevariable GetCurrentKeyBoardFocus
+            AuraContainerSortDirection UIErrorsFrame LE_PARTY_CATEGORY_INSTANCE C_NamePlate C_Secrets C_CurveUtil
+            GetBattlefieldStatus GetMaxBattlefieldID GetBattlefieldPortExpiration StatusTrackingBarInfo]],
+        namespace = [[C_NamePlate.GetNamePlateForUnit C_NamePlate.GetNamePlates C_QuestLog.UnitIsRelatedToActiveQuest
+            C_QuestLog.ReadyForTurnIn C_Secrets.ShouldUnitIdentityBeSecret C_ChatInfo.SendChatMessage
+            C_CurveUtil.CreateColorCurve C_CurveUtil.CreateCurve]],
+        event = [[NAME_PLATE_UNIT_ADDED NAME_PLATE_UNIT_REMOVED PARTY_INVITE_REQUEST UPDATE_BATTLEFIELD_STATUS
+            UI_ERROR_MESSAGE UNIT_QUEST_LOG_CHANGED PARTY_INVITE_CANCEL PLAYER_XP_UPDATE]], -- UNIT_QUEST_LOG_CHANGED: UnitDocumentation.lua:4565
+        method = [[GetChatType]],
+    }) do
+        for name in names:gmatch("%S+") do snap[kind][name] = true end
+    end
     local c = setmetatable({}, Client)
     c.root = root
     c.opts = opts
@@ -222,10 +242,21 @@ function Client.new(opts)
         totems = {},
         totemsHidden = false,
         group = "none",             -- "none" | "party" | "raid"
+        instanceGroup = false,      -- 0.28.0: IsInGroup / IsInRaid with LE_PARTY_CATEGORY_INSTANCE answer true
         channels = {},               -- { { id = 1, name = "General", disabled = false }, ... }
         guild = nil,                 -- guild name, or nil
         player = { map = nil, x = 0, y = 0, facing = 0 },   -- map nil: no position (loading screen)
         maps = {},                   -- [uiMapID] = { name =, width =, height = } (yards)
+        -- 0.28.0 stand-ins (read where each is built): nameplates[unit] = the plate (c:addNameplate);
+        -- questMobs[unit] = true when C_QuestLog.UnitIsRelatedToActiveQuest says so; plateIdentitySecret[unit]
+        -- = true when C_Secrets.ShouldUnitIdentityBeSecret says so; inRange[unit] = false when
+        -- UnitInRange says no (true by default); xp = { cur, max }; rewardXP[questID];
+        -- readyForTurnIn[questID] = true.
+        nameplates = {}, questMobs = {}, plateIdentitySecret = {}, inRange = {}, xp = { cur = 0, max = 1000 },
+        rewardXP = {}, readyForTurnIn = {}, battlefields = {},
+        -- true: this client has the AuraContainer frame type and CustomAuraContainerTemplate (off by default,
+        -- as the probe's tests expect the plain client to refuse them)
+        auraContainer = false,
         questLog = { quests = {}, focus = nil, watched = {} }, -- quests: { { id, title, complete, objectives, header } }
         -- 0.25.0 (row b25Quests): the running quest timers, seconds left each; C_QuestLog.GetQuestTimers
         -- answers them as the game's QuestTimerInfo { questID = 900 + place, questTimer = seconds }
@@ -600,6 +631,16 @@ function Client.new(opts)
         local _, r = Rect(self)
         return r and r / EffScale(self) or nil
     end
+    -- SimpleScriptRegionAPIDocumentation.lua:193: left, bottom, width, height; nothing when unanchored.
+    function METHODS:GetRect()
+        local l, b = METHODS.GetLeft(self), METHODS.GetBottom(self)
+        if not l then return end
+        return l, b, METHODS.GetWidth(self), METHODS.GetHeight(self)
+    end
+    -- SimpleFrameAPIDocumentation.lua:323: the frame's child frames, in creation order.
+    function METHODS:GetChildren()
+        return unpack(St(self).children)
+    end
     function METHODS:EnableMouse(v) St(self).mouse = v and true or false end
     function METHODS:EnableMouseWheel(v) St(self).wheel = v and true or false end
     function METHODS:SetMouseMotionEnabled(v) St(self).motion = v and true or false end
@@ -663,6 +704,8 @@ function Client.new(opts)
         local st = St(self)
         rel = ResolveRegion(rel) or st.parent or UIParent
         if rel == self then error("SetAllPoints(): Cannot anchor to itself", 2) end
+        -- 0.28.0: world.fillAnchorRefused: the game takes no anchor to a status bar's fill texture.
+        if world.fillAnchorRefused and rel and W[rel] and W[rel].isBarTex then error("SetAllPoints(): refused", 2) end
         st.points = {
             { point = "TOPLEFT", rel = rel, relPoint = "TOPLEFT", x = 0, y = 0 },
             { point = "BOTTOMRIGHT", rel = rel, relPoint = "BOTTOMRIGHT", x = 0, y = 0 },
@@ -684,9 +727,15 @@ function Client.new(opts)
 
     -- Region / Frame shared
     function METHODS:GetAlpha() return St(self).alpha end
+    -- 0.28.0 (SimpleRegionAPIDocumentation.lua:123-126, AllowedWhenTainted): a hidden number is taken
+    -- as it came; the alpha is what it stands for and st.alphaSecret says it was hidden.
     function METHODS:SetAlpha(a)
-        CheckNumber(a, "SetAlpha()")
-        St(self).alpha = max(0, min(1, a))
+        local secret = a ~= nil and world.secrets[a] == true
+        local real = secret and c.secretValue[a] or a
+        CheckNumber(real, "SetAlpha()")
+        local st = St(self)
+        st.alpha = max(0, min(1, real))
+        st.alphaSecret = secret or nil
     end
     -- 0.24.0, SimpleRegionAPIDocumentation.lua:134-145, SimpleFrameAPIDocumentation.lua:1145-1156:
     -- (value, alphaIfTrue, alphaIfFalse); takes a secret value from an addon (AllowedWhenTainted).
@@ -700,6 +749,7 @@ function Client.new(opts)
         if secret then real = c.secretValue[value] end
         if type(real) ~= "boolean" then error("SetAlphaFromBoolean(): boolean expected", 2) end
         local st = St(self)
+        st.alphaSecret = nil
         st.alphaBool = { value = value, secret = secret, ifTrue = ifTrue, ifFalse = ifFalse }
         st.alphaBoolCalls = (st.alphaBoolCalls or 0) + 1
         st.alpha = real and (ifTrue or 1) or (ifFalse or 0)
@@ -1176,7 +1226,10 @@ function Client.new(opts)
     -- SimpleStatusBarAPIDocumentation.lua:136-147: the bar's own fill texture (made at the first ask).
     function METHODS:GetStatusBarTexture()
         local st = St(self)
-        if not st.barTex then st.barTex = CreateWidget("Texture", nil, self, { layer = "ARTWORK", level = 3 }) end
+        if not st.barTex then
+            st.barTex = CreateWidget("Texture", nil, self, { layer = "ARTWORK", level = 3 })
+            W[st.barTex].isBarTex = true
+        end
         return st.barTex
     end
 
@@ -2129,11 +2182,12 @@ function Client.new(opts)
     end
     -- More pieces the Controller layout places (sizes read by the probe's layout.sizes).
     for _, f in ipairs({ { "BuffFrame", 260, 80 }, { "DebuffFrame", 260, 40 }, { "ObjectiveTrackerFrame", 250, 400 },
-        { "MainStatusTrackingBarContainer", 800, 12 }, { "GamepadPetActionFlyout", 160, 160 } }) do
+        { "MainStatusTrackingBarContainer", 800, 12 }, { "SecondaryStatusTrackingBarContainer", 800, 12 },
+        { "GamepadPetActionFlyout", 160, 160 } }) do
         local frame = Blizz("Frame", f[1], UIParent)
         frame:SetSize(f[2], f[3])
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-        if f[1] == "GamepadPetActionFlyout" or f[1] == "MainStatusTrackingBarContainer" then W[frame].shown = false end
+        if f[1] == "GamepadPetActionFlyout" or f[1]:find("StatusTrackingBarContainer", 1, true) then W[frame].shown = false end
     end
     -- 0.25.0 (row b25Quests): the game's quest list, an Edit Mode system (Blizzard_ObjectiveTracker.xml:3).
     --   * Show and Hide are logged as "ObjectiveTrackerFrame:Show" / ":Hide"; one from the addon in a
@@ -2265,6 +2319,8 @@ function Client.new(opts)
     BlizzMethod(editBox, "SetChannelTarget", function(_, t) Log("ChatFrame1EditBox:SetChannelTarget", t) box.channelTarget = t end)
     BlizzMethod(editBox, "SetTellTarget", function(_, t) Log("ChatFrame1EditBox:SetTellTarget", t) box.tellTarget = t end)
     BlizzMethod(editBox, "UpdateHeader", function() Log("ChatFrame1EditBox:UpdateHeader") end)
+    -- GetChatType reads the chatType attribute (ChatFrameEditBox.lua:14-16); here the box table.
+    BlizzMethod(editBox, "GetChatType", function() return box.chatType end)
     c.chatFrame, c.editBox = chatFrame, editBox
 
     -- Chat windows ChatFrame1 .. NUM_CHAT_WINDOWS (Constants.ChatFrameConstants.MaxChatWindows = 10,
@@ -2312,11 +2368,14 @@ function Client.new(opts)
         Log("FCF_SetWindowAlpha", frame, alpha, doNotSave)
         local id = frame:GetID()
         for _, value in ipairs(CHAT_TEXTURES) do env["ChatFrame" .. id .. value]:SetAlpha(alpha) end
-        if not doNotSave then
-            Log("SetChatWindowAlpha", id, alpha)
-            c.chatAlphas[id] = alpha
-        end
+        if not doNotSave then env.SetChatWindowAlpha(id, alpha) end
         rawset(frame, "oldAlpha", alpha or 0.25)
+    end)
+    -- SetChatWindowAlpha(id, alpha): the game's saver for a window's see-through (C side, called at
+    -- FloatingChatFrame.lua:1059); the stand-in records it.
+    rawset(env, "SetChatWindowAlpha", function(id, alpha)
+        Log("SetChatWindowAlpha", id, alpha)
+        c.chatAlphas[id] = alpha
     end)
     -- GetChatWindowInfo(id): the window's saved settings, the see-through sixth
     -- (FloatingChatFrame.lua:461, read by FloatingChatFrame_Update at 488). Here the
@@ -2347,7 +2406,7 @@ function Client.new(opts)
     rawset(env, "BAG_COMMAND_CONVERT_TO_COMBINED", "Convert to Combined Bag")
     rawset(env, "ENABLE_GAMEPAD_UI", "Enable Gamepad UI")
     rawset(env, "GAMEPAD_LABEL", "Gamepad")
-    rawset(env, "SOUNDKIT", { UI_BAG_SORTING_01 = 43937 }) -- SoundKitConstants.lua:152
+    rawset(env, "SOUNDKIT", { UI_BAG_SORTING_01 = 43937, READY_CHECK = 8960 }) -- SoundKitConstants.lua:152, :85
     rawset(env, "GAMEPAD_FACE_BOTTOM", "PAD1")              -- GamepadConstants.lua:8
     -- Blizzard_GamepadSmartNavigation/Utility.lua:6. That addon is only loaded with the
     -- Gamepad UI, so the table (and the two setters further down) exist only then.
@@ -2383,6 +2442,7 @@ function Client.new(opts)
     rawset(env, "Constants", Gated("Constants", CONSTANTS))
     local Enum = {
         ItemQuality = { Poor = 0, Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Artifact = 6, Heirloom = 7 },
+        LuaCurveType = { Linear = 0, Cosine = 1, Constant = 2 }, -- 0.28.0 (CurveConstants.lua:10)
         BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8,
             ClassJunk = 16, ClassQuestItems = 32, ExcludeJunkSell = 64, ClassReagents = 128 },
         -- CooldownViewerConstantsDocumentation / CooldownViewerDocumentation: the four categories.
@@ -2395,7 +2455,9 @@ function Client.new(opts)
         -- indices Controller layout writes.
         EditModeSystem = { ActionBar = 0, CastBar = 1, Minimap = 2, UnitFrame = 3, AuraFrame = 6, ChatFrame = 8,
             HudTooltip = 11, ObjectiveTracker = 12, StatusTrackingBar = 15, CooldownViewer = 20, SwingTimer = 29,
-            GamepadMainActionBar = 30 },
+            GamepadMainActionBar = 30, LossOfControl = 28 },
+        -- 0.28.0 (smallStun): EditModeManagerConstantsDocumentation.lua:525-532.
+        EditModeLossOfControlSetting = { Size = 0 },
         -- 0.22.0: the game's timers (EditModeManagerConstantsDocumentation.lua:377-409).
         EditModeCooldownViewerSetting = { Orientation = 0, IconLimit = 1, IconDirection = 2, IconSize = 3, IconPadding = 4,
             Opacity = 5, VisibleSetting = 6, BarContent = 7, HideWhenInactive = 8, ShowTimer = 9, ShowTooltips = 10,
@@ -2477,6 +2539,9 @@ function Client.new(opts)
             { system = 3, systemIndex = 5, isInDefaultPosition = true,
               settings = { { setting = 13, value = 0 }, { setting = 11, value = 0 }, { setting = 10, value = 0 } },
               anchorInfo = { point = "TOPLEFT", relativeTo = "CompactRaidFrameManager", relativePoint = "TOPRIGHT", offsetX = 30, offsetY = -150 } },
+            -- 0.28.0 (smallStun): the stun alert, Size 5 = 100% (Mainline/EditModePresetLayouts.lua:1028-1030, 1259)
+            { system = 28, isInDefaultPosition = true, settings = { { setting = 0, value = 5 } },
+              anchorInfo = { point = "TOP", relativeTo = "UIParent", relativePoint = "TOP", offsetX = 0, offsetY = -200 } },
             -- 0.22.0: the game's four timer pieces, as the preset has them (Mainline/EditModePresetLayouts.lua:780-870;
             -- settings: IconSize 3, IconLimit 1, IconPadding 4, BarWidthScale 11, Orientation 0)
             { system = 20, systemIndex = 1, isInDefaultPosition = true,
@@ -2500,12 +2565,57 @@ function Client.new(opts)
 
     -- ChatFrameUtil (Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua): the
     -- classic chat style always picks DEFAULT_CHAT_FRAME.editBox.
+    -- 0.28.0: with the Gamepad UI on, the box's show and focus put the chat frame in the
+    -- controller's list of shown frames (FloatingChatFrame.lua:137-147 SetGamepadFocus /
+    -- ClearGamepadFocus -> FrameControlsManager.lua:405-410 FrameShown, :484-492 FrameHidden) and
+    -- show its footer (FocusGamepad / UnfocusGamepad, :190-205; PromptedBindingFooter.lua:366-388
+    -- keeps isShown). world.chatStuck stands for a FrameHidden the game refused: the frame stays
+    -- listed and the footer up. The box's OnShow / OnHide / focus scripts announce themselves on the
+    -- EventRegistry (ChatFrameEditBox.lua:389, 394, 407, 415), and the keyboard focus follows the box
+    -- (GetCurrentKeyBoardFocus, EventImplementation.lua:119).
+    local shownFrames = {}
+    c.shownFrames = shownFrames
+    local footer = { isShown = false }
+    rawset(chatFrame, "footer", footer)
+    if snap.global.GamepadMode then
+        rawset(env, "GamepadMode", { FrameControlsManager = { shownFrames = shownFrames } })
+    end
+    local keyboardFocus
+    if snap.global.GetCurrentKeyBoardFocus then
+        rawset(env, "GetCurrentKeyBoardFocus", function() return keyboardFocus end)
+    end
+    -- issecurevariable(name) (engine global; no use in the forever source): world.tainted[name] set
+    -- means the variable was last written by addon code.
+    if snap.global.issecurevariable then
+        rawset(env, "issecurevariable", function(t, name)
+            if name == nil then name = t end
+            if type(name) ~= "string" then error("Usage: issecurevariable([table,] \"variable\")", 2) end
+            local by = (world.tainted or {})[name]
+            if by then return false, by end
+            return true, nil
+        end)
+    end
     local activeBox
+    local function Announce(event)
+        if c.triggerRegistry then c:triggerRegistry(event, editBox) end
+    end
     local function OpenChat(text, frame)
         Log("ChatFrameUtil.OpenChat", text, frame)
+        local was = W[editBox].shown
         activeBox = editBox
         SetShownState(editBox, true)
         box.text = text
+        if not was then
+            Announce("ChatFrame.OnEditBoxShow")
+            keyboardFocus = editBox
+            Announce("ChatFrame.OnEditBoxFocusGained")
+            if world.gamepadUI then
+                local listed = false
+                for _, f in ipairs(shownFrames) do if f == chatFrame then listed = true end end
+                if not listed then shownFrames[#shownFrames + 1] = chatFrame end
+                footer.isShown = true
+            end
+        end
         return editBox
     end
     rawset(env, "ChatFrameUtil", {
@@ -2520,8 +2630,28 @@ function Client.new(opts)
         ResolveChannelName = function(name) return name end,                -- line 987
     })
     c.closeChat = function()
+        local was = W[editBox].shown
         activeBox = nil
+        if was then
+            keyboardFocus = nil
+            Announce("ChatFrame.OnEditBoxFocusLost")
+            if world.gamepadUI and not world.chatStuck then
+                for i = #shownFrames, 1, -1 do
+                    if shownFrames[i] == chatFrame then table.remove(shownFrames, i) end
+                end
+                footer.isShown = false
+            end
+        end
         SetShownState(editBox, false)
+        if was then Announce("ChatFrame.OnEditBoxHide") end
+    end
+    -- The player sends what is typed: OnPreSendText announces (ChatFrameEditBox.lua:297, 554-558),
+    -- the message goes out with the box's type, and the box closes.
+    c.sendChat = function(_, text)
+        box.text = text
+        Announce("ChatFrame.OnEditBoxPreSendText")
+        c.sent[#c.sent + 1] = { text = text, chatType = box.chatType }
+        c.closeChat()
     end
 
     -----------------------------------------------------------------------
@@ -2590,6 +2720,19 @@ function Client.new(opts)
         if o.root ~= false then world.openMenu = menu end
         if not o.silent then c:triggerRegistry("MenuProxy.OnShow", menu) end
         return menu
+    end
+    -- One item button inside a menu frame (a child, as the game's item buttons are children of the
+    -- menu's scroll box). opts: x, y (BOTTOMLEFT on UIParent), w, h, shown = false, noRect (GetRect
+    -- returns nothing), badRect (GetRect raises).
+    c.menuItem = function(_, menu, o)
+        o = o or {}
+        local item = Blizz("Button", nil, menu)
+        W[item].width, W[item].height = o.w or 100, o.h or 20
+        item:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", o.x or 0, o.y or 0)
+        if o.shown == false then item:Hide() end
+        if o.noRect then rawset(item, "GetRect", function() return nil end) end
+        if o.badRect then rawset(item, "GetRect", function() error("GetRect: broken for this test", 2) end) end
+        return item
     end
     -- "MenuProxy.OnClose" (Menu.lua:1755), the frame hidden, then "MenuProxy.OnHide" (Menu.lua:1852).
     -- opts.noClose / opts.noHide leave an announcement out.
@@ -2862,7 +3005,17 @@ function Client.new(opts)
         end,
     })
 
-    Namespace("C_ChatInfo", { InChatMessagingLockdown = function() return world.chatLockdown and true or false end })
+    -- 0.28.0: C_ChatInfo.SendChatMessage(text, chatType) (ChatInfoDocumentation.lua:564-577), recorded
+    -- in c.calls and kept in c.sent as { text =, chatType = }; world.chatLockdown refuses it, as the
+    -- game does while chat is restricted.
+    c.sent = {}
+    Namespace("C_ChatInfo", {
+        InChatMessagingLockdown = function() return world.chatLockdown and true or false end,
+        SendChatMessage = function(text, chatType)
+            if world.chatLockdown then error("C_ChatInfo.SendChatMessage(): chat messaging is restricted", 2) end
+            c.sent[#c.sent + 1] = { text = text, chatType = chatType }
+        end,
+    }, { SendChatMessage = true })
 
     -- The mount journal (MountJournalDocumentation.lua: GetMountIDs 264, GetMountInfoByID 273,
     -- SummonByID 614, Dismiss 49), over world.mounts; none owned unless a test adds some.
@@ -3147,6 +3300,12 @@ function Client.new(opts)
             return out
         end,
         IsOnQuest = function(id) return FindQuest(id) ~= nil end,
+        -- 0.28.0 (QuestLogDocumentation.lua:1287, :1174): world.questMobs[unit], world.readyForTurnIn[id].
+        UnitIsRelatedToActiveQuest = function(unit)
+            if world.unitCallFails.UnitIsRelatedToActiveQuest then error("UnitIsRelatedToActiveQuest failed", 2) end
+            return world.questMobs[unit] and true or false
+        end,
+        ReadyForTurnIn = function(id) return world.readyForTurnIn[id] and true or false end,
         GetTitleForQuestID = function(id) local q = FindQuest(id) return q and q.title or nil end,
         GetNumQuestWatches = function() return #(world.questLog.watched or {}) end,
         GetQuestIDForQuestWatchIndex = function(i) return (world.questLog.watched or {})[i] end,
@@ -3176,11 +3335,16 @@ function Client.new(opts)
             error("CreateFrame(): Unknown frame type '" .. tostring(kind) .. "'", 2)
         end
         local cooldownTemplate = kind == "Cooldown" and template == "CooldownFrameTemplate" and not world.noCooldownTemplate
-        if template ~= nil and not cooldownTemplate then
+        local auraTemplate = kind == "AuraContainer" and template == "CustomAuraContainerTemplate" and world.auraContainer
+        if kind == "AuraContainer" and not world.auraContainer then
+            error("CreateFrame(): Unknown frame type 'AuraContainer'", 2)
+        end
+        if template ~= nil and not cooldownTemplate and not auraTemplate then
             error("CreateFrame(): templates are not modelled by the stand-in (" .. tostring(template) .. ")", 2)
         end
         if name ~= nil and type(name) ~= "string" then error("CreateFrame(): name must be a string", 2) end
         local w = CreateWidget(kind, name, parent)
+        if kind == "AuraContainer" then c:_makeAuraContainer(w) end
         if kind == "Cooldown" then
             -- Present although the addon must never call it (documented as protected,
             -- FrameAPICooldownDocumentation.lua:281; refused with the game's secret numbers): a
@@ -3266,7 +3430,8 @@ function Client.new(opts)
             local most = u and u.healthMax or 0
             local v = most > 0 and (u.health or 0) / most or 0
             local curves = rawget(env, "CurveConstants")
-            if curve ~= nil and curves and curve == curves.ScaleTo100 then v = v * 100 end
+            if curve ~= nil and curves and curve == curves.ScaleTo100 then v = v * 100
+            elseif type(curve) == "table" and type(curve.Evaluate) == "function" then v = curve:Evaluate(v) end -- 0.28.0: a curve of our own
             return Hid(v)
         end, true)
     end
@@ -3577,8 +3742,16 @@ function Client.new(opts)
     Global("InRepairMode", function() return world.repairMode and true or false end)
     Global("SpellIsTargeting", function() return world.spellTargeting and true or false end)
     Global("InCombatLockdown", function() return world.inCombat and true or false end)
-    Global("IsInGroup", function() return world.group ~= "none" end)
-    Global("IsInRaid", function() return world.group == "raid" end)
+    -- 0.28.0: the group the dungeon finder made (LE_PARTY_CATEGORY_INSTANCE = 2) is world.instanceGroup.
+    Global("IsInGroup", function(category)
+        if category == 2 then return world.instanceGroup and true or false end
+        return world.group ~= "none"
+    end)
+    Global("IsInRaid", function(category)
+        if category == 2 then return world.instanceGroup and world.group == "raid" or false end
+        return world.group == "raid"
+    end)
+    rawset(env, "LE_PARTY_CATEGORY_INSTANCE", 2)
     Global("IsInGuild", function() return world.guild ~= nil end)
     Global("IsInInstance", function()
         if world.instance then return true, "party" end
@@ -3655,7 +3828,301 @@ function Client.new(opts)
     Global("issecretvalue", function(v) return v ~= nil and world.secrets[v] == true end)
     -- version, build, date, interface number
     Global("GetBuildInfo", function() return "1.16.0", "60000", "Nov 1 2026", 16001 end)
-    Global("PlaySound", function() return true end, true)
+    Global("PlaySound", function() return true end, true) -- c.calls: { name = "PlaySound", args = { kit, channel } }
+    Global("UnitInRange", function(unit)
+        if world.unitCallFails.UnitInRange then error("UnitInRange failed", 2) end
+        return world.inRange[unit] ~= false, true
+    end, true)
+    -- UnitDocumentation.lua:3474 and following: the player's experience.
+    Global("UnitXP", function() return world.xp.cur end)
+    Global("UnitXPMax", function() return world.xp.max end)
+    -- Undocumented; Blizzard calls it at Blizzard_FrameXMLUtil/Mainline/QuestUtils.lua:771.
+    Global("GetQuestLogRewardXP", function(id) return world.rewardXP[id] or 0 end)
+    -- 0.28.0 queue alert: battleground slots as the game's old calls answer them (read in Blizzard code
+    -- only: PVPHelper.lua:342, Blizzard_Game/Mainline/EventImplementation.lua:355-356; undocumented).
+    -- world.battlefields[i] = { status = "confirm" | "queued" | "none", expires = seconds }.
+    -- GetBattlefieldPortExpiration is not in the Forever source (spec section 7): a test removes it with
+    -- rawset(env, "GetBattlefieldPortExpiration", nil) to play a client without it.
+    Global("GetMaxBattlefieldID", function() return #world.battlefields end)
+    Global("GetBattlefieldStatus", function(i)
+        local b = world.battlefields[i]
+        return b and b.status or "none"
+    end)
+    Global("GetBattlefieldPortExpiration", function(i)
+        local b = world.battlefields[i]
+        return b and b.expires or 0
+    end)
+    -- Blizzard_StatusTrackingBar/Shared/StatusTrackingBarConstants.lua:4-12.
+    rawset(env, "StatusTrackingBarInfo", { BarsEnum = { None = -1, Reputation = 1, Honor = 2, Artifact = 3,
+        Experience = 4, Azerite = 5, HouseFavor = 6 } })
+    definedGlobals.StatusTrackingBarInfo = true
+
+    -- 0.28.0 nameplates (NamePlateManagerDocumentation.lua:120, :141; the game's plate has a
+    -- UnitFrame with a healthBar). c:addNameplate(unit, o) makes the plate and fires
+    -- NAME_PLATE_UNIT_ADDED, c:removeNameplate(unit) fires NAME_PLATE_UNIT_REMOVED then drops it.
+    Namespace("C_NamePlate", {
+        GetNamePlateForUnit = function(unit) return world.nameplates[unit] end,
+        GetNamePlates = function()
+            local out = {}
+            for _, plate in pairs(world.nameplates) do out[#out + 1] = plate end
+            table.sort(out, function(a, b) return W[a].unit < W[b].unit end)
+            return out
+        end,
+    })
+    function c:addNameplate(unit, o)
+        local plate = Blizz("Frame", nil, UIParent)
+        W[plate].unit = unit
+        rawset(plate, "unitToken", unit)
+        local unitFrame = Blizz("Frame", nil, plate)
+        unitFrame:SetAllPoints(plate)
+        rawset(unitFrame, "unit", unit)
+        local healthBar = Blizz("StatusBar", nil, unitFrame)
+        healthBar:SetAllPoints(unitFrame)
+        rawset(unitFrame, "healthBar", healthBar)
+        rawset(plate, "UnitFrame", unitFrame)
+        plate:SetSize((o and o.w) or 110, (o and o.h) or 12)
+        world.nameplates[unit] = plate
+        if o and o.units ~= false then world.units[unit] = world.units[unit] or { level = 10, health = 100, healthMax = 100 } end
+        self:fire("NAME_PLATE_UNIT_ADDED", unit)
+        return plate
+    end
+    function c:removeNameplate(unit)
+        if not world.nameplates[unit] then return end
+        self:fire("NAME_PLATE_UNIT_REMOVED", unit)
+        world.nameplates[unit] = nil
+    end
+    Namespace("C_Secrets", {
+        ShouldUnitIdentityBeSecret = function(unit) return world.plateIdentitySecret[unit] and true or false end,
+    })
+    -- A colour curve (CurveConstants.lua; C_CurveUtil): points kept, Evaluate steps to the last point
+    -- at or below x. Colours are whatever the caller passes.
+    Namespace("C_CurveUtil", {
+        -- 0.28.0 (CurveConstants.lua:4-11): a number curve; Linear between its points, else a step.
+        CreateCurve = function()
+            local curve = { points = {}, kind = nil, isNumberCurve = true }
+            function curve:SetType(kind) self.kind = kind end
+            function curve:GetType() return self.kind end
+            function curve:AddPoint(x, y)
+                self.points[#self.points + 1] = { x = x, y = y }
+                table.sort(self.points, function(a, b) return a.x < b.x end)
+            end
+            function curve:GetPointCount() return #self.points end
+            function curve:Evaluate(x)
+                local pts = self.points
+                if #pts == 0 then return 0 end
+                if x <= pts[1].x then return pts[1].y end
+                for i = 2, #pts do
+                    local a, b = pts[i - 1], pts[i]
+                    if x <= b.x then
+                        if self.kind == 0 then return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x) end
+                        return a.y
+                    end
+                end
+                return pts[#pts].y
+            end
+            return curve
+        end,
+        CreateColorCurve = function()
+            local curve = { points = {}, kind = nil }
+            function curve:SetType(kind) self.kind = kind end
+            function curve:GetType() return self.kind end
+            function curve:AddPoint(x, color)
+                self.points[#self.points + 1] = { x = x, color = color }
+                table.sort(self.points, function(a, b) return a.x < b.x end)
+            end
+            function curve:GetPointCount() return #self.points end
+            function curve:Evaluate(x)
+                local hit = self.points[1]
+                for _, pt in ipairs(self.points) do if pt.x <= x then hit = pt end end
+                return hit and hit.color
+            end
+            return curve
+        end,
+    })
+
+    -- 0.28.0 UIErrorsFrame (Blizzard_UIErrorsFrame/Mainline/UIErrorsFrame.lua:103): a frame with
+    -- OnEvent (the addon may hook it), AddMessage (recorded in c.errorsShown) and
+    -- SetMessageTypeEnabled(type, enabled) (recorded; c.messageTypes[type] = enabled).
+    -- c:uiError(type, text) is UI_ERROR_MESSAGE reaching OnEvent and its hooks. The frame does not
+    -- RegisterEvent it here: the whole-addon smoke test fires every event a frame holds, and it has
+    -- no plausible arguments for this one.
+    c.errorsShown, c.messageTypes = {}, {}
+    local errorsFrame = Blizz("Frame", "UIErrorsFrame", UIParent)
+    rawset(errorsFrame, "AddMessage", function(_, text, r, g, b)
+        Log("UIErrorsFrame:AddMessage", text)
+        c.errorsShown[#c.errorsShown + 1] = { text = text, r = r, g = g, b = b }
+    end)
+    -- The error types are numbers (the names are the game's LE_GAME_ERR_*; the values here are
+    -- made up, the game's own list is read by name). BLACK_LISTED_MESSAGE_TYPES is the table
+    -- SetMessageTypeEnabled writes (UIErrorsFrame.lua:103-107); Forever's Camelot override leaves
+    -- ANOTHER_IN_PROGRESS in it (Camelot/UIErrorsFrameOverrides.lua:1-3).
+    local errNames = { "OUT_OF_RANGE", "SPELL_OUT_OF_RANGE", "OUT_OF_ENERGY", "OUT_OF_RAGE", "OUT_OF_MANA",
+        "OUT_OF_FOCUS", "OUT_OF_COMBO_POINTS", "OUT_OF_RUNIC_POWER", "OUT_OF_POWER_DISPLAY", "ABILITY_COOLDOWN",
+        "SPELL_COOLDOWN", "ITEM_COOLDOWN", "GENERIC_NO_VALID_TARGETS", "SPELL_FAILED_ANOTHER_IN_PROGRESS",
+        "INV_FULL", "QUEST_LOG_FULL", "YOU_ARE_DEAD" }
+    for i, name in ipairs(errNames) do rawset(env, "LE_GAME_ERR_" .. name, 100 + i) end
+    local blackListed = { [env.LE_GAME_ERR_SPELL_FAILED_ANOTHER_IN_PROGRESS] = true }
+    rawset(env, "BLACK_LISTED_MESSAGE_TYPES", blackListed)
+    rawset(errorsFrame, "SetMessageTypeEnabled", function(_, kind, enabled)
+        Log("UIErrorsFrame:SetMessageTypeEnabled", kind, enabled)
+        c.messageTypes[kind] = enabled and true or false
+        if kind then blackListed[kind] = not enabled end
+    end)
+    errorsFrame:SetScript("OnEvent", function(self, _, kind, text)
+        if not blackListed[kind] then self:AddMessage(text, 1, 0.1, 0.1) end
+    end)
+    function c:uiError(kind, text)
+        local rec = W[errorsFrame]
+        local fn = rec.scripts.OnEvent
+        if fn then Protect("UIErrorsFrame:OnEvent", fn, errorsFrame, "UI_ERROR_MESSAGE", kind, text) end
+        for _, h in ipairs(rec.hooks.OnEvent or {}) do
+            Protect("UIErrorsFrame OnEvent hook", h, errorsFrame, "UI_ERROR_MESSAGE", kind, text)
+        end
+    end
+    -- GameTooltip already has Hide, IsShown and HookScript (above).
+
+    -- 0.28.0 aura container (Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:286-420,
+    -- Blizzard_AuraContainer.lua:40; frame type "AuraContainer", template
+    -- "CustomAuraContainerTemplate"). Each call is in c.calls as "AuraContainer:<method>", and the
+    -- state in c.auraContainers[i] = { frame =, unit =, enabled =, groups = { [key] = { filter =,
+    -- opts =, enabled =, max =, sort = {}, layout =, frames = { ... } } } }. AddAuraGroup makes one
+    -- batch of 10 buttons at once and calls opts.initializeFrame(button) once each, as the game does
+    -- (CustomAuraContainer.lua:292-302, FrameProviders.lua:75-80, 96-100; the batch size is
+    -- CustomAuraContainerConstants.FrameCreationBatchSize, Shared.lua:105). c:fillAuraGroup(container,
+    -- key, n) makes n more (a later batch). Each button is a CustomAuraButton (CustomAuraButton.lua):
+    -- SetIcon (:243, a Texture), SetDurationCooldown (:159, a Cooldown), SetApplicationCount (:87, a
+    -- FontString), each refused unless the object is of that type and lies under the button
+    -- (AuraContainerUtil.lua:311-341); SetCancelAuraButtons and SetHideTooltipInCombat
+    -- (AuraButton.lua:22, :66). What they were given is in c._state(button).aura; each call is in
+    -- c.calls as "AuraButton:<method>".
+    c.auraContainers = {}
+    -- The game's enums (Blizzard_AuraContainerShared.lua:40-57) and AnchorUtil's flow values
+    -- (Blizzard_SharedXMLBase/AnchorUtil.lua:465-477).
+    rawset(env, "AuraContainerSortMethod", { Default = 0, BigDefensive = 1, UnitFrameDebuff = 2, ImportantOnly = 3,
+        Expiration = 4, ExpirationOnly = 5, Name = 6, NameOnly = 7, AuraInstanceIDOnly = 8 })
+    rawset(env, "AuraContainerSortDirection", { Normal = 0, Reverse = 1 })
+    rawset(env, "AnchorUtil", { FlowLayoutAxis = { Horizontal = 0, Vertical = 1 },
+        FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 } })
+    local function ValidEnum(enum, v)
+        for _, x in pairs(enum) do if x == v then return true end end
+        return false
+    end
+    local function Under(object, owner)
+        local st = W[object]
+        while st and st.parent do
+            if st.parent == owner then return true end
+            st = W[st.parent]
+        end
+        return false
+    end
+    local function AuraButton(container)
+        local button = Blizz("Button", nil, container)
+        local rec = W[button]
+        rec.aura = {}
+        local function Takes(name, field, kind)
+            rawset(button, name, function(self, object)
+                Log("AuraButton:" .. name, object)
+                if not IsWidget(object) or W[object].type ~= kind then
+                    error("bad object in function call (expected object type '" .. kind .. "')", 2)
+                end
+                if not Under(object, self) then
+                    error("bad object in function call (must be the owner or a direct or indirect descendant of owner)", 2)
+                end
+                rec.aura[field] = object
+            end)
+        end
+        Takes("SetIcon", "icon", "Texture")
+        Takes("SetDurationCooldown", "cooldown", "Cooldown")
+        Takes("SetApplicationCount", "count", "FontString")
+        rawset(button, "SetCancelAuraButtons", function(self, v)
+            Log("AuraButton:SetCancelAuraButtons", v)
+            if v ~= nil and type(v) ~= "string" then error("cancelAuraButtons must be a string or nil.", 2) end
+            rec.aura.cancel = v
+        end)
+        rawset(button, "SetHideTooltipInCombat", function(self, v)
+            Log("AuraButton:SetHideTooltipInCombat", v)
+            rec.aura.hideTooltipInCombat = (v == true)
+        end)
+        return button
+    end
+    local function MakeButtons(st, g, n)
+        for _ = 1, n do
+            local button = AuraButton(st.frame)
+            g.frames[#g.frames + 1] = button
+            if g.opts.initializeFrame then Protect("AuraContainer initializeFrame", g.opts.initializeFrame, button) end
+        end
+    end
+    rawset(env, "AuraUtil", { CreateFilterString = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
+        return table.concat(parts, "|")
+    end })
+    function c:_makeAuraContainer(w)
+        local st = { frame = w, groups = {}, enabled = true, preview = true, flow = {} }
+        c.auraContainers[#c.auraContainers + 1] = st
+        local function Group(key, fname)
+            local g = st.groups[key]
+            if not g then error("AuraContainer:" .. fname .. "(): no aura group '" .. tostring(key) .. "'", 3) end
+            return g
+        end
+        local function M(name, fn)
+            rawset(w, name, function(self, ...)
+                Log("AuraContainer:" .. name, ...)
+                if fn then return fn(...) end
+            end)
+        end
+        M("SetUnit", function(unit) st.unit = unit end)
+        M("SetEnabled", function(on) st.enabled = on and true or false end)
+        M("SetEditModePreviewEnabled", function(on) st.preview = on and true or false end)
+        M("SetFlowLayoutAnchorPoint", function(p) st.flow.anchor = p end)
+        M("SetFlowLayoutGrowthDirection", function(h, v) st.flow.h, st.flow.v = h, v end)
+        M("SetFlowLayoutMaximumLineSize", function(n) st.flow.maxLine = n end)
+        M("UpdateAllAuras", function() st.updates = (st.updates or 0) + 1 end)
+        M("AddAuraGroup", function(key, filter, opts)
+            if type(key) ~= "string" or key == "" then error("groupKey must be a non-empty string.", 3) end
+            if type(filter) ~= "string" then error("AuraUtil.IsValidFilterString failed", 3) end
+            if st.groups[key] then error("aura group '" .. key .. "' already exists with this key.", 3) end
+            opts = opts or {}
+            -- CustomAuraContainer.lua:29-36, 143-194: the sort values must be the game's, the layout's
+            -- numbers numbers.
+            local method = opts.sortMethod == nil and 0 or opts.sortMethod
+            local direction = opts.sortDirection == nil and 0 or opts.sortDirection
+            if not ValidEnum(env.AuraContainerSortMethod, method) then
+                error("sortMethod must be a valid AuraContainerSortMethod.", 3)
+            end
+            if not ValidEnum(env.AuraContainerSortDirection, direction) then
+                error("sortDirection must be a valid AuraContainerSortDirection.", 3)
+            end
+            if opts.layout ~= nil and type(opts.layout) ~= "table" then error("layout must be a table or nil.", 3) end
+            for _, k in ipairs({ "elementSpacing", "lineSpacing", "elementWidth", "elementHeight" }) do
+                local v = opts.layout and opts.layout[k]
+                if v ~= nil and type(v) ~= "number" then error(k .. " must be a number.", 3) end
+            end
+            local g = { filter = filter, opts = opts, enabled = true, max = opts.maxFrameCount,
+                sort = { method = method, direction = direction }, layout = opts.layout, frames = {} }
+            st.groups[key] = g
+            MakeButtons(st, g, 10)
+            st.updates = (st.updates or 0) + 1 -- AddAuraGroup ends with UpdateAllAuras (:327)
+        end)
+        M("HasAuraGroup", function(key) return st.groups[key] ~= nil end)
+        M("GetAuraGroupFrame", function(key, i) return Group(key, "GetAuraGroupFrame").frames[i] end)
+        M("GetAuraGroupFrameCount", function(key) return #Group(key, "GetAuraGroupFrameCount").frames end)
+        M("SetAuraGroupEnabled", function(key, on) Group(key, "SetAuraGroupEnabled").enabled = on and true or false end)
+        M("SetAuraGroupFilterString", function(key, f) Group(key, "SetAuraGroupFilterString").filter = f end)
+        M("SetAuraGroupMaxFrameCount", function(key, n) Group(key, "SetAuraGroupMaxFrameCount").max = n end)
+        M("SetAuraGroupSortMethod", function(key, m, d)
+            Group(key, "SetAuraGroupSortMethod").sort = { method = m, direction = d }
+        end)
+        M("SetAuraGroupLayout", function(key, layout) Group(key, "SetAuraGroupLayout").layout = layout end)
+    end
+    function c:fillAuraGroup(container, key, n)
+        local st
+        for _, a in ipairs(c.auraContainers) do if a.frame == container then st = a end end
+        local g = st and st.groups[key]
+        if not g then error("fakeclient: fillAuraGroup(): no such group " .. tostring(key), 2) end
+        MakeButtons(st, g, n or 10)
+        return g.frames
+    end
     Global("ReloadUI", function() c.reloads = c.reloads + 1 end, true)
     -- Protected: in combat the game refuses ("action blocked"), it does not raise.
     local function Protected(name, fn)
@@ -3944,7 +4411,10 @@ function Client:fire(event, ...)
         local rec = self._state(f)
         local units = rec.unitFilter and rec.unitFilter[event]
         -- an earlier handler may have unregistered it; a unit event only for its units
-        if rec.events[event] and (not units or units[(...)]) then
+        -- 0.28.0: the game filters on the real unit; a hidden unit is delivered hidden, to the frames of the real one.
+        local unit = (...)
+        if unit ~= nil and self.world.secrets[unit] then unit = self.secretValue[unit] end
+        if rec.events[event] and (not units or units[unit]) then
             local fn = rec.scripts.OnEvent
             if fn then self._protect(rec.type .. ":OnEvent " .. event, fn, rec.frame, event, ...) end
             local hooks = rec.hooks.OnEvent

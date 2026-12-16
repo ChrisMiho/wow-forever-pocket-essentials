@@ -22,7 +22,7 @@ local BUILT_IN = {
 local MAIN = { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
     "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout", "Rebuild the layout",
     "More settings" }
-local MORE = { "Names on the bars", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
+local MORE = { "Debuffs drawn by the game", "Low-health colour", "Names on the bars", "Fade teammates out of range", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
     "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" }
 local CONDITIONAL = { ["Use my layout"] = true, ["Remove the old shared layout"] = true }
 
@@ -236,6 +236,23 @@ test("rows: Place the game's timers says it needs Slim bars while they are Off",
     eq(timers.value(mod), "Needs Slim bars")
 end)
 
+-- 0.28.0 (final review finding 3): the rows that run on the slim bars or the teammate boxes say so.
+test("rows: the 0.28.0 rows of More settings say what they need, the way Place the game's timers does", function()
+    local _, PE = T.new({})
+    local mod = PE:GetModule("ctrlLayout")
+    opts(PE).slim, opts(PE).b25Party = 1, 1
+    for _, key in ipairs({ "gameDebuffs", "lowTint", "rangeFade" }) do eq(row(PE, key).value(mod), nil, key) end
+    opts(PE).slim = 0
+    eq(row(PE, "gameDebuffs").value(mod), "Needs Slim bars")
+    eq(row(PE, "lowTint").value(mod), "Needs Slim bars")
+    eq(row(PE, "rangeFade").value(mod), "Needs Slim bars")
+    opts(PE).b25Party = 0
+    eq(row(PE, "rangeFade").value(mod), "Needs Teammate boxes")
+    opts(PE).slim = 1
+    eq(row(PE, "rangeFade").value(mod), "Needs Teammate boxes")
+    eq(row(PE, "lowTint").value(mod), nil)
+end)
+
 test("rows: with the layout on the tab draws the main rows; More settings opens and closes the rest", function()
     local c, PE = layoutClient(nil, { "ctrlLayout" })
     eq(PE:GetModuleState("ctrlLayout"), "on")
@@ -398,7 +415,7 @@ end)
 -- C5: eight tabs; C4 (the tab only): Help
 ---------------------------------------------------------------------------
 
-test("tabs: eight, in the spec's order, and Quests opens first", function()
+test("tabs: nine (0.28.0 added Combat), in the spec's order, and Quests opens first", function()
     local c, PE = T.new({})
     local got = {}
     for i, t in ipairs(PE.SETTINGS_TABS) do got[i] = t.id .. "=" .. t.label .. "=" .. table.concat(t.features or {}, ",") end
@@ -408,6 +425,7 @@ test("tabs: eight, in the spec's order, and Quests opens first", function()
         "vendors=Vendors=sellJunk,repair",
         "chat=Chat=chat",
         "controller=Screen layout=ctrlLayout",
+        "combat=Combat=spotTarget,noFightTips",
         "gameFixes=Game fixes=menuBg,sparkles",
         "general=General=",
         "help=Help=",

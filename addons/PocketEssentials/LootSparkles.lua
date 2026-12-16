@@ -1,166 +1,192 @@
 local ADDON_NAME, PE = ...
 
--- Loot sparkles: the sparkle on things you can loot or use, kept on at every
--- graphics setting.
+-- Loot sparkles: keeps the game's sparkle on things you can loot or use, even
+-- on the lowest graphics.
 --
--- Based on ForeverLootSparkles by Ashtar Senior (GPL-3.0-or-later),
--- https://github.com/svengabr/ForeverLootSparkles
+-- What the game does (World of Warcraft: Forever interface source):
+--   * The graphics menu has an outline setting, graphicsOutlineMode and
+--     raidGraphicsOutlineMode (Blizzard_Settings_Shared/Mainline/
+--     GraphicsOverrides.lua:16-18, :46-48), whose lowest choice is "Disabled"
+--     (Blizzard_SettingsDefinitions_Shared/Graphics.lua:236-243).
+--   * Picking a graphics preset (graphicsQuality, raidGraphicsQuality,
+--     GraphicsOverrides.lua:6, :36) writes every child setting of that preset
+--     in turn (Graphics.lua:1218-1227), so one preset change rewrites many
+--     settings.
+--   * Every setting the game changes is announced with CVAR_UPDATE (name,
+--     value), at once, inside the write (ConsoleDocumentation.lua:174-183,
+--     SynchronousEvent).
+--   * The engine has one more setting that is not in the interface source:
+--     outlineModeShowLootEffectWhenDisabled. At 1, things you can interact
+--     with sparkle when the outline is off; low presets leave it at 0.
 --
--- On low graphics the game hides the sparkle. One engine setting brings it
--- back: outlineModeShowLootEffectWhenDisabled = 1. A graphics preset change
--- puts it back to 0, so it is set again whenever the game says one of the
--- graphics settings (or this one) changed (CVAR_UPDATE), and at login, which
--- is when a saved-on feature is switched on.
---
---   * Before the first write, the setting's own value is saved (options
---     "previous") and put back when the feature is switched off.
---   * No write during a fight: it waits for PLAYER_REGEN_ENABLED.
---   * No frames, no timers, no OnUpdate. Its events exist only while it is on.
---   * Switching off only takes effect after a full restart of the game (a
---     reload is not enough), so its card says so. It asks for no reload: the
---     reload bar's "Reload now" would not remove the sparkles.
---
--- The setting is engine-only (not in Blizzard's interface source): if this
--- client does not have it, the write does nothing and nothing changes.
+-- What this feature does:
+--   * On: the setting's own value is kept once in the feature's options
+--     ("previous"), then the setting is made 1. It is checked again whenever
+--     CVAR_UPDATE names a graphics preset, an outline setting or this setting
+--     itself (compared in lower case; a hidden name is not compared, it just
+--     means "check"), and at login while saved on. Only a value other than 1
+--     is written.
+--   * Off: "previous" (or 0) goes back, then "previous" is cleared. The game
+--     only drops the sparkle at a full restart (a reload is not enough), so
+--     the card says so and no reload is asked for.
+--   * Saved off with "previous" still kept (switched off in a fight, then a
+--     reload before it ended): the value goes back at the next login.
+--   * No write in a fight (InCombatLockdown, RestrictedActionsDocumentation
+--     .lua:45): PE:RunOutOfCombat holds it until the fight ends. One key, so
+--     the last wish (on or off) is the one that runs.
+--   * Reads and writes go through C_CVar.GetCVar / C_CVar.SetCVar in pcall
+--     (CVarDocumentation.lua:20-33, :131-148). On a client without the
+--     setting the read gives nothing and the write does nothing.
+--   * Nothing of ours ticks: no frame, no timer, no per-frame script. Its one
+--     event exists only while the feature is on.
 
-local type, tostring, pcall = type, tostring, pcall
-local lower = string.lower
+local type, pcall, tostring = type, pcall, tostring
 
+local KEY = "sparkles"
 local CVAR = "outlineModeShowLootEffectWhenDisabled"
 local WANT = "1"
--- CVAR_UPDATE names, compared in lower case: the game's own case may differ.
-local WATCHED = {
-    graphicsquality = true,
-    raidgraphicsquality = true,
-    [lower(CVAR)] = true,
-}
+local OFF_VALUE = "0"
+local WRITE_KEY = "sparkles:setting" -- one queue slot for the held write, on or off
 
 local TEXT_ON = "Things you can loot or use sparkle instead of showing an outline."
 local TEXT_RESTART = "Fully restart the game to remove the sparkles."
 
-local mod                     -- the module
-local on = false              -- true from switch-on to switch-off (set before OnEnable returns)
-local shownThisSession = false -- the setting was 1 under this feature since the game started
-local waiting = false         -- a write waits for the fight to end
+-- The names that may have changed the setting, in lower case.
+local WATCH = {
+    [CVAR:lower()] = true,
+    graphicsquality = true,
+    raidgraphicsquality = true,
+    graphicsoutlinemode = true,
+    raidgraphicsoutlinemode = true,
+}
 
-local function ReadCVar()
+local mod
+local on = false            -- between OnEnable and OnDisable (mod:IsEnabled is false inside OnEnable)
+local touched = false       -- this session it was on, or a kept value was put back
+local putBackWaiting = nil  -- the value an Off still has to write after a fight
+
+local function Say(text)
+    if PE.debugOn then PE:Debug(KEY, text) end
+end
+
+local function Hidden(v)
+    return issecretvalue ~= nil and issecretvalue(v) and true or false
+end
+
+-- The setting's value as a plain string, or nil (no such setting, an error,
+-- or a hidden answer).
+local function Read()
     if not (C_CVar and C_CVar.GetCVar) then return nil end
     local ok, value = pcall(C_CVar.GetCVar, CVAR)
-    if not ok or value == nil then return nil end
-    if issecretvalue and issecretvalue(value) then return nil end
+    if not ok or Hidden(value) or value == nil then return nil end
     return tostring(value)
 end
 
-local function WriteCVar(value)
+local function Write(value)
     if not (C_CVar and C_CVar.SetCVar) then return false end
-    local ok = pcall(C_CVar.SetCVar, CVAR, value)
-    return ok
+    local ok, done = pcall(C_CVar.SetCVar, CVAR, value)
+    if not ok then
+        Say("the game refused the write: " .. tostring(done))
+        return false
+    end
+    return done and true or false
 end
 
--- Sets the sparkle on, now or after the fight.
+local function Options()
+    return mod and mod.opts
+end
+
+-- Out of a fight: makes the setting 1 if it is not, while the feature is on.
 local function Apply()
     if not on then return end
-    if PE:InCombat() then
-        if not waiting then
-            waiting = true
-            mod:RegisterEvent("PLAYER_REGEN_ENABLED", function()
-                waiting = false
-                mod:UnregisterEvent("PLAYER_REGEN_ENABLED")
-                if PE.debugOn then PE:Debug("sparkles", "fight over, setting the sparkle again") end
-                Apply()
-            end)
-            if PE.debugOn then PE:Debug("sparkles", "in a fight: the write waits for it to end") end
-        end
-        return
-    end
-    local current = ReadCVar()
-    if current == WANT then
-        shownThisSession = true
-        return
-    end
-    WriteCVar(WANT)
-    shownThisSession = true
-    if PE.debugOn then
-        PE:Debug("sparkles", "set to 1 (was " .. PE.Plain(current) .. ", now " .. PE.Plain(ReadCVar()) .. ")")
-    end
+    local now = Read()
+    if now == nil or now == WANT then return end
+    if Write(WANT) then Say("setting " .. now .. " -> 1") end
 end
 
-local function OnCVarUpdate(_, _, name)
-    if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return end
-    if not WATCHED[lower(name)] then return end
-    -- Our own write announces itself too; the value is then already 1.
-    if ReadCVar() == WANT then return end
-    if PE.debugOn then PE:Debug("sparkles", "reset by a change to " .. name) end
-    Apply()
+-- Out of a fight: writes back the kept value, then forgets it.
+local function PutBack()
+    local value = putBackWaiting
+    putBackWaiting = nil
+    if value == nil then return end
+    local now = Read()
+    if now ~= nil and now ~= value then
+        if Write(value) then Say("setting put back to " .. value) end
+    end
+    local opts = Options()
+    if opts then opts.previous = nil end
+end
+
+local function WantOn()
+    PE:RunOutOfCombat(WRITE_KEY, Apply)
+end
+
+local function WantOff(value)
+    putBackWaiting = value
+    PE:RunOutOfCombat(WRITE_KEY, PutBack)
+end
+
+local function OnSettingChanged(_, _, name)
+    -- A hidden name is never compared (not even with nil); checking the
+    -- setting is cheap, so a hidden or missing name just means "check".
+    if not Hidden(name) then
+        if type(name) == "string" then
+            if not WATCH[name:lower()] then return end
+        elseif name ~= nil then
+            return
+        end
+    end
+    WantOn()
+end
+
+local function OnLoad()
+    -- Saved off, but a value is still kept: an Off whose write was lost.
+    if PE:IsModuleSavedOn(KEY) then return end
+    local opts = Options()
+    if not (opts and opts.previous ~= nil) then return end
+    touched = true
+    Say("putting back a value kept from last session")
+    WantOff(tostring(opts.previous))
 end
 
 local function OnEnable(m)
-    on, waiting = true, false
-    local opts = m.opts
-    if type(opts) == "table" and opts.previous == nil then
-        local current = ReadCVar()
-        if current ~= nil then opts.previous = current end
-    end
-    m:RegisterEvent("CVAR_UPDATE", OnCVarUpdate)
-    Apply()
-end
-
-local restorePending = false -- switched off: the put-back waits for the fight to end
-
--- The value switching off puts back: the one saved before the first write, or 0.
-local function PutBackValue()
-    local opts = mod.opts
-    local previous = type(opts) == "table" and opts.previous or nil
-    return type(previous) == "string" and previous or "0"
-end
-
--- Puts the saved value back (or 0), then forgets it.
-local function Restore()
-    restorePending = false
-    if on then return end -- switched on again meanwhile
-    local opts = mod.opts
-    local value = PutBackValue()
-    if ReadCVar() ~= value then WriteCVar(value) end
-    if type(opts) == "table" then opts.previous = nil end
-    if PE.debugOn then PE:Debug("sparkles", "put back to " .. PE.Plain(value)) end
-    PE:RefreshSettings()
+    local opts = Options()
+    if opts and opts.previous == nil then opts.previous = Read() end
+    on = true
+    touched = true
+    -- A held put-back from a moment ago is dropped: the setting stays on.
+    putBackWaiting = nil
+    m:RegisterEvent("CVAR_UPDATE", OnSettingChanged)
+    WantOn()
 end
 
 local function OnDisable()
-    on, waiting = false, false
-    restorePending = true
-    -- Its events go with the switch; a fight only delays putting the value back.
-    PE:RunOutOfCombat("sparkles:restore", Restore)
+    on = false
+    local opts = Options()
+    local value = opts and opts.previous
+    if value == nil then value = OFF_VALUE end
+    WantOff(tostring(value))
 end
 
--- Switched off in a fight and reloaded before it ended: the queued put-back
--- was lost with the reload, and OnEnable and OnDisable do not run while the
--- feature is saved off, so the waiting value is put back here.
-local function OnLoad(m)
-    local opts = m.opts
-    if type(opts) ~= "table" or opts.previous == nil or PE:IsModuleSavedOn("sparkles") then return end
-    -- The sparkles from before the reload stay until a full restart.
-    if ReadCVar() == WANT then shownThisSession = true end
-    restorePending = true
-    if PE.debugOn then PE:Debug("sparkles", "a put-back was waiting from the last session") end
-    PE:RunOutOfCombat("sparkles:restore", Restore)
+-- What a restart would leave, or nil when that cannot be known.
+local function AfterRestart()
+    if putBackWaiting ~= nil then return putBackWaiting end
+    return Read()
 end
 
 mod = PE:RegisterModule({
-    key = "sparkles",
+    key = KEY,
     label = "Loot sparkles",
     desc = "Brings back the loot sparkle, even on the lowest graphics.",
     order = 80,
-    -- Its status line also shows while off: the restart line.
+    -- The restart line stays on the card while the feature is off.
     statusWhenOff = true,
 
     status = function(m)
         if m:IsEnabled() then return TEXT_ON end
-        if not shownThisSession then return nil end
-        -- A restart removes them only when the setting is off (or will be, once
-        -- the fight ends); one the player had at 1 before stays at 1.
-        local after = restorePending and PutBackValue() or ReadCVar()
-        if after == WANT then return nil end
+        if not touched then return nil end
+        local after = AfterRestart()
+        if after == nil or after == WANT then return nil end
         return TEXT_RESTART
     end,
 

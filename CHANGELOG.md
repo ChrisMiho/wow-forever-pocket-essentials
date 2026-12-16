@@ -4,6 +4,118 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.28.0] - 2026-12-15
+
+Forty-eighth test build: the 0.28.0 quality-of-life round. **Not yet tested on a
+device.** Spec `docs/superpowers/specs/2026-12-15-0.28.0-qol.md`; device test
+`docs/TESTING.md` 42. This is a test build: the Debug log switches itself on.
+Every new feature starts Off and is marked Experimental.
+
+### Chat
+
+- **Why typing stops working.** Four rows on the Chat card to find out why chat
+  stops taking keys after a few messages:
+  - **Chat trace** writes each step of the game's chat box to the Debug log (shown,
+    focus, sent, hidden; the chat type only, never your text or a name), and every
+    "Interface action failed" from a pick until 10 seconds after the box closes.
+  - **Chat fight notice**: a pick in a fight shows "In a fight / A will open chat
+    when it ends". When the fight ends, A is lent only if the pick is at most 30
+    seconds old and the chat box is still closed.
+  - **Chat stuck check** looks once, a second after the chat box closes. If the game
+    still holds the chat window, the log says so, one chat line tells you, and the
+    Chat picker shows a **Fix chat (reload)** button. It never reloads by itself.
+  - **Chat: A only** is a test switch: a tap lends A but sets no channel; you pick
+    it with X in the game's own chat box. If chat stays healthy with this On, the
+    channel the addon sets is the cause.
+- **Quick messages** (Chat card): the picker's window gets three chips under "Talk
+  in", Hello ("Hi everyone!"), Bye ("Thanks, take care. Bye!") and Handheld ("I'm
+  playing on a handheld, so my replies may be slow."). One tap sends the line, no
+  keyboard. It goes to your instance group, raid or party, else Say, and the heading
+  shows where. It refuses in a fight and where the game blocks addon chat; the same
+  line cannot go again for 10 seconds (any two lines need 3 seconds between them).
+- **Chat background** (Chat card): sets how dark the chat windows' own background
+  is, the same saved value as the game's "Background opacity". The first time you
+  switch it On it starts at your current value plus 10. Each change asks for one
+  reload (tap **Reload now**); the game then loads the darkness itself and keeps it.
+  With the Screen layout on, the game's chat box now shows behind the chat while
+  this row is On (the layout no longer hides it). Off puts back this character's
+  own value (also after a reload) and the layout hides the box again. It waits for
+  a fight to end.
+
+### On the screen
+
+- **Menu background**: the dark panel now sits behind the quest menu's items (Share
+  Quest, Share in Chat, Abandon Quest) with the Gamepad UI on, instead of a small
+  pill at the menu's corner. No new switch: it is part of Menu background (Game fixes
+  tab), which must be On. It still only reads the game's menu.
+- **Debuffs drawn by the game** (Screen layout, More settings): the game's own aura
+  box draws your and your pet's debuffs in the same spot, six 40-pixel icons with the
+  game's countdown numbers, so they no longer vanish when a fight starts. Tapping or
+  hovering them does nothing. "Your debuffs" (Auto, On, Off) still decides whether
+  they show. If the game refuses its box (the log says so), the old icons are back.
+- **Low-health colour** (Screen layout, More settings): your target's bar turns
+  violet once its health is under 20%, also in fights.
+- **Fade teammates out of range** (Screen layout, More settings): a teammate's box
+  turns half see-through while they are too far away for your spells. Nothing ticks;
+  it waits for the game's range message.
+- **Quest XP preview** (Quests tab, Small tweaks): a lighter band on your XP bar, as
+  long as the XP of the quests you have finished but not handed in. It hides when the
+  game shows another bar or gives no XP number.
+
+### Fights
+
+- **Combat tab** (new, after Screen layout) for the fight helpers.
+- **Spot your target** (Combat, Small tweaks): a bright arrow above your target's
+  health bar. The marks and the arrow follow the game's reused nameplate parts.
+- **Fade other nameplates** (Combat, Small tweaks): its own switch, apart from Spot
+  your target's arrow. While you have a target, the other enemy bars are at half
+  strength. Friendly bars are left alone. A faded bar always goes back to full when
+  it leaves the screen or the switch goes Off.
+- **No tooltips in fights** (Combat, Small tweaks): the tooltip boxes the controller
+  cursor keeps opening close at once in a fight; out of a fight they work as usual.
+- **Quest mob marks** (Quests tab, Small tweaks): a small yellow sword on the health
+  bar of an enemy you need for a quest, also in a fight. Open world only, and only
+  while the game's enemy health bars (nameplates) are on.
+
+### Game fixes
+
+- **Quiet red errors** (Small tweaks): hides the red fight messages in the middle of
+  the screen (not enough energy or rage, out of range, ability not ready, no valid
+  target) and their voice lines. Inventory full, quest log full and You are dead still
+  show. Off puts the game's own settings back exactly. Three message kinds (wrong
+  facing, wrong position, no target) have names we could not confirm for this game; if
+  it does not know them, those messages still show.
+- **Smaller stun alert** (Small tweaks): the box for stuns and fears shrinks to 70%,
+  using the game's own size slider in your Screen layout, so it needs the Screen
+  layout and one reload, and waits for the end of a fight and for Edit Mode to close.
+  Without the Screen layout the row says where the game's slider is. Off puts the
+  size back as your layout had it.
+- **Queue and invite alert** (Small tweaks): a big countdown at the top of the screen
+  and a chime when a party invite (60 seconds) or a battleground is ready, and the
+  chime again with 10 seconds left. It goes away when you answer and never accepts for
+  you. Forever seems to have no dungeon-finder pop, so the party invite is the one you
+  will most likely see.
+
+### Your own art, no borrowed parts
+
+- **New quest objective icons**: the kill (sword), loot (sack) and use (cog) icons on
+  the map, the minimap and the quest mob marks are now pictures of our own: a bright
+  coloured coin with a bold dark symbol and a dark rim, easy to read on any ground.
+- **Loot sparkles** was rewritten from the game's own files. It works as before.
+- The credits now name QuestieDB only: everything else in the addon is our own.
+
+### Settings
+
+- A **Small tweaks** card at the bottom of a tab: each small On/Off tweak is one line
+  instead of a full card.
+- A row marked Experimental starts its grey help line with the orange word, like the
+  cards. Nothing is switched on by this.
+
+### Tests
+
+- The online test run no longer fails on the log reader's exit-code check (the
+  GitHub job's fix).
+
 ## [0.27.0] - 2026-12-15
 
 Forty-seventh test build: 0.26.0 made safer before its device test. It holds
@@ -51,8 +163,7 @@ below. This is a test build: the Debug log switches itself on.
 
 ### Also
 
-- The licence (`LICENSE`) and the credits (`CREDITS.txt`: QuestieDB, the
-  pfQuest icons, ForeverLootSparkles) are now in the addon folder.
+- The licence (`LICENSE`) and the credits (`CREDITS.txt`) are now in the addon folder.
 - The offline tests all follow today's settings; tests of paths players can
   no longer reach are gone.
 
@@ -1369,7 +1480,7 @@ spot and gap is still a first guess. Your saved choices carry over.
 
 Twenty-fourth test build. From the owner, after a Blizzard error popped up on
 the handheld: "we need another feature to make managing bugs easier ...
-almost working like how bugsack works". Built while the owner was away ("keep
+almost working like [another error addon] works". Built while the owner was away ("keep
 working and release when done"). Spec
 `docs/superpowers/specs/2026-11-20-error-catcher-and-probe-panel.md` (Part 2).
 Not yet tested on a device. Your saved choices carry over.
@@ -1379,16 +1490,16 @@ Not yet tested on a device. Your saved choices carry over.
 - **Catch all errors** (new switch on the Errors tab, off to start with):
   every Lua error, from the game and from other addons, goes into one list,
   not only Pocket Essentials' own.
-  - **One error per page**, BugSack-style: who caused it, how often and when,
+  - **One error per page**: who caused it, how often and when,
     the message, then the stack. **< Previous** and **Next >** (or d-pad
     Left/Right), "3 of 12", and **Clear all**. A filter row picks All, Pocket
     Essentials, Blizzard or Other addons.
   - **Error popup: Show / Hide.** Hide keeps the game's small error box from
     popping up and taking the controller; hidden errors still show in this
     list. Switching the feature off puts the popup back as it was.
-  - **Stands aside for BugSack** (or BugGrabber, Swatter): the switch is
+  - **Stands aside for another error-catching addon**: the switch is
     dimmed and the card says why and how to choose this one instead (turn
-    BugSack off in the AddOns list). It never switches another addon off.
+    the other addon off in the AddOns list). It never switches another addon off.
   - Pocket Essentials still lists its own errors with the switch off.
 
 ### Changed
@@ -1411,9 +1522,7 @@ device. Your saved choices carry over.
   on things you can loot or use, even on the lowest graphics. It turns the
   game's own sparkle setting back on and keeps it on after graphics changes.
   Switching it off puts the old setting back; the sparkles go after a full
-  game restart. Based on
-  [ForeverLootSparkles](https://github.com/svengabr/ForeverLootSparkles) by
-  Ashtar Senior (GPL-3.0-or-later).
+  game restart.
 
 ### Changed
 

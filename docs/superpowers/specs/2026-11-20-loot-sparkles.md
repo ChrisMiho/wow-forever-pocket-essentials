@@ -3,9 +3,9 @@
 **Status:** approved by the owner on 2026-11-20 ("i agree, just build it behind a toggle, that way, when someone turns down their settings all the way, i can turn the sparkles back on").
 
 ## Why
-On low graphics, the game hides the sparkle on things you can interact with. The owner uses the addon ForeverLootSparkles (https://github.com/svengabr/ForeverLootSparkles, GPL-3.0-or-later, by Ashtar Senior / svengabr) on their PC. On their PC "everything sparkles that i can interact with, from quest givers to corpses, to items on the ground".
+On low graphics, the game hides the sparkle on things you can interact with. On their PC, with another addon, the owner sees "everything sparkles that i can interact with, from quest givers to corpses, to items on the ground".
 
-That addon keeps one engine setting switched on: the CVar `outlineModeShowLootEffectWhenDisabled = 1`. That is too little code to bundle as a second addon, so Pocket Essentials gets the same thing as one switch, credited to the original.
+One engine setting does this: the CVar `outlineModeShowLootEffectWhenDisabled = 1`. That is too little to need a second addon, so Pocket Essentials gets it as one switch. (0.28.0 rewrote the feature from the game's own source; see `docs/superpowers/specs/2026-12-15-0.28.0-qol.md`, Owner decision 6.)
 
 ## What it does
 - **New feature:** file `LootSparkles.lua`, key `sparkles`, name **Loot sparkles**, line "Brings back the sparkle on things you can loot or use, even on the lowest graphics." Off by default, like every feature until it is device-tested.
@@ -20,7 +20,6 @@ That addon keeps one engine setting switched on: the CVar `outlineModeShowLootEf
   - The status line while it is off after having been on this session: "Fully restart the game to remove the sparkles."
 - **A blue status line while it is on:** "Quest items show the sparkle instead of the outline."
 - **API:** `C_CVar.GetCVar` and `C_CVar.SetCVar` inside pcall, as Bags.lua does today; and `CVAR_UPDATE`. Confirm `CVAR_UPDATE` and `C_CVar` on the forever branch (`scripts/audit-api.sh`). The CVar name is engine-only (not in Blizzard's UI source). Log it in `docs/ARCHITECTURE.md` as unverified; the worst case is that it does nothing.
-- **Credit** in the file header, CHANGELOG and README: "Based on ForeverLootSparkles by Ashtar Senior (GPL-3.0-or-later)".
 
 ## Where it shows
 - **Settings:** the "Menu background" tab is renamed **Game fixes**. It keeps its heading card ("Fixes for the game's own interface"; its line becomes "Parts of the default Blizzard UI that are hard to use on a handheld, or that low graphics hide.") and holds the Menu background card, then the Loot sparkles card. Its dot is green when either is on.

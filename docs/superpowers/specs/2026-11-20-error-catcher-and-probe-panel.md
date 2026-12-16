@@ -2,7 +2,7 @@
 
 **Status:** approved by the owner on 2026-11-20 ("this is perfect, lets see what the probe pannel is gonna look like"). Part 1 shipped as probe-v0.3.0. Part 2 is built before the probe run, on the owner's "i have to step away, keep working and release when done" (2026-11-20). It uses the hook with the chained handler as its fallback, is off by default, and gets confirmed in the same device session as the probe.
 
-**Owner (2026-11-20):** "we need another feature to make managing bugs easier ... since the blizzard ui clearly has bugs"; "is it possible to add a check to see if the other addon is enabled"; "can this bug grabber also help navigate the popups ... almost working like how bugsack works"; "can any of this be automated through the probe ... it doesnt just automatically fire when i login, maybe we build a tad nicer ui for me to drive our tests with".
+**Owner (2026-11-20):** "we need another feature to make managing bugs easier ... since the blizzard ui clearly has bugs"; "is it possible to add a check to see if the other addon is enabled"; "can this bug grabber also help navigate the popups ... almost working like [another error addon] works"; "can any of this be automated through the probe ... it doesnt just automatically fire when i login, maybe we build a tad nicer ui for me to drive our tests with".
 
 Research is in this session's notes. The sources are `Blizzard_ScriptErrors.lua:71-101` and `Blizzard_ScriptErrorsFrame.lua:43-141` on the forever branch. The research is summarised in the "Facts" below.
 
@@ -13,7 +13,7 @@ Research is in this session's notes. The sources are `Blizzard_ScriptErrors.lua:
 - **Where errors land:** every Lua error and every `LUA_WARNING` ends at `ScriptErrorsFrame:DisplayMessageInternal(message, messageType, stack, locals)`. An addon can post-hook it with `hooksecurefunc` without replacing Blizzard's handler.
 - **The error box:** it shows only when the CVar `scriptErrors` is on. In the Gamepad UI it takes the controller focus. After 1000 errors the game shows its own "too many errors" popup whatever that CVar says.
 - **Secret text:** error text from tainted code can be secret, so check `issecretvalue` before any use.
-- **Other error addons:** they can be spotted with `C_AddOns.IsAddOnLoaded` and the globals `BugGrabber` / `BugSack`.
+- **Other error addons:** they can be spotted with `C_AddOns.IsAddOnLoaded` and by the globals those addons set.
 
 ## Shared rule (all settings rows)
 **Choices that do not fit grow wider.** A choice row's control grows past the usual width (`min(inner*0.58, button*9)`) when its labels need it. It can grow up to the row width minus the row name's width (never less than 30% of the row) minus a gap. A long name then wraps rather than a choice being cut off. Owner, 2026-11-20: "the text is cutoff on the second button, we have deadspace on the left side".
@@ -70,10 +70,10 @@ Research is in this session's notes. The sources are `Blizzard_ScriptErrors.lua:
 **Debug log is a separate feature** with its own tab, **Debug log**, after Errors (owner, 2026-11-20). It holds today's debug log card unchanged: the switch, the help line, the line count, and Save the log / Empty the log. The Errors tab holds only the catcher and the viewer. The settings now have 9 tabs; tab height is `min(button, (contentHeight − 8*border) / 9)`.
 
 **Standing aside:**
-- At login, if BugGrabber, BugSack or Swatter is loaded (or someone replaced the error handler), the feature does nothing. Its switch is drawn disabled and reads Off.
-- The card says why, in amber: "Off while BugSack is loaded: BugSack takes the errors before they reach this list." It uses the name actually found.
-- And how to choose ours, in dim text: "To use this instead, turn BugSack off in the AddOns list and restart."
-- **No override switch** (owner asked, 2026-11-20). BugGrabber takes errors before they reach the game's error popup, which is where we listen, so an override would catch nothing. Pocket Essentials never switches another addon off.
+- At login, if a known error-catching addon is loaded (or someone replaced the error handler), the feature does nothing. Its switch is drawn disabled and reads Off.
+- The card says why, in amber: "Off while <addon> is loaded: <addon> takes the errors before they reach this list." It uses the name actually found.
+- And how to choose ours, in dim text: "To use this instead, turn <addon> off in the AddOns list and restart."
+- **No override switch** (owner asked, 2026-11-20). Such an addon takes errors before they reach the game's error popup, which is where we listen, so an override would catch nothing. Pocket Essentials never switches another addon off.
 
 **Catching:**
 - The hook from Part 1, trial 3. If the device shows the hook does not work, use the chained handler from trial 6.
@@ -84,7 +84,7 @@ Research is in this session's notes. The sources are `Blizzard_ScriptErrors.lua:
 
 **Hiding the game's popup:** the row **Error popup: Show / Hide**, with the grey help line "Hidden errors still show in this list." (owner's pick, 2026-11-20). Hide sets `scriptErrors` to 0 and saves the old value; switching the feature off puts it back.
 
-**The viewer** (the Errors tab's second card, BugSack style, one error per page):
+**The viewer** (the Errors tab's second card, one error per page):
 - A filter row: **All / Pocket Essentials / Blizzard / Other addons**.
 - The page: the source in gold, "x3 · 23:11" on the right, the message (white, wraps), and the stack (dim, small).
 - The bottom row: **◀ Previous**, "3 of 12", **Next ▶**, and **Clear all**. With the d-pad, Left and Right move between errors.

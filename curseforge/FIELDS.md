@@ -5,7 +5,7 @@ Everything in this folder follows CurseForge's moderation guidance: an original
 avatar (not a blank colour or a game logo), a specific one-line summary about
 the addon itself, a description that explains the features without "like
 addon X" comparisons, only original art, and credit with links for the
-QuestieDB data and the pfQuest icons.
+QuestieDB data (the only outside work the addon uses).
 
 ## What's in this folder
 

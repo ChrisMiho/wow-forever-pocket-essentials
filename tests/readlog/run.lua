@@ -370,7 +370,9 @@ do
         os.execute("touch -t " .. stamp .. " " .. sh(path))
         return path
     end
-    if os.execute("mkdir -p " .. sh(folder)) == 0 then
+    -- os.execute answers 0 under plain LuaJIT and true where it is built with 5.2 behaviour (CI's apt LuaJIT).
+    local made = os.execute("mkdir -p " .. sh(folder))
+    if made == 0 or made == true then
         eq((R.main({ "--report", folder })), 1, "--report: exit status for a folder with no .lua file")
         local older = put("PocketEssentials.lua", saved("0.25.0"), "202612130900")
         local newest = put("PocketEssentials (1).lua", saved("0.26.0"), "202612140900")

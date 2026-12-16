@@ -47,8 +47,7 @@ Download (GitHub releases, includes QuestieDB):
 https://github.com/ChrisMiho/wow-forever-pocket-essentials/releases
 
 Feedback and bug reports are very welcome, especially from other devices and resolutions.
-Credit to the Questie team for QuestieDB, Shagu (pfQuest) for three icons, and Ashtar Senior
-(ForeverLootSparkles) for the loot sparkle idea.
+Credit to the Questie team for QuestieDB, where all the quest data comes from.
 
 ---
 

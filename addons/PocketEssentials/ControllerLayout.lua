@@ -172,6 +172,13 @@ Plan.DEFAULTS = {
     mapLook = 0,
     -- 0.25.0 (row b25Debuffs): your debuffs on the target: 0 Auto, 1 On, 2 Off (Plan.DebuffMode).
     debuffMode = 0,
+    -- 0.28.0 (spec §2): your debuffs drawn by the game's aura box (SlimMarks.lua): 0 Off (our own
+    -- icons, as 0.27.0), 1 On.
+    gameDebuffs = 0,
+    -- 0.28.0 (spec §5): the target bar's fill turns violet under 20% health (SlimBars.lua), and a
+    -- teammate's box fades to half when out of range (TeamBoxes.lua): 0 Off, 1 On.
+    lowTint = 0,
+    rangeFade = 0,
     -- 0.25.0 (row b25Raid): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
     -- (Plan.RaidHints).
     raidHints = 0,
@@ -1197,6 +1204,16 @@ function Plan.RaidActive()
     return Plan.B25On("b25Raid")
 end
 
+-- 0.28.0 (spec section 6, Q2): the loss-of-control box (the stun and fear alert) at 70% while the
+-- switch "Smaller stun alert" (the module smallStun, Tweaks.lua) is On. The Size slider counts 50% to
+-- 200% in steps of 10 (EditModeSettingDisplayInfo.lua:1502-1514), stored as the step from 50%, so
+-- 70% is 2 (100% is 5, EditModePresetLayouts.lua:1028-1030). Read from the saved switch, so the
+-- plan does not wait for the module to start.
+Plan.STUN_SIZE = 2
+function Plan.StunOn()
+    return PE.db ~= nil and type(PE.db.enabled) == "table" and PE.db.enabled.smallStun == true
+end
+
 -- The hint box in a raid for v: 0 Off (hidden), 1 Under the raid frames (the option raidHints,
 -- Plan.DEFAULTS; 0 while the row b25Raid is Off). v.raidHints when v is an options table that has
 -- it, otherwise the saved options.
@@ -2124,6 +2141,11 @@ function Plan.Pieces(opts)
         add("UnitFrame", "Raid", Spot("TOPLEFT", "TOPLEFT", Q.left, -Q.top),
             { FrameWidth = Q.frameW - Q.minW, FrameHeight = Q.frameH - Q.minH, RaidGroupDisplayType = "SeparateGroupsVertical" })
     end
+    -- 0.28.0 (spec section 6, Q2): the stun alert at 70% while its switch is On. No spot, only the
+    -- size; left out by Plan.Apply on a client without the system or the setting.
+    if Plan.StunOn() then
+        add("LossOfControl", nil, nil, { Size = Plan.STUN_SIZE })
+    end
     return list
 end
 
@@ -2339,6 +2361,8 @@ local function ReadEnums()
             CooldownViewer = Optional(function() return Enum.EditModeSystem.CooldownViewer end),
             -- 0.22.0 (row b22More): the cast bar (EditModeManagerConstantsDocumentation.lua:739).
             CastBar = Optional(function() return Enum.EditModeSystem.CastBar end),
+            -- 0.28.0 (smallStun; EditModeManagerConstantsDocumentation.lua:766): may be missing.
+            LossOfControl = Optional(function() return Enum.EditModeSystem.LossOfControl end),
         },
         setting = {
             -- HeaderUnderneath may be nil (an older client): Plan.Apply then leaves it out.
@@ -2375,6 +2399,8 @@ local function ReadEnums()
                 FrameHeight = Optional(function() return Enum.EditModeUnitFrameSetting.FrameHeight end),
                 RaidGroupDisplayType = Optional(function() return Enum.EditModeUnitFrameSetting.RaidGroupDisplayType end),
             },
+            -- 0.28.0 (smallStun; EditModeManagerConstantsDocumentation.lua:525-532). May be missing.
+            LossOfControl = Optional(function() return { Size = Enum.EditModeLossOfControlSetting.Size } end),
             -- 0.22.0 (EditModeManagerConstantsDocumentation.lua:377-396).
             CooldownViewer = Optional(function()
                 return {
@@ -3222,7 +3248,22 @@ do
         return out
     end
 
+    -- 0.28.0 (owner decision 5): while the Chat card's row "Chat background" is On, the box stays
+    -- shown, at the darkness the game loaded (Chat.lua, Dark). Read only, through PE.Chat.
+    local function ChatBoxWanted()
+        local chat = PE.Chat
+        if type(chat) ~= "table" or type(chat.BoxShown) ~= "function" then return false end
+        local ok, shown = pcall(chat.BoxShown)
+        return ok and shown == true
+    end
+
+    local RestoreChat -- below
+
     local function PlaceChat()
+        if ChatBoxWanted() then
+            if #chatHidden > 0 and PE.debugOn then PE:Debug("ctrlLayout", "chat's box shown: Chat background is on") end
+            return RestoreChat()
+        end
         if type(CHAT_FRAME_TEXTURES) ~= "table" then return SayMissing("the chat's box (CHAT_FRAME_TEXTURES)") end
         for _, w in ipairs(ChatWindows()) do
             for _, value in ipairs(CHAT_FRAME_TEXTURES) do
@@ -3238,9 +3279,17 @@ do
         end
     end
 
-    local function RestoreChat()
+    RestoreChat = function()
         for _, t in ipairs(chatHidden) do pcall(t.Show, t) end
         chatHidden, chatHiddenSet = {}, {}
+    end
+
+    -- Chat.lua calls this when its row "Chat background" goes On or Off: the box is shown or
+    -- hidden again while these pieces are placed. Out of a fight, like the rest of these pieces.
+    PE.LayoutChatBox = function()
+        PE:RunOutOfCombat("ctrlLayout:chatBox", function()
+            if screenPlaced then PE:Safe("ctrlLayout", PlaceChat) end
+        end)
     end
 
     -- The map's gold ring: MinimapCompassTexture, and MinimapCompassTextureUnderlay under it
@@ -3431,6 +3480,7 @@ do
         PE:Safe("ctrlLayout", PlaceRing, false)
         PE:Safe("ctrlLayout", PlaceButtons)
         PE:Safe("ctrlLayout", Snap.RaidListen) -- 0.25.0: the group followed while the row b25Raid is On
+        PE:Safe("ctrlLayout", Snap.StunRow) -- 0.28.0: the stun alert's size, if the switch changed while this was off
         PE:Safe("ctrlLayout", Snap.QuestCall, "Start") -- 0.25.0: the quest list off while the row b25Quests is On
     end
 
@@ -4297,6 +4347,7 @@ local function AddOurs(state, e)
     local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
     local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0, before the build
     local raidKept = Plan.RaidActive() and Snap.RaidKept(base, e) or nil -- 0.25.0 (row b25Raid)
+    local stunKept = Plan.StunOn() and Snap.StunKept(base, e) or nil -- 0.28.0 (smallStun)
     local layout = Plan.Build(base, mod.opts, e, own or nil)
     local newIndex = (lastKind or lastAccount or state.numPresets) + 1
     local list = {}
@@ -4335,6 +4386,7 @@ local function AddOurs(state, e)
     mod.opts.b22MoreBefore = moreKept -- 0.22.0: and for the cast bar and the focus frame
     mod.opts.b25PartyBefore = partyKept -- 0.25.0: and for the game's party frames
     mod.opts.b25RaidBefore = raidKept -- 0.25.0: and for the game's raid frames
+    mod.opts.locBefore, mod.opts.locWrote = stunKept, Plan.StunOn() and 1 or nil -- 0.28.0: and the stun alert
     Snap.WroteWhole() -- built whole (Plan.Build): every part of the record is as the settings are now
     if PE.debugOn then PE:Debug("ctrlLayout", "saved the Pocket Essentials layout at index " .. newIndex) end
     if own then
@@ -4388,6 +4440,7 @@ local function Rebuild()
     local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
     local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0
     local raidKept = Plan.RaidActive() and Snap.RaidKept(base, e) or nil -- 0.25.0 (row b25Raid)
+    local stunKept = Plan.StunOn() and Snap.StunKept(base, e) or nil -- 0.28.0 (smallStun)
     state.saved[pos] = Plan.Build(base, mod.opts, e, Plan.own and Plan.own.name or nil) -- 0.22.0: the character's own, by its name
     local ok, err = SaveAll(state, state.saved)
     if not ok then
@@ -4401,6 +4454,7 @@ local function Rebuild()
     mod.opts.b22MoreBefore = moreKept
     mod.opts.b25PartyBefore = partyKept -- 0.25.0
     mod.opts.b25RaidBefore = raidKept -- 0.25.0
+    mod.opts.locBefore, mod.opts.locWrote = stunKept, Plan.StunOn() and 1 or nil -- 0.28.0 (smallStun)
     Snap.WroteWhole() -- built whole (Plan.Build): every part of the record is as the settings are now
     if kept then Snap.TimersLog(state.saved[pos], e) end
     if PE.debugOn then PE:Debug("ctrlLayout", "the Pocket Essentials layout was rebuilt from the template") end
@@ -4950,6 +5004,46 @@ Snap.RaidRow = function(key)
     end
 end
 
+-- 0.28.0 (smallStun, spec section 6, Q2): the stun alert's entry in our layout, kept and put back
+-- as the raid frames are: Snap.IsStun, Snap.StunKept, Snap.StunKeep (opts.locBefore, the whole
+-- entry before the first write), Snap.StunBack (while the switch is Off: only the Size goes back,
+-- to what the layout held, 100% if nothing was kept; the spot is never touched), and Snap.StunRow (defined after RewritePieces). The record
+-- opts.locWrote (1 while our layout holds the 70%) keeps a login from writing again.
+Snap.IsStun = function(p) return p.system == "LossOfControl" end
+Snap.StunKept = function(layout, e)
+    local sys = e and e.system and e.system.LossOfControl
+    local entry = sys and type(layout) == "table" and FindEntry(layout, sys, nil) or nil
+    return entry and DeepCopy(entry) or nil
+end
+Snap.StunKeep = function(layout, e, pieces)
+    if type(mod.opts.locBefore) == "table" then return end
+    for _, p in ipairs(pieces or {}) do
+        if Snap.IsStun(p) then
+            mod.opts.locBefore = Snap.StunKept(layout, e)
+            return
+        end
+    end
+end
+Snap.StunBack = function(layout, e)
+    local old = mod.opts.locBefore
+    if Plan.StunOn() or (type(old) ~= "table" and mod.opts.locWrote ~= 1) then return false end
+    if type(layout) ~= "table" or type(layout.systems) ~= "table" then return false end
+    local sys = e and e.system and e.system.LossOfControl
+    local group = e and e.setting and e.setting["LossOfControl"]
+    local number = group and group.Size
+    if not sys or not number then return false end
+    -- Only the Size goes back (what the layout held, 100% when nothing was kept): the box's spot,
+    -- if the player moved it in Edit Mode meanwhile, stays.
+    local was = 5
+    for _, s2 in ipairs(type(old) == "table" and old.settings or {}) do
+        if s2.setting == number and type(s2.value) == "number" then was = s2.value end
+    end
+    local entry = FindEntry(layout, sys, nil)
+    if not entry then return false end
+    SetSetting(entry, number, was)
+    return true
+end
+
 -- The group followed while the row is On and the layout's screen pieces are placed: one plain frame
 -- of ours holds GROUP_ROSTER_UPDATE (DOC/PartyInfoDocumentation.lua:680) and nothing else; a change
 -- into or out of a raid places the hint box and the PE button again, out of a fight (in a fight
@@ -5408,6 +5502,15 @@ local function RunRewrites()
     if Snap.EditWait("ctrlLayout:rewrite", RunRewrites) then return end
     local list = pendingRewrites
     pendingRewrites = {}
+    -- 0.28.0: a stun alert request whose switch flipped back before it ran asks for nothing now.
+    do
+        local kept = {}
+        for _, r in ipairs(list) do
+            if not (r.stun and (mod.opts.locWrote == 1) == Plan.StunOn()) then kept[#kept + 1] = r end
+        end
+        list = kept
+        if #list == 0 then return end
+    end
     local state, pos, e = ReadOurs()
     if not state then
         -- 0.18.0: every way out says how it went (Snap.lastWrite, and Arrange.lua when its session is on).
@@ -5444,11 +5547,13 @@ local function RunRewrites()
     Snap.TimersKeep(state.saved[pos], e, pieces) -- 0.22.0: before the game's timers are first written
     Snap.PartyKeep(state.saved[pos], e, pieces) -- 0.25.0: and the game's party frames
     Snap.RaidKeep(state.saved[pos], e, pieces) -- 0.25.0: and the game's raid frames
+    Snap.StunKeep(state.saved[pos], e, pieces) -- 0.28.0: and the stun alert
     Plan.Apply(state.saved[pos], pieces, e) -- our entry, in place (GetLayouts gave a copy)
     local timersBack = Snap.TimersBack(state.saved[pos]) -- 0.22.0: the row Off puts them back
     local moreBack = Snap.MoreBack(state.saved[pos]) -- 0.22.0: and so does the row b22More
     local partyBack = Snap.PartyBack(state.saved[pos]) -- 0.25.0: and the row b25Party
     local raidBack = Snap.RaidBack(state.saved[pos]) -- 0.25.0: and the row b25Raid
+    local stunBack = Snap.StunBack(state.saved[pos], e) -- 0.28.0: and the switch smallStun
     local ok, err = SaveAll(state, state.saved)
     if not ok then
         PE:LogError("ctrlLayout", err)
@@ -5497,6 +5602,12 @@ local function RunRewrites()
     end
     if partyBack then mod.opts.b25PartyBefore = nil end -- 0.25.0: the party frames are the layout's own again
     if raidBack then mod.opts.b25RaidBefore = nil end -- 0.25.0: and the raid frames
+    -- 0.28.0: the stun alert, written (70%) or put back; the record says which.
+    for _, p in ipairs(pieces) do
+        if Snap.IsStun(p) then mod.opts.locWrote = 1 end
+    end
+    if stunBack then mod.opts.locBefore = nil end
+    if not Plan.StunOn() then mod.opts.locWrote = nil end
     -- 0.22.0: the game's timers, written or put back.
     if timersBack then
         mod.opts.b22TimersBefore = nil
@@ -5592,6 +5703,22 @@ Snap.RewritesWaiting = function() return #pendingRewrites end
 -- 0.25.0 (final review Minor 5): a row's change that wrote nothing is still the value a later
 -- put-back in Edit Mode goes back to (RewritePieces).
 Snap.AppliedRow = function(key) applied[key] = mod.opts[key] end
+
+-- 0.28.0 (smallStun): the switch changed, or the layout was just placed. The stun alert's size is
+-- written (70%) or put back, once: nothing when our layout already says what the switch says.
+-- Not through RewritePieces: with Edit Mode open that refuses, and RunRewrites waits for it to
+-- close (and for the end of a fight, PE:RunOutOfCombat) and then asks for the reload.
+Snap.StunRow = function()
+    local o = mod and mod.opts
+    if type(o) ~= "table" or not wanted then return end
+    if (o.locWrote == 1) == Plan.StunOn() then return end
+    pendingRewrites[#pendingRewrites + 1] = { keep = Snap.IsStun, stun = true }
+    if PE.debugOn then
+        PE:Debug("smallStun", "size: " .. (Plan.StunOn() and ("70% (step " .. Plan.STUN_SIZE .. ") goes into the layout")
+            or "put back as the layout held it") .. "; waits for the end of a fight and for Edit Mode to close")
+    end
+    PE:RunOutOfCombat("ctrlLayout:rewrite", RunRewrites)
+end
 
 -- OnChange of a row: rewrites its pieces in our layout.
 local function NONE() return false end
@@ -6137,11 +6264,43 @@ do
     OPTIONS[#OPTIONS + 1] = { label = "More settings", always = true,
         button = function() return More() and "Hide" or "Show" end,
         action = function() Plan.moreOpen = not More() end }
+    -- 0.28.0 (final review finding 3): rows that run on the slim bars say so in their name while
+    -- Slim bars is Off, the way "Place the game's timers" does.
+    Snap.NeedsSlim = function(m) if type(m) == "table" and type(m.opts) == "table" and m.opts.slim ~= 1 then return "Needs Slim bars" end end
+    -- 0.28.0 (spec §2, owner decision 1): your debuffs drawn by the game's aura box, which keeps
+    -- them in fights. Off: our own icons as before. First in More settings, the nearest spot to the
+    -- "Your debuffs" row above. No reload: the icons switch at once, or after a fight.
+    OPTIONS[#OPTIONS + 1] = { key = "gameDebuffs", label = "Debuffs drawn by the game", shown = More,
+        help = "Your debuffs stay in fights: the game draws them in the same spot.",
+        choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
+        OnChange = function()
+            local marks = PE.SlimMarks
+            if type(marks) == "table" and type(marks["GameDebuffs"]) == "function" then marks["GameDebuffs"]() end
+        end }
+    -- 0.28.0 (spec §5, owner decision 4): the target bar's fill turns violet under a fixed 20%
+    -- health, also in a fight. Changes no Edit Mode piece: the bar reads its health again at once.
+    OPTIONS[#OPTIONS + 1] = { key = "lowTint", label = "Low-health colour", shown = More,
+        help = "Your target's bar turns violet once its health is under 20%.",
+        choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
+        OnChange = function() Snap.SlimCall("LowTint") end }
     -- 0.20.0: the names on the slim bars (SlimBars.lua). It changes no Edit Mode piece: the
     -- bars read their names again at once, in a session that began with Slim bars On.
     OPTIONS[#OPTIONS + 1] = { key = "slimNames", label = "Names on the bars", shown = More,
         choices = { { value = 1, label = "Whole name" }, { value = 0, label = "First name" } },
         OnChange = function() Snap.SlimCall("SetNames", mod.opts.slimNames) end }
+    -- 0.28.0 (spec §5 and §8): a teammate's box is half see-through while they are out of range.
+    -- Under "Names on the bars"; it needs the Teammate boxes (row b25Party), which run on Slim bars.
+    OPTIONS[#OPTIONS + 1] = { key = "rangeFade", label = "Fade teammates out of range", shown = More,
+        help = "A teammate's box dims while they are too far away for your spells.",
+        choices = ON_OFF, experimental = true, guide = false,
+        value = function(m)
+            if not Plan.B25On("b25Party") then return "Needs Teammate boxes" end
+            return Snap.NeedsSlim(m)
+        end,
+        OnChange = function()
+            local team = PE.TeamBoxes
+            if type(team) == "table" and type(team["RangeFade"]) == "function" then team["RangeFade"]() end
+        end }
     OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("ranged") }
     OPTIONS[#OPTIONS + 1] = { key = "mainHand", label = "Main hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("mainHand") }
     OPTIONS[#OPTIONS + 1] = { key = "offHand", label = "Off hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("offHand") }
@@ -6537,6 +6696,12 @@ function mod:HubSpot(size)
     return Plan.HubSpot(type(Snap.view) == "table" and Snap.view or SessionSize(), size)
 end
 PE.ControllerLayout = mod
+
+-- 0.28.0 (smallStun, Tweaks.lua): the switch changed. Writes or puts back the stun alert's size
+-- in our layout, once; nothing without the Screen layout.
+function mod:StunChanged() PE:Safe("ctrlLayout", Snap.StunRow) end
+-- Whether the Screen layout is switched on, so the size can be written into it.
+function mod:StunUsable() return wanted == true end
 
 -- 0.24.0 (row b24StepAside): called by Core (StepDecide) after a decision that did not step
 -- aside: the way back that waited for it (Snap.AsideBack).

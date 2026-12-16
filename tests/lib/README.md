@@ -24,7 +24,7 @@ QuestieDB's `src/read/baked.lua` points at its own offline emulator
 - **`client.lua` is not used.** It loads its helpers with repo-relative
   `dofile` paths, its `C_Timer.After` runs callbacks at once (QuestData needs
   them queued), and its CBOR decoder (`generator/vendor/BlizzardCBOR.lua`) was
-  copied from a Questie code-review checkout whose authorship and licence we
+  copied from a code-review checkout whose authorship and licence we
   could not trace. `tests/questiedb/stubs.lua` installs the client globals
   instead, and `tests/questiedb/decode.lua` (our own code) provides base64 and
   CBOR decoding; zlib goes through `LibDeflate:DecompressZlib`.

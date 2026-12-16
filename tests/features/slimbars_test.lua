@@ -1268,7 +1268,12 @@ test("0.20.0 names: the row is on the Screen layout tab under More settings, Who
     for i, o in ipairs(list) do if o.key == "slimNames" then at = i end end
     check(at ~= nil, "no Names on the bars row")
     eq(list[at].label, "Names on the bars")
-    eq(list[at - 1].label, "More settings", "the row before it")
+    -- 0.28.0: "Debuffs drawn by the game" (spec §2) stands first in More settings; the teammates'
+    -- fade (spec §8) comes right under the names.
+    eq(list[at - 3].label, "More settings", "the row three before it")
+    eq(list[at - 2].key, "gameDebuffs", "the first row of More settings")
+    eq(list[at - 1].key, "lowTint", "then the low-health colour")
+    eq(list[at + 1].key, "rangeFade", "the row after it")
     eq(type(list[at].shown), "function", "not a row of More settings")
     local out = {}
     for i, ch in ipairs(list[at].choices) do out[i] = { ch.value, ch.label } end
@@ -1647,6 +1652,143 @@ test("slim 0.25: a big bar keeps its 1-pixel border at the top with Text at 16",
         local b = bar(Slim, key)
         near(rectOf(c, b.frame)[4] - rectOf(c, b.health)[4], 1, key .. ": room above the health fill")
     end
+end)
+
+---------------------------------------------------------------------------
+-- 0.28.0 (spec §5, row lowTint): violet under a fixed 20% on the target bar
+---------------------------------------------------------------------------
+
+local function tintClient(on)
+    return started({ saved = { options = { ctrlLayout = { lowTint = on == false and 0 or 1 } } } })
+end
+
+local function tintAlpha(c, Slim)
+    local region = Slim.view.tint.tex or Slim.view.tint.fallback
+    check(region ~= nil, "no tint region made")
+    return st(c, region).alpha, st(c, region).alphaSecret
+end
+
+test("tint 0.28: row Off, no curve, no texture, no call", function()
+    local c, PE, Slim = tintClient(false)
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    eq(Slim.view.tint.curve, nil)
+    eq(Slim.view.tint.tex, nil)
+    eq(#c:callsTo("UnitHealthPercent"), 0)
+    eq(#c:callsTo("C_CurveUtil.CreateCurve"), 0)
+    c:assertClean()
+end)
+
+test("tint 0.28: under 20% the tint shows violet, at 50% it is hidden", function()
+    local c, PE, Slim = tintClient()
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    eq({ tintAlpha(c, Slim) }, { 1, nil })
+    local tex = Slim.view.tint.tex
+    check(tex ~= nil, "the fill-following texture")
+    eq(st(c, tex).points[1].rel, c._state(Slim.view.bars.target.health).barTex, "anchored to the fill")
+    c.world.units.target.health = 50
+    c:fire("UNIT_HEALTH", "target")
+    eq({ tintAlpha(c, Slim) }, { 0, nil })
+    c:assertClean()
+end)
+
+test("tint 0.28: hidden health goes through the curve, nothing compares it", function()
+    local c, PE, Slim = tintClient()
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    c.world.unitSecret = true
+    c.world.units.target.health = 10
+    c:fire("UNIT_HEALTH", "target")
+    eq({ tintAlpha(c, Slim) }, { 1, true })
+    c.world.units.target.health = 60
+    c:fire("UNIT_HEALTH", "target")
+    eq({ tintAlpha(c, Slim) }, { 0, true })
+    c:assertClean()
+end)
+
+test("tint 0.28: a new target at 90% has no tint", function()
+    local c, PE, Slim = tintClient()
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    eq(tintAlpha(c, Slim), 1)
+    setTarget(c, kobold({ health = 90, healthMax = 100 }))
+    eq(tintAlpha(c, Slim), 0)
+    c:assertClean()
+end)
+
+test("tint 0.28: switching the row Off clears it and stops the calls; On again brings it back", function()
+    local c, PE, Slim = tintClient()
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    eq(tintAlpha(c, Slim), 1)
+    PE.db.options.ctrlLayout.lowTint = 0
+    Slim.LowTint()
+    eq(tintAlpha(c, Slim), 0)
+    local n = #c:callsTo("UnitHealthPercent")
+    c:fire("UNIT_HEALTH", "target")
+    eq(#c:callsTo("UnitHealthPercent"), n, "calls after Off")
+    PE.db.options.ctrlLayout.lowTint = 1
+    Slim.LowTint()
+    eq(tintAlpha(c, Slim), 1)
+    c:assertClean()
+end)
+
+test("tint 0.28: the game refuses the anchor to the fill, a second status bar takes over", function()
+    local c, PE, Slim = tintClient()
+    c.world.fillAnchorRefused = true
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    local t = Slim.view.tint
+    eq(t.tex, nil)
+    check(t.fallback ~= nil, "no second status bar")
+    eq(st(c, t.fallback).alpha, 1)
+    eq({ given(c, st(c, t.fallback).barValue) }, { 15, false })
+    eq(t.lifted, true, "the numbers lifted above the second bar")
+    c:assertClean()
+end)
+
+test("tint 0.28: a refused UnitHealthPercent gives no tint and no error", function()
+    local c, PE, Slim = tintClient()
+    c.world.unitCallFails.UnitHealthPercent = true
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    eq(tintAlpha(c, Slim), 0)
+    c:assertClean()
+end)
+
+-- Task 6 review (parked): a health read that gives nothing must not leave the last violet behind.
+test("tint 0.28: a health read with no answer clears the tint, no stale violet", function()
+    local c, PE, Slim = tintClient()
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    eq(tintAlpha(c, Slim), 1)
+    c.world.unitCallFails.UnitHealth = true
+    c.world.unitCallFails.UnitHealthPercent = true
+    c:fire("UNIT_HEALTH", "target")
+    eq(tintAlpha(c, Slim), 0, "the violet stayed")
+    c:assertClean()
+end)
+
+test("tint 0.28: UnitHealthPercent missing on this client: no tint, no error", function()
+    local c, PE, Slim = started({ saved = { options = { ctrlLayout = { lowTint = 1 } } },
+        setup = function(c2) rawset(c2.env, "UnitHealthPercent", nil) end })
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    local region = Slim.view.tint.tex or Slim.view.tint.fallback
+    check(region == nil or c._state(region).alpha == 0, "a tint shows without the call")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("tint 0.28: C_CurveUtil missing: no curve, no texture, one log line, no error", function()
+    local c, PE, Slim = tintClient()
+    PE:SetDebug(true)
+    rawset(c.env, "C_CurveUtil", nil)
+    setTarget(c, kobold({ health = 15, healthMax = 100 }))
+    c:fire("UNIT_HEALTH", "target")
+    eq(Slim.view.tint.curve, nil)
+    eq(Slim.view.tint.tex, nil)
+    eq(Slim.view.tint.fallback, nil)
+    eq(#c:callsTo("UnitHealthPercent"), 0)
+    local n = 0
+    for _, line in ipairs(PE.db.debug.lines) do
+        if line:find("C_CurveUtil.CreateCurve is missing", 1, true) then n = n + 1 end
+    end
+    eq(n, 1, "said once")
+    eq(#PE.errors, 0)
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

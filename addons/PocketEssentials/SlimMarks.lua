@@ -15,7 +15,10 @@ local ADDON_NAME, PE = ...
 --                          off(keepGuards)  hides it and gives back what it changed on our bars
 --                                     (keepGuards: leave its tap guard up, see Marks.Stop)
 --                          events     { event, ... } and unitEvents { [unit] = { event, ... } }:
---                                     held only while the part is on
+--                                     held only while the part is on (0.25.0 / 0.28.0: either may
+--                                     be a function that answers the list at each start)
+--                          prepare(view)  optional (0.28.0): runs at each start before the
+--                                     events are held, so they can follow what it decided
 --                          onEvent(event, ...)
 --                          placed()     optional: place its tap guard again (Marks.Placed)
 --                          guardsDown() optional: take its tap guard down (Marks.GuardsDown)
@@ -166,7 +169,9 @@ local function Register(part)
         if not ok then Once(def.row .. ": the event " .. tostring(event) .. " could not be registered: " .. tostring(err)) end
     end
     -- One call per event with all of its units, in a fixed order.
-    local unitEvents = type(def.unitEvents) == "table" and def.unitEvents or {}
+    local unitEvents = def.unitEvents
+    if type(unitEvents) == "function" then unitEvents = unitEvents() end
+    if type(unitEvents) ~= "table" then unitEvents = {} end
     local units, byEvent, order = {}, {}, {}
     for unit in pairs(unitEvents) do units[#units + 1] = unit end
     sort(units)
@@ -208,6 +213,7 @@ local function StartPart(part)
         part.built = true
     end
     part.active = true
+    if type(part.def.prepare) == "function" then part.prepare(view) end
     Register(part)
     part.on(view)
 end
@@ -239,6 +245,7 @@ Marks["Part"] = function(def)
     part.off = Guarded(part, def.off)
     part.placed = Guarded(part, def.placed)
     part.guardsDown = Guarded(part, def.guardsDown)
+    part.prepare = Guarded(part, def.prepare)
     local onEvent = def.onEvent
     part.onEvent = Guarded(part, function(_, event, ...)
         if part.active and type(onEvent) == "function" then onEvent(event, ...) end
@@ -273,6 +280,18 @@ Marks["Part"] = function(def)
     end
     if started then RunPart(StartPart, part) end
     return true
+end
+
+-- 0.28.0: the part of a row stopped and started again (its events follow its state anew), while
+-- the bars run. Out of a fight only: the callers hold it until the fight ends.
+local function RestartRow(row)
+    if not started then return end
+    for _, part in ipairs(parts) do
+        if part.def.row == row and not part.dead then
+            if part.active then RunPart(StopPart, part) end
+            if Wanted(part) then RunPart(StartPart, part) end
+        end
+    end
 end
 
 Marks["Start"] = function()
@@ -2389,6 +2408,196 @@ local function DebuffReadFailed(what, err)
     Note("debuffs: " .. what .. " could not be read: " .. text)
 end
 
+---------------------------------------------------------------------------
+-- 0.28.0 (spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md §2; option gameDebuffs "Debuffs
+-- drawn by the game", Screen layout, More settings): the same icons drawn by the game's own aura
+-- box, which keeps them in fights (our reads below go hidden then: "debuffs: hidden by the game").
+-- Where the facts come from (A/ = Blizzard_AuraContainer/ of the forever branch):
+--   * CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+--     (A/Blizzard_AuraContainer.xml:5, A/Blizzard_CustomAuraContainer.xml:5), then
+--     SetEditModePreviewEnabled(false) (A/Blizzard_ManagedAuraContainer.lua:49; the template sets it
+--     true, xml:10): Edit Mode shows no stand-in icons in our room.
+--   * SetFlowLayoutAnchorPoint, SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, .Up),
+--     SetFlowLayoutMaximumLineSize (A/Blizzard_AuraContainerFlowLayout.lua:19-63;
+--     Blizzard_SharedXMLBase/AnchorUtil.lua:465-477).
+--   * SetUnit (A/Blizzard_AuraContainer.lua:40); UpdateAllAuras (A/Blizzard_ManagedAuraContainer.lua:63:
+--     one rebuild on the next frame), called at a target change as the game's TargetFrame does.
+--   * AddAuraGroup(key, filter, options) (A/Blizzard_CustomAuraContainer.lua:286-328) with
+--     maxFrameCount, sortMethod AuraContainerSortMethod.Default and sortDirection
+--     AuraContainerSortDirection.Normal (A/Blizzard_AuraContainerShared.lua:40-57: the game's own
+--     order), layout { elementSpacing, lineSpacing, elementWidth, elementHeight } (Shared.lua:155-165)
+--     and initializeFrame. Added once: an addon cannot take a group away again. Later:
+--     SetAuraGroupEnabled (:356), SetAuraGroupMaxFrameCount (:381), SetAuraGroupLayout (:409).
+--   * The buttons come in batches of 10 (Shared.lua:105), the first made by AddAuraGroup;
+--     initializeFrame runs once for each (A/Blizzard_AuraContainerFrameProviders.lua:75-80), and after
+--     it the button is closed to addons while auras are secret (:82-86,
+--     DenyTaintedAccessWhenAurasAreSecret). So a button's whole look is set there: SetIcon
+--     (A/Blizzard_CustomAuraButton.lua:243), SetDurationCooldown (:159), SetApplicationCount (:87),
+--     each given a region under the button; SetCancelAuraButtons(nil) and SetHideTooltipInCombat(true)
+--     (A/Blizzard_AuraButton.lua:22, :66). EnableMouse(false) only out of a fight (not verified).
+--   * After AddAuraGroup the box sizes itself with a secret size and forbids layout scripts
+--     (A/Blizzard_CustomAuraContainer.lua:311-318): we never read its size and hang nothing on it.
+--   * The box holds its own UNIT_AURA (A/Blizzard_AuraContainer.lua:146-159) and drops it while
+--     hidden or disabled, so ours is not held while the box draws (the part's unitEvents).
+-- With the option Off nothing of this is made or called. Refused (no such frame type, or an
+-- error), our own icons stay, said once. We no longer know how many icons show: no "n shown" line.
+---------------------------------------------------------------------------
+
+local BOX_GROUP = "peDebuffs"
+local BOX_KEY = KEY .. ":gameDebuffs" -- held for after a fight under the layout's name
+local box = { frame = nil, refused = false, on = false, enabled = nil, size = nil, limit = nil, said = false }
+
+-- The option gameDebuffs: On only when saved 1 (layout options, or the saved file before they load).
+local function GameRowOn()
+    local layout = PE.ControllerLayout
+    local o = type(layout) == "table" and layout.opts or nil
+    if type(o) ~= "table" then
+        local db = PE.db
+        o = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout or nil
+    end
+    return type(o) == "table" and o.gameDebuffs == 1
+end
+
+-- A button setting the game refused: the first one said, never swallowed.
+local function BoxSaid(ok, err)
+    if not ok and not box.said then
+        box.said = true
+        Note("debuffs: a button setting was refused: " .. tostring(err))
+    end
+    return ok
+end
+
+-- One button of the box, set up once as the game makes it: our ground, the picture, the sweep with
+-- the game's numbers in our font, the count over it; no click to cancel, no tooltip in a fight, and
+-- (out of a fight) no taps.
+local function StyleBoxButton(b)
+    local size = box.size
+    BoxSaid(pcall(b.SetSize, b, size, size))
+    local ground = b:CreateTexture(nil, "BACKGROUND")
+    ground:SetAllPoints(b)
+    ground:SetColorTexture(DEBUFF_GROUND[1], DEBUFF_GROUND[2], DEBUFF_GROUND[3], DEBUFF_GROUND[4])
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    BoxSaid(pcall(b.SetIcon, b, icon))
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+    if ok and type(cd) == "table" then
+        cd:EnableMouse(false)
+        BoxSaid(pcall(cd.SetHideCountdownNumbers, cd, false))
+        local font = DebuffFont()
+        if type(cd.SetCountdownFont) == "function" and font then
+            BoxSaid(pcall(cd.SetCountdownFont, cd, font))
+        else
+            Once("debuffs: the game sets the number size")
+        end
+        BoxSaid(pcall(b.SetDurationCooldown, b, cd))
+    else
+        BoxSaid(false, cd)
+    end
+    -- The count over the sweep, at the bottom right (as our own icons).
+    local top = CreateFrame("Frame", nil, b)
+    top:SetAllPoints(b)
+    top:SetFrameLevel(b:GetFrameLevel() + 2)
+    top:EnableMouse(false)
+    local count = top:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
+    pcall(count.SetFont, count, file, SlimText().count, "OUTLINE")
+    count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
+    count:SetJustifyH("RIGHT")
+    BoxSaid(pcall(b.SetApplicationCount, b, count))
+    BoxSaid(pcall(b.SetCancelAuraButtons, b, nil))
+    BoxSaid(pcall(b.SetHideTooltipInCombat, b, true))
+    if not PE:InCombat() then BoxSaid(pcall(b.EnableMouse, b, false)) end
+end
+local StyleBoxButtonWrapped = PE:Wrap(KEY, StyleBoxButton)
+
+-- The box's layout for the icons as they are now (DebuffSpec, debuffs.limit from PlaceDebuffs).
+local function BoxLayout(size, gap)
+    return { elementSpacing = gap, lineSpacing = gap, elementWidth = size, elementHeight = size }
+end
+
+-- The box, made once, out of a fight, in our room; false when the game refused it (said once).
+local function MakeBox()
+    if box.frame then return true end
+    if box.refused then return false end
+    local size, gap, perRow = DebuffSpec()
+    box.size, box.limit = size, debuffs.limit
+    local ok, f = pcall(CreateFrame, "AuraContainer", nil, debuffs.room, "CustomAuraContainerTemplate")
+    local err = f
+    if ok and type(f) == "table" then
+        ok, err = pcall(function()
+            f:SetEditModePreviewEnabled(false)
+            f:SetPoint("BOTTOMLEFT", debuffs.room, "BOTTOMLEFT", 0, 0)
+            f:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
+            f:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Up)
+            f:SetFlowLayoutMaximumLineSize(perRow * size + (perRow - 1) * gap)
+            f:SetUnit("target")
+            local sort = AuraContainerSortMethod
+            local direction = AuraContainerSortDirection
+            f:AddAuraGroup(BOX_GROUP, DEBUFF_FILTER, {
+                maxFrameCount = debuffs.limit,
+                -- (the enum members by string: the API audit would read ".Default" as a method)
+                sortMethod = type(sort) == "table" and sort["Default"] or nil,
+                sortDirection = type(direction) == "table" and direction["Normal"] or nil,
+                layout = BoxLayout(size, gap),
+                initializeFrame = StyleBoxButtonWrapped,
+            })
+        end)
+    elseif ok then
+        ok, err = false, "no frame"
+    end
+    if not ok then
+        box.refused = true
+        if type(f) == "table" then pcall(f.Hide, f) end
+        Note("debuffs: the game's aura box was refused")
+        local text = tostring(err)
+        if #text > DEBUFF_ERROR_LEN then text = text:sub(1, DEBUFF_ERROR_LEN) .. "..." end
+        Note("debuffs: the box's error: " .. text)
+        return false
+    end
+    box.frame, box.enabled = f, true
+    Note("debuffs: drawn by the game (" .. tostring(debuffs.limit) .. " icons, " .. tostring(size) .. ")")
+    return true
+end
+
+-- The box's group on or off, only when that changes.
+local function BoxEnable(on)
+    if not box.frame or box.enabled == on then return end
+    box.enabled = on
+    DebuffSaid("the game's aura box", pcall(box.frame.SetAuraGroupEnabled, box.frame, BOX_GROUP, on))
+end
+
+-- The box shows the target's debuffs, or steps aside (the mode, Auto), as decided.
+local function BoxRefresh()
+    BoxEnable(not debuffs.hidden)
+    if not debuffs.hidden then DebuffSaid("the game's aura box", pcall(box.frame.UpdateAllAuras, box.frame)) end
+end
+
+-- The option changed in a fight, or a start in a fight found no box yet: once the fight is over.
+-- The line says which way it goes: to the game's box, or back to our own icons.
+local function BoxWaits()
+    if GameRowOn() then
+        Note("debuffs: game container waits for the fight to end")
+    else
+        Note("debuffs: back to our own icons after the fight")
+    end
+    PE:RunOutOfCombat(BOX_KEY, function() RestartRow("b24Debuffs") end)
+end
+
+-- Placed again by the layout (out of a fight): the box takes the number of icons and the layout as
+-- they are now. Its buttons keep the size they were made with until a reload.
+local function BoxPlaced()
+    if not box.frame or PE:InCombat() then return end
+    local size, gap, perRow = DebuffSpec()
+    if box.limit == debuffs.limit and box.size == size then return end
+    local f = box.frame
+    DebuffSaid("the game's aura box", pcall(f.SetAuraGroupMaxFrameCount, f, BOX_GROUP, debuffs.limit))
+    DebuffSaid("the game's aura box", pcall(f.SetAuraGroupLayout, f, BOX_GROUP, BoxLayout(size, gap)))
+    DebuffSaid("the game's aura box", pcall(f.SetFlowLayoutMaximumLineSize, f, perRow * size + (perRow - 1) * gap))
+    if box.size ~= size then Once("debuffs: the box's icons take the new size at the next reload") end
+    box.limit, box.size = debuffs.limit, size
+end
+
 local function ClearTime(b)
     if b.cd then DebuffSaid("clearing the time", pcall(b.cd.Clear, b.cd)) end
 end
@@ -2430,6 +2639,7 @@ local function HideDebuffs()
         b.frame:Hide()
         ClearTime(b)
     end
+    if box.on then BoxEnable(false) end -- 0.28.0: the game's box steps aside too
 end
 
 -- 0.26.0: a target's UNIT_AURA only marks the icons as changed; they are read once on the next
@@ -2446,6 +2656,7 @@ end
 
 local function ReadDebuffs()
     DropAuraRead()
+    if box.on then return BoxRefresh() end -- 0.28.0: the game's box reads them itself
     if debuffs.hidden then -- Off, or Auto with the game's large row there: nothing is read
         HideDebuffs()
         debuffs.shown = nil
@@ -2588,6 +2799,14 @@ Marks["DebuffMode"] = function()
     DebuffsMayChange()
 end
 
+-- 0.28.0: the option gameDebuffs changed (Controller layout). The part starts again with the box or
+-- with our own icons (its aura event follows), out of a fight; in one, once it is over.
+Marks["GameDebuffs"] = function()
+    if not debuffs.on then return end -- not running: its next start reads the option
+    if PE:InCombat() then return BoxWaits() end
+    RestartRow("b24Debuffs")
+end
+
 Marks["Part"]({
     row = "b24Debuffs",
     rows = { "b24Debuffs", "b25Debuffs" },
@@ -2601,11 +2820,29 @@ Marks["Part"]({
         debuffs.room, debuffs.bar = room, target.frame
         view.marks.debuffs = debuffs.list
     end,
+    -- 0.28.0: before the events are held: the game's box (option gameDebuffs) or our own icons.
+    -- The box is made the first time, out of a fight; in one, the start waits for its end.
+    prepare = function()
+        debuffs.useBox = false
+        if not GameRowOn() or box.refused then return end
+        if not box.frame then
+            if PE:InCombat() then return BoxWaits() end
+            PlaceDebuffs() -- the room's place and the number of icons first
+            if not MakeBox() then return end
+        end
+        debuffs.useBox = true
+    end,
     on = function()
         debuffs.shown, debuffs.hiddenSaid = nil, false
         debuffs.on, debuffs.pending, debuffs.decision = true, false, nil
         DecideDebuffs() -- also in a fight: nothing was decided before this start
         PlaceDebuffs()
+        if debuffs.useBox then
+            HideDebuffs() -- ours, from before the switch (before box.on, so the box's group is not switched off and on)
+            box.on = true
+            DebuffSaid("the game's aura box", pcall(box.frame.SetUnit, box.frame, "target"))
+            Note("debuffs: game container on")
+        end
         if debuffs.hidden then
             debuffs.room:Hide()
             HideDebuffs()
@@ -2619,11 +2856,18 @@ Marks["Part"]({
         DropAuraRead()
         debuffs.room:Hide()
         HideDebuffs()
+        if box.on then -- 0.28.0: the game's box gets no unit and its group goes off
+            box.on = false
+            BoxEnable(false)
+            DebuffSaid("the game's aura box", pcall(box.frame.SetUnit, box.frame, "none"))
+            Note("debuffs: game container off")
+        end
     end,
     -- Placed again by the layout (out of a fight): the timers' side may have changed.
     placed = function()
         local limit = debuffs.limit
         PlaceDebuffs()
+        if box.on then return BoxPlaced() end
         if debuffs.limit ~= limit and not debuffs.hidden then ReadDebuffs() end
     end,
     -- 0.25.0: with b25Debuffs On also the game's timers (Auto): their data, their switch, a fight's end.
@@ -2636,7 +2880,11 @@ Marks["Part"]({
         end
         return list
     end,
-    unitEvents = { target = { "UNIT_AURA" } },
+    -- 0.28.0: not while the game's box draws them (it holds its own).
+    unitEvents = function()
+        if debuffs.useBox then return {} end
+        return { target = { "UNIT_AURA" } }
+    end,
     onEvent = function(event, name)
         if event == "PLAYER_REGEN_DISABLED" then
             debuffs.hiddenSaid = false

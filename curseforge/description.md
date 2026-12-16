@@ -79,8 +79,8 @@ The pictures on this page are illustrations drawn in the addon's own colours and
 ## Credits and thanks
 
 - **QuestieDB and the Questie team** ([GitHub](https://github.com/Questie/QuestieDB), [CurseForge](https://www.curseforge.com/wow/addons/questiedb), GPL-3.0): all quest data comes from QuestieDB. Thank you for making it available for other addons to build on.
-- **pfQuest by Shagu** ([GitHub](https://github.com/shagu/pfQuest), MIT): three of the quest objective icons.
-- **ForeverLootSparkles by Ashtar Senior** ([GitHub](https://github.com/svengabr/ForeverLootSparkles), GPL-3.0-or-later): Loot sparkles is based on it.
+
+Everything else, including every picture in the addon, is made for Pocket Essentials.
 
 ## Licence
 

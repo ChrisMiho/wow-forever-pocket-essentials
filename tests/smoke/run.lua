@@ -11,7 +11,7 @@
 -- Passing here means "passes offline": it proves the code runs against our
 -- stand-in, not that the game accepts what it does.
 --
--- Prints one line on pass: "Smoke: 8 scenarios, 0 errors". Exit 1 and FAIL
+-- Prints one line on pass: "Smoke: 9 scenarios, 0 errors". Exit 1 and FAIL
 -- lines otherwise.
 
 local root, qdbDir, addonDir
@@ -60,6 +60,11 @@ local EXPECTED_MISSING = {
     ["method Frame:Items"] = "Bags.lua Coin.Sync, at switch-on: the stand-in's combined bag frame has its Items list only once a bag was built (Client:buildBag), and these scenarios build none",
     ["global SMART_NAV_INPUT_DIRECTION"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
     ["global SmartNavigation_AddJumpNavigationOverride"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
+    ["global LE_GAME_ERR_BADATTACKFACING"] = "Tweaks.lua, Quiet red errors: the name is not in the Forever source, so the stand-in has none; the module skips it and logs it as not on this client (spec 2026-12-15-0.28.0-qol.md section 6)",
+    ["global LE_GAME_ERR_BADATTACKPOS"] = "Tweaks.lua, Quiet red errors: the name is not in the Forever source, so the stand-in has none; the module skips it and logs it as not on this client (spec 2026-12-15-0.28.0-qol.md section 6)",
+    ["global LE_GAME_ERR_GENERIC_NO_TARGET"] = "Tweaks.lua, Quiet red errors: the name is not in the Forever source, so the stand-in has none; the module skips it and logs it as not on this client (spec 2026-12-15-0.28.0-qol.md section 6)",
+    ["enum Enum.AddOnRestrictionType.Chat"] = "Chat.lua QM.Blocked (Quick messages, 0.28.0): the value is in the Forever source (RestrictedActionsConstantsDocumentation.lua:31), but the API audit's list has only the names the addon spells out, and Chat.lua reads it by a string key; with no answer the check is skipped",
+    ["method Frame:HealthBarsContainer"] = "Nameplates.lua Anchor (0.28.0): the game's plate has a HealthBarsContainer (Blizzard_NamePlates.xml:103), the stand-in's plate (Client:addNameplate) only a healthBar, which the addon falls back to",
     ["global SmartNavigation_ClearJumpNavigationOverridesInDirection"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
 }
 
@@ -81,9 +86,15 @@ local CORE_EVENTS = {
     DISPLAY_SIZE_CHANGED = "UI.lua: resizes everything",
 }
 
-local FEATURES = { "questIcons", "questArrow", "bags", "bagWindow", "sellJunk", "repair", "chat", "menuBg", "sparkles", "errors", "ctrlLayout" }
+local FEATURES = { "questIcons", "questArrow", "bags", "bagWindow", "sellJunk", "repair", "chat", "menuBg", "sparkles", "errors", "ctrlLayout",
+    -- 0.28.0 (spec 2026-12-15-0.28.0-qol.md, Offline tests: the smoke walk with everything on).
+    "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview" }
 -- Features the setup guide has no screen for (their switch is only in the settings window).
 local NOT_IN_GUIDE = { errors = "Catch all errors (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)" }
+-- 0.28.0: the round's switches are on the Combat and Game fixes tabs only (spec, Owner decisions).
+for _, key in ipairs({ "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview" }) do
+    NOT_IN_GUIDE[key] = "0.28.0: a switch on a settings tab only (spec 2026-12-15-0.28.0-qol.md)"
+end
 local QUEST_FEATURES = { questIcons = true, questArrow = true }
 -- Blocked while the game's Gamepad UI is off (the client starts with it off).
 local GAMEPAD_FEATURES = { ctrlLayout = true }
@@ -182,7 +193,7 @@ local function guideOf(c) return rawget(c.env, "PocketEssentialsSetupPanel") end
 local function guideShown(c) return guideOf(c) ~= nil and guideOf(c):IsShown() end
 
 -- The settings window's pages (0.9.0): one per tab, and the Quest Icon Key.
-local PAGES = { "questIcons", "questArrow", "bags", "vendors", "chat", "controller", "gameFixes", "general", "errors", "debug", "key" }
+local PAGES = { "questIcons", "questArrow", "bags", "vendors", "chat", "controller", "combat", "gameFixes", "general", "errors", "debug", "key" }
 
 local function openPage(c, PE, page)
     PE:OpenSettings(page)
@@ -414,6 +425,10 @@ local EVENT_ORDER = {
     "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
     "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
     "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP",
+    -- 0.28.0: nameplates (Quest mob marks, Spot your target, Fade other nameplates), the queue and
+    -- invite alert, the quest XP preview and the party boxes' range fade.
+    "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_QUEST_LOG_CHANGED", "UNIT_IN_RANGE_UPDATE",
+    "PARTY_INVITE_REQUEST", "PARTY_INVITE_CANCEL", "UPDATE_BATTLEFIELD_STATUS", "PLAYER_XP_UPDATE",
     "PLAYER_LOGOUT",
 }
 -- The units a unit event is sent for, one after the other.
@@ -448,6 +463,31 @@ local function fireWorldEvent(c, event)
     elseif event == "LUA_WARNING" then c:luaWarning("Couldn't open a texture")
     -- EditModeManagerDocumentation.lua:145-154: the layouts and whether to reconcile them.
     elseif event == "EDIT_MODE_LAYOUTS_UPDATED" then c:fire(event, c.env.C_EditMode.GetLayouts(), false)
+    -- 0.28.0. NamePlateManagerDocumentation.lua:120, :141: (unit). Two plates come (one of them
+    -- the target's, one an enemy you need for a quest) and the second goes again; a plate already
+    -- there goes first, as the game recycles it.
+    elseif event == "NAME_PLATE_UNIT_ADDED" then
+        c.world.questMobs.nameplate2 = true
+        for _, unit in ipairs({ "nameplate1", "nameplate2" }) do
+            c:removeNameplate(unit)
+            c:addNameplate(unit)
+        end
+    elseif event == "NAME_PLATE_UNIT_REMOVED" then c:removeNameplate("nameplate2")
+    -- UnitDocumentation.lua:4329-4339: (unit, isInRange).
+    elseif event == "UNIT_IN_RANGE_UPDATE" then
+        c.world.inRange.party1 = false
+        c:fire(event, "party1", false)
+        c.world.inRange.party1 = nil
+        c:fire(event, "party1", true)
+    -- PartyInfoDocumentation: (name, ...); the cancel has no arguments.
+    elseif event == "PARTY_INVITE_REQUEST" then
+        c.world.popups.PARTY_INVITE = true -- the game's invite pop-up (StaticPopup_Visible)
+        c:fire(event, "Thrall-Camelot")
+    -- A battleground ready to enter, 80 s left (world.battlefields, tests/lib/fakeclient.lua).
+    elseif event == "UPDATE_BATTLEFIELD_STATUS" then
+        c.world.battlefields[1] = { status = "confirm", expires = 80 }
+        c:fire(event, 1)
+    elseif event == "PLAYER_XP_UPDATE" then c:fire(event, "player")
     -- (unit, updateInfo): a full update.
     elseif event == "UNIT_AURA" then
         for _, unit in ipairs(EVENT_UNITS) do c:fire(event, unit, { isFullUpdate = true }) end
@@ -495,9 +535,36 @@ end
 -- through every window stays what it was. Today's rules are in scenario 1 (a first install),
 -- scenario 5 (an old save), scenario 7 (the layout on with every row On, and a fight) and
 -- scenario 8 (this same walk with today's rows and the Gamepad UI on from the start: gamepad).
+-- 0.28.0 rows, set On before their feature is switched on (spec 2026-12-15-0.28.0-qol.md, Offline
+-- tests: the smoke walk with everything on). Chat: the card's rows (opts[key] = 1) and Chat background
+-- (opts.chatDark, a percent); "Chat: A only" is left Off, it changes what a tap in the picker does.
+-- Screen layout, More settings: saved 1 in its options (gameDebuffs needs the Slim bars, so it
+-- runs in scenario 8; lowTint and rangeFade run where the slim bars and party boxes do).
+local CHAT_ROWS_28 = { "c28Trace", "c28Fight", "c28Stuck", "c28Quick" }
+local LAYOUT_ROWS_28 = { "gameDebuffs", "lowTint", "rangeFade" }
+local CHAT_BOX_EVENTS = { "ChatFrame.OnEditBoxShow", "ChatFrame.OnEditBoxHide", "ChatFrame.OnEditBoxFocusGained",
+    "ChatFrame.OnEditBoxFocusLost", "ChatFrame.OnEditBoxPreSendText" }
+local CHAT_DARK = 40
+
+local function rows28On(PE)
+    local chatOpts = PE:GetModule("chat").opts
+    for _, key in ipairs(CHAT_ROWS_28) do chatOpts[key] = 1 end
+    chatOpts.chatDark = CHAT_DARK
+    local layoutOpts = PE.db.options.ctrlLayout
+    for _, key in ipairs(LAYOUT_ROWS_28) do layoutOpts[key] = 1 end
+end
+
+-- Our callbacks on the game's EventRegistry for the chat box (Chat trace, Chat stuck check).
+local function chatBoxCallbacks(c)
+    local n = 0
+    for _, e in ipairs(CHAT_BOX_EVENTS) do n = n + c:registryCount(e) end
+    return n
+end
+
 local function everythingOn(c, PE, hasQDB, gamepad)
     -- Not a first install: the setup guide must not open in the middle of this.
     PE.db.setup = "skipped"
+    rows28On(PE)
     for _, key in ipairs(FEATURES) do PE:SetModuleEnabled(key, true) end
     c:advance(1)
     if hasQDB then checkQuestChoice(c, PE) end
@@ -734,6 +801,12 @@ local function everythingOn(c, PE, hasQDB, gamepad)
             check(s.state == "on", key .. " is " .. tostring(s.state) .. " (" .. tostring(s.detail) .. "), expected on")
         end
     end
+    -- 0.28.0: the chat rows run (Chat trace and the stuck check hold the five chat box callbacks)
+    -- and Chat background saved its darkness for every window.
+    check(chatBoxCallbacks(c) == #CHAT_BOX_EVENTS, "with Chat trace On, " .. chatBoxCallbacks(c)
+        .. " chat box callbacks are held, expected " .. #CHAT_BOX_EVENTS)
+    check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - CHAT_DARK / 100) < 0.001,
+        "Chat background On did not save " .. CHAT_DARK .. "% for the first chat window: " .. tostring(c.chatAlphas[1]))
     canary(c, PE, "everything on")
     c:assertClean("end")
     collectMissing(c)
@@ -976,6 +1049,11 @@ scenarios[#scenarios + 1] = { name = "4 everything off again", needsQDB = true, 
             if os.getenv("SMOKE_VERBOSE") then print("  event kept while off: " .. rec.addonFile .. " " .. event) end
         end
     end
+    -- 0.28.0: the chat box callbacks are gone and the chat windows' darkness is back (the rows
+    -- themselves stay saved On: only the features went Off).
+    check(chatBoxCallbacks(c) == 0, "with everything off, " .. chatBoxCallbacks(c) .. " chat box callbacks of ours are held")
+    check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - 0.25) < 0.001,
+        "with Chat picker Off, the first chat window was not put back to 25%: " .. tostring(c.chatAlphas[1]))
     local updates = c.stats.addonOnUpdate
     c:advance(5)
     check(c.stats.addonOnUpdate == updates, (c.stats.addonOnUpdate - updates) .. " OnUpdate calls of ours with everything off")
@@ -1171,6 +1249,8 @@ local function todayClient(saved, savedChar)
     local c = newClient({ questieDB = qdbDir, gamepadUI = true, saved = saved, savedChar = savedChar })
     setupWorld(c)
     c.world.layouts = { layouts = {}, activeLayout = 3 }
+    -- 0.28.0: the game's aura box (CustomAuraContainerTemplate), for "Debuffs drawn by the game".
+    c.world.auraContainer = true
     c:addUnitFrames()
     -- The combined bag as the game builds it, with its Gamepad bag bar (there with the Gamepad UI on).
     c:buildBag()
@@ -1228,7 +1308,15 @@ scenarios[#scenarios + 1] = { name = "8 everything on, today's rows, Gamepad UI 
     -- Today's rows: Slim bars On and the built-in rows On without being saved.
     check(PE.SlimBars["Running"](), "Slim bars do not run with today's rows")
     for key in pairs(PE.Batch.BUILT_IN) do check(PE.Batch.On(key), "the built-in row " .. key .. " is not On") end
+    -- 0.28.0, the Screen layout's More rows: the game's aura box was made (Debuffs drawn by the game),
+    -- the party boxes hold the range event (Fade teammates out of range) and, once there was a target
+    -- (the fight below), its bar has the health curve and the violet (Low-health colour).
+    check(#c.auraContainers >= 1, "Debuffs drawn by the game On, but no aura box of the game's was made")
+    check(registeredEvents(c).UNIT_IN_RANGE_UPDATE, "Fade teammates out of range On, but nothing holds UNIT_IN_RANGE_UPDATE")
     fightAndGroups(c, PE, "everything on")
+    local tint = PE.SlimBars.view.tint
+    check(tint.curve ~= nil and (tint.tex ~= nil or tint.fallback ~= nil),
+        "Low-health colour On and a target in a fight, but the target bar has no curve or violet")
     -- Two reloads: the saved settings go to a fresh client, as the game does.
     for i = 1, 2 do
         local saved, savedChar = rawget(c.env, "PocketEssentialsDB"), rawget(c.env, "PocketEssentialsCharDB")
@@ -1254,13 +1342,134 @@ scenarios[#scenarios + 1] = { name = "8 everything on, today's rows, Gamepad UI 
     collectMissing(c)
 end }
 
+-- 0.28.0 (plan Review Focus #1, final review finding 12): every switch and row of the round On
+-- together, today's rows and the Gamepad UI on, then all of them switched Off in the middle of a
+-- fight. At once: no event or chat box callback of theirs is held, nothing of ours shows on a
+-- plate, the alert is gone, errors and tooltips show again, and nothing is blocked. When the fight
+-- ends: the faded plate is back to full, the chat background is back to what it was, the party
+-- box is back to full.
+local MODULES_28 = { "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview" }
+-- Events only the round's pieces hold (PLAYER_TARGET_CHANGED and GROUP_ROSTER_UPDATE are left out:
+-- the slim bars hold them too).
+local EVENTS_28 = { "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_QUEST_LOG_CHANGED", "UNIT_IN_RANGE_UPDATE",
+    "PARTY_INVITE_REQUEST", "PARTY_INVITE_CANCEL", "UPDATE_BATTLEFIELD_STATUS", "PLAYER_XP_UPDATE" }
+
+local function shownOnPlate(c, plate)
+    local n = 0
+    for _, ch in ipairs(c._state(plate).children) do
+        if ch ~= plate.UnitFrame and rawget(ch, "healthBar") == nil and ch:IsVisible() then n = n + 1 end
+    end
+    return n
+end
+
+local function alertShown(c)
+    for _, rec in ipairs(addonFrames(c)) do
+        if rec.addonFile == "Alerts.lua" and rec.parent == c.UIParent and rec.frame:IsVisible() then return true end
+    end
+    return false
+end
+
+scenarios[#scenarios + 1] = { name = "9 every 0.28.0 switch and row On, then all Off in a fight", run = function()
+    local c = todayClient()
+    local PE = c:loadAddon()
+    c:assertClean("loading")
+    PE.db.setup = "skipped"
+    rows28On(PE)
+    PE:SetModuleEnabled("ctrlLayout", true)
+    c:advance(0.1)
+    PE:GetModule("ctrlLayout"):CancelReload()
+    PE:SetModuleEnabled("chat", true)
+    for _, key in ipairs(MODULES_28) do PE:SetModuleEnabled(key, true) end
+    c:advance(0.5)
+    for _, key in ipairs(MODULES_28) do
+        check(PE:GetModuleState(key) == "on", key .. " is " .. tostring(PE:GetModuleState(key)) .. ", expected on")
+    end
+    check(PE.SlimBars["Running"](), "Slim bars do not run with today's rows")
+    local w = c.world
+    -- A target with a plate, another enemy (one you need for a quest) beside it, a party member far away.
+    w.units.target = { name = "Ogre", level = 12, health = 60, healthMax = 400, power = 0, powerMax = 0, attackable = true,
+        reaction = 2, auras = { { icon = 132100, id = 701, duration = 15, start = c.now, count = 1 } } }
+    w.units.nameplate1 = { level = 12, health = 60, healthMax = 400, attackable = true }
+    w.units.nameplate2 = { level = 10, health = 100, healthMax = 100, attackable = true }
+    w.questMobs.nameplate2 = true
+    local p1, p2 = c:addNameplate("nameplate1"), c:addNameplate("nameplate2")
+    w.nameplates.target = p1
+    c:fire("PLAYER_TARGET_CHANGED")
+    w.units.party1 = { name = "Ana", level = 10, health = 75, healthMax = 100, power = 40, powerMax = 100, powerToken = "MANA" }
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.5)
+    w.inRange.party1 = false
+    c:fire("UNIT_IN_RANGE_UPDATE", "party1", false)
+    c:advance(0.5)
+    c:enterCombat()
+    c:fire("UNIT_AURA", "target", {})
+    c:fire("UNIT_HEALTH", "target")
+    w.popups.PARTY_INVITE = true -- the game's invite pop-up is up (StaticPopup_Visible)
+    c:fire("PARTY_INVITE_REQUEST", "Thrall-Camelot")
+    c:advance(1)
+    -- Everything runs in the fight.
+    check(math.abs(p2.UnitFrame:GetAlpha() - 0.5) < 0.001, "the other enemy's plate is not faded: " .. tostring(p2.UnitFrame:GetAlpha()))
+    check(shownOnPlate(c, p1) > 0, "no arrow on the target's plate")
+    check(alertShown(c), "no alert for the party invite")
+    check(chatBoxCallbacks(c) == #CHAT_BOX_EVENTS, "the chat box callbacks are not held")
+    local mateBox = PE.TeamBoxes.view.boxes[1]
+    check(mateBox and mateBox.frame:IsVisible(), "no box for the party member")
+    local function mateAlpha() return c._state(mateBox.frame).alpha end
+    check(math.abs(mateAlpha() - 0.5) < 0.001, "the far party member's box is not dimmed: " .. tostring(mateAlpha()))
+    local errors = #c.errorsShown
+    c:uiError(c.env.LE_GAME_ERR_OUT_OF_RANGE, "Out of range.")
+    check(#c.errorsShown == errors, "Quiet red errors On, but \"Out of range\" showed")
+    c:assertClean("everything of 0.28.0 On, in a fight")
+
+    -- All Off, still in the fight: the switches, the Chat picker, and the Screen layout's three rows
+    -- (as their rows' OnChange does: ControllerLayout.lua OPTIONS).
+    for _, key in ipairs(MODULES_28) do PE:SetModuleEnabled(key, false) end
+    PE:SetModuleEnabled("chat", false)
+    local layoutOpts = PE.db.options.ctrlLayout
+    for _, key in ipairs(LAYOUT_ROWS_28) do layoutOpts[key] = 0 end
+    PE.SlimMarks["GameDebuffs"]()
+    PE.SlimBars["LowTint"](PE.SlimBars)
+    PE.TeamBoxes["RangeFade"]()
+    c:advance(0.5)
+    check(PE:InCombat(), "the fight ended too soon for this test")
+    local held = registeredEvents(c)
+    for _, e in ipairs(EVENTS_28) do check(not held[e], "switched Off in a fight, a frame of ours still holds " .. e) end
+    check(chatBoxCallbacks(c) == 0, "switched Off in a fight, " .. chatBoxCallbacks(c) .. " chat box callbacks are held")
+    check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - CHAT_DARK / 100) < 0.001,
+        "the chat background was written back in the fight (it waits for the end): " .. tostring(c.chatAlphas[1]))
+    check(shownOnPlate(c, p1) == 0 and shownOnPlate(c, p2) == 0, "switched Off in a fight, a mark or arrow stays on a plate")
+    check(not alertShown(c), "switched Off in a fight, the invite alert stays on screen")
+    errors = #c.errorsShown
+    c:uiError(c.env.LE_GAME_ERR_OUT_OF_RANGE, "Out of range.")
+    check(#c.errorsShown == errors + 1, "Quiet red errors Off in a fight, but \"Out of range\" is still hidden")
+    c.env.GameTooltip:SetOwner(c.env.UIParent, "ANCHOR_RIGHT")
+    c.env.GameTooltip:SetText("tip")
+    c.env.GameTooltip:Show()
+    check(c.env.GameTooltip:IsShown(), "No tooltips in fights Off, but a tooltip in the fight was closed")
+    c.env.GameTooltip:Hide()
+    check(#c.combatWrites == 0, "an Edit Mode layout was written in the fight: " .. table.concat(c.combatWrites, ", "))
+    c:assertClean("everything of 0.28.0 Off, in a fight")
+
+    c:leaveCombat()
+    c:advance(1)
+    check(p2.UnitFrame:GetAlpha() == 1, "the fight is over, but the other enemy's plate is still at " .. tostring(p2.UnitFrame:GetAlpha()))
+    check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - 0.25) < 0.001,
+        "the fight is over, but the first chat window was not put back to 25%: " .. tostring(c.chatAlphas[1]))
+    check(mateAlpha() == 1, "the fight is over, but the party member's box is still at " .. tostring(mateAlpha()))
+    check(#c.combatWrites == 0, "an Edit Mode layout was written in the fight: " .. table.concat(c.combatWrites, ", "))
+    check(#c.secretShown == 0, "SetShown was given a secret value")
+    canary(c, PE, "0.28.0 Off in a fight")
+    c:assertClean("after the fight")
+    collectMissing(c)
+end }
+
 ---------------------------------------------------------------------------
 -- Run
 ---------------------------------------------------------------------------
 
 -- Scenario 4 switches off what scenario 2 switched on, on the same client, so
 -- it runs straight after 2; every other scenario has a client of its own.
-local RUN_ORDER = { 1, 2, 4, 3, 5, 7, 8, 6 }
+local RUN_ORDER = { 1, 2, 4, 3, 5, 7, 8, 9, 6 }
 local failures, known, ran, skipped = {}, {}, 0, 0
 for _, index in ipairs(RUN_ORDER) do
     local s = scenarios[index]

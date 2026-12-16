@@ -12,7 +12,8 @@ local ADDON_NAME, PE = ...
 --     frames themselves. It is never a child of a game frame.
 --   * Nothing is written to the menu frame, nothing is created on it and no
 --     script on it is set or hooked. We only read its layer, level, size and
---     whether it is shown, and pin our panel to its corners.
+--     whether it is shown, and where its item buttons are drawn (GetRect and
+--     GetChildren, read only), and pin our panel to that.
 --   * No game function is replaced.
 --
 -- Two ways of hearing that a menu opened:
@@ -62,6 +63,8 @@ local function Whole(v)
     if type(v) == "number" and not (issecretvalue and issecretvalue(v)) then return tostring(floor(v + 0.5)) end
     return PE.Plain(v)
 end
+
+local function YesNo(v) return v and "yes" or "no" end
 
 local function InUse()
     local n = 0
@@ -141,6 +144,125 @@ local function Sweep()
     end
 end
 
+-- True when v is a plain number the game did not hide.
+local function Plain(v)
+    return type(v) == "number" and v == v and not (issecretvalue and issecretvalue(v))
+end
+
+-- left, bottom, width, height of a frame, or nil when it has no readable rect.
+local function RectOf(frame)
+    if type(frame) ~= "table" or type(frame.GetRect) ~= "function" then return nil end
+    local ok, l, b, w, h = pcall(frame.GetRect, frame)
+    if ok and Plain(l) and Plain(b) and Plain(w) and Plain(h) then return l, b, w, h end
+    return nil
+end
+
+local function ShownFrame(frame)
+    if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
+    local ok, shown = pcall(frame.IsShown, frame)
+    return ok and shown == true
+end
+
+-- The shown child frames of `frame`, read only. Nothing when they cannot be listed.
+local function ShownChildren(frame)
+    local out = {}
+    if type(frame) ~= "table" or type(frame.GetChildren) ~= "function" then return out end
+    local ok, packed = pcall(function() return { frame:GetChildren() } end)
+    if not ok or type(packed) ~= "table" then return out end
+    for i = 1, #packed do
+        if ShownFrame(packed[i]) then out[#out + 1] = packed[i] end
+    end
+    return out
+end
+
+-- The game draws the items inside a scroll box under the menu frame, and (with the
+-- Gamepad UI on) puts its "A Select / B Close" footer there too. So: the shown
+-- children, except the footer; a child that has a scroll target stands for the
+-- children of that target. Fields are read with rawget; the one game getter that runs is GetScrollTarget
+-- (it only returns self.ScrollTarget), in pcall.
+-- Returns left, bottom, width, height of the union of what was readable, and how
+-- many items that was; nil when nothing could be read.
+local function ItemsRect(menu)
+    local footer = rawget(menu, "footer")
+    local legend = type(footer) == "table" and rawget(footer, "inputLegend") or nil
+    local lo, bo, ro, to, n
+    local function Add(frame)
+        local l, b, w, h = RectOf(frame)
+        if not l then return end
+        lo = lo and math.min(lo, l) or l
+        bo = bo and math.min(bo, b) or b
+        ro = ro and max(ro, l + w) or (l + w)
+        to = to and max(to, b + h) or (b + h)
+        n = (n or 0) + 1
+    end
+    for _, child in ipairs(ShownChildren(menu)) do
+        if child ~= footer and child ~= legend then
+            local getTarget = rawget(child, "GetScrollTarget")
+            local target
+            if type(getTarget) == "function" then
+                local ok, t = pcall(getTarget, child)
+                if ok and type(t) == "table" then target = t end
+            end
+            if target then
+                local before = n
+                for _, item in ipairs(ShownChildren(target)) do Add(item) end
+                if n == before then Add(child) end -- no readable item: the scroll box itself
+            else
+                Add(child)
+            end
+        end
+    end
+    if not lo then return nil end
+    return lo, bo, ro - lo, to - bo, n
+end
+
+local function Rect4(l, b, w, h)
+    if not l then return "none" end
+    return Whole(l) .. "," .. Whole(b) .. " " .. Whole(w) .. " x " .. Whole(h)
+end
+
+-- Pins the panel: around the items when they can be read, else to the menu's corners.
+-- Returns the text for the log (menu, items and panel rects, Gamepad UI state).
+local function Place(panel, menu)
+    local ml, mb, mw, mh = RectOf(menu)
+    -- The rects are in the menu's scale; the panel has no parent, so it gets the menu's
+    -- effective scale (written on our own panel only). Unreadable: today's scale of 1.
+    local scale
+    if type(menu.GetEffectiveScale) == "function" then
+        local ok, v = pcall(menu.GetEffectiveScale, menu)
+        if ok and Plain(v) and v > 0 then scale = v end
+    end
+    panel:SetScale(scale or 1)
+    local il, ib, iw, ih, count = ItemsRect(menu)
+    panel:ClearAllPoints()
+    local pl, pb, pw, ph
+    if il and ml then
+        -- Relative to the menu's bottom-left, so the panel stays in the menu's own scale.
+        local x1, y1 = il - ml - OUT_X, ib - mb - OUT_Y
+        local x2, y2 = il + iw - ml + OUT_X, ib + ih - mb + OUT_Y
+        panel:SetPoint("BOTTOMLEFT", menu, "BOTTOMLEFT", x1, y1)
+        panel:SetPoint("TOPRIGHT", menu, "BOTTOMLEFT", x2, y2)
+        pl, pb, pw, ph = ml + x1, mb + y1, x2 - x1, y2 - y1
+    else
+        panel:SetPoint("TOPLEFT", menu, "TOPLEFT", -OUT_X, OUT_Y)
+        panel:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", OUT_X, -OUT_Y)
+        if ml then pl, pb, pw, ph = ml - OUT_X, mb - OUT_Y, mw + 2 * OUT_X, mh + 2 * OUT_Y end
+    end
+    return "menu at " .. Rect4(ml, mb, mw, mh) .. "; items at " .. (il and (Rect4(il, ib, iw, ih) .. " (" .. count .. ")") or "none")
+        .. "; panel at " .. Rect4(pl, pb, pw, ph) .. "; scale " .. (scale and string.format("%.2f", scale) or "unread")
+        .. "; gamepad UI " .. YesNo(PE:GamepadUI())
+end
+
+-- One look on the next frame: the game positions the menu after it shows it.
+local function Remeasure(menu, panel, first)
+    if panel.peMenu ~= menu or byMenu[menu] ~= panel then return end
+    if not ShownFrame(menu) then return end
+    local text = Place(panel, menu)
+    if PE.debugOn and (first == nil or text ~= first) and shownCount <= MAX_LINES then
+        Say("re-measured: " .. text)
+    end
+end
+
 -- Puts a panel behind `menu`. path: "announcement" or "quest hook".
 local function Attach(menu, path)
     Sweep()
@@ -157,9 +279,7 @@ local function Attach(menu, path)
     end
     panel = AcquirePanel()
     if not panel then return false end
-    panel:ClearAllPoints()
-    panel:SetPoint("TOPLEFT", menu, "TOPLEFT", -OUT_X, OUT_Y)
-    panel:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", OUT_X, -OUT_Y)
+    local rects = Place(panel, menu)
     panel:SetFrameStrata(strata)
     panel:SetFrameLevel(level)
     panel.peMenu = menu
@@ -170,7 +290,9 @@ local function Attach(menu, path)
         Say("panel shown (" .. path .. "), menu " .. Whole(menu:GetWidth()) .. " x " .. Whole(menu:GetHeight())
             .. ", layer " .. PE.Plain(strata) .. " level " .. PE.Plain(menu:GetFrameLevel())
             .. ", panels in use " .. InUse())
+        Say(rects)
     end
+    menuBg:After(0, function() Remeasure(menu, panel, rects) end)
     return true
 end
 
@@ -254,8 +376,6 @@ end
 ---------------------------------------------------------------------------
 -- Switch
 ---------------------------------------------------------------------------
-
-local function YesNo(v) return v and "yes" or "no" end
 
 local function OnEnable(mod)
     shownCount, saidBoth, watching, triedLate = 0, false, false, false

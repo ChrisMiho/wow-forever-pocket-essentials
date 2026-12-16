@@ -72,7 +72,7 @@ The numbers below are that mockup's.
 2. **Reshape Blizzard's own frames** (hide their art, resize them). Rejected: they have a
    fixed size (player and target 232 by 100), are guarded in a fight, and change with game
    updates.
-3. **A full reskin of every window**, as ElvUI does. Rejected by the owner for now: only the
+3. **A full reskin of every window**, as some UI-replacement addons do. Rejected by the owner for now: only the
    playing screen matters first.
 
 Two releases, the owner's choice ("we can go with the two releases"): the arrangement first,

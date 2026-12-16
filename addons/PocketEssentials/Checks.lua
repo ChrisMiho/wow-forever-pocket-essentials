@@ -101,6 +101,21 @@ function Checks.Run(reason)
     return found
 end
 
+-- Runs one check only (0.28.0: the Chat stuck check asks right after it found something).
+-- Returns how many findings there were, or nil while the Debug log is off or the id is unknown.
+function Checks.RunOne(id, reason)
+    if not PE.debugOn or type(id) ~= "string" or not fns[id] then return nil end
+    local ctx = { reason = type(reason) == "string" and reason or "asked" }
+    local found = 0
+    local ok, list = PE:Safe(KEY, fns[id], ctx)
+    if ok and type(list) == "table" then
+        for _, f in ipairs(list) do
+            if Report(id, f) then found = found + 1 end
+        end
+    end
+    return found
+end
+
 -- Called by Core.lua when a fight ends, while the Debug log is on.
 function Checks.FightOver()
     if not PE.debugOn then return end
@@ -303,6 +318,18 @@ Checks.Add("error", function()
     lastErrors = now
     if new <= 0 then return nil end
     return { { text = new .. (new == 1 and " new error" or " new errors") .. " on the Help tab since the last check (" .. now .. " this session)" } }
+end)
+
+-- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1 c): the Chat picker's "Chat stuck check" row found the
+-- chat box closed while the game's controller code still holds the chat window (Chat.lua,
+-- PE.Chat.IsStuck). Not visible here: Chat.lua says it in chat itself, with the fix.
+Checks.Add("chatStuck", function()
+    local chat = PE.Chat
+    if type(chat) ~= "table" or type(chat.IsStuck) ~= "function" then return nil end
+    local ok, stuck, reason = pcall(chat.IsStuck)
+    if not ok or stuck ~= true then return nil end
+    return { { text = "the chat box is closed but the game still holds the chat window ("
+        .. tostring(reason or "?") .. "); Fix chat (reload) offered", key = "stuck" } }
 end)
 
 ---------------------------------------------------------------------------

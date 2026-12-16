@@ -317,6 +317,7 @@ local function ReadApi()
     api.UnitExists, api.UnitHealth, api.UnitHealthMax = UnitExists, UnitHealth, UnitHealthMax
     api.UnitPower, api.UnitPowerMax, api.UnitPowerType = UnitPower, UnitPowerMax, UnitPowerType
     api.UnitName, api.UnitLevel = UnitName, UnitLevel
+    api.UnitHealthPercent = UnitHealthPercent -- 0.28.0 (row lowTint); nil on a client without it
     api.UnitCanAttack, api.UnitIsTapDenied = UnitCanAttack, UnitIsTapDenied
     api.UnitCastingInfo, api.UnitChannelInfo = UnitCastingInfo, UnitChannelInfo
     api.GetTime = GetTime
@@ -447,11 +448,147 @@ local function Mark(bar, part, ok)
     if part == "health" and bar.value then bar.value:SetText("?") end
 end
 
+---------------------------------------------------------------------------
+-- 0.28.0 (spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md section 5, row lowTint "Low-health
+-- colour"): under LOW_AT of the health the target bar's fill turns violet. The game works the
+-- percent out through a curve (1 up to LOW_AT, 0 above) and gives it to SetAlpha as it came, so it
+-- works the same when the health is hidden in a fight; nothing here compares a health. Off: no
+-- curve, no texture, no event of its own (UpdateHealth already runs on the health events).
+---------------------------------------------------------------------------
+
+local LOW_AT = 0.20
+local LOW_COLOUR = { 0.65, 0.30, 0.95 }
+local tint = { curve = nil, tex = nil, fallback = nil, lifted = false, failed = false, shownOn = false }
+Slim.view.tint = tint
+
+-- The saved row (layout options; 1 is On), read where it is saved.
+local function LowRowOn()
+    local db = PE.db
+    local o = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout or nil
+    return type(o) == "table" and o.lowTint == 1
+end
+
+local function TintCurve()
+    if tint.curve then return tint.curve end
+    local make = type(C_CurveUtil) == "table" and C_CurveUtil.CreateCurve or nil
+    if type(make) ~= "function" then
+        tint.failed = true
+        Once("low-health tint: C_CurveUtil.CreateCurve is missing on this client")
+        return nil
+    end
+    local ok, curve = pcall(make)
+    if not ok or type(curve) ~= "table" then
+        tint.failed = true
+        Once("low-health tint: the game refused (" .. tostring(curve) .. ")")
+        return nil
+    end
+    local okKind, linear = pcall(function() return Enum.LuaCurveType.Linear end)
+    if okKind and linear ~= nil then pcall(curve.SetType, curve, linear) end
+    -- 1 up to LOW_AT, 0 just above it (the game's curve answers from 0 to 1).
+    local good = pcall(curve.AddPoint, curve, 0, 1)
+        and pcall(curve.AddPoint, curve, LOW_AT, 1)
+        and pcall(curve.AddPoint, curve, LOW_AT + 0.001, 0)
+        and pcall(curve.AddPoint, curve, 1, 0)
+    if not good then
+        tint.failed = true
+        Once("low-health tint: the game refused (the curve's points)")
+        return nil
+    end
+    tint.curve = curve
+    return curve
+end
+
+-- The second way, when the game takes no anchor to the fill: a status bar of ours given the same
+-- values as the health, over it, with the texts lifted above it (said once).
+local function MakeFallback(bar)
+    local f = CreateFrame("StatusBar", nil, bar.health)
+    f:SetAllPoints(bar.health)
+    f:SetFrameLevel(bar.health:GetFrameLevel() + 1)
+    f:SetStatusBarTexture(BAR_TEXTURE)
+    f:SetStatusBarColor(LOW_COLOUR[1], LOW_COLOUR[2], LOW_COLOUR[3])
+    f:SetMinMaxValues(0, 1)
+    f:SetValue(0)
+    f:SetAlpha(0)
+    local lift = CreateFrame("Frame", nil, bar.health)
+    lift:SetAllPoints(bar.health)
+    lift:SetFrameLevel(bar.health:GetFrameLevel() + 2)
+    for _, name in ipairs({ "level", "value", "name" }) do
+        local fs = bar[name]
+        if fs then pcall(fs.SetParent, fs, lift) end
+    end
+    tint.fallback, tint.lifted = f, true
+    return f
+end
+
+-- The texture (or the fallback bar) whose alpha follows the curve; nil if none could be made.
+local function TintRegion(bar)
+    if tint.fallback then return tint.fallback end
+    if tint.tex then return tint.tex end
+    local ok, tex = pcall(function()
+        local t = bar.health:CreateTexture(nil, "ARTWORK", nil, 7)
+        t:SetColorTexture(LOW_COLOUR[1], LOW_COLOUR[2], LOW_COLOUR[3], 1)
+        t:SetAlpha(0)
+        t:SetAllPoints(bar.health:GetStatusBarTexture())
+        return t
+    end)
+    if ok then
+        tint.tex = tex
+        return tex
+    end
+    Once("low-health tint: the game took no anchor to the bar's fill (" .. tostring(tex) .. "): a second status bar instead")
+    local made, f = pcall(MakeFallback, bar)
+    if made then return f end
+    tint.failed = true
+    Once("low-health tint: the game refused (" .. tostring(f) .. ")")
+    return nil
+end
+
+-- The target bar's tint after its health was set (and when the row turns On or Off).
+local function UpdateTint(bar)
+    if bar.def.unit ~= "target" then return end
+    if not LowRowOn() or tint.failed then
+        local region = tint.fallback or tint.tex
+        if region and tint.shownOn then
+            tint.shownOn = false
+            Widget("Texture:SetAlpha (low-health tint off)", region, "SetAlpha", 0)
+        end
+        return
+    end
+    local curve = TintCurve()
+    local region = curve and TintRegion(bar) or nil
+    if not region then return end
+    local okPct, percent = Game("UnitHealthPercent", bar.def.unit, true, curve)
+    if not okPct or Nothing(percent) then
+        -- The game refused (PvP restricted, say): no tint, said once by Game.
+        if tint.shownOn then
+            tint.shownOn = false
+            Widget("Texture:SetAlpha (low-health tint off)", region, "SetAlpha", 0)
+        end
+        return
+    end
+    if IsSecret(percent) then Once("target bar tint: hidden health, curve path") end
+    tint.shownOn = true
+    if tint.fallback then
+        local okMax, most = Game("UnitHealthMax", bar.def.unit)
+        local okNow, now = Game("UnitHealth", bar.def.unit)
+        if okMax and okNow and not Nothing(most) and not Nothing(now) then
+            Widget("StatusBar:SetMinMaxValues (low-health tint)", region, "SetMinMaxValues", 0, most)
+            Widget("StatusBar:SetValue (low-health tint)", region, "SetValue", now)
+        end
+    end
+    Widget("Texture:SetAlpha (low-health tint)", region, "SetAlpha", percent)
+end
+
 local function UpdateHealth(bar)
     local unit = bar.def.unit
     local okMax, most = Game("UnitHealthMax", unit)
     local okNow, now = Game("UnitHealth", unit)
-    if not (okMax and okNow) or Nothing(most) or Nothing(now) then return end
+    if not (okMax and okNow) or Nothing(most) or Nothing(now) then
+        -- No health to show: the tint is still read again (it goes to 0 when the game gives no
+        -- percent either), so a violet from the last target never stays behind.
+        UpdateTint(bar)
+        return
+    end
     local ok = Widget("StatusBar:SetMinMaxValues (health)", bar.health, "SetMinMaxValues", 0, most)
     ok = Widget("StatusBar:SetValue (health)", bar.health, "SetValue", now) and ok
     if bar.value then
@@ -463,6 +600,7 @@ local function UpdateHealth(bar)
         end
     end
     Mark(bar, "health", ok)
+    UpdateTint(bar)
 end
 
 -- colour: also read the power's kind and colour the bar (at a start, and when the kind changes).
@@ -1368,6 +1506,15 @@ Slim["Redraw"] = function(a, b)
     if not (bar and bar.shown) then return end
     UpdateColour(bar)
     UpdateHealth(bar)
+end
+
+-- 0.28.0 (row lowTint): the row changed. The target bar reads its health again, so the tint comes or
+-- goes at once (our own frames only: also in a fight). Nothing while stopped: the next start reads it.
+Slim["LowTint"] = function()
+    local bar = bars.target
+    if LowRowOn() then Note("low-health tint on") else Note("low-health tint off") end
+    if not running or not bar then return end
+    if bar.shown then UpdateHealth(bar) else UpdateTint(bar) end
 end
 
 -- 0.24.0 (row b24States): the in-combat swords came or went (SlimMarks.lua); the zzz reads its

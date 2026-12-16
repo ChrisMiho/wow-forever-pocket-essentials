@@ -13,7 +13,7 @@ stays off does nothing at all. No libraries.
 
 ![Everything in one addon, use what you want](curseforge/images/overview.png)
 
-> **Status: test builds (0.27.0).** Developed and played on a Retroid Pocket 6
+> **Status: test builds (0.28.0).** Developed and played on a Retroid Pocket 6
 > at 720p. Quest icons, the quest arrow, bag sorting, auto sell junk, auto
 > repair, the chat picker, the settings and the setup guide have all run on
 > the device. Screen layout is **experimental** and still changing between
@@ -156,10 +156,9 @@ plugin.
 - The [Questie team](https://github.com/Questie/QuestieDB) for QuestieDB
   (GPL-3.0, also on [CurseForge](https://www.curseforge.com/wow/addons/questiedb)):
   all quest data comes from it.
-- [pfQuest](https://github.com/shagu/pfQuest) by Shagu (MIT): three of the
-  quest objective icons.
-- [ForeverLootSparkles](https://github.com/svengabr/ForeverLootSparkles) by
-  Ashtar Senior (GPL-3.0-or-later): Loot sparkles is based on it.
+
+Everything else, including every picture in the addon, is made for Pocket
+Essentials.
 
 ## Licence
 

@@ -309,6 +309,77 @@ test("loot sparkles: the status line says what is happening", function()
 end)
 
 ---------------------------------------------------------------------------
+-- 0.28.0 rewrite from the game's own source
+---------------------------------------------------------------------------
+
+-- A graphics preset writes each of its child settings, the outline mode among them
+-- (Blizzard_SettingsDefinitions_Shared/Graphics.lua:1218-1227; the outline settings are
+-- graphicsOutlineMode and raidGraphicsOutlineMode, Mainline/GraphicsOverrides.lua:17, :47).
+test("loot sparkles: an outline mode change that resets it is undone too", function()
+    local c, PE = start({ on = { "sparkles" } })
+    c.world.cvars.graphicsOutlineMode = "1"
+    c.world.cvars.raidGraphicsOutlineMode = "1"
+    c.world.cvars[CVAR] = "0"
+    c:fire("CVAR_UPDATE", "graphicsOutlineMode", "0")
+    eq(c.world.cvars[CVAR], "1", "not set again after the outline mode change")
+    c.world.cvars[CVAR] = "0"
+    c:fire("CVAR_UPDATE", "raidGraphicsOutlineMode", "0")
+    eq(c.world.cvars[CVAR], "1", "not set again after the raid outline mode change")
+    c:assertClean()
+end)
+
+-- The name in CVAR_UPDATE is compared without regard to case.
+test("loot sparkles: the setting's name is matched in any case", function()
+    local c, PE = start({ on = { "sparkles" } })
+    c.world.cvars[CVAR] = "0"
+    c:fire("CVAR_UPDATE", CVAR:lower(), "0")
+    eq(c.world.cvars[CVAR], "1", "a lower-case name was not matched")
+    c.world.cvars[CVAR] = "0"
+    c:fire("CVAR_UPDATE", "GRAPHICSQUALITY", "0")
+    eq(c.world.cvars[CVAR], "1", "an upper-case name was not matched")
+    c:assertClean()
+end)
+
+-- A hidden or missing name is never compared: the setting is simply checked again.
+test("loot sparkles: a hidden or missing name checks the setting without an error", function()
+    local c, PE = start({ on = { "sparkles" } })
+    c.world.cvars[CVAR] = "0"
+    c:fire("CVAR_UPDATE", c:secret("graphicsQuality"), "0")
+    eq(c.world.cvars[CVAR], "1", "not checked after a hidden name")
+    c.world.cvars[CVAR] = "0"
+    c:fire("CVAR_UPDATE")
+    eq(c.world.cvars[CVAR], "1", "not checked after a missing name")
+    c:assertClean()
+end)
+
+-- The setting is engine-only: on a client without it nothing breaks and no restart line shows.
+test("loot sparkles: on a client without the setting, nothing breaks and no restart line shows", function()
+    local c, PE = T.new({ setup = function(cl) cl.world.cvars[CVAR] = nil end })
+    PE:SetModuleEnabled("sparkles", true)
+    check(PE:IsModuleEnabled("sparkles"), "the feature did not switch on")
+    eq(c.world.cvars[CVAR], nil)
+    PE:SetModuleEnabled("sparkles", false)
+    eq(c.world.cvars[CVAR], nil)
+    eq(PE.db.options.sparkles.previous, nil)
+    local line = PE:GetModule("sparkles"):status()
+    check(line == nil or line == "", "a restart line for a setting this client does not have: " .. tostring(line))
+    c:assertClean()
+end)
+
+-- Off, then On again inside one fight: the last wish wins and the first saved value is kept.
+test("loot sparkles: off then on again in one fight keeps the setting on and the first saved value", function()
+    local c, PE = start({ on = { "sparkles" } })
+    c:enterCombat()
+    PE:SetModuleEnabled("sparkles", false)
+    PE:SetModuleEnabled("sparkles", true)
+    c:leaveCombat()
+    eq(c.world.cvars[CVAR], "1")
+    eq(PE.db.options.sparkles.previous, "0")
+    eq(PE:GetModule("sparkles"):status(), ON_LINE)
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
 -- Where it shows
 ---------------------------------------------------------------------------
 

@@ -101,7 +101,7 @@ PE.QuestIconKey = iconKey
 local BLOB_TEMPLATE = "QuestBlobPinTemplate" -- Blizzard_SharedMapDataProviders/QuestBlobDataProvider.xml
 
 -- Minimap diameter in yards for each zoom level. These numbers are not in
--- Blizzard's interface code; they are the ones the HereBeDragons library uses.
+-- Blizzard's interface code; they are the ones a common map library uses.
 local MINIMAP_YARDS = {
     indoor  = { [0] = 300, 240, 180, 120, 80, 50 },
     outdoor = { [0] = 466 + 2 / 3, 400, 333 + 1 / 3, 266 + 2 / 3, 200, 133 + 1 / 3 },

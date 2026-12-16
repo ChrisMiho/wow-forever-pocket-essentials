@@ -789,7 +789,7 @@ test("debug log: opening the picker and tapping Say writes the counts, the kind 
     c:advance(0.2)
     eq(debugLines(c, "chat"), {
         "picker opened",
-        "picker drawn: 2 targets, 0 whisper entries, 0 marked",
+        "picker drawn: 2 targets, 0 whisper entries, 0 marked, quick messages off",
         "tapped: SAY",
         "chat box opened",
         "picked Say, box already open no, A lent no",
@@ -2117,6 +2117,669 @@ test("chat fight: a lend that fails at the fight's end says so", function()
     c:leaveCombat()
     check(hasLine(c, "fight over, A could not be lent"), "no failed line")
     check(not hasLine(c, "fight over, A lent"), "lent anyway")
+end)
+
+---------------------------------------------------------------------------
+-- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1): the four chat rows on the Chat card, all Off.
+---------------------------------------------------------------------------
+
+local C28_KEYS = { "c28Trace", "c28Fight", "c28Stuck", "c28AOnly", "c28Quick", "chatDark" }
+local TRACE_EVENTS = { "ChatFrame.OnEditBoxShow", "ChatFrame.OnEditBoxHide", "ChatFrame.OnEditBoxFocusGained",
+    "ChatFrame.OnEditBoxFocusLost", "ChatFrame.OnEditBoxPreSendText" }
+
+-- A Gamepad UI client with the Chat picker on, the Debug log on and the given rows On.
+local function rows28(on, setup)
+    local c = T.new({ on = { "chat" }, gamepadUI = true, setup = setup })
+    local PE = c.PE
+    PE:SetDebug(true)
+    local chat = PE.modules.chat
+    for _, key in ipairs(on or {}) do chat.opts[key] = 1 end
+    -- What a tap on the row does after saving: the module looks at its rows again.
+    if PE.Chat and PE.Chat.RowsChanged then PE.Chat.RowsChanged() end
+    return c, PE, rawget(c.env, "PocketEssentialsChatKeyOwner")
+end
+
+local function callbacks(c)
+    local n = 0
+    for _, ev in ipairs(TRACE_EVENTS) do n = n + c:registryCount(ev) end
+    return n
+end
+
+local function calledNamed(c, name)
+    local n = 0
+    for _, call in ipairs(c.calls) do if call.name == name then n = n + 1 end end
+    return n
+end
+
+-- The prompt frame whose first line is title, and its lines.
+local function promptWith(c, title)
+    for _, ch in ipairs(c._state(c.env.UIParent).children) do
+        local lines, match = {}, false
+        for _, r in ipairs(c._state(ch).regions) do
+            if c._state(r).type == "FontString" then
+                local t = r:GetText()
+                lines[#lines + 1] = t
+                if t == title then match = true end
+            end
+        end
+        if match then return ch, lines end
+    end
+    return nil, {}
+end
+
+local function lineLike(c, pattern)
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line:find(pattern) then return line end
+    end
+    return nil
+end
+
+test("chat 0.28.0: the six rows are on the Chat card, Off, experimental, out of the setup guide", function()
+    local c, PE = rows28()
+    local chat = PE.modules.chat
+    local seen = {}
+    for _, opt in ipairs(chat.options) do
+        if type(opt.c28) == "string" then
+            seen[#seen + 1] = opt.c28
+            eq(opt.experimental, true)
+            eq(opt.guide, false)
+            if opt.get then eq(opt.get(chat), 0, opt.c28 .. " is not Off") end
+        end
+    end
+    eq(seen, C28_KEYS)
+    check(settingsButton(c, PE, "Off") ~= nil, "no Off button on the Chat tab")
+    local labels = {}
+    for _, t in ipairs(settingsTexts(c)) do labels[t] = true end
+    for _, name in ipairs({ "Chat trace", "Chat fight notice", "Chat stuck check", "Chat: A only", "Quick messages", "Chat background" }) do
+        check(labels[name], "no row named " .. name)
+    end
+end)
+
+test("chat 0.28.0: rows Off register nothing", function()
+    local c, PE = rows28()
+    PE:SetModuleEnabled("chat", false)
+    local before, timers = calledNamed(c, "EventRegistry.RegisterCallback"), #c._timers
+    PE:SetModuleEnabled("chat", true)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:sendChat("hello")
+    eq(calledNamed(c, "EventRegistry.RegisterCallback"), before)
+    eq(callbacks(c), 0)
+    -- Only the existing 12 s give-back timer of the tap (it was given back when chat opened).
+    check(#c._timers <= timers + 1, "Chat made timers: " .. (#c._timers - timers))
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0: trace adds and removes callbacks", function()
+    local c, PE = rows28({ "c28Trace" })
+    eq(callbacks(c), 5)
+    for _, ev in ipairs(TRACE_EVENTS) do eq(c:registryCount(ev), 1, ev) end
+    PE.modules.chat.opts.c28Trace = 0
+    PE.Chat.RowsChanged()
+    eq(callbacks(c), 0)
+    PE.modules.chat.opts.c28Trace = 1
+    PE.Chat.RowsChanged()
+    eq(callbacks(c), 5)
+    PE:SetModuleEnabled("chat", false)
+    eq(callbacks(c), 0, "callbacks left with the Chat picker off")
+end)
+
+test("chat 0.28.0: trace lines hold no text or names", function()
+    local c, PE = rows28({ "c28Trace" })
+    c:whisperIn("Somebody-Camelot", "hi")
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Somebody"))
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:sendChat("secret words")
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        check(not line:find("secret", 1, true), "chat text in the log: " .. line)
+        check(not line:lower():find("somebody", 1, true), "a name in the log: " .. line)
+    end
+    check(lineLike(c, "^sent %(type WHISPER%)$"), "no sent line: " .. table.concat(debugLines(c, "chat"), " / "))
+    local shown = lineLike(c, "^box shown: ")
+    check(shown and shown:find("type WHISPER, focus no, A=", 1, true) and shown:find("held no, taint A/L/S no/no/no", 1, true),
+        tostring(shown))
+    check(lineLike(c, "^box hidden: held no, A="), "no hidden line")
+    check(lineLike(c, "^focus lost: box shown yes, held yes"), "no focus lost line: " .. table.concat(debugLines(c, "chat"), " / "))
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0: trace: a refused controller step after a pick is logged even when the stack does not name us", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c:advance(3)
+    c.env.DisplayInterfaceActionBlockedMessage()
+    check(lineLike(c, "^the game refused a controller step 3%.%d s after a pick %(1 this session%)"),
+        table.concat(debugLines(c, "chat"), " / "))
+    eq(PE.blockedSerial, 0, "a block not ours was recorded as ours")
+end)
+
+test("chat 0.28.0: trace: a refused step long after the box closed is not logged", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.closeChat()
+    c:advance(11)
+    c.env.DisplayInterfaceActionBlockedMessage()
+    check(not lineLike(c, "refused a controller step"), "logged outside the watch")
+end)
+
+test("chat 0.28.0: fight pick lends A when fresh", function()
+    local c, PE, owner = rows28({ "c28Fight" }, function(cl) cl.world.group = "party" end)
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Party"))
+    local f, lines = promptWith(c, "In a fight")
+    check(f and f:IsShown(), "no fight prompt")
+    eq(lines, { "In a fight", "A will open chat when it ends" })
+    c:advance(20)
+    c:leaveCombat()
+    check(c._state(owner).bindings ~= nil, "A not lent")
+    local _, after = promptWith(c, "Press A to type")
+    eq(after, { "Press A to type", "Chat is set to Party" })
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0: fight pick too old lends nothing", function()
+    local c, PE, owner = rows28({ "c28Fight" }, function(cl) cl.world.group = "party" end)
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Party"))
+    c:advance(41)
+    c:leaveCombat()
+    eq(c._state(owner).bindings, nil)
+    check(hasLine(c, "fight over, pick too old (41 s), A not lent"), table.concat(debugLines(c, "chat"), " / "))
+    local f = promptWith(c, "In a fight")
+    check(not (f and f:IsShown()), "fight prompt still up")
+end)
+
+test("chat 0.28.0: fight pick with box open", function()
+    local c, PE, owner = rows28({ "c28Fight" })
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    c.env.ChatFrameUtil.OpenChat(nil, c.chatFrame)
+    c:leaveCombat()
+    eq(c._state(owner).bindings, nil)
+    check(hasLine(c, "fight over, box open, A not lent"), "no box open line")
+    local f = promptWith(c, "In a fight")
+    check(not (f and f:IsShown()), "fight prompt still up")
+end)
+
+test("chat 0.28.0: fight notice Off keeps the 0.25.0 behaviour (no notice, no age limit)", function()
+    local c, PE, owner = rows28()
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    check(promptWith(c, "In a fight") == nil, "a fight prompt with the row Off")
+    c:advance(41)
+    c:leaveCombat()
+    check(c._state(owner).bindings ~= nil, "A not lent")
+end)
+
+local function fixChip(c)
+    local panel = panelOf(c)
+    if not (panel and panel:IsShown()) then return nil end
+    for _, b in ipairs(visibleButtons(c, panel)) do
+        if T.labelOf(b) == "Fix chat (reload)" then return b end
+    end
+    return nil
+end
+
+test("chat 0.28.0: stuck found", function()
+    local c, PE = rows28({ "c28Stuck" })
+    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1)
+    eq(callbacks(c), 1, "the stuck check alone needs only the hide")
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.world.chatStuck = true
+    c.closeChat()
+    eq(PE.Chat.IsStuck(), false, "judged before the look")
+    c:advance(1.1)
+    check(lineLike(c, "^STUCK: "), table.concat(debugLines(c, "chat"), " / "))
+    local stuck, reason = PE.Chat.IsStuck()
+    eq(stuck, true)
+    eq(type(reason), "string")
+    check(saidLine(c, "Fix chat (reload)"), "no chat line: " .. table.concat(T.chatLines(c), " / "))
+    openPicker(c, PE)
+    local chip = fixChip(c)
+    check(chip, "no Fix chat chip")
+    eq(c.reloads, 0, "reloaded by itself")
+    c:click(chip)
+    eq(c.reloads, 1)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0: clean hide", function()
+    local c, PE = rows28({ "c28Stuck" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.closeChat()
+    c:advance(1.1)
+    check(not lineLike(c, "STUCK"), "STUCK line on a clean hide")
+    eq(PE.Chat.IsStuck(), false)
+    openPicker(c, PE)
+    check(fixChip(c) == nil, "Fix chat chip on a clean hide")
+end)
+
+test("chat 0.28.0: A only sets no type", function()
+    local c, PE, owner = rows28({ "c28AOnly" }, function(cl) cl.world.group = "party" end)
+    c:whisperIn("Somebody-Camelot", "hi")
+    tapLabel(c, PE, "Party")
+    eq(c._state(owner).bindings ~= nil, true, "A not lent")
+    local f, lines = promptWith(c, "Press A, then X to pick the channel")
+    check(f and f:IsShown(), "no A only prompt")
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Somebody"))
+    for _, name in ipairs({ "ChatFrame1EditBox:SetChatType", "ChatFrame1EditBox:SetTellTarget", "ChatFrame1EditBox:SetChannelTarget" }) do
+        eq(calledNamed(c, name), 0, name)
+    end
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0: trace: a refused step whose stack was not read says '?'", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    -- The hooked function, kept: the stand-in swaps the global out after its first call.
+    local fire = c.env.DisplayInterfaceActionBlockedMessage
+    for _ = 1, 22 do fire() end
+    local lines = {}
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line:find("refused a controller step", 1, true) then lines[#lines + 1] = line end
+    end
+    eq(#lines, 22)
+    check(lines[1]:find("our lines on its stack no$"), lines[1])
+    check(lines[22]:find("our lines on its stack %?$"), lines[22])
+end)
+
+test("chat 0.28.0: stuck look skipped while the chat menu is open", function()
+    local c, PE = rows28({ "c28Stuck" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.world.chatStuck = true
+    rawset(c.chatFrame, "isGamepadMenuOpen", true)
+    c.closeChat()
+    c:advance(1.1)
+    check(hasLine(c, "stuck look skipped: chat menu open"), table.concat(debugLines(c, "chat"), " / "))
+    check(not lineLike(c, "^STUCK"), "judged stuck with the menu open")
+    eq(PE.Chat.IsStuck(), false)
+end)
+
+test("chat 0.28.0: A only in a fight says A only in chat", function()
+    local c, PE = rows28({ "c28AOnly" })
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    check(saidLine(c, "Chat: A only is on. In a fight"), table.concat(T.chatLines(c), " / "))
+    check(not saidLine(c, "Chat is set to Say"), "the usual wording with A only")
+    c:leaveCombat()
+end)
+
+test("chat 0.28.0: fight notice hides when the chat box cannot be read at the fight's end", function()
+    local c, PE, owner = rows28({ "c28Fight" })
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    rawset(c.env.ChatFrameUtil, "GetActiveWindow", nil)
+    c:leaveCombat()
+    local f = promptWith(c, "In a fight")
+    check(not (f and f:IsShown()), "fight prompt still up")
+    eq(c._state(owner).bindings, nil)
+end)
+
+---------------------------------------------------------------------------
+-- 0.28.0 (spec §3): quick messages.
+---------------------------------------------------------------------------
+
+local function quickPicker(setup)
+    local c, PE = rows28({ "c28Quick" }, setup)
+    openPicker(c, PE)
+    return c, PE
+end
+
+local function quickChannelIs(setup, want)
+    local c = quickPicker(setup)
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 1)
+    eq(c.sent[1].chatType, want)
+end
+
+test("chat 0.28.0: quick channel: instance group, raid, party, solo", function()
+    quickChannelIs(function(cl) cl.world.group = "party" cl.world.instanceGroup = true end, "INSTANCE_CHAT")
+    quickChannelIs(function(cl) cl.world.group = "raid" cl.world.instanceGroup = true end, "RAID")
+    quickChannelIs(function(cl) cl.world.group = "raid" end, "RAID")
+    quickChannelIs(function(cl) cl.world.group = "party" end, "PARTY")
+    quickChannelIs(nil, "SAY")
+end)
+
+test("chat 0.28.0: quick heading names the channel", function()
+    local c = quickPicker(function(cl) cl.world.group = "party" end)
+    local found
+    for _, rec in ipairs(c:frames()) do
+        for _, r in ipairs(rec.regions) do
+            local st = c._state(r)
+            if st.type == "FontString" and st.text == "Quick messages: to Party" and r:IsVisible() then found = true end
+        end
+    end
+    check(found, "no heading 'Quick messages: to Party'")
+end)
+
+test("chat 0.28.0: quick sends inside the tap: one line, no A lent, no keyboard", function()
+    local c = quickPicker()
+    local binds, opens = calledNamed(c, "SetOverrideBindingClick"), calledNamed(c, "OpenChat")
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 1)
+    eq(c.sent[1], { text = "Hi everyone!", chatType = "SAY" })
+    eq(calledNamed(c, "SetOverrideBindingClick"), binds)
+    eq(calledNamed(c, "OpenChat"), opens)
+    check(not panelOf(c):IsShown(), "the window is still open after a sent line (it closes on a send)")
+    -- the other two exact lines
+    c:advance(11)
+    openPicker(c, c.PE)
+    c:click(buttonLabelled(c, "Bye"))
+    c:advance(11)
+    openPicker(c, c.PE)
+    c:click(buttonLabelled(c, "Handheld"))
+    eq(c.sent[2].text, "Thanks, take care. Bye!")
+    eq(c.sent[3].text, "I'm playing on a handheld, so my replies may be slow.")
+end)
+
+test("chat 0.28.0: quick guard: 10 s per line, 3 s between lines", function()
+    local c, PE = quickPicker()
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 1)
+    c:advance(5)
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 1, "the same line went twice inside 10 s")
+    check(saidLine(c, "Wait a moment before sending that again."), table.concat(T.chatLines(c), " / "))
+    c:advance(1)
+    c:click(buttonLabelled(c, "Bye"))
+    eq(#c.sent, 2, "another line is fine after 3 s")
+    c:advance(2)
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Handheld"))
+    eq(#c.sent, 2, "two lines went inside 3 s")
+    c:advance(11)
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 3, "Hello after 10 s")
+end)
+
+test("chat 0.28.0: quick refused in a fight: not sent, the chip says so", function()
+    local c, PE = quickPicker()
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 0)
+    check(saidLine(c, "Not during a fight."), table.concat(T.chatLines(c), " / "))
+    check(buttonLabelled(c, "Not in a fight") ~= nil)
+    c:leaveCombat()
+end)
+
+test("chat 0.28.0: quick refused while the game blocks chat", function()
+    local c = quickPicker()
+    c.world.chatLockdown = true
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 0)
+    check(saidLine(c, "The game blocks addon chat here right now."), table.concat(T.chatLines(c), " / "))
+end)
+
+test("chat 0.28.0: quick send that throws logs a line, no Lua error", function()
+    local c = quickPicker()
+    c.world.chatLockdown = false
+    rawset(c.env.C_ChatInfo, "SendChatMessage", function() error("boom") end)
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 0)
+    check(lineLike(c, "^quick message send failed"), table.concat(debugLines(c, "chat"), " / "))
+    c:assertClean()
+end)
+
+test("chat 0.28.0: quick Off draws nothing", function()
+    local c, PE = rows28({})
+    openPicker(c, PE)
+    for _, b in ipairs(visibleButtons(c, panelOf(c))) do
+        local l = T.labelOf(b)
+        check(l ~= "Hello" and l ~= "Bye" and l ~= "Handheld", "chip " .. tostring(l))
+    end
+    eq(#c.sent, 0)
+end)
+
+---------------------------------------------------------------------------
+-- 0.28.0 (spec §10): chat background darkness.
+---------------------------------------------------------------------------
+
+local function darkRow(PE)
+    for _, opt in ipairs(PE.modules.chat.options) do
+        if opt.c28 == "chatDark" then return opt end
+    end
+end
+
+local function darkClient(setup)
+    return rows28({}, function(cl)
+        for i = 4, 10 do cl.chatWindows[i]:Hide() end
+        if setup then setup(cl) end
+    end)
+end
+
+-- The Chat picker's pending reload reason, or nil.
+local function chatReload(PE)
+    for _, r in ipairs(PE.reloadReasons) do if r.key == "chat" then return r.reason end end
+    return nil
+end
+
+test("chat 0.28.0: chat background Off writes nothing and asks no reload", function()
+    local c, PE = darkClient()
+    eq(#c:callsTo("SetChatWindowAlpha"), 0)
+    eq(darkRow(PE).stepper(PE.modules.chat).text, "Off")
+    eq(c.env.ChatFrame1Background:GetAlpha(), 0.25)
+    eq(chatReload(PE), nil)
+    eq(PE.Chat.BoxShown(), false)
+end)
+
+-- Owner decision 5: a change writes the game's saved value only and asks for one reload; the game
+-- loads it itself and keeps it through its own fades. No texture alpha is set live.
+test("chat 0.28.0: chat background first On is game + 10, saved on every shown window, one reload asked", function()
+    local c, PE = darkClient()
+    darkRow(PE).stepper(PE.modules.chat).up()
+    eq(c.chatAlphas[1], 0.35)
+    eq(c.chatAlphas[2], 0.35)
+    eq(c.chatAlphas[3], 0.35)
+    eq(c.chatAlphas[4], nil, "a hidden window was written")
+    eq(c.env.ChatFrame1Background:GetAlpha(), 0.25, "a texture alpha was set live")
+    eq(c.env.ChatFrame3TopTexture:GetAlpha(), 0.25, "a texture alpha was set live")
+    eq(darkRow(PE).stepper(PE.modules.chat).text, "35%")
+    eq(chatReload(PE), "Reload to show the new chat background.")
+    eq(PE.Chat.BoxShown(), true)
+    -- the number row moves every shown window, still one reload request
+    darkRow(PE).stepper(PE.modules.chat).up()
+    eq(c.chatAlphas[2], 0.4)
+    local n = 0
+    for _, r in ipairs(PE.reloadReasons) do if r.key == "chat" then n = n + 1 end end
+    eq(n, 1)
+    check(lineLike(c, "^background 25%% %-> 35%% %(3 windows%), shows after a reload"), table.concat(debugLines(c, "chat"), " / "))
+    eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
+end)
+
+test("chat 0.28.0: chat background Off puts back each window's own value and withdraws the reload", function()
+    local c, PE = darkClient(function(cl) cl.chatAlphas[2] = 0.5 cl.chatAlphas[3] = 0.1 end)
+    local row = darkRow(PE)
+    row.stepper(PE.modules.chat).up() -- window 1's 25% + 10
+    eq(row.stepper(PE.modules.chat).text, "35%")
+    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.35, 0.35, 0.35 })
+    row.stepper(PE.modules.chat).up()
+    -- down to 0 and once more is Off
+    for _ = 1, 8 do row.stepper(PE.modules.chat).down() end
+    eq(row.stepper(PE.modules.chat).text, "0%")
+    check(chatReload(PE) ~= nil, "no reload asked at 0%")
+    row.stepper(PE.modules.chat).down()
+    eq(row.stepper(PE.modules.chat).text, "Off")
+    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.25, 0.5, 0.1 })
+    eq(PE.charDB.chatDarkWas, nil)
+    eq(PE.modules.chat.opts.chatDarkWas, nil)
+    eq(chatReload(PE), nil, "back to what the game loaded: no reload needed")
+    eq(PE.Chat.BoxShown(), false)
+end)
+
+test("chat 0.28.0: chat background waits for the fight", function()
+    local c, PE = darkClient()
+    c:enterCombat()
+    darkRow(PE).stepper(PE.modules.chat).up()
+    eq(#c:callsTo("SetChatWindowAlpha"), 0)
+    eq(chatReload(PE), nil)
+    c:leaveCombat()
+    eq(c.chatAlphas[1], 0.35)
+    eq(c.env.ChatFrame1Background:GetAlpha(), 0.25)
+    eq(chatReload(PE), "Reload to show the new chat background.")
+end)
+
+test("chat 0.28.0: chat background writes no oldAlpha and never calls FCF_SetWindowAlpha", function()
+    local c, PE = darkClient()
+    darkRow(PE).stepper(PE.modules.chat).up()
+    eq(rawget(c.chatWindows[1], "oldAlpha"), 0.25)
+    eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
+end)
+
+-- Final review finding 28: the game keeps chat windows per character, so the value before is too.
+test("chat 0.28.0: chat background keeps the value before in this character's saved table", function()
+    local c, PE = darkClient(function(cl) cl.chatAlphas[1] = 0.6 end)
+    darkRow(PE).stepper(PE.modules.chat).up()
+    eq(type(PE.charDB.chatDarkWas), "table")
+    eq(PE.charDB.chatDarkWas[1], 0.6)
+    eq(PE.modules.chat.opts.chatDarkWas, nil, "kept in the account-wide options")
+end)
+
+test("chat 0.28.0: chat background: a value before left in the account-wide options moves to this character", function()
+    local c, PE = darkClient(function(cl) cl.chatAlphas[1] = 0.7 end)
+    local chat = PE.modules.chat
+    chat.opts.chatDark = 70
+    chat.opts.chatDarkWas = { [1] = 0.2 }
+    PE:SetModuleEnabled("chat", false)
+    eq(c.chatAlphas[1], 0.2)
+    eq(chat.opts.chatDarkWas, nil)
+    eq(PE.charDB.chatDarkWas, nil)
+end)
+
+test("chat 0.28.0: chat background: Chat picker Off puts the values back, On again writes them again", function()
+    local c, PE = darkClient()
+    darkRow(PE).stepper(PE.modules.chat).up()
+    eq(c.chatAlphas[1], 0.35)
+    PE:SetModuleEnabled("chat", false)
+    eq(c.chatAlphas[1], 0.25)
+    eq(c.chatAlphas[2], 0.25)
+    eq(PE.Chat.BoxShown(), false)
+    eq(PE.modules.chat.opts.chatDark, 35, "the percent was forgotten")
+    PE:SetModuleEnabled("chat", true)
+    eq(c.chatAlphas[1], 0.35, "OnEnable did not write the percent again")
+    eq(c.chatAlphas[3], 0.35)
+    eq(PE.Chat.BoxShown(), true)
+    eq(chatReload(PE), "Reload to show the new chat background.")
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0: chat background: a login with the row On and the value already saved asks no reload", function()
+    local c, PE = darkClient(function(cl)
+        for i = 1, 3 do cl.chatAlphas[i] = 0.35 end
+    end)
+    local chat = PE.modules.chat
+    chat.opts.chatDark = 35
+    PE.charDB.chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 }
+    PE:SetModuleEnabled("chat", false)
+    PE:SetModuleEnabled("chat", true)
+    -- Off then On: back to what the game loaded (35%), so nothing is pending.
+    eq(c.chatAlphas[1], 0.35)
+    eq(chatReload(PE), nil)
+end)
+
+-- Final review finding 18.
+test("chat 0.28.0: Chat picker Off in a fight with the background never used logs no wait", function()
+    local c, PE = darkClient()
+    c:enterCombat()
+    PE:SetModuleEnabled("chat", false)
+    check(not hasLine(c, "background waits for the fight"), table.concat(debugLines(c, "chat"), " / "))
+    c:leaveCombat()
+    eq(#c:callsTo("SetChatWindowAlpha"), 0)
+end)
+
+-- Final review finding 11.
+test("chat 0.28.0: Chat picker Off in a fight hides the fight notice and lends no A at its end", function()
+    local c, PE, owner = rows28({ "c28Fight" }, function(cl) cl.world.group = "party" end)
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Party"))
+    local f = promptWith(c, "In a fight")
+    check(f and f:IsShown(), "no fight prompt")
+    PE:SetModuleEnabled("chat", false)
+    check(not f:IsShown(), "the fight prompt stays up with the Chat picker off")
+    c:leaveCombat()
+    eq(c._state(owner).bindings, nil, "A lent with the Chat picker off")
+    check(hasLine(c, "fight over, the Chat picker is off, A not lent"), table.concat(debugLines(c, "chat"), " / "))
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+---------------------------------------------------------------------------
+-- Final review finding 13: the 0.28.0 chat rows with the game's Gamepad UI off.
+---------------------------------------------------------------------------
+
+local function rows28NoPad(on, setup)
+    local c = T.new({ on = { "chat" }, gamepadUI = false, setup = setup })
+    local PE = c.PE
+    PE:SetDebug(true)
+    local chat = PE.modules.chat
+    for _, key in ipairs(on or {}) do chat.opts[key] = 1 end
+    if PE.Chat and PE.Chat.RowsChanged then PE.Chat.RowsChanged() end
+    return c, PE, rawget(c.env, "PocketEssentialsChatKeyOwner")
+end
+
+test("chat 0.28.0, Gamepad UI off: the stuck look stays quiet", function()
+    local c, PE = rows28NoPad({ "c28Stuck" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.world.chatStuck = true
+    c.closeChat()
+    c:advance(1.1)
+    check(not lineLike(c, "^STUCK"), "judged stuck without the Gamepad UI")
+    eq(PE.Chat.IsStuck(), false)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+    c:assertClean()
+end)
+
+test("chat 0.28.0, Gamepad UI off: trace lines are written without errors", function()
+    local c, PE = rows28NoPad({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:sendChat("secret words")
+    c.closeChat()
+    check(lineLike(c, "^box shown: "), table.concat(debugLines(c, "chat"), " / "))
+    check(lineLike(c, "^box hidden: "), table.concat(debugLines(c, "chat"), " / "))
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        check(not line:find("secret", 1, true), "chat text in the log: " .. line)
+    end
+    eq(#PE.errors, 0)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0, Gamepad UI off: quick messages still send", function()
+    local c, PE = rows28NoPad({ "c28Quick" })
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 1)
+    eq(c.sent[1], { text = "Hi everyone!", chatType = "SAY" })
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.28.0, Gamepad UI off: A only and the fight notice step aside without errors", function()
+    local c, PE, owner = rows28NoPad({ "c28AOnly", "c28Fight" }, function(cl) cl.world.group = "party" end)
+    tapLabel(c, PE, "Party")
+    eq(c._state(owner).bindings, nil, "A lent without the Gamepad UI")
+    check(promptWith(c, "Press A, then X to pick the channel") == nil
+        or not promptWith(c, "Press A, then X to pick the channel"):IsShown(), "A only prompt without the Gamepad UI")
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Party"))
+    check(promptWith(c, "In a fight") == nil or not promptWith(c, "In a fight"):IsShown(), "fight notice without the Gamepad UI")
+    c:leaveCombat()
+    eq(c._state(owner).bindings, nil, "A lent after the fight without the Gamepad UI")
+    eq(#PE.errors, 0)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
 return { known = KNOWN_FAILURES }

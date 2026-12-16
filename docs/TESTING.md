@@ -3616,3 +3616,162 @@ on 12-15: the switch is now called **Screen layout**, the round button is the
   close Edit Mode first.
 - The bag's short first row of slots is unchanged in this build.
 - The checks the addon runs on itself only run while the Debug log is on.
+
+### 42. Version 0.28.0: chat typing, debuffs in fights, quick messages, and small quality-of-life tweaks
+
+Not yet tested on a device. One build on top of 0.27.0. Like test 41 there is
+no checklist to walk: you set up once, then play for as long as you like, and
+one file comes back. Everything new starts Off, so nothing changes until you
+switch a row on.
+
+**What changed, in short.** A new **Combat** tab (after Screen layout) holds
+the fight helpers. Each small On/Off tweak is one line in a **Small tweaks**
+card at the bottom of its tab. Chat has rows to find out why typing stops
+working after a few messages, three quick messages, and a darker background.
+Your debuffs on the target can be drawn by the game, so they stay in fights.
+The three quest objective icons (kill, loot, use) are new pictures of our own,
+and **Loot sparkles** was rewritten from the game's own files. The Debug log is
+on by itself in this test build.
+
+**Part 1, install over 0.27.0 (two minutes).**
+
+1. Install the build (both folders, PocketEssentials and QuestieDB, in place
+   of the old ones) and log in. Open the settings and look at the tabs: there
+   should be a **Combat** tab after Screen layout. If chat asks for a reload,
+   tap **Reload now**.
+2. Open a quest's menu in the quest log (Share Quest, Share in Chat, Abandon
+   Quest). The dark panel should sit behind all three items. There is no new
+   switch: it is part of **Menu background** (Game fixes tab), which must be
+   On.
+3. Look at the new quest icons: switch **Quest icons** On (Quests tab) if it
+   is not, open the map and the minimap near a quest, and check that the kill
+   (sword), loot (sack) and use (cog) coins are clear and easy to tell apart,
+   on dark ground too.
+   The Quest icon key page shows all of them.
+4. If you use **Loot sparkles** (Game fixes tab): it was rewritten. With it
+   On and the graphics turned all the way down, things you can loot or use
+   should still sparkle, as before.
+
+**Part 2, switch on what you want to try (five minutes).** Every row is Off
+until you switch it. Use the exact names below.
+
+- **Chat tab, Chat picker card** (the Chat picker must be On; the rows show
+  only then): **Chat trace**, **Chat fight notice**, **Chat stuck check**,
+  **Quick messages**, **Chat background**. Leave **Chat: A only** Off at
+  first; it is a test switch for later (step 8).
+- **Chat background** needs one reload after each change: switch it On (or
+  move the number), then tap **Reload now** at the top of the settings. With
+  the Screen layout on, the chat window's own dark box now shows at the
+  darkness you picked.
+- **Screen layout tab, More settings** (tap **Show**; the Screen layout must
+  be On, the rows show only then): **Debuffs drawn by the game**,
+  **Low-health colour**, **Fade teammates out of range**. Debuffs and the
+  colour show on the slim target bar, so **Slim bars** must be On too; the
+  fade works on **Teammate boxes**, which must be On.
+- **Quests tab, Small tweaks card:** **Quest mob marks**, **Quest XP
+  preview**.
+- **Game fixes tab, Small tweaks card:** **Quiet red errors**, **Smaller stun
+  alert**, **Queue and invite alert**.
+- **Combat tab, Small tweaks card:** **Spot your target**, **Fade other
+  nameplates**, **No tooltips in fights**. Spot your target (the arrow) and
+  Fade other nameplates (the other enemy bars at half) are separate rows now;
+  try each on its own as well as both together.
+
+**Smaller stun alert** needs the Screen layout and one reload, and waits for
+the end of a fight and for Edit Mode to close. **Quest mob marks**,
+**Spot your target** and **Fade other nameplates** need the game's enemy
+health bars (nameplates) switched on in the game's own settings.
+
+**Part 3, play.**
+
+5. Play as long as you like: quest, fight, group up if you can. For the chat
+   hunt: send about ten messages out of a fight, then pick a channel and
+   send during fights until chat stops working.
+6. When something looks wrong, tap **Flag this** (the end of the PE button's
+   window while **Chat picker** and the Debug log are on; otherwise Settings,
+   **Help**, the **Flag this** row, button **Flag**). It marks the moment and
+   records where every piece is. A screenshot right then helps.
+7. When you stop: Settings, **Help**, the **Save the log (reloads)** row,
+   button **Save**. Then send `SavedVariables/PocketEssentials.lua` and the
+   screenshots, in one folder.
+8. Optional, after a session where chat broke: switch **Chat: A only** On,
+   reload, and play the same way. A tap then lends A but sets no channel;
+   you pick it with X in the game's own chat box. If chat stays healthy, the
+   channel the addon sets is the cause. Flag this and save again.
+
+**Things to notice while you play.**
+
+- Chat: after each chat box close, a stuck chat shows one chat line and a
+  **Fix chat (reload)** button in the Chat picker (it never reloads by
+  itself). A pick in a fight shows "In a fight / A will open chat when it
+  ends"; when the fight ends, A should open chat. `read-log.sh --grep
+  "chat:"` shows the step where it sticks.
+- Quick messages: under "Talk in" three chips, Hello, Bye, Handheld. Solo,
+  Hello goes out as Say; in a party the heading says "to Party" and the line
+  arrives there. The window closes after a send: open the PE button again
+  and tap Bye within 10 seconds, and you get "Wait a moment before sending
+  that again." the second time. In a fight you get "Not during a fight." and no error popup. Normal
+  chat typing with A still works afterwards.
+- Chat background: after the reload the chat window is a little darker (your
+  old value plus 10 the first time). Each change of the number shows after
+  one more reload. With the Screen layout on, the game's chat box is now
+  visible behind the chat at that darkness. Off (and a reload) puts your old
+  value back and the layout hides the box again.
+- Debuffs drawn by the game: with your DoTs and your pet's attacks on a mob,
+  the icons and the countdown numbers stay for the whole fight, and swap
+  with the target. Other players' debuffs do not show. Tapping them does
+  nothing. Edit Mode shows no fake icons. Off brings the old icons back.
+- Low-health colour: your target's bar turns violet under 20% health, in the
+  fight, with the number readable. Fade teammates: in a party, walk away from
+  a teammate; their box dims and comes back near. Both Off: nothing changes.
+- Quest mob marks: a small yellow sword on the health bar of mobs you need
+  for a quest, also in a fight; no sword on other mobs; the swords go when
+  you hand the quest in. Spot your target: a bright arrow on your target.
+  Fade other nameplates: the other enemy bars at half strength while you
+  have a target, and they stay faded through a fight. Off puts everything
+  back with no reload.
+- Quiet red errors: run out of energy or pull from out of range and no red
+  text and no voice shows. "Inventory is full" still shows.
+- Smaller stun alert: after the reload, get stunned or feared and the box is
+  smaller (70%).
+- No tooltips in fights: hover with the controller cursor in a fight and no
+  tooltip stays; after the fight they are back.
+- Queue and invite alert: a friend's party invite shows a countdown from 60
+  and a chime (again at 10 seconds); it goes when you answer. If you can
+  queue for a battleground, note whether a time shows.
+- Quest XP preview: finish a quest without handing it in; a lighter band
+  appears on your XP bar and shrinks to nothing after the hand-in.
+- Throughout: no "blocked action" or "Interface action failed" line in chat
+  that you did not see in 0.27.0, and no error popup.
+
+**Reading it afterwards** (on the computer):
+`scripts/read-log.sh --report <the folder>`; for chat,
+`scripts/read-log.sh <file> --grep "chat:"`.
+
+**Known limits.**
+
+- Everything in this build is new and unproven on the device. The unverified
+  game calls are listed with their worst case in `docs/ARCHITECTURE.md`
+  ("Unverified API", rows marked "New in 0.28.0").
+- The cause of chat breaking is not proven. The trace and the A only switch
+  exist to find it; they may show it is not our fault.
+- Debuffs drawn by the game is the first use of the game's own aura box by
+  this addon. If the game refuses it, the Debug log says so and the old icons
+  stay. The log can no longer count the icons; only your eyes can.
+- Three kinds of red message (wrong facing, wrong position, no target) have
+  names we could not confirm for this game; if the game does not know them,
+  those messages still show.
+- Forever may have no dungeon-finder pop and no battlegrounds, so only the
+  party invite can be tried; a battleground with no time to read shows
+  "Battleground ready" with no number.
+- Quest XP preview shows nothing when the game gives no XP number for a quest,
+  and may sit over the game's blue rested band.
+- Quest mob marks may keep a sword until the quest is handed in, and a
+  faded enemy bar may pop back to full until the next target change; the
+  Debug log says "alpha reset seen".
+- Chat background: every change needs one reload to show, and a chat window
+  opened later gets the darkness at the next change and reload. If the
+  darkness does not change after the reload, the game did not take the saved
+  value (the Debug log has a `chat: background` line).
+- Quick messages are refused in a fight and where the game blocks addon chat;
+  the same line cannot go again for 10 seconds.

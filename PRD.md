@@ -73,7 +73,7 @@ The client's internal game name is "Camelot".
 ### 3. Vendor chores
 - Automatically sell junk (grey items) when visiting a vendor.
 - Optional automatic repair.
-- Not needed: anything else Leatrix Plus does (camera, misc automation).
+- Not needed: other automation (camera and so on).
 
 ### 4. Chat
 Chatting is hard on a handheld because targets are too small to tap.
@@ -122,6 +122,23 @@ Chatting is hard on a handheld because targets are too small to tap.
   (project 1696795). GitHub zip: both folders, QuestieDB pinned at 1.1.7. From the first CurseForge release on, the GitHub zip stops bundling QuestieDB (a step of the CurseForge launch: `build.sh` stops bundling it, the README install steps say to download both, and this line changes).
 
 ## Status
+
+**0.28.0, the quality-of-life round, built 2026-12-15 and 12-16, not yet tested on a device**
+(branch `feature-0.28.0`, on top of 0.27.0): a new **Combat** tab after Screen layout, and a
+**Small tweaks** card at the bottom of a tab (one On/Off line per small tweak). Chat gets rows to
+find out why typing stops after a few messages (Chat trace, Chat fight notice, Chat stuck check,
+Chat: A only), three quick messages and a Chat background darkness. Your debuffs on the target can
+be drawn by the game's own aura box, so they stay in fights. Also new: low-health colour, fade
+teammates out of range, quest mob marks, spot your target, fade other nameplates, no tooltips in
+fights, quiet red errors, smaller stun alert, queue and invite alert, quest XP preview. Everything
+new is Off by default and marked Experimental. The three quest objective icons are our own art now,
+Loot sparkles was rewritten from the game's own source, and the credits name QuestieDB only. Spec
+`docs/superpowers/specs/2026-12-15-0.28.0-qol.md`; waiting for the device test: `docs/TESTING.md` 42.
+
+**0.27.0 (2026-12-15, device-tested):** 0.26.0 made safer (layout changes wait for Edit Mode to
+close, no put-back at every login, the focus frame moved, wording). Spec
+`docs/superpowers/specs/2026-12-15-0.26.0-hardening.md`. The device test (`docs/TESTING.md` 41)
+passed: six sessions, no errors; its feedback started 0.28.0.
 
 **0.26.0, the clean-up build, built 2026-12-14, not yet tested on a device** (branch
 `cleanup-0.26.0`, on top of 0.25.0): the 37 batch rows of 0.22.0 to 0.25.0 are folded in (33 built
@@ -241,7 +258,7 @@ the offline tests cannot show is listed in `docs/ARCHITECTURE.md`
 v0.18.0 on branch `playing-screen-0.17.0`; `main` is 0.15.0): Slim bars and
 Arrange it yourself both work, no errors and no refused action, "the overall
 experience was incredible". Asked for next: a better-looking map (bigger,
-ElvUI-like), the owner's arrangement as the built-in one, whole names on the
+with a clean square frame), the owner's arrangement as the built-in one, whole names on the
 bars, the Part rows removed, the spell wheel buttons movable. Buff and debuff
 boxes wait for the probe's "Buffs in a fight" run. Details: CHANGELOG 0.16.4
 to 0.18.0 and `docs/TESTING.md` 31-33.
@@ -351,7 +368,7 @@ until its step in the test plan passes.
 | Chat from round button (named "Big chat buttons" until 0.8.1) | Picker with one big button per channel plus the last six whisperers; badge on the round button for unanswered whispers. With the Gamepad UI on (0.0.9) a tap sets where the chat goes and the player opens chat with the game's own button; with it off the tap opens the chat box | Say and Guild through "Press A to type" worked on the device (0.0.9); a whisper is untried. 0.1.0 adds the on-screen "Press A to type" prompt and "Chat text size" (the game's own setting); the size changed on all chat windows in the 0.1.0 log, the prompt is untested. Since 0.4.0 "Chat text size" is one stepper (Smaller, the size, Bigger; 12 to 34) shown whether the feature is on or off: untested |
 | Menu background (0.4.0) | Its own switch. A plain dark panel of ours behind the game's pop-up menus while they are open; made for the menu on a quest in the quest log, which the game draws with no background. The menu itself is not touched | Did not show on the quest menu on the device (0.8.0); waiting on a debug log |
 | Setup guide (0.4.0, options in it since 0.5.0) | A window of screens (Welcome, Quest icons, Quest arrow, Menu background, Bags, Vendors, Chat, the round button and Move on screen, All set) that explains each feature and carries its switch and, under the switch, its options, both the same as in the settings and drawn by the same code. Opens by itself once per account, a moment after the first loading screen, until Finish or Skip is pressed; never in a fight. Reopened from the settings' bottom row ("Setup guide") or `/pe setup`. Touch and d-pad / A / B | Untested |
-| QuestieDB | Official Questie data addon, Forever build 1.1.7 (pinned in `scripts/fetch-questiedb.sh`; `scripts/check-questiedb-latest.sh` says when a newer one exists and whether the offline tests pass on it), shipped unmodified. Only the two quest features need it | Untested |
+| QuestieDB | The Questie team's official quest data addon, Forever build 1.1.7 (pinned in `scripts/fetch-questiedb.sh`; `scripts/check-questiedb-latest.sh` says when a newer one exists and whether the offline tests pass on it), shipped unmodified. Only the two quest features need it | Untested |
 | Move on screen (0.2.0 as "Move things"; renamed 0.8.0) | A small panel, opened from the settings' bottom row, from "Move the arrow" in Quest arrow or from "Move the round button", that nudges the quest arrow, the "Press A to type" text and the round button with Up / Down / Left / Right buttons (press = 2 pixels, hold = repeat and speed up), by touch or d-pad / A / B. Saved as an offset from each piece's starting spot; Reset puts the picked piece back to the starting spot. The old position buttons are gone (0.8.0). Does not use the game's Edit Mode | Untested |
 | `scripts/build.sh` | Downloads QuestieDB (pinned checksum), checks the addon's file list, writes `dist/wow-forever-pocket-essentials.zip` (GitHub bundle) and `dist/PocketEssentials-<version>.zip` (CurseForge, addon only) | Runs on the Mac |
 
@@ -653,8 +670,8 @@ tests), 24 (play with the recorder on) and 21 (the layout). The plan from here t
 1.0.0 is `docs/ui-review/2026-11-22-compact-ui-gameplan.md`.
 
 **0.10.0 (2026-11-20, untested):** "Catch all errors" (the owner: "we need
-another feature to make managing bugs easier ... almost working like how
-bugsack works"; stands aside for BugSack, with no override; "Error popup:
+another feature to make managing bugs easier ... almost working like [another error addon] works"; stands aside for other
+error-catching addons, with no override; "Error popup:
 Show / Hide" in the owner's wording), Debug log as its own tab, choices that
 grow to fit. Built while the owner was away ("keep working and release when
 done"), before the probe run that confirms the game lets us see its errors.
@@ -669,8 +686,8 @@ latest build looks great". Built: setup guide face-button pictures, d-pad
 path (first control first, Down to Next), less repeated text; new **Loot
 sparkles** switch (the owner: "i would love to have a lightweight version of
 that added to the suite as sometimes the graphics being so low hides the
-sparkles"), our own one-setting version of ForeverLootSparkles (GPL-3.0, by
-Ashtar Senior; not bundled, too small to be worth a second addon), under a
+sparkles"), one setting of our own (0.28.0 rewrote it from the game's own
+source), under a
 renamed **Game fixes** tab. Specs `docs/superpowers/specs/2026-11-20-0.9.0-ui-redesign.md`
 (0.9.1 changes) and `docs/superpowers/specs/2026-11-20-loot-sparkles.md`;
 device steps `docs/TESTING.md` section 19.
@@ -765,7 +782,7 @@ every one off or on the game's own behaviour until the player changes it:
   bag's own footer can only be seen on the device; if not, the idea is
   dropped.
 - Bags, "Bag icons": a choice in Bag sorter; the pictures of the equipped
-  bags in one row at the top of the game's bag window ("like Bagnon"). No
+  bags in one row at the top of the game's bag window. No
   bag window of our own. This is the first time the addon moves the bag's
   own buttons, so the device test of item use (press, drag, sell, split, in
   and out of a fight) decides whether it stays.

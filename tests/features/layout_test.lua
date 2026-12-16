@@ -635,7 +635,8 @@ test("layout: registered, off, with its defaults, a Controller tab and no work w
     eq(PE.SETTINGS_TABS[5].id, "controller")
     eq(PE.SETTINGS_TABS[5].label, "Screen layout")
     eq(PE.SETTINGS_TABS[5].features, { "ctrlLayout" })
-    eq(PE.SETTINGS_TABS[6].id, "gameFixes")
+    eq(PE.SETTINGS_TABS[6].id, "combat")  -- 0.28.0: Combat sits after Screen layout
+    eq(PE.SETTINGS_TABS[7].id, "gameFixes")
     c:assertClean()
 end)
 
@@ -1457,8 +1458,8 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     -- is open (cleanup_test.lua).
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout",
-        "Rebuild the layout", "More settings",
-        "Names on the bars", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
+        "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
+        "Fade teammates out of range", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
     local n = size.number
@@ -3649,6 +3650,65 @@ test("0.16.3: a box texture the game had hidden stays hidden at put-back; on and
     eq(bg:GetAlpha(), alpha)
     eq(top:IsShown(), false, "a texture the game had hidden was shown")
     eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
+    c:assertClean()
+end)
+
+-- 0.28.0 (owner decision 5, final review finding 26): while the Chat card's row "Chat background"
+-- is On, the layout leaves the chat's own box shown, so the game draws it at the saved darkness.
+-- Off: the box is hidden again. No texture alpha and no field on a chat window is written.
+test("0.28.0: Chat background On keeps the chat's box shown under the layout; Off hides it again", function()
+    local c, PE = layoutClient({}, 3)
+    PE:SetModuleEnabled("chat", true)
+    switchOn(c, PE)
+    local bg, top = c.env.ChatFrame1Background, c.env.ChatFrame2TopTexture
+    eq(bg:IsShown(), false, "the box shows with the row Off")
+    local chat = PE.modules.chat
+    local row
+    for _, opt in ipairs(chat.options) do if opt.c28 == "chatDark" then row = opt end end
+    row.stepper(chat).up()
+    c:advance(0.1)
+    eq(bg:IsShown(), true, "the box stays hidden with Chat background On")
+    eq(top:IsShown(), true)
+    eq(bg:GetAlpha(), 0.25, "a texture alpha was set live")
+    eq(c.chatAlphas[1], 0.35)
+    -- Placed again (a later sync) while On: still shown.
+    switchOff(c, PE)
+    switchOn(c, PE)
+    eq(bg:IsShown(), true, "placed again with Chat background On, the box was hidden")
+    -- Off: hidden again by the layout (35% down to 0%, then once more).
+    for _ = 1, 7 do row.stepper(chat).down() end
+    row.stepper(chat).down()
+    eq(row.stepper(chat).text, "Off")
+    c:advance(0.1)
+    eq(bg:IsShown(), false, "the box shows after Chat background Off")
+    -- On, then the Chat picker Off: the layout hides it too.
+    row.stepper(chat).up()
+    c:advance(0.1)
+    eq(bg:IsShown(), true)
+    PE:SetModuleEnabled("chat", false)
+    c:advance(0.1)
+    eq(bg:IsShown(), false, "the box shows with the Chat picker Off")
+    -- The layout Off shows it as found.
+    switchOff(c, PE)
+    eq(bg:IsShown(), true)
+    eq(rawget(c.chatWindows[1], "oldAlpha"), 0.25)
+    eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
+    c:assertClean()
+end)
+
+test("0.28.0: Chat background changed in a fight shows or hides the box only after it", function()
+    local c, PE = layoutClient({}, 3)
+    PE:SetModuleEnabled("chat", true)
+    switchOn(c, PE)
+    local chat = PE.modules.chat
+    local row
+    for _, opt in ipairs(chat.options) do if opt.c28 == "chatDark" then row = opt end end
+    c:enterCombat()
+    row.stepper(chat).up()
+    eq(c.env.ChatFrame1Background:IsShown(), false, "the box came back in the fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(c.env.ChatFrame1Background:IsShown(), true)
     c:assertClean()
 end)
 

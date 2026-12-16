@@ -116,9 +116,9 @@ test("checks: one run about five seconds after login; a healthy screen gets one 
     c:advance(4)
     eq(checkLines(c), {}, "ran before five seconds")
     c:advance(2)
-    eq(checkLines(c), { "ok, 7 checks" })
+    eq(checkLines(c), { "ok, 8 checks" })
     c:advance(30)
-    eq(checkLines(c), { "ok, 7 checks" }, "the login run came again")
+    eq(checkLines(c), { "ok, 8 checks" }, "the login run came again")
     eq(shots(c), 0)
     eq(#PE.errors, 0)
     c:assertClean()
@@ -495,6 +495,16 @@ test("off-screen and overlap: the PE button on the open map's book icon is not j
     eq(PE.Hub:OnMap(), false)
     eq(PE.Checks.Run("asked"), 0, T.show(checkLines(c)))
     eq(#PE.errors, 0)
+end)
+
+-- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1 c): the Chat stuck check's finding.
+test("chatStuck check", function()
+    local c, PE = placed()
+    eq(#found(c, "chatStuck"), 0)
+    PE.Chat.IsStuck = function() return true, "test" end
+    PE.Checks.Run("asked")
+    eq(#found(c, "chatStuck"), 1, T.show(checkLines(c)))
+    eq(shots(c), 0)
 end)
 
 return { known = KNOWN_FAILURES }

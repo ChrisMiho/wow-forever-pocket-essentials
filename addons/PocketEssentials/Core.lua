@@ -1321,6 +1321,8 @@ function PE:SetModuleEnabled(key, on)
     EnsureDB()
     on = on and true or false
     self.db.enabled[key] = on
+    -- 0.28.0 (spec §8, "Debug log lines"): which switch moved, before the feature's own on/off line.
+    if self.debugOn then self:Debug(key, "switched " .. (on and "on" or "off") .. " in the settings") end
     if self.loggedIn then
         if on then EnableModule(mod) else DisableModule(mod) end
     end
@@ -1755,13 +1757,32 @@ end
 -- calls it too: that block is already reported by OnActionBlocked, whichever
 -- runs first, so it is skipped here.
 local blockedReads, blockedReadAt = 0, 0
+-- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1 a): listeners told of every call, ours or not
+-- (PE:OnBlockedAction). They are called before the stack is judged, so the silent refusals of the
+-- game's controller code reach them too.
+local blockedListeners = {}
+
+-- fn(stackNamesUs): called for every "Interface action failed" call while the hook is in place
+-- (from the first feature switched on). stackNamesUs is true when one of our lines is on the
+-- stack, false when it is not, and nil when the stack was not read (more than twenty calls
+-- this session and another one less than a second ago).
+function PE:OnBlockedAction(fn)
+    if type(fn) ~= "function" then return false end
+    blockedListeners[#blockedListeners + 1] = fn
+    return true
+end
 
 local function OnBlockedMessage()
     local now = GetTime and GetTime() or time()
-    if blockedReads >= 20 and now - blockedReadAt < 1 then return end
-    blockedReads, blockedReadAt = blockedReads + 1, now
-    local _, _, involved, text = BlockStack()
-    if not involved then return end
+    local involved, text = nil, nil
+    local read = not (blockedReads >= 20 and now - blockedReadAt < 1)
+    if read then
+        blockedReads, blockedReadAt = blockedReads + 1, now
+        local _, _, ours, whole = BlockStack()
+        involved, text = ours == true, whole
+    end
+    for i = 1, #blockedListeners do xpcall(blockedListeners[i], coreHandler, involved) end
+    if involved ~= true then return end
     if text and (text:find("HandleActionBlocked", 1, true) or text:find("HandleMacroActionBlocked", 1, true)) then
         return
     end

@@ -3210,4 +3210,282 @@ test("debuffs 0.25: the mode Off, On, Off leaves no button; a Stop of the bars l
     eq(eventsHeld(c), 0, "Stop: events")
     c:assertClean()
 end)
+---------------------------------------------------------------------------
+-- 0.28.0 (spec §2): "Debuffs drawn by the game" (option gameDebuffs, Screen layout, More settings).
+-- On, the game's aura box (frame type AuraContainer, CustomAuraContainerTemplate) draws your
+-- debuffs in our room; Off, or refused, our own icons as before.
+---------------------------------------------------------------------------
+
+local BOX_GROUP = "peDebuffs"
+
+-- A started warrior with the 0.25.0 icons, the mode row as given (On unless given), the client's
+-- aura box there unless noBox, and the option gameDebuffs saved as given (On unless given).
+local function boxClient(rows, cdm, o)
+    o = o or {}
+    local all = { debuffMode = 1, gameDebuffs = 1 }
+    for k, v in pairs(rows or {}) do all[k] = v end
+    if all.gameDebuffs == false then all.gameDebuffs = nil end -- not saved: the default
+    return modeClient(all, cdm, function(x)
+        x.world.auraContainer = not o.noBox
+        if o.more then o.more(x) end
+    end)
+end
+
+local function boxes(c) return c.auraContainers end
+local function boxGroup(c, i) return c.auraContainers[i or 1].groups[BOX_GROUP] end
+local function lastBoxCall(c, name)
+    local calls = c:callsTo("AuraContainer:" .. name)
+    return calls[#calls]
+end
+
+-- The option as the settings screen sets it: saved, then its OnChange.
+local function chooseGameDebuffs(PE, v)
+    local mod = PE:GetModule("ctrlLayout")
+    mod.opts.gameDebuffs = v
+    for _, opt in ipairs(mod.options) do
+        if opt.key == "gameDebuffs" then PE:Safe("ctrlLayout", opt.OnChange, mod, v) end
+    end
+end
+
+test("debuffs 0.28: the option sits in More settings beside the parts it changes, Off, experimental", function()
+    local c, PE = boxClient({ gameDebuffs = false })
+    local mod = PE:GetModule("ctrlLayout")
+    local row, i, moreAt
+    for n, opt in ipairs(mod.options) do
+        if opt.key == "gameDebuffs" then row, i = opt, n end
+        if opt.label == "More settings" then moreAt = n end
+    end
+    check(row ~= nil, "no row gameDebuffs")
+    eq(row.label, "Debuffs drawn by the game")
+    eq(row.experimental, true)
+    eq(row.choices, { { value = 0, label = "Off" }, { value = 1, label = "On" } })
+    check(i > moreAt, "the row stands before More settings")
+    PE.LayoutPlan.moreOpen = false
+    eq(row.shown(mod), false, "shown with More settings closed")
+    PE.LayoutPlan.moreOpen = true
+    eq(row.shown(mod), true)
+    eq(mod.opts.gameDebuffs, 0, "Off by default")
+    eq(#boxes(c), 0, "a box was made with the option Off")
+    c:assertClean()
+end)
+
+test("debuffs 0.28: Off makes no box and reads the debuffs itself", function()
+    local c, PE, Slim = boxClient({ gameDebuffs = 0 })
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(#boxes(c), 0)
+    eq(shownDebuffs(Slim), 3)
+    check(#auraReads(c) > 0, "no read of our own")
+    local _, names = eventsHeld(c)
+    eq(names.UNIT_AURA, true, "UNIT_AURA held")
+    c:assertClean()
+end)
+
+test("debuffs 0.28: On makes the game's box once, in our room, for your debuffs, six 40 icons 2 apart", function()
+    local c, PE, Slim = boxClient()
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(#boxes(c), 1, "one box")
+    local st = boxes(c)[1]
+    local box = st.frame
+    -- The box hangs on our room: a frame of ours on the target bar.
+    local room = stOf(c, box).parent
+    check(room ~= nil and stOf(c, room).addonFile == "SlimMarks.lua", "the box is not in our room")
+    eq(stOf(c, room).parent, targetBar(Slim).frame, "the room is not on the target bar")
+    eq(st.unit, "target")
+    eq(st.preview, false, "Edit Mode's stand-in icons")
+    eq(st.flow.anchor, "BOTTOMLEFT")
+    eq({ st.flow.h, st.flow.v }, { 1, 1 }, "grows right, then up")
+    eq(st.flow.maxLine, 6 * 40 + 5 * 2)
+    local g = boxGroup(c)
+    check(g ~= nil, "no group " .. BOX_GROUP)
+    eq(g.filter, DEBUFF_FILTER)
+    eq(g.max, 6)
+    eq(g.sort, { method = 0, direction = 0 }, "the game's own order")
+    eq(g.layout.elementSpacing, 2)
+    eq(g.layout.lineSpacing, 2)
+    eq(g.layout.elementWidth, 40)
+    eq(g.layout.elementHeight, 40)
+    eq(g.enabled, true)
+    eq(#c:callsTo("AuraContainer:AddAuraGroup"), 1)
+    -- Every button styled once in initializeFrame: picture, sweep with the game's numbers in our
+    -- font, count over the sweep; no taps, no click to cancel, no tooltip in a fight.
+    check(#g.frames >= 6, "fewer buttons than icons")
+    for i, button in ipairs(g.frames) do
+        local a = stOf(c, button).aura
+        check(a.icon ~= nil, "button " .. i .. ": no picture")
+        check(a.cooldown ~= nil, "button " .. i .. ": no sweep")
+        check(a.count ~= nil, "button " .. i .. ": no count")
+        eq(stOf(c, a.cooldown).hideNumbers, false, "button " .. i .. ": the game's numbers")
+        local font = stOf(c, a.cooldown).countdownFont
+        eq(type(font), "string", "button " .. i .. ": the number font")
+        eq(stOf(c, c.env[font]).font[2], 16, "button " .. i .. ": the number size")
+        eq(stOf(c, a.count).font[2], 16, "button " .. i .. ": the count size")
+        eq(a.hideTooltipInCombat, true, "button " .. i .. ": tooltip in a fight")
+        eq(a.cancel, nil, "button " .. i .. ": a click cancels")
+        check(stOf(c, button).mouse ~= true, "button " .. i .. " takes a tap")
+        eq({ button:GetWidth(), button:GetHeight() }, { 40, 40 }, "button " .. i .. ": its size")
+    end
+    -- None of our own reading, none of our own aura event.
+    eq(#auraReads(c), 0, "GetAuraDataByIndex was called")
+    local _, names = eventsHeld(c)
+    eq(names.UNIT_AURA, nil, "UNIT_AURA held")
+    eq(shownDebuffs(Slim), 0, "our own icons show")
+    eq(noted(c, "debuffs: drawn by the game (6 icons, 40)"), 1)
+    -- A new target: the box rebuilds once.
+    local before = #c:callsTo("AuraContainer:UpdateAllAuras")
+    setTarget(c, hostile({ auras = bites(2) }))
+    eq(#c:callsTo("AuraContainer:UpdateAllAuras"), before + 1)
+    -- Mode Off and On again: the same box, no second group.
+    chooseMode(PE, 2)
+    chooseMode(PE, 1)
+    eq(#boxes(c), 1)
+    eq(#c:callsTo("AuraContainer:AddAuraGroup"), 1)
+    eq(#auraReads(c), 0)
+    eq(addOnUpdates(c), 0, "an OnUpdate of ours")
+    c:assertClean()
+end)
+
+test("debuffs 0.28: the box sits on the room's bottom left, nothing of ours hangs on the box", function()
+    local c, PE, Slim = boxClient()
+    setTarget(c, hostile({ auras = bites(3) }))
+    local box = boxes(c)[1].frame
+    local bst = stOf(c, box)
+    eq(#bst.points, 1, "one point")
+    local p = bst.points[1]
+    eq(p.point, "BOTTOMLEFT")
+    eq(p.rel or bst.parent, bst.parent, "anchored to the room")
+    eq(p.relPoint or "BOTTOMLEFT", "BOTTOMLEFT")
+    eq({ p.x or 0, p.y or 0 }, { 0, 0 })
+    local rect = PE.LayoutPlan.SlimRects(PE.ControllerLayout.opts)["target debuffs"]
+    sameRect(placeOf(c, bst.parent), { rect[1], rect[2], rect[1] + 250, rect[2] + 40 }, "the room")
+    for _, rec in ipairs(c:frames()) do
+        if rec.addonFile then
+            for _, q in ipairs(rec.points) do
+                check(q.rel ~= box, rec.addonFile .. ": a frame of ours hangs on the box")
+            end
+        end
+    end
+    c:assertClean()
+end)
+
+test("debuffs 0.28: Auto steps the box aside for the Cooldown Manager's large row, and back", function()
+    local c, PE, Slim = boxClient({ debuffMode = 0 })
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(#boxes(c), 1)
+    eq(boxGroup(c).enabled, false, "the group is on while the large row is used")
+    eq(PE.SlimMarks.DebuffsShown(), false)
+    eq(stOf(c, boxes(c)[1].frame).parent:IsShown(), false, "the room shows")
+    c.world.cdm.sets[0] = {}
+    c:fire("COOLDOWN_VIEWER_DATA_LOADED")
+    eq(boxGroup(c).enabled, true, "the large row is empty: the group is on")
+    eq(PE.SlimMarks.DebuffsShown(), true)
+    eq(stOf(c, boxes(c)[1].frame).parent:IsShown(), true)
+    eq(#auraReads(c), 0)
+    c:assertClean()
+end)
+
+test("debuffs 0.28: the option Off goes back to our own icons; On again uses the same box", function()
+    local c, PE, Slim = boxClient()
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(#boxes(c), 1)
+    chooseGameDebuffs(PE, 0)
+    local st = boxes(c)[1]
+    eq(st.unit, "none", "the box still follows the target")
+    eq(boxGroup(c).enabled, false)
+    eq(shownDebuffs(Slim), 3, "our own icons")
+    check(#auraReads(c) > 0, "no read of our own")
+    local _, names = eventsHeld(c)
+    eq(names.UNIT_AURA, true, "UNIT_AURA held again")
+    eq(noted(c, "debuffs: game container off"), 1)
+    chooseGameDebuffs(PE, 1)
+    eq(#boxes(c), 1, "a second box")
+    eq(#c:callsTo("AuraContainer:AddAuraGroup"), 1)
+    eq(st.unit, "target")
+    eq(boxGroup(c).enabled, true)
+    eq(shownDebuffs(Slim), 0, "our own icons stay")
+    eq(noted(c, "debuffs: game container on"), 2)
+    c:assertClean()
+end)
+
+test("debuffs 0.28: no target leaves no icon showing", function()
+    local c, PE, Slim = boxClient()
+    setTarget(c, hostile({ auras = bites(3) }))
+    setTarget(c, nil)
+    local st = boxes(c)[1]
+    check(st.unit == "none" or not stOf(c, st.frame).parent:IsVisible(), "the box can still show icons")
+    eq(shownDebuffs(Slim), 0)
+    c:assertClean()
+end)
+
+test("debuffs 0.28: a refused box says so once and our own icons show", function()
+    local c, PE, Slim = boxClient(nil, nil, { noBox = true })
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(#boxes(c), 0)
+    eq(noted(c, "debuffs: the game's aura box was refused"), 1)
+    eq(shownDebuffs(Slim), 3)
+    local _, names = eventsHeld(c)
+    eq(names.UNIT_AURA, true)
+    chooseMode(PE, 2)
+    chooseMode(PE, 1)
+    eq(noted(c, "debuffs: the game's aura box was refused"), 1, "said again")
+    eq(shownDebuffs(Slim), 3)
+    c:assertClean()
+end)
+
+test("debuffs 0.28: switched On in a fight, the box waits for the fight's end", function()
+    local c, PE, Slim = boxClient({ gameDebuffs = 0 })
+    setTarget(c, hostile({ auras = bites(2) }))
+    c:enterCombat()
+    chooseGameDebuffs(PE, 1)
+    eq(#boxes(c), 0, "made in a fight")
+    eq(noted(c, "debuffs: game container waits for the fight to end"), 1)
+    c:leaveCombat()
+    eq(#boxes(c), 1, "not made after the fight")
+    eq(boxGroup(c).enabled, true)
+    eq(shownDebuffs(Slim), 0)
+    c:assertClean()
+end)
+
+test("debuffs 0.28: a Stop of the bars hands the box no target", function()
+    local c, PE, Slim = boxClient()
+    setTarget(c, hostile({ auras = bites(2) }))
+    Slim:Stop()
+    eq(boxes(c)[1].unit, "none")
+    eq(boxGroup(c).enabled, false)
+    eq(eventsHeld(c), 0)
+    c:assertClean()
+end)
+
+-- Task 5 review (parked): a start that uses the box must not switch its group off and on again.
+test("debuffs 0.28: a start with the box never switches its group off first", function()
+    local c, PE, Slim = boxClient()
+    setTarget(c, hostile({ auras = bites(3) }))
+    eq(#boxes(c), 1)
+    for _, call in ipairs(c:callsTo("AuraContainer:SetAuraGroupEnabled")) do
+        check(call.args[2] ~= false, "the group was switched off during the start")
+    end
+    eq(boxGroup(c).enabled, true)
+    -- Off and On again: one switch off, one switch on, nothing in between.
+    chooseGameDebuffs(PE, 0)
+    local before = #c:callsTo("AuraContainer:SetAuraGroupEnabled")
+    chooseGameDebuffs(PE, 1)
+    local calls = c:callsTo("AuraContainer:SetAuraGroupEnabled")
+    eq(#calls - before, 1, "the group was switched more than once")
+    eq(calls[#calls].args[2], true)
+    c:assertClean()
+end)
+
+test("debuffs 0.28: switched Off in a fight, the log says our own icons wait, not the box", function()
+    local c, PE, Slim = boxClient()
+    setTarget(c, hostile({ auras = bites(2) }))
+    eq(#boxes(c), 1)
+    c:enterCombat()
+    chooseGameDebuffs(PE, 0)
+    eq(noted(c, "debuffs: game container waits for the fight to end"), 0, "says the box waits")
+    eq(noted(c, "debuffs: back to our own icons after the fight"), 1)
+    c:leaveCombat()
+    eq(boxes(c)[1].unit, "none")
+    eq(shownDebuffs(Slim), 2)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

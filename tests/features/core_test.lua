@@ -910,7 +910,7 @@ test("debug: switching a feature on or off, and a failed start, each write a lin
         local text = line:match(LINE .. "(.+)$")
         if text and (text:find("^sellJunk: feature") or text:find("^probe: ")) then got[#got + 1] = text end
     end
-    eq(got, { "sellJunk: feature on", "sellJunk: feature off", "probe: ERROR probe broke", "probe: feature failed to start" })
+    eq(got, { "sellJunk: feature on", "sellJunk: feature off", "probe: switched on in the settings", "probe: ERROR probe broke", "probe: feature failed to start" })
 end)
 
 -- Spec table, Core: "fight started / ended; work held back for after a fight and when it ran".

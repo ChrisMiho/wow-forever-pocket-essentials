@@ -280,12 +280,13 @@ PromptLayout = function()
     prompt.font:SetWidth(width)
 end
 
-local function PromptShow(name)
+-- 0.28.0: title and line replace the usual two lines (the fight notice, the A only row).
+local function PromptShow(name, title, line)
     local UI = PE.UI
     if not UI then return end
     PromptBuild()
-    prompt.title:SetText("Press A to type")
-    prompt.font:SetText("Chat is set to " .. name)
+    prompt.title:SetText(title or "Press A to type")
+    prompt.font:SetText(line or ("Chat is set to " .. tostring(name)))
     PromptLayout()
     prompt:Show()
     if PE.debugOn then PE:Debug("chat", "prompt shown") end
@@ -308,8 +309,16 @@ local function TypeKeyDisarm(why)
     if PE.debugOn then PE:Debug("chat", "A button given back: " .. tostring(why)) end
 end
 
+-- The prompt's two lines while the row "Chat: A only" is On (0.28.0): no channel was set, the
+-- game's own footer picks it (X, FloatingChatFrame.lua:203).
+local A_ONLY_TITLE = "Press A, then X to pick the channel"
+local A_ONLY_LINE = "Test switch \"Chat: A only\" is on"
+
+local C28 -- the 0.28.0 rows' state (below); TypeKeyArm tells it the A button was lent
+
 -- Returns true if the A button now opens chat. name says where the chat goes.
-local function TypeKeyArm(name)
+-- aOnly: the row "Chat: A only" made this pick (no chat type was set).
+local function TypeKeyArm(name, aOnly)
     if not (SetOverrideBinding and ClearOverrideBindings) or PE:InCombat() then return false end
     if not openChatHooked and type(hooksecurefunc) == "function"
             and type(ChatFrameUtil) == "table" and type(ChatFrameUtil.OpenChat) == "function" then
@@ -321,7 +330,12 @@ local function TypeKeyArm(name)
     end
     if not pcall(SetOverrideBinding, typeKeyOwner, true, TYPE_KEY, "OPENCHAT") then return false end
     typeKeyArmed = true
-    mod:Safe(PromptShow, name)
+    if aOnly then
+        mod:Safe(PromptShow, name, A_ONLY_TITLE, A_ONLY_LINE)
+    else
+        mod:Safe(PromptShow, name)
+    end
+    if C28 then C28.Watch() end
     typeKeySerial = typeKeySerial + 1
     local serial = typeKeySerial
     mod:After(TYPE_KEY_SECONDS, function()
@@ -408,6 +422,313 @@ local function OpenChatTo(chatType, target, slash)
     -- us (SendTell, OpenChat with text) leaves our mark on the box's own
     -- fields, which a later typed /cast or /target then runs into.
     return false
+end
+
+---------------------------------------------------------------------------
+-- 0.28.0 (spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md §1): four rows on the Chat
+-- card, all Off, for the chat box that stops working after a few messages with the Gamepad UI on.
+--   Chat trace (c28Trace)          each step of the game's chat box in the Debug log, and every
+--                                  "Interface action failed" call from a pick until 10 s after
+--                                  the box closes (Core.lua PE:OnBlockedAction)
+--   Chat fight notice (c28Fight)   a pick in a fight shows our prompt; A is lent at the fight's
+--                                  end only if the pick is at most 30 s old and the box is closed
+--   Chat stuck check (c28Stuck)    1 s after the box closes, one look: does the game's controller
+--                                  code still hold the chat window? Then the picker offers
+--                                  Fix chat (reload). It never reloads by itself.
+--   Chat: A only (c28AOnly)        a test switch: the tap lends A but sets no chat type
+-- Nothing registers while its row or the Chat picker is Off. The EventRegistry callbacks
+-- (ChatFrameEditBox.lua:389, 394, 407, 415, 558; dispatched by secureexecuterange,
+-- CallbackRegistry.lua:204-213) only read: no Show, Hide, focus or binding in them. Every
+-- read of a Blizzard table is guarded and reads "?" when it fails. Lines never hold chat text
+-- or names: the chat type is a kind ("WHISPER"), never its target.
+---------------------------------------------------------------------------
+
+C28 = {
+    registered = {},     -- [event] = true while our callback is on the EventRegistry
+    owner = {},          -- our owner key on the EventRegistry
+    handlers = nil,      -- [event] = wrapped callback, made the first time
+    pickAt = nil,        -- GetTime() of the last pick
+    watchUntil = nil,    -- refused steps are logged until this time (math.huge while the box is open)
+    refusals = 0,        -- refused steps logged this session
+    lookSerial = 0,      -- the latest stuck look; an older one does nothing
+    stuck = false,
+    reason = nil,
+    told = false,        -- the stuck chat line was said this session
+}
+
+local FIGHT_FRESH = 30         -- seconds a pick in a fight stays good for lending A at its end
+local STUCK_LOOK = 1           -- seconds after the box closes for the stuck look
+local WATCH_AFTER = 10         -- seconds after the box closes that refused steps are still logged
+local HIDE_EVENT = "ChatFrame.OnEditBoxHide"
+local C28_EVENTS = { "ChatFrame.OnEditBoxShow", HIDE_EVENT, "ChatFrame.OnEditBoxFocusGained",
+    "ChatFrame.OnEditBoxFocusLost", "ChatFrame.OnEditBoxPreSendText" }
+
+local function Now()
+    return (GetTime and GetTime()) or 0
+end
+
+local function RowOn(key)
+    return mod ~= nil and type(mod.opts) == "table" and mod.opts[key] == 1
+end
+C28.RowOn = RowOn
+
+local function YesNo(v)
+    if v == true then return "yes" end
+    if v == false then return "no" end
+    return "?"
+end
+
+-- Is the chat window in the game's controller list of shown frames
+-- (GamepadMode.FrameControlsManager.shownFrames, FrameControlsManager.lua:153, 405-410, 484-492)?
+-- true, false, or nil when it cannot be read. Read only.
+local function Held(frame)
+    if type(frame) ~= "table" then return nil end
+    local ok, held = pcall(function()
+        local manager = GamepadMode and GamepadMode.FrameControlsManager
+        local list = type(manager) == "table" and manager.shownFrames
+        if type(list) ~= "table" then return nil end
+        for _, f in ipairs(list) do
+            if f == frame then return true end
+        end
+        return false
+    end)
+    if ok then return held end
+    return nil
+end
+
+-- Is the chat window's controller footer (A = Send, FloatingChatFrame.lua:206-219) still up?
+-- Its isShown (PromptedBindingFooter.lua:366-388). true, false, or nil when it cannot be read.
+local function FooterUp(frame)
+    if type(frame) ~= "table" then return nil end
+    local ok, up = pcall(function()
+        local footer = frame.footer
+        if type(footer) ~= "table" then return nil end
+        local v = footer.isShown
+        if IsSecret(v) then return nil end
+        return v == true
+    end)
+    if ok then return up end
+    return nil
+end
+
+-- Is the chat window's own controller menu open (isGamepadMenuOpen, FloatingChatFrame.lua:130,
+-- 258-263)? Read only; false when it cannot be read.
+local function MenuOpen(frame)
+    if type(frame) ~= "table" then return false end
+    local ok, open = pcall(function() return frame.isGamepadMenuOpen end)
+    return ok and not IsSecret(open) and open == true
+end
+
+-- What the A button does now (GetBindingAction("PAD1", true), ColdSwap.lua:153).
+local function PadAction()
+    if type(GetBindingAction) ~= "function" then return "?" end
+    local ok, action = pcall(GetBindingAction, "PAD1", true)
+    if not ok or IsSecret(action) then return "?" end
+    if action == nil or action == "" then return "none" end
+    return PE.Plain(action)
+end
+
+-- The box's chat type: the kind only (never a target). A hidden value reads "hidden".
+local function BoxType(box)
+    if type(box) ~= "table" then return "?" end
+    if type(box.GetChatType) ~= "function" then return "?" end
+    local ok, kind = pcall(box.GetChatType, box)
+    if not ok then return "?" end
+    if IsSecret(kind) then return "hidden" end
+    if kind == nil then return "none" end
+    return PE.Plain(kind)
+end
+
+-- issecurevariable on the three globals the chat box and the controller code share. Unverified
+-- on Forever (no use in its source): through pcall, and "taint ?" when it is missing or fails.
+local TAINT_NAMES = { "ACTIVE_CHAT_EDIT_BOX", "LAST_ACTIVE_CHAT_EDIT_BOX", "SELECTED_CHAT_FRAME" }
+local function TaintText()
+    if type(issecurevariable) ~= "function" then return "taint ?" end
+    local out = {}
+    for i, name in ipairs(TAINT_NAMES) do
+        local ok, secure = pcall(issecurevariable, name)
+        if not ok or IsSecret(secure) or type(secure) ~= "boolean" then
+            out[i] = "?"
+        else
+            out[i] = secure and "no" or "yes"
+        end
+    end
+    return "taint A/L/S " .. table.concat(out, "/")
+end
+
+local function BoxShown(box)
+    if type(box) ~= "table" or type(box.IsShown) ~= "function" then return nil end
+    local ok, shown = pcall(box.IsShown, box)
+    if not ok or IsSecret(shown) then return nil end
+    return shown and true or false
+end
+
+local function KeyFocusIs(box)
+    if type(GetCurrentKeyBoardFocus) ~= "function" then return nil end
+    local ok, focus = pcall(GetCurrentKeyBoardFocus)
+    if not ok then return nil end
+    return focus == box
+end
+
+local function FrameOf(box)
+    if type(box) ~= "table" then return nil end
+    local ok, frame = pcall(function() return box.chatFrame end)
+    return ok and frame or nil
+end
+
+-- Refused steps are logged from a pick (and from A lent at a fight's end) until 10 s after the
+-- box closes. With the box never opened, the watch ends when A would be given back, plus 10 s.
+function C28.Watch()
+    if not RowOn("c28Trace") then return end
+    local until_ = Now() + TYPE_KEY_SECONDS + WATCH_AFTER
+    if C28.watchUntil ~= math.huge then C28.watchUntil = until_ end
+end
+
+function C28.Picked()
+    C28.pickAt = Now()
+    C28.watchUntil = nil
+    C28.Watch()
+end
+
+-- The stuck look, 1 s after the box closed. Read only.
+local function Look(box)
+    if BoxShown(box) ~= false then return end -- opened again meanwhile: nothing to judge
+    local frame = FrameOf(box)
+    -- The game's chat menu (X or Y in the chat window, FloatingChatFrame.lua:258-263) keeps the
+    -- chat window listed while it is open: no judgement then.
+    if MenuOpen(frame) then
+        if PE.debugOn then PE:Debug("chat", "stuck look skipped: chat menu open") end
+        return
+    end
+    local held, footer = Held(frame), FooterUp(frame)
+    if held == true or footer == true then
+        local first = not C28.stuck
+        C28.stuck = true
+        C28.reason = (held == true and "the controller still lists the chat window" or "the chat footer is still up")
+        if PE.debugOn then
+            PE:Debug("chat", "STUCK: box hidden, held " .. YesNo(held) .. ", footer up " .. YesNo(footer)
+                .. ", A=" .. PadAction())
+        end
+        local checks = PE.Checks
+        if first and type(checks) == "table" and type(checks.RunOne) == "function" then checks.RunOne("chatStuck", "chat") end
+        if not C28.told then
+            C28.told = true
+            PE:RunOutOfCombat("chat:stuck", function()
+                mod:Print("Chat looks stuck. Open the Chat picker and tap Fix chat (reload).")
+            end)
+        end
+    else
+        if C28.stuck and PE.debugOn then PE:Debug("chat", "stuck no more: the box closed cleanly") end
+        C28.stuck, C28.reason = false, nil
+    end
+end
+
+local function OnShow(box)
+    if not RowOn("c28Trace") then return end
+    if C28.watchUntil then C28.watchUntil = math.huge end
+    if not PE.debugOn then return end
+    PE:Debug("chat", "box shown: type " .. BoxType(box) .. ", focus " .. YesNo(KeyFocusIs(box)) .. ", A=" .. PadAction()
+        .. ", held " .. YesNo(Held(FrameOf(box))) .. ", " .. TaintText())
+end
+
+local function OnHide(box)
+    if RowOn("c28Trace") then
+        if C28.watchUntil then C28.watchUntil = Now() + WATCH_AFTER end
+        if PE.debugOn then
+            PE:Debug("chat", "box hidden: held " .. YesNo(Held(FrameOf(box))) .. ", A=" .. PadAction())
+        end
+    end
+    if RowOn("c28Stuck") and PE:GamepadUI() then
+        C28.lookSerial = C28.lookSerial + 1
+        local serial = C28.lookSerial
+        mod:After(STUCK_LOOK, function()
+            if serial == C28.lookSerial and RowOn("c28Stuck") then Look(box) end
+        end)
+    end
+end
+
+local function OnFocusGained(box)
+    if not (RowOn("c28Trace") and PE.debugOn) then return end
+    PE:Debug("chat", "focus gained: held " .. YesNo(Held(FrameOf(box))) .. ", A=" .. PadAction())
+end
+
+local function OnFocusLost(box)
+    if not (RowOn("c28Trace") and PE.debugOn) then return end
+    PE:Debug("chat", "focus lost: box shown " .. YesNo(BoxShown(box)) .. ", held " .. YesNo(Held(FrameOf(box))))
+end
+
+local function OnPreSend(box)
+    if not (RowOn("c28Trace") and PE.debugOn) then return end
+    -- The type only: never the text, never who a whisper is for.
+    PE:Debug("chat", "sent (type " .. BoxType(box) .. ")")
+end
+
+local C28_ACTIONS = {
+    ["ChatFrame.OnEditBoxShow"] = OnShow,
+    [HIDE_EVENT] = OnHide,
+    ["ChatFrame.OnEditBoxFocusGained"] = OnFocusGained,
+    ["ChatFrame.OnEditBoxFocusLost"] = OnFocusLost,
+    ["ChatFrame.OnEditBoxPreSendText"] = OnPreSend,
+}
+
+-- Puts our callbacks on the EventRegistry or takes them off, as the rows and the Chat picker say:
+-- all five while the trace is On, only the hide while just the stuck check is. on: the Chat
+-- picker's state (OnEnable / OnDisable pass it; nil asks the module).
+function C28.Sync(on)
+    if on == nil then on = mod ~= nil and mod:IsEnabled() end
+    local trace, stuck = on and RowOn("c28Trace"), on and RowOn("c28Stuck")
+    local reg = EventRegistry
+    local usable = type(reg) == "table" and type(reg.RegisterCallback) == "function"
+        and type(reg.UnregisterCallback) == "function"
+    if not C28.handlers then
+        C28.handlers = {}
+        for event, fn in pairs(C28_ACTIONS) do
+            -- Called as func(owner, box) (CallbackRegistry.lua:112-240).
+            C28.handlers[event] = mod:Wrap(function(_, box) fn(box) end)
+        end
+    end
+    local changed = false
+    for _, event in ipairs(C28_EVENTS) do
+        local want = trace or (stuck and event == HIDE_EVENT)
+        if want and not C28.registered[event] and usable then
+            if pcall(reg.RegisterCallback, reg, event, C28.handlers[event], C28.owner) then
+                C28.registered[event] = true
+                changed = true
+            end
+        elseif not want and C28.registered[event] then
+            if usable then pcall(reg.UnregisterCallback, reg, event, C28.owner) end
+            C28.registered[event] = nil
+            changed = true
+        end
+    end
+    if not trace then C28.watchUntil = nil end
+    if not (on and RowOn("c28Stuck")) then C28.lookSerial = C28.lookSerial + 1 end
+    if changed and PE.debugOn then
+        local n = 0
+        for _ in pairs(C28.registered) do n = n + 1 end
+        PE:Debug("chat", "0.28.0 rows: trace " .. (trace and "on" or "off") .. ", stuck check " .. (stuck and "on" or "off")
+            .. ", " .. n .. " chat box callbacks")
+    end
+end
+
+-- Every "Interface action failed" call (Core.lua), while the trace watches.
+PE:OnBlockedAction(function(namesUs)
+    if not (mod and mod:IsEnabled() and RowOn("c28Trace") and PE.debugOn) then return end
+    local now = Now()
+    if not (C28.watchUntil and now <= C28.watchUntil and C28.pickAt) then return end
+    C28.refusals = C28.refusals + 1
+    PE:Debug("chat", string.format("the game refused a controller step %.1f s after a pick (%d this session), our lines on its stack %s",
+        now - C28.pickAt, C28.refusals, YesNo(namesUs)))
+end)
+
+-- Read only, for Checks.lua: is chat stuck, and why.
+PE.Chat = PE.Chat or {}
+function PE.Chat.IsStuck()
+    return C28.stuck == true, C28.reason
+end
+-- What a tap on one of the rows does after saving it.
+function PE.Chat.RowsChanged()
+    C28.Sync()
 end
 
 ---------------------------------------------------------------------------
@@ -842,11 +1163,168 @@ function FlagLine.Away()
     if FlagLine.button then FlagLine.button:Hide() end
 end
 
+-- 0.28.0, row "Chat stuck check": once the stuck look found chat stuck, the window opens with
+-- one chip, Fix chat (reload), above "Talk in". A tap reloads (the only fix: what a reload
+-- restores is Blizzard's own state, which addon code must not write). Made the first time it is
+-- drawn.
+local FixLine = { button = nil }
+
+function FixLine.On()
+    return C28.stuck == true and C28.RowOn("c28Stuck")
+end
+
+function FixLine.Height()
+    return S.button + S.gap * 1.5
+end
+
+function FixLine.Tapped()
+    if PE.debugOn then PE:Debug("chat", "Fix chat (reload) tapped") end
+    ReloadUI()
+end
+
+-- Draws the chip with its top at y. Returns the y under it, with the gap.
+function FixLine.Place(y)
+    if not FixLine.button then
+        local btn = UI:CreateButton(area.child, "Fix chat (reload)")
+        UseFont(btn.peText, "font")
+        btn:SetScript("OnClick", mod:Wrap(FixLine.Tapped))
+        FixLine.button = btn
+    end
+    PlaceChip(FixLine.button, "Fix chat (reload)", 1, y, "warn")
+    return y + FixLine.Height()
+end
+
+function FixLine.Away()
+    if FixLine.button then FixLine.button:Hide() end
+end
+
 -- The height of n chips in rows of three.
 local function GridHeight(n)
     local rows = ceil(n / COLS)
     if rows < 1 then return 0 end
     return rows * S.button + (rows - 1) * S.gap
+end
+
+---------------------------------------------------------------------------
+-- 0.28.0, row "Quick messages" (c28Quick, spec §3): three chips under "Talk in", Hello, Bye and
+-- Handheld. A tap sends one fixed line to the instance group, raid or party, else Say, inside
+-- the tap itself (Say needs a real button press, so nothing here is put off to a timer). It
+-- never touches the chat box or the A key. Refused in a fight and while the game blocks addon
+-- chat; a line can go once every 10 s and any two lines need 3 s between them. No events, no
+-- timer: the game is asked when the window is drawn and on a tap.
+---------------------------------------------------------------------------
+
+local QM = {
+    lines = {
+        { key = "hello", label = "Hello", text = "Hi everyone!" },
+        { key = "bye", label = "Bye", text = "Thanks, take care. Bye!" },
+        { key = "handheld", label = "Handheld", text = "I'm playing on a handheld, so my replies may be slow." },
+    },
+    names = { SAY = "Say", PARTY = "Party", RAID = "Raid", INSTANCE_CHAT = "Instance" },
+    buttons = {},       -- the three chips, made the first time they are drawn
+    heading = nil,
+    lastAt = nil,       -- GetTime() of the latest line sent
+    lastBy = {},        -- [key] = GetTime() of the latest send of that line
+}
+local QM_EACH, QM_ANY = 10, 3 -- seconds between the same line, between any two lines
+
+function QM.On()
+    return C28.RowOn("c28Quick")
+end
+
+-- Where a line goes now: the instance group first, then raid, party, else Say
+-- (the order of Forever's own radial, GamepadRadial.lua:1038-1054).
+function QM.Channel()
+    local inst = LE_PARTY_CATEGORY_INSTANCE
+    if inst ~= nil and type(IsInGroup) == "function" and IsInGroup(inst) then
+        return (type(IsInRaid) == "function" and IsInRaid(inst)) and "RAID" or "INSTANCE_CHAT"
+    end
+    if type(IsInRaid) == "function" and IsInRaid() then return "RAID" end
+    if type(IsInGroup) == "function" and IsInGroup() then return "PARTY" end
+    return "SAY"
+end
+
+-- nil when a line may be sent, else "fight" or "lockdown".
+function QM.Blocked()
+    if PE:CombatRestricted() then return "fight" end
+    if InLockdown() then return "lockdown" end
+    local kinds = Enum and Enum.AddOnRestrictionType
+    local chatKind = kinds and kinds["Chat"]
+    if C_RestrictedActions and C_RestrictedActions.IsAddOnRestrictionActive and chatKind ~= nil then
+        local ok, active = pcall(C_RestrictedActions.IsAddOnRestrictionActive, chatKind)
+        if ok and (active == true or IsSecret(active)) then return "lockdown" end
+    end
+    return nil
+end
+
+function QM.Height(head)
+    return head + S.button + S.gap * 1.5
+end
+
+function QM.Tapped(btn)
+    local line = btn.peQuick
+    if not line then return end
+    local blocked = QM.Blocked()
+    if blocked then
+        if PE.debugOn then
+            PE:Debug("chat", "quick message refused: " .. (blocked == "fight" and "in a fight" or "chat lockdown"))
+        end
+        if blocked == "fight" then
+            mod:Print("Not during a fight.")
+            btn:SetLabel("Not in a fight")
+        else
+            mod:Print("The game blocks addon chat here right now.")
+            btn:SetLabel("Chat blocked")
+        end
+        FitLabel(btn)
+        return
+    end
+    local now = Now()
+    local wait = 0
+    if QM.lastBy[line.key] then wait = max(wait, QM_EACH - (now - QM.lastBy[line.key])) end
+    if QM.lastAt then wait = max(wait, QM_ANY - (now - QM.lastAt)) end
+    if wait > 0 then
+        if PE.debugOn then PE:Debug("chat", "quick message " .. line.key .. " held: wait " .. ceil(wait) .. " s") end
+        mod:Print("Wait a moment before sending that again.")
+        return
+    end
+    local channel = QM.Channel()
+    -- Sent right here, in the tap: never put off.
+    local ok, err = pcall(C_ChatInfo.SendChatMessage, line.text, channel)
+    if not ok then
+        if PE.debugOn then PE:Debug("chat", "quick message send failed: " .. PE.Plain(err)) end
+        mod:Print("The message could not be sent.")
+        return
+    end
+    QM.lastAt, QM.lastBy[line.key] = now, now
+    if PE.debugOn then PE:Debug("chat", "quick message " .. line.key .. " sent to " .. channel) end
+    panel:Hide()
+end
+
+-- Draws the heading and the chips with the heading's top at y. Returns the y under the chips.
+function QM.Place(y, head, contentWidth)
+    if not QM.heading then
+        QM.heading = UI:CreateText(area.child, "small")
+        UseFont(QM.heading, "small")
+        QM.heading:SetWordWrap(false)
+        for i, line in ipairs(QM.lines) do
+            local btn = UI:CreateButton(area.child, line.label)
+            UseFont(btn.peText, "font")
+            btn.peQuick = line
+            btn:SetScript("OnClick", mod:Wrap(function() QM.Tapped(btn) end))
+            QM.buttons[i] = btn
+        end
+    end
+    PlaceText(QM.heading, "Quick messages: to " .. (QM.names[QM.Channel()] or "Say"), y, contentWidth, COLOR_HEAD)
+    local style = QM.Blocked() and "disabled" or "normal"
+    for i, btn in ipairs(QM.buttons) do PlaceChip(btn, QM.lines[i].label, i, y + head, style) end
+    return y + head + S.button
+end
+
+function QM.Away()
+    if not QM.heading then return end
+    QM.heading:Hide()
+    for _, btn in ipairs(QM.buttons) do btn:Hide() end
 end
 
 local function DoRefresh()
@@ -865,7 +1343,8 @@ local function DoRefresh()
     end
     local marked = CountUnanswered(list)
     if PE.debugOn then
-        PE:Debug("chat", "picker drawn: " .. #targets .. " targets, " .. #shown .. " whisper entries, " .. marked .. " marked")
+        PE:Debug("chat", "picker drawn: " .. #targets .. " targets, " .. #shown .. " whisper entries, " .. marked .. " marked"
+            .. ", quick messages " .. (QM.On() and ("to " .. QM.Channel()) or "off"))
     end
 
     -- 0.24.0: measured without the arrows bar's room first; when the list scrolls and the
@@ -882,7 +1361,9 @@ local function DoRefresh()
         quick = QuickState(Live.fight)
         Live.last = quick
         if quick then contentHeight = contentHeight + QuickHeight(head) end
+        if QM.On() then contentHeight = contentHeight + QM.Height(head) end
         if FlagLine.On() then contentHeight = contentHeight + FlagLine.Height() end
+        if FixLine.On() then contentHeight = contentHeight + FixLine.Height() end
 
         -- As tall as the content. Only if that is taller than the screen allows
         -- does the list scroll, with its bar beside the chips.
@@ -908,6 +1389,11 @@ local function DoRefresh()
     area:Layout(contentWidth + barWidth, viewHeight, not scroll, S)
 
     local y = 0
+    if FixLine.On() then
+        y = FixLine.Place(y)
+    else
+        FixLine.Away()
+    end
     PlaceText(talkText, "Talk in", y, contentWidth, COLOR_HEAD)
     y = y + head
     for i = 1, #targets do
@@ -917,6 +1403,12 @@ local function DoRefresh()
     end
     y = y + GridHeight(#targets) + gap * 1.5
     local used = #targets
+
+    if QM.On() then
+        y = QM.Place(y, head, contentWidth) + gap * 1.5
+    else
+        QM.Away()
+    end
 
     PlaceText(whispersText, "Whispers", y, contentWidth, COLOR_HEAD)
     y = y + head
@@ -1005,7 +1497,22 @@ local function TargetClicked(btn)
         return
     end
     local opened, wasOpen, lent
-    if entry then
+    C28.Picked()
+    -- 0.28.0, row "Chat: A only" (a test switch): with the Gamepad UI on, the tap sets no chat
+    -- type (OpenChatTo is skipped); A is lent and the player picks the channel in the game's menu.
+    local aOnly = C28.RowOn("c28AOnly") and PE:GamepadUI()
+    if aOnly then
+        panel:Hide()
+        local util = ChatFrameUtil
+        local choose = type(util) == "table" and util.ChooseBoxForSend
+        local active = type(util) == "table" and util.GetActiveWindow
+        if type(choose) == "function" and type(active) == "function" and choose() == active() then
+            opened, wasOpen = true, true
+        else
+            opened, wasOpen = "set", false
+        end
+        if PE.debugOn then PE:Debug("chat", "A only: no chat type set") end
+    elseif entry then
         panel:Hide()
         opened, wasOpen = OpenChatTo("WHISPER", entry.target or entry.name)
     elseif target then
@@ -1018,32 +1525,69 @@ local function TargetClicked(btn)
     if opened == "set" then
         local name = entry and ("a whisper to " .. Escape(entry.name))
             or (type(target.label) == "string" and target.label or "that")
-        lent = TypeKeyArm(name)
+        lent = TypeKeyArm(name, aOnly)
         if lent then
-            mod:Print("Chat is set to " .. name .. ". Press A to type.")
+            if aOnly then
+                mod:Print("Chat: A only is on. Press A, then X to pick the channel.")
+            else
+                mod:Print("Chat is set to " .. name .. ". Press A to type.")
+            end
         elseif PE.Batch and PE.Batch.On("b25ChatFight") and PE:GamepadUI() and PE:InCombat() then
             -- 0.25.0 (row b25ChatFight): bindings cannot change in a fight, so A is
             -- lent when it ends. Two picks in one fight share the key: the last one wins.
-            mod:Print("Chat is set to " .. name .. ". In a fight: A types once the fight ends.")
+            -- 0.28.0, row "Chat fight notice": our prompt says so on screen (our own frame,
+            -- fine in a fight), and at the fight's end A is lent only for a pick at most
+            -- FIGHT_FRESH seconds old.
+            local notice = C28.RowOn("c28Fight")
+            local pickedAt = Now()
+            if aOnly then
+                mod:Print("Chat: A only is on. In a fight: A opens chat once the fight ends, then X picks the channel.")
+            else
+                mod:Print("Chat is set to " .. name .. ". In a fight: A types once the fight ends.")
+            end
+            if notice then mod:Safe(PromptShow, name, "In a fight", "A will open chat when it ends") end
             if PE.debugOn then PE:Debug("chat", "in a fight, A waits") end
             PE:RunOutOfCombat("chat:lendA", function()
+                -- The Chat picker switched Off in the fight: nothing is lent (final review finding 11).
+                if not mod:IsEnabled() then
+                    PromptHide("fight over, Chat picker off")
+                    if PE.debugOn then PE:Debug("chat", "fight over, the Chat picker is off, A not lent") end
+                    return
+                end
                 -- The row and the Gamepad UI asked again: either may have gone off in the fight.
                 local rows = PE.Batch
                 local still = rows and rows.On("b25ChatFight") and PE:GamepadUI()
                 if not still then
+                    if notice then PromptHide("fight over") end
                     if PE.debugOn then PE:Debug("chat", "fight over, the row or the Gamepad UI is off, A not lent") end
                     return
                 end
                 local util = ChatFrameUtil
-                if type(util) ~= "table" then return end
+                if type(util) ~= "table" then
+                    if notice then PromptHide("fight over, no chat box") end
+                    return
+                end
                 local choose, active = util.ChooseBoxForSend, util.GetActiveWindow
-                if type(choose) ~= "function" or type(active) ~= "function" then return end
+                if type(choose) ~= "function" or type(active) ~= "function" then
+                    if notice then PromptHide("fight over, no chat box") end
+                    return
+                end
                 -- Open (the player opened it): nothing to lend. Still closed: A is needed.
                 if choose() == active() then
+                    if notice then PromptHide("fight over, box open") end
                     if PE.debugOn then PE:Debug("chat", "fight over, box open, A not lent") end
                     return
                 end
-                local armed = TypeKeyArm(name)
+                if notice then
+                    local age = floor(Now() - pickedAt + 0.5)
+                    if age > FIGHT_FRESH then
+                        PromptHide("fight over, pick too old")
+                        if PE.debugOn then PE:Debug("chat", "fight over, pick too old (" .. age .. " s), A not lent") end
+                        return
+                    end
+                end
+                local armed = TypeKeyArm(name, aOnly)
+                if not armed and notice then PromptHide("fight over, A not lent") end
                 if PE.debugOn then PE:Debug("chat", armed and "fight over, A lent" or "fight over, A could not be lent") end
             end)
         else
@@ -1473,6 +2017,198 @@ local function MountStepper()
     }
 end
 
+-- 0.28.0, row "Chat background" (chatDark, spec §10, owner decision 5): how dark the chat
+-- windows' own background is, 0 to 100 in steps of 5. A change writes only the game's saved value
+-- (SetChatWindowAlpha, as FCF_SetWindowAlpha does, FloatingChatFrame.lua:1053-1063) for every
+-- window that is shown, and asks for one reload: the game reads that value at login and keeps it
+-- through its own fades (FCF_FadeInChatFrame / FCF_FadeOutChatFrame use frame.oldAlpha, set from
+-- the saved value). No texture alpha is set here: the next fade would undo it. FCF_SetWindowAlpha
+-- is not called and nothing is written on a game frame (frame.oldAlpha: the 0.16.2 lesson).
+-- While the row is On, the Screen layout leaves the chat's box shown (PE.Chat.BoxShown,
+-- ControllerLayout.lua PlaceChat), so the game's box shows at this darkness.
+-- opts.chatDark: nil is Off, else the percent (account-wide). PE.charDB.chatDarkWas: the value
+-- each of this character's windows had before the first switch-on, written back when it goes
+-- Off (the game keeps chat windows per character). Out of a fight only. Nothing ticks.
+local Dark = { MIN = 0, MAX = 100, STEP = 5, RELOAD = "Reload to show the new chat background." }
+
+local function Percent(alpha)
+    return floor(alpha * 100 + 0.5)
+end
+
+-- The windows that are shown (or docked), as { id, alpha } in order. Read only.
+function Dark.Windows()
+    local list = {}
+    if type(GetChatWindowInfo) ~= "function" then return list end
+    local count = type(NUM_CHAT_WINDOWS) == "number" and NUM_CHAT_WINDOWS or 10
+    for id = 1, count do
+        local ok, _, _, _, _, _, alpha, shown, _, docked = pcall(GetChatWindowInfo, id)
+        if ok and type(alpha) == "number" and (shown or docked) then list[#list + 1] = { id = id, alpha = alpha } end
+    end
+    return list
+end
+
+-- The game's saved value only (it shows after the reload).
+function Dark.Put(id, alpha)
+    if type(SetChatWindowAlpha) == "function" then pcall(SetChatWindowAlpha, id, alpha) end
+end
+
+-- This character's "value before" table (PE.charDB.chatDarkWas), made when make is set.
+-- A table from a 0.28.0 test build in the account-wide options moves here once.
+function Dark.Was(make)
+    local charDB = PE.charDB
+    if type(charDB) ~= "table" then return nil end
+    local opts = mod and mod.opts
+    if type(opts) == "table" and type(opts.chatDarkWas) == "table" then
+        if type(charDB.chatDarkWas) ~= "table" then charDB.chatDarkWas = opts.chatDarkWas end
+        opts.chatDarkWas = nil
+    end
+    if make and type(charDB.chatDarkWas) ~= "table" then charDB.chatDarkWas = {} end
+    local was = charDB.chatDarkWas
+    return type(was) == "table" and was or nil
+end
+
+-- Dark.live: the Chat picker is on (set first thing in OnEnable, where mod:IsEnabled() is still
+-- false, and cleared in OnDisable).
+-- Whether the row is On: the Chat picker on and a percent saved. Read by the Screen layout.
+function Dark.On()
+    return Dark.live == true and mod ~= nil and type(mod.opts) == "table" and type(mod.opts.chatDark) == "number"
+end
+
+-- The Screen layout looks at the chat's box again (it hides it only while the row is Off).
+function Dark.TellLayout()
+    local relay = PE.LayoutChatBox
+    if type(relay) == "function" then PE:Safe("chat", relay) end
+end
+
+-- The saved values as the game loaded them this session (read once, before our first write):
+-- a change that ends back on them needs no reload.
+function Dark.Loaded()
+    if Dark.loaded then return Dark.loaded end
+    local loaded = {}
+    for _, w in ipairs(Dark.Windows()) do loaded[w.id] = w.alpha end
+    Dark.loaded = loaded
+    return loaded
+end
+
+-- After a write: one reload asked, or withdrawn when every window is back to what the game loaded.
+function Dark.AskReload()
+    local loaded = Dark.Loaded()
+    for _, w in ipairs(Dark.Windows()) do
+        local at = loaded[w.id]
+        if type(at) ~= "number" or abs(at - w.alpha) > 0.001 then
+            mod:RequestReload(Dark.RELOAD)
+            return
+        end
+    end
+    mod:CancelReload()
+end
+
+-- Puts the saved values to the percent, or back to what they were when it is Off. Waits for
+-- a fight to end. Returns nothing; asks for a reload when it wrote something.
+function Dark.Sync(off)
+    if not (mod and type(mod.opts) == "table") then return end
+    local percent = mod.opts.chatDark
+    local on = not off and Dark.live == true and type(percent) == "number"
+    -- Nothing to write and nothing to put back: no line, no wait (final review finding 18).
+    if not on and Dark.Was(false) == nil then return end
+    if PE:InCombat() then
+        if PE.debugOn then PE:Debug("chat", "background waits for the fight") end
+        PE:RunOutOfCombat("chat:dark", function() Dark.Sync(off) end)
+        return
+    end
+    Dark.Loaded()
+    local wrote = 0
+    if on then
+        local was = Dark.Was(true)
+        if not was then return end
+        local windows, from = Dark.Windows(), nil
+        for _, w in ipairs(windows) do
+            if was[w.id] == nil then was[w.id] = w.alpha end
+            from = from or Percent(w.alpha)
+            if abs(w.alpha - percent / 100) > 0.001 then Dark.Put(w.id, percent / 100) wrote = wrote + 1 end
+        end
+        if PE.debugOn and wrote > 0 then
+            PE:Debug("chat", "background " .. tostring(from) .. "% -> " .. percent .. "% (" .. #windows
+                .. " windows), shows after a reload")
+        end
+    else
+        local was = Dark.Was(false)
+        local n = 0
+        for id, alpha in pairs(was) do
+            if type(id) == "number" and type(alpha) == "number" then Dark.Put(id, alpha) n = n + 1 end
+        end
+        wrote = n
+        PE.charDB.chatDarkWas = nil
+        if PE.debugOn then PE:Debug("chat", "background back to what it was (" .. n .. " windows), shows after a reload") end
+    end
+    if wrote > 0 then Dark.AskReload() end
+end
+
+-- The row's value: the saved percent, or nil for Off.
+function Dark.Value()
+    local v = type(mod.opts) == "table" and mod.opts.chatDark or nil
+    if type(v) == "number" and v >= Dark.MIN and v <= Dark.MAX then return v end
+    return nil
+end
+
+function Dark.Set(percent)
+    local wasOn = Dark.On()
+    mod.opts.chatDark = percent
+    Dark.Sync()
+    if Dark.On() ~= wasOn then Dark.TellLayout() end
+end
+
+-- The first switch-on: the game's value now plus 10, to the nearest step, at most 100.
+function Dark.First()
+    local windows = Dark.Windows()
+    local base = windows[1] and Percent(windows[1].alpha) or 25
+    return min(Dark.MAX, floor((base + 10) / Dark.STEP + 0.5) * Dark.STEP)
+end
+
+-- Read only, for the Screen layout (ControllerLayout.lua PlaceChat): while the row is On the
+-- chat's own box stays shown.
+function PE.Chat.BoxShown()
+    return Dark.On()
+end
+
+local function DarkStepper(self)
+    local v = Dark.Value()
+    if v == nil then
+        return { text = "Off", unit = "of dark", up = function() Dark.Set(Dark.First()) end, downDim = true }
+    end
+    return {
+        text = v .. "%", unit = "of dark",
+        down = function() Dark.Set(v > Dark.MIN and (v - Dark.STEP) or nil) end,
+        up = v < Dark.MAX and function() Dark.Set(min(Dark.MAX, v + Dark.STEP)) end or nil,
+        upDim = v >= Dark.MAX,
+    }
+end
+
+-- 0.28.0 (spec §1): the chat rows on this card, Off / On, Off until tried on the device. Each is
+-- saved as opts[key] = 1 for On (nothing saved means Off). They show while the Chat picker is
+-- on. More rows of the round are added to this list (each one row of the card).
+local C28_ROWS = {
+    { key = "c28Trace", label = "Chat trace", help = "Each chat box step in the Debug log." },
+    { key = "c28Fight", label = "Chat fight notice", help = "A pick in a fight: a notice, and A when it ends." },
+    { key = "c28Stuck", label = "Chat stuck check", help = "Spots a stuck chat and offers Fix chat (reload)." },
+    { key = "c28AOnly", label = "Chat: A only", help = "Test: A opens chat, X picks the channel." },
+    { key = "c28Quick", label = "Quick messages", help = "Three one-tap lines in the Chat picker's window." },
+}
+
+local function C28Row(row)
+    return {
+        c28 = row.key, label = row.label, help = row.help, choices = OFF_ON,
+        experimental = true, guide = false,
+        get = function(self) return (type(self.opts) == "table" and self.opts[row.key] == 1) and 1 or 0 end,
+        set = function(self, value)
+            self.opts[row.key] = (value == 1) and 1 or 0
+            if PE.debugOn then PE:Debug("chat", row.key .. ": " .. (value == 1 and "on" or "off")) end
+            C28.Sync()
+            Refresh()
+        end,
+    }
+end
+
 ---------------------------------------------------------------------------
 -- The module
 ---------------------------------------------------------------------------
@@ -1512,6 +2248,10 @@ mod = PE:RegisterModule({
             TypeKeyDisarm("fight started")
             LiveRedraw(true)
         end)
+        C28.Sync(true)
+        Dark.live = true
+        Dark.Sync()
+        Dark.TellLayout()
         hubClick = hubClick or self:Wrap(TogglePanel)
         local hub = PE.Hub
         if hub and hub.SetClickHandler then hub:SetClickHandler(hubClick) end
@@ -1527,11 +2267,23 @@ mod = PE:RegisterModule({
             if hub.SetBadge then hub:SetBadge(nil) end
         end
         if built and panel then panel:Hide() end
+        -- Final review finding 11: the fight notice goes with the picker (our own frame, fine in a fight).
+        PromptHide("switched off")
+        C28.Sync(false)
+        Dark.live = false
+        Dark.Sync(true)
+        Dark.TellLayout()
         if typeKeyArmed then
             PE:RunOutOfCombat("chat:typekey", function() TypeKeyDisarm("switched off") end)
         end
     end,
 })
+
+for _, row in ipairs(C28_ROWS) do mod.options[#mod.options + 1] = C28Row(row) end
+mod.options[#mod.options + 1] = {
+    c28 = "chatDark", label = "Chat background", stepper = DarkStepper, experimental = true, guide = false,
+    help = "How dark the chat windows' background is, after a reload. Off puts yours back.",
+}
 
 -- "Move on screen": the prompt's backdrop can be nudged from its usual spot.
 if PE.Move and PE.Move.Register then

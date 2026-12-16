@@ -690,4 +690,103 @@ test("party: a dead or offline box is full grey; a failed hidden percent clears 
     eq(#PE.errors, 0)
 end)
 
+---------------------------------------------------------------------------
+-- 0.28.0 (spec §5, row rangeFade): a teammate out of range is drawn at 0.5
+---------------------------------------------------------------------------
+
+local function rangeClient(on)
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo") },
+        rows = { rangeFade = on == false and 0 or 1 } })
+    return c, PE, Team
+end
+
+local function boxAlpha(c, Team, i) return c._state(Team.view.boxes[i].frame).alpha end
+
+test("range 0.28: row Off, no event held, no range call, alpha 1", function()
+    local c, PE, Team = rangeClient(false)
+    c.world.inRange.party2 = false
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    local _, names = eventsHeld(c)
+    eq(names.UNIT_IN_RANGE_UPDATE, nil)
+    eq(#c:callsTo("UnitInRange"), 0)
+    eq(boxAlpha(c, Team, 2), 1)
+    c:assertClean()
+end)
+
+test("range 0.28: party2 out of range is 0.5, back in range is 1", function()
+    local c, PE, Team = rangeClient()
+    local _, names = eventsHeld(c)
+    eq(names.UNIT_IN_RANGE_UPDATE, true)
+    eq(boxAlpha(c, Team, 2), 1)
+    c.world.inRange.party2 = false
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    near(boxAlpha(c, Team, 2), 0.5)
+    eq(boxAlpha(c, Team, 1), 1, "party1 untouched")
+    c.world.inRange.party2 = true
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    eq(boxAlpha(c, Team, 2), 1)
+    eq(noted(c, "party2 out of range"), 1)
+    eq(noted(c, "party2 back in range"), 1)
+    c:assertClean()
+end)
+
+test("range 0.28: a box shown late is checked when it is read", function()
+    local c, PE, Team = rangeClient()
+    c.world.inRange.party3 = false
+    c.world.units.party3 = mate("Cy")
+    c:fire("GROUP_ROSTER_UPDATE")
+    near(boxAlpha(c, Team, 3), 0.5)
+    c:assertClean()
+end)
+
+test("range 0.28: a hidden answer goes to SetAlphaFromBoolean and raises nothing", function()
+    local c, PE, Team = rangeClient()
+    local real = rawget(c.env, "UnitInRange")
+    rawset(c.env, "UnitInRange", function(unit)
+        local inRange, checked = real(unit)
+        return c:secret(inRange), checked
+    end)
+    c.world.inRange.party2 = false
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    local s = c._state(Team.view.boxes[2].frame)
+    eq(s.alphaBool.secret, true)
+    near(s.alpha, 0.5)
+    -- A hidden unit checks every shown box again.
+    c.world.inRange.party1 = false
+    c:fire("UNIT_IN_RANGE_UPDATE", c:secret("party1"))
+    near(boxAlpha(c, Team, 1), 0.5)
+    check(noted(c, "range answer hidden: the game fades the box") == 1, "said once")
+    c:assertClean()
+end)
+
+-- Final review finding 10: a plain "not checked" (another zone) keeps the box at 1 even when the
+-- in-range answer is hidden, the same as out of a fight.
+test("range 0.28: a hidden in-range answer with a plain not-checked keeps alpha 1", function()
+    local c, PE, Team = rangeClient()
+    rawset(c.env, "UnitInRange", function(unit)
+        return c:secret(false), false
+    end)
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    eq(boxAlpha(c, Team, 2), 1)
+    local s = c._state(Team.view.boxes[2].frame)
+    check(s.alphaBool == nil, "went through SetAlphaFromBoolean")
+    c:assertClean()
+end)
+
+test("range 0.28: the row Off again unregisters the event and restores alpha 1", function()
+    local c, PE, Team = rangeClient()
+    c.world.inRange.party2 = false
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    near(boxAlpha(c, Team, 2), 0.5)
+    PE.db.options.ctrlLayout.rangeFade = 0
+    Team.RangeFade()
+    eq(boxAlpha(c, Team, 2), 1)
+    local _, names = eventsHeld(c)
+    eq(names.UNIT_IN_RANGE_UPDATE, nil)
+    local n = #c:callsTo("UnitInRange")
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    eq(#c:callsTo("UnitInRange"), n)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

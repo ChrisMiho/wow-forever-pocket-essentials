@@ -647,7 +647,7 @@ test("report: scripts/read-log.lua --report picks up the build, the flag with it
     local c2 = relogin(b, { testBuild = true })
     c2:advance(6)
     local text2 = table.concat(R.formatReport(db(c2)), "\n")
-    check(text2:find("\n    self%-checks: ok, 7 checks\n"), text2)
+    check(text2:find("\n    self%-checks: ok, 8 checks\n"), text2)
 end)
 
 return { known = KNOWN_FAILURES }

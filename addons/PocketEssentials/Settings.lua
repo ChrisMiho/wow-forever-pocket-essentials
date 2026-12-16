@@ -27,14 +27,21 @@ local TEXT_FAILED = "Switched on, but it hit a problem. See Settings, Help tab."
 
 -- The tabs, top to bottom. `features`: the helpers whose cards the tab holds,
 -- in order (its dot is green while any of them is on). `heading`: the tab
--- starts with the card that says what the fixes are.
+-- starts with the card that says what the fixes are. `tweaks`: modules marked
+-- `tweak = true`, drawn as one compact row each in a "Small tweaks" card at
+-- the bottom (0.28.0). A key with no registered module is skipped, so the
+-- tab works before (or without) the module. A key in both lists is drawn
+-- only as a tweak row.
 local TABS = {
-    { id = "quests", label = "Quests", features = { "questIcons", "questArrow" } },
+    { id = "quests", label = "Quests", features = { "questIcons", "questArrow" }, tweaks = { "questMarks", "xpPreview" } },
     { id = "bags", label = "Bags", features = { "bagWindow", "bags" } },
     { id = "vendors", label = "Vendors", features = { "sellJunk", "repair" } },
     { id = "chat", label = "Chat", features = { "chat" } },
     { id = "controller", label = "Screen layout", features = { "ctrlLayout" } },
-    { id = "gameFixes", label = "Game fixes", features = { "menuBg", "sparkles" }, heading = true },
+    { id = "combat", label = "Combat", features = { "spotTarget", "noFightTips" },
+        tweaks = { "spotTarget", "fadePlates", "noFightTips" } },
+    { id = "gameFixes", label = "Game fixes", features = { "menuBg", "sparkles" }, heading = true,
+        tweaks = { "quietErrors", "smallStun", "queueAlert" } },
     { id = "general", label = "General" },
     { id = "help", label = "Help" },
 }
@@ -412,7 +419,8 @@ end
 -- is not on (it must not need the feature). A row with `guide = false` is
 -- drawn in the settings only: the setup guide leaves it out. Rows show in
 -- list order. Each row is a table of one of these kinds; any of them may
--- have help = "text", a grey line under the row name:
+-- have help = "text", a grey line under the row name, and experimental =
+-- true, the orange word at the start of that line (0.28.0):
 --   choices: { key, label, choices = { { value, label }, ... }, OnChange }
 --            a segmented choice; the tapped part is saved as mod.opts[key].
 --            Instead of key, a row may have get = function(mod) -> value and
@@ -451,6 +459,11 @@ end
 function Drawer:OptionRow(mod, opt, x, y, innerWidth)
     local refresh = self.refresh
     local help = type(opt.help) == "string" and opt.help or nil
+    -- 0.28.0 (spec §8, "Experimental tag"): a row with experimental = true starts its grey help
+    -- line with the orange word the cards use; a row with no help line gets the word alone.
+    if opt.experimental == true then
+        help = "|cffff9a33Experimental.|r" .. ((help and help ~= "") and (" " .. help) or "")
+    end
     if type(opt.heading) == "string" then
         -- A heading: a small title and the thin line the cards use. No control, no focus.
         local height = self:Text("small", opt.heading, x, y, innerWidth, COLOR.title)
@@ -685,6 +698,34 @@ function Drawer:FeatureCard(mod, x, y, width, opts)
     end)
 end
 
+-- 0.28.0: a small tweak as one compact row: its name, one description line
+-- (starting with the orange Experimental word, spec §8, like OptionRow), the On/Off switch on the right,
+-- and the same blue/amber status lines under it as a full card. Its option
+-- rows are not drawn here. Returns the y one gap below the row.
+function Drawer:TweakRow(mod, x, y, width)
+    local key = mod.key
+    local refresh = self.refresh
+    local title = Escape(mod.label or key)
+    local state = PE:GetModuleState(key)
+    local look = SWITCH_STATE[state] or "off"
+    if state == "aside" then look = PE:IsModuleSavedOn(key) and "on" or "off" end
+    local desc = type(mod.desc) == "string" and mod.desc ~= "" and mod.desc or nil
+    -- Spec §8, "Experimental tag": the word starts the grey help line, so the name keeps its width.
+    if mod.experimental then
+        desc = "|cffff9a33Experimental.|r" .. (desc and (" " .. desc) or "")
+    end
+    local nextY = self:Row(title, desc, x, y, width, function(cx, cy)
+        local switch = self:Switch(cx, cy, look, PE:Wrap("core", function()
+            if PE:GetModuleState(key) == "blocked" then return end
+            PE:SetModuleEnabled(key, not PE:IsModuleSavedOn(key))
+            refresh()
+        end))
+        switch.peKey = key
+    end, M.button * 2)
+    local below = self:Status(mod, x, nextY - M.gap, width, TEXT_FAILED, state ~= "on" and not mod.statusWhenOff)
+    return below + M.gap
+end
+
 local function DefaultRefresh()
     PE:RefreshSettings()
 end
@@ -730,6 +771,9 @@ end
 -- Feature tabs
 ---------------------------------------------------------------------------
 
+-- Tabs whose Small tweaks card was logged this session (spec §8 debug line).
+local tweakLogged = {}
+
 local function BuildFeatureTab(t, width)
     local y = 0
     if t.heading then
@@ -742,8 +786,10 @@ local function BuildFeatureTab(t, width)
         end) + M.gap
     end
     local drawn = 0
+    local tweakKeys = {}
+    for _, key in ipairs(t.tweaks or {}) do tweakKeys[key] = true end
     for _, key in ipairs(t.features or {}) do
-        local mod = PE:GetModule(key)
+        local mod = not tweakKeys[key] and PE:GetModule(key)
         if mod then
             drawn = drawn + 1
             -- Each card on its own: one that fails is logged against its
@@ -755,6 +801,32 @@ local function BuildFeatureTab(t, width)
                 y = max(y, list.lowest) + M.gap
             end
         end
+    end
+    -- The Small tweaks card: one compact row per registered tweak module.
+    local tweakMods = {}
+    for _, key in ipairs(t.tweaks or {}) do
+        local mod = PE:GetModule(key)
+        if mod and mod.tweak then tweakMods[#tweakMods + 1] = mod end
+    end
+    if #tweakMods > 0 then
+        drawn = drawn + #tweakMods
+        -- Spec §8, "Debug log lines": once per tab per session.
+        if PE.debugOn and not tweakLogged[t.id] then
+            tweakLogged[t.id] = true
+            PE:Debug("settings", t.id .. " tweaks " .. #tweakMods .. " rows")
+        end
+        local bottom = list:Card(0, y, width, function(ix, iy, iw)
+            local yy = iy + list:Text("font", "Small tweaks", ix, iy, iw, COLOR.title) + M.gap * 0.5
+            for i, mod in ipairs(tweakMods) do
+                if i > 1 then
+                    list:Divider(ix, yy - M.gap * 0.5, iw)
+                end
+                local ok, nextY = PE:Safe(mod.key, list.TweakRow, list, mod, ix, yy, iw)
+                if ok and type(nextY) == "number" then yy = nextY else yy = max(yy, list.lowest) + M.gap end
+            end
+            return yy
+        end)
+        y = bottom + M.gap
     end
     if drawn == 0 then
         y = y + list:Text("font", "This part of the addon did not load. See Settings, Help tab.", 0, y, width) + M.gap
@@ -930,8 +1002,8 @@ local function DebugCard(y, width)
     end)
 end
 
--- The viewer (the Errors tab's second card): one error per page, BugSack
--- style. Its filter and page are kept for the session only.
+-- The viewer (the Errors tab's second card): one error per page, with
+-- arrows to step through them. Its filter and page are kept for the session only.
 local viewer = { filter = "all", index = 1 }
 
 local FILTERS = {
@@ -1211,6 +1283,9 @@ end
 -- Any helper of the tab is on.
 local function TabIsOn(t)
     for _, key in ipairs(t.features or {}) do
+        if PE:IsModuleEnabled(key) then return true end
+    end
+    for _, key in ipairs(t.tweaks or {}) do
         if PE:IsModuleEnabled(key) then return true end
     end
     return false

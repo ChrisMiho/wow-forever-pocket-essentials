@@ -7,7 +7,9 @@ curseforge/source/ as curseforge/avatar.png, banner.png and images/*.png.
 (--pillow writes the old Pillow-drawn avatar and banner instead.)
 
 With --icons it instead writes the addon's own textures (original art):
-    addons/PocketEssentials/Icons/arrow.tga, circle.tga, tab_round.tga
+    addons/PocketEssentials/Icons/arrow.tga, circle.tga, tab_round.tga,
+    slay_mono.tga (sword), loot_mono.tga (sack), object_mono.tga (cog)
+(--quest writes only the three quest objective icons.)
 
 With --dragon it writes the elite kind mark (the owner's SVGs in curseforge/source/icons/):
     addons/PocketEssentials/Icons/elite_dragon_gold.tga, elite_dragon_silver.tga
@@ -224,11 +226,103 @@ def arrow_icon(size=128):
     return downscale(img, size, ARROW_OUTLINE)
 
 
+# --- Quest objective icons (QuestIcons.lua, Nameplates.lua) ---------------------
+# White shapes, tinted in game with SetVertexColor (red kill, yellow loot, blue
+# use). They show at about 12 to 20 pixels on the minimap, map and nameplates,
+# so each one is a bold, filled silhouette with a thin dark rim that keeps it
+# readable on light ground. Designed in a 64-unit square.
+
+QUEST_ICON_SIZE = 64
+QUEST_OUTLINE = (14, 12, 10)
+QUEST_RIM = 4.0  # dark rim width, in 64-unit space
+QUEST_SYMBOL_FIT = 0.62  # the dark shape fills 62% of the badge
+QUEST_SYMBOL_BOLD = 1.0  # the shape is thickened by this much, in 64-unit space
+
+
+def quest_icon(draw_shape, size=QUEST_ICON_SIZE):
+    """A badge: a thick dark rim, a white disc (the game tints it with the objective's colour)
+    and the shape drawn bold and dark in the middle, so it reads on any ground at handheld size."""
+    n = size * ICON_SS
+    s = n / 64.0
+    shape = Image.new("L", (n, n), 0)
+    draw_shape(ImageDraw.Draw(shape), s)
+    k = int(round(n * QUEST_SYMBOL_FIT))
+    small = shape.resize((k, k), Image.LANCZOS)
+    shape = Image.new("L", (n, n), 0)
+    shape.paste(small, ((n - k) // 2, (n - k) // 2))
+    shape = shape.filter(ImageFilter.MaxFilter(int(QUEST_SYMBOL_BOLD * s) * 2 + 1))
+    img = Image.new("RGBA", (n, n), QUEST_OUTLINE + (0,))
+    d = ImageDraw.Draw(img)
+    d.ellipse((1 * s, 1 * s, 63 * s, 63 * s), fill=QUEST_OUTLINE + (255,))  # dark rim
+    r0, r1 = 1 + QUEST_RIM, 63 - QUEST_RIM
+    d.ellipse((r0 * s, r0 * s, r1 * s, r1 * s), fill=(255, 255, 255, 255))  # the disc that takes the tint
+    dark = Image.new("RGBA", (n, n), QUEST_OUTLINE + (255,))
+    img = Image.composite(dark, img, shape)
+    return downscale(img, size, QUEST_OUTLINE)
+
+
+def _rotated(points, cx, cy, deg):
+    import math
+    a = math.radians(deg)
+    c, si = math.cos(a), math.sin(a)
+    return [(cx + (x - cx) * c - (y - cy) * si, cy + (x - cx) * si + (y - cy) * c)
+            for x, y in points]
+
+
+def slay_shape(d, s):
+    """A sword, point up and to the right: wide blade, crossguard, grip, round pommel."""
+    cx, cy = 32, 32
+    parts = [
+        [(32, -7), (39, 3), (39, 37), (25, 37), (25, 3)],             # blade with a point
+        [(15, 37), (49, 37), (49, 45), (15, 45)],                     # crossguard
+        [(28.5, 45), (35.5, 45), (35.5, 57), (28.5, 57)],             # grip
+    ]
+    parts = [[(x, y + 3) for x, y in poly] for poly in parts]  # centre the whole sword
+    for poly in parts:
+        d.polygon([(x * s, y * s) for x, y in _rotated(poly, cx, cy, 45)], fill=255)
+    px, py = _rotated([(32, 63)], cx, cy, 45)[0]  # pommel
+    r = 5.5
+    d.ellipse(((px - r) * s, (py - r) * s, (px + r) * s, (py + r) * s), fill=255)
+
+
+def loot_shape(d, s):
+    """A tied sack: round body, narrow tied neck, a flared top."""
+    d.ellipse((10 * s, 22 * s, 54 * s, 60 * s), fill=255)              # body
+    d.polygon([(x * s, y * s) for x, y in
+               [(24, 26), (40, 26), (36, 18), (28, 18)]], fill=255)    # neck
+    d.polygon([(x * s, y * s) for x, y in
+               [(28, 18), (36, 18), (46, 6), (38, 9), (32, 5), (26, 9), (18, 6)]],
+              fill=255)                                                 # flared top
+    d.rounded_rectangle((22 * s, 16 * s, 42 * s, 21 * s), radius=2 * s, fill=0)  # the tie: a gap
+    d.rounded_rectangle((23 * s, 17 * s, 41 * s, 20 * s), radius=1.5 * s, fill=255)
+
+
+def object_shape(d, s):
+    """A cog: round body with eight square teeth and a hole in the middle."""
+    cx, cy = 32, 32
+    for k in range(8):
+        tooth = [(28, 4), (36, 4), (37, 16), (27, 16)]
+        d.polygon([(x * s, y * s) for x, y in _rotated(tooth, cx, cy, k * 45)], fill=255)
+    r = 21
+    d.ellipse(((cx - r) * s, (cy - r) * s, (cx + r) * s, (cy + r) * s), fill=255)
+    h = 8
+    d.ellipse(((cx - h) * s, (cy - h) * s, (cx + h) * s, (cy + h) * s), fill=0)
+
+
+def make_quest_icons(out):
+    os.makedirs(out, exist_ok=True)
+    write_tga(quest_icon(slay_shape), os.path.join(out, "slay_mono.tga"))
+    write_tga(quest_icon(loot_shape), os.path.join(out, "loot_mono.tga"))
+    write_tga(quest_icon(object_shape), os.path.join(out, "object_mono.tga"))
+    print("wrote quest icons to", out)
+
+
 def make_icons(out):
     os.makedirs(out, exist_ok=True)
     write_tga(arrow_icon(), os.path.join(out, "arrow.tga"))
     write_tga(circle_icon(), os.path.join(out, "circle.tga"))
     write_tga(tab_round_icon(), os.path.join(out, "tab_round.tga"))
+    make_quest_icons(out)
     print("wrote", out)
 
 
@@ -294,8 +388,12 @@ if __name__ == "__main__":
                     help="write the addon textures into addons/PocketEssentials/Icons")
     ap.add_argument("--dragon", action="store_true",
                     help="write the elite dragon textures into addons/PocketEssentials/Icons")
+    ap.add_argument("--quest", action="store_true",
+                    help="write only the quest objective icons into addons/PocketEssentials/Icons")
     args = ap.parse_args()
-    if args.dragon:
+    if args.quest:
+        make_quest_icons(ICONS)
+    elif args.dragon:
         make_dragons(ICONS)
     elif args.icons:
         make_icons(ICONS)

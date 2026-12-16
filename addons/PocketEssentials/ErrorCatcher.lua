@@ -14,7 +14,7 @@
 -- Never stored: the "locals" the game passes along. A message the game hides
 -- from addons (a secret value) is stored as a fixed sentence.
 --
--- Standing aside: when BugGrabber, BugSack or Swatter is loaded, or another
+-- Standing aside: when a known error-catching addon is loaded (the list below), or another
 -- addon replaced the error handler, those addons take the errors before they
 -- reach the game's box, so this feature cannot be switched on and says why.
 --

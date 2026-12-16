@@ -28,10 +28,20 @@ local AT = { welcome = 1, questIcons = 2, questArrow = 3, bags = 4, vendors = 5,
 -- The screen each feature's switch is on (Quest icons off).
 local SCREEN_OF = { questIcons = 2, questArrow = 3, bagWindow = 4, bags = 4, sellJunk = 5, repair = 5, menuBg = 5, sparkles = 5, chat = 6, ctrlLayout = 7 }
 -- Features the guide has no screen for (their switch is only in the settings window).
-local NOT_IN_GUIDE = { errors = "Catch all errors: the guide has no error screen (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)" }
+local NOT_IN_GUIDE = { errors = "Catch all errors: the guide has no error screen (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)",
+    questMarks = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
+    spotTarget = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
+    fadePlates = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1 and 7): a row in its settings tab only",
+    quietErrors = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
+    smallStun = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
+    noFightTips = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
+    queueAlert = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
+    xpPreview = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only" }
 -- The settings tab of each feature.
 local TAB_OF = { questIcons = "questIcons", questArrow = "questArrow", bagWindow = "bags", bags = "bags",
-    sellJunk = "vendors", repair = "vendors", chat = "chat", menuBg = "gameFixes", sparkles = "gameFixes", errors = "errors", ctrlLayout = "controller" }
+    sellJunk = "vendors", repair = "vendors", chat = "chat", menuBg = "gameFixes", sparkles = "gameFixes", errors = "errors", ctrlLayout = "controller",
+    questMarks = "quests", spotTarget = "combat", fadePlates = "combat", quietErrors = "gameFixes", smallStun = "gameFixes", noFightTips = "combat",
+    queueAlert = "gameFixes", xpPreview = "quests" }
 -- Quest icons' rows in the guide: three on its own screen, three on the details screen.
 local QUEST_SCREEN_ROWS = { ["Show icons for"] = true, ["Icons on"] = true, ["Icon size"] = true }
 local QUEST_DETAIL_ROWS = { ["Merge icons closer than"] = true, ["Spots per objective"] = true, ["Blizzard blue quest haze"] = true }
@@ -635,7 +645,7 @@ test("setup: the finish screen lists what is on and what is off, then the Tap, H
     check(off, "no Off line with everything off")
     -- 0.15.0 (B5): only the features the guide shows, in the order of its screens.
     for _, mod in ipairs(PE.moduleList) do
-        if mod.key ~= "errors" then check(off:find(mod.label, 1, true), "Off does not name " .. mod.label) end
+        if not NOT_IN_GUIDE[mod.key] then check(off:find(mod.label, 1, true), "Off does not name " .. mod.label) end
     end
     check(not off:find("Catch all errors", 1, true), "Off names Catch all errors, which the guide does not show")
 
