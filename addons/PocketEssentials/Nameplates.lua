@@ -93,8 +93,14 @@ local function PlateFor(unit)
 end
 
 -- Debug lines that say why no plate was usable (the log only; nothing here changes what the addon does).
-local skipLogged = {}      -- [unit name] = true once its refusal was logged this session
+-- Together the first three say whether plates never reach us, reach us and are refused, or are tracked.
+local skipLogged = {}      -- [unit token] = true once a refusal on it was logged this session (the game reuses tokens)
+local sentLogged = false   -- the game's plate-added event reached us
+local trackedLogged = false -- a plate was tracked
 local noPlatesLogged = false
+-- The switch whose OnEnable runs now: the core marks a module enabled only after its OnEnable returns,
+-- so the first switch's own first pass would not count as on.
+local enablingMod
 
 local function CVarText(name)
     local ok, v = Game(GetCVar, name)
@@ -116,18 +122,37 @@ local function SideText(unit)
     return attack and "hostile" or "friendly"
 end
 
+local function Live()
+    return enablingMod ~= nil or AnyOn()
+end
+
 local function SkipNote(unit, why)
-    if not (PE.debugOn and AnyOn()) or skipLogged[unit] then return end
+    if not (PE.debugOn and Live()) or skipLogged[unit] then return end
     skipLogged[unit] = true
     Note("plate skipped " .. unit .. " " .. why .. " " .. SideText(unit))
 end
 
--- Once per session, the first pass that finds no plate while the game's own setting shows enemy plates.
+-- Once per session, the first time the game's plate-added event reaches us, before any check of the plate.
+local function SentNote(unit)
+    if sentLogged or not PE.debugOn then return end
+    sentLogged = true
+    Note("the game sent a plate (" .. ((type(unit) == "string" and not IsSecret(unit)) and unit or "?") .. ")")
+end
+
+-- Once per session, the first plate we look after.
+local function TrackedNote(unit)
+    if trackedLogged or not PE.debugOn then return end
+    trackedLogged = true
+    Note("first plate tracked (" .. unit .. ")")
+end
+
+-- Once per session, the first quest pass that finds no plate tracked while the game's own setting shows
+-- enemy plates (no plate may be near: it says only that none was tracked so far).
 local function NoPlatesNote(n)
-    if n > 0 or noPlatesLogged or not (PE.debugOn and AnyOn()) then return end
+    if n > 0 or noPlatesLogged or not (PE.debugOn and Live()) then return end
     if CVarText("nameplateShowEnemies") ~= "1" then return end
     noPlatesLogged = true
-    Note("game shows enemy plates but none reached us")
+    Note("enemy plates are on in the game; none tracked yet")
 end
 
 local function Closed(frame)
@@ -253,6 +278,7 @@ local function Track(unit)
     end
     e = { plate = plate, unitFrame = uf, questOn = false, arrowOn = false, faded = false }
     entries[unit] = e
+    TrackedNote(unit)
     return e
 end
 
@@ -381,9 +407,6 @@ local function ApplyFade()
         end
     end
     if PE.debugOn then Note("target plate " .. (tp and "found" or "none") .. ", faded " .. fades) end
-    local n = 0
-    for _ in pairs(entries) do n = n + 1 end
-    NoPlatesNote(n)
 end
 
 ---------------------------------------------------------------------------
@@ -442,6 +465,7 @@ local function PlateRemoved(mod, _, unit)
 end
 
 local function QuestAdded(mod, _, unit)
+    SentNote(unit)
     local e = Track(unit)
     if not e then return end
     DebugAdded(unit)
@@ -474,6 +498,7 @@ questMod = PE:RegisterModule({
     status = StatusLine,
 
     OnEnable = function(mod)
+        enablingMod = mod
         mod:RegisterEvent("NAME_PLATE_UNIT_ADDED", QuestAdded)
         mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
         mod:RegisterEvent("QUEST_LOG_UPDATE", QuestOnEvent)
@@ -484,6 +509,7 @@ questMod = PE:RegisterModule({
         SettingsLine()
         local inside = InInstance()
         FirstPass(mod, function(unit) UpdateQuest(unit, entries[unit], inside) end)
+        enablingMod = nil
     end,
 
     OnDisable = function(mod)
@@ -504,7 +530,9 @@ spotMod = PE:RegisterModule({
     status = StatusLine,
 
     OnEnable = function(mod)
+        enablingMod = mod
         mod:RegisterEvent("NAME_PLATE_UNIT_ADDED", function(_, _, unit)
+            SentNote(unit)
             if Track(unit) then ApplyArrow() end
         end)
         mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
@@ -513,6 +541,7 @@ spotMod = PE:RegisterModule({
         SettingsLine()
         FirstPass(mod, function() end)
         ApplyArrow()
+        enablingMod = nil
     end,
 
     OnDisable = function(mod)
@@ -532,7 +561,9 @@ fadeMod = PE:RegisterModule({
     status = StatusLine,
 
     OnEnable = function(mod)
+        enablingMod = mod
         mod:RegisterEvent("NAME_PLATE_UNIT_ADDED", function(_, _, unit)
+            SentNote(unit)
             if Track(unit) then ApplyFade() end
         end)
         mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
@@ -541,6 +572,7 @@ fadeMod = PE:RegisterModule({
         SettingsLine()
         FirstPass(mod, function() end)
         ApplyFade()
+        enablingMod = nil
     end,
 
     OnDisable = function(mod)

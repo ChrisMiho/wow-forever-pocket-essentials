@@ -563,18 +563,71 @@ test("log: the watcher line shows all three saved switches at login", function()
     check(last and last:find("questMobs=true, targetSpot=true, fadePlates=true", 1, true), "last watcher line: " .. tostring(last))
 end)
 
-test("log: enemy plates on in the game but none reached us is logged once", function()
+local function count(c, text)
+    local n = 0
+    for _, line in ipairs(lines(c)) do
+        if line:find(text, 1, true) then n = n + 1 end
+    end
+    return n
+end
+
+test("log: enemy plates on in the game but none tracked yet is logged once, from the quest pass", function()
     local c = start({ quest = true })
     c.world.cvars.nameplateShowEnemies = "1"
     c:fire("QUEST_LOG_UPDATE")
     c:advance(0.3)
     c:fire("QUEST_LOG_UPDATE")
     c:advance(0.3)
-    local n = 0
-    for _, line in ipairs(lines(c)) do
-        if line:find("game shows enemy plates but none reached us", 1, true) then n = n + 1 end
+    eq(count(c, "nameplates: enemy plates are on in the game; none tracked yet"), 1)
+end)
+
+test("log: a target change with no plate near (the fade's pass) writes no none-tracked line", function()
+    local c = start({ quest = false, fade = true })
+    c.world.cvars.nameplateShowEnemies = "1"
+    c:fire("PLAYER_TARGET_CHANGED")
+    c:fire("PLAYER_TARGET_CHANGED")
+    eq(count(c, "none tracked yet"), 0, "the fade's pass wrote the line")
+    eq(count(c, "none reached us"), 0, "the fade's pass wrote the old line")
+    -- Its once-per-session slot is still free for the quest pass.
+    local c2, PE2 = start({ quest = false, fade = true })
+    c2.world.cvars.nameplateShowEnemies = "1"
+    c2:fire("PLAYER_TARGET_CHANGED")
+    PE2:SetModuleEnabled("questMarks", true)
+    c2:fire("QUEST_LOG_UPDATE")
+    c2:advance(0.3)
+    eq(count(c2, "nameplates: enemy plates are on in the game; none tracked yet"), 1, "the quest pass after a target change")
+end)
+
+test("log: the first plate the game sends and the first plate tracked are logged once each", function()
+    local c, PE = T.new({})
+    PE:SetDebug(true)
+    local a = enemy(c, "nameplate1") -- up before any switch is on: nothing hears it
+    c._state(a.UnitFrame).protected = true
+    PE:SetModuleEnabled("questMarks", true)
+    eq(count(c, "the game sent a plate"), 0, "the first pass at switch-on is not the game's event")
+    readd(c, "nameplate1") -- the event reaches us; the plate is refused
+    eq(count(c, "nameplates: the game sent a plate (nameplate1)"), 1, "no line for the first plate sent")
+    eq(count(c, "first plate tracked"), 0, "a refused plate counted as tracked")
+    enemy(c, "nameplate2")
+    eq(count(c, "nameplates: first plate tracked (nameplate2)"), 1, "no line for the first plate tracked")
+    PE:SetModuleEnabled("spotTarget", true)
+    PE:SetModuleEnabled("fadePlates", true)
+    enemy(c, "nameplate3")
+    readd(c, "nameplate2")
+    eq(count(c, "the game sent a plate"), 1, "the sent line is once per session")
+    eq(count(c, "first plate tracked"), 1, "the tracked line is once per session")
+    c:assertClean()
+end)
+
+test("log: a plate refused in the first pass at switch-on is logged", function()
+    for _, key in ipairs({ "questMarks", "fadePlates" }) do
+        local c, PE = T.new({})
+        PE:SetDebug(true)
+        local a = enemy(c, "nameplate1")
+        c._state(a.UnitFrame).protected = true
+        PE:SetModuleEnabled(key, true)
+        eq(count(c, "plate skipped nameplate1 protected hostile"), 1, key .. ": the first pass's refusal")
     end
-    eq(n, 1)
 end)
 
 return { known = KNOWN_FAILURES }

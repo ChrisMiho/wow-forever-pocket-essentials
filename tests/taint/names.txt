@@ -1119,6 +1119,7 @@ ListIndex	-
 Listed	-
 Listen	-
 Listing	-
+Live	-
 LiveRedraw	-
 LiveSync	-
 LiveWanted	-
@@ -1785,6 +1786,7 @@ SellReport	-
 SellStep	-
 SellStop	-
 SendBox	-
+SentNote	-
 SeparateGroupsVertical	-
 SessionAverageTime	-
 SessionSize	-
@@ -2106,6 +2108,7 @@ TotemsFailed	-
 Touch	-
 Track	-
 Tracked	-
+TrackedNote	-
 Tracking	-
 TrimStack	-
 Truth	-
