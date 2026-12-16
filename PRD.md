@@ -123,7 +123,18 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
-**0.28.0, the quality-of-life round, built 2026-12-15 and 12-16, not yet tested on a device**
+**0.29.0, the round after test 42, built 2026-12-16, not yet tested on a device** (branch
+`round-0.29.0`, on top of 0.28.0): Chat background in three fixed strengths (Light, Medium, Dark),
+a new **Quick Menu** tab with four separate pieces in the PE button's window (Talk in, Quick
+messages, Whispers, Mount square), a menu background measured from the menu's items, Map size that
+moves the target buttons and the wheels with the map (clean up to 110% round, 100% square), the PE
+button's default spot clear of the game's Battle.net notification, log lines on why nameplates were
+not usable, and the old batch switch code removed. Screen layout and Quest XP preview lose the
+Experimental tag, and Quest XP preview switches itself On once for a player who never touched it.
+Spec `docs/superpowers/specs/2026-12-16-0.29.0-after-test-42.md`; waiting for the device test:
+`docs/TESTING.md` 43.
+
+**0.28.0, the quality-of-life round, built 2026-12-15 and 12-16, not yet tested on its own**
 (branch `feature-0.28.0`, on top of 0.27.0): a new **Combat** tab after Screen layout, and a
 **Small tweaks** card at the bottom of a tab (one On/Off line per small tweak). Chat gets rows to
 find out why typing stops after a few messages (Chat trace, Chat fight notice, Chat stuck check,
@@ -131,8 +142,7 @@ Chat: A only), three quick messages and a Chat background darkness. Your debuffs
 be drawn by the game's own aura box, so they stay in fights. Also new: low-health colour, fade
 teammates out of range, quest mob marks, spot your target, fade other nameplates, no tooltips in
 fights, quiet red errors, smaller stun alert, queue and invite alert, quest XP preview. Everything
-new is Off by default and marked Experimental (0.29.0: Quest XP preview and Screen layout lose the tag,
-and Quest XP preview switches itself On once for a player who never touched it). The three quest objective icons are our own art now,
+new is Off by default and marked Experimental. The three quest objective icons are our own art now,
 Loot sparkles was rewritten from the game's own source, and the credits name QuestieDB only. Spec
 `docs/superpowers/specs/2026-12-15-0.28.0-qol.md`; waiting for the device test: `docs/TESTING.md` 42.
 

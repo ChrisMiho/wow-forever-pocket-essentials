@@ -13,7 +13,7 @@ stays off does nothing at all. No libraries.
 
 ![Everything in one addon, use what you want](curseforge/images/overview.png)
 
-> **Status: test builds (0.28.0).** Developed and played on a Retroid Pocket 6
+> **Status: test builds (0.29.0).** Developed and played on a Retroid Pocket 6
 > at 720p. Quest icons, the quest arrow, bag sorting, auto sell junk, auto
 > repair, the chat picker, the settings and the setup guide have all run on
 > the device. Bug reports are very welcome (see [Feedback](#feedback)).

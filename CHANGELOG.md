@@ -4,6 +4,71 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.29.0] - 2026-12-16
+
+Forty-ninth test build: the 0.29.0 round after test 42. **Not yet tested on a
+device.** Spec `docs/superpowers/specs/2026-12-16-0.29.0-after-test-42.md`; device
+test `docs/TESTING.md` 43. This is a test build: the Debug log switches itself on.
+
+### Chat
+
+- **Chat background** is now Off, Light, Medium or Dark (25, 40 or 60 percent) and
+  starts at Light. It no longer adds 10 to your value, which had made one chat 85
+  percent dark. A saved value above 60 becomes Light with one reload; a colour you
+  set with the game's own colour picker is left alone and shown as "Custom (NN%)".
+  The Chat tab's dot follows the row, and it works with the Quick Menu off. Still
+  Experimental.
+- The **Chat tab** now holds Chat text size and Chat background. **Chat stuck check**
+  has no row any more (it is always on with a chat-opening piece). **Chat trace** and
+  **Chat: A only** moved to Help, under "Report a problem".
+
+### Quick Menu
+
+- **Quick Menu** is a new tab with four separate switches, in the order of the
+  window: Talk in, Quick messages, Whispers and Mount square (Mount square is still
+  Experimental). The PE button opens the window when any is on and shows only those
+  pieces; with none on it opens the settings. Quick messages go to your group as in
+  0.28.0 (instance group, raid, party, otherwise Say), whether Talk in is on or off.
+- Your old choice is carried over once: Chat picker On switches on Talk in and
+  Whispers; Chat picker Off switches all four off. The setup guide's "PE button and
+  chat: Yes" switches on Talk in, Whispers and Quick messages. Ten tabs fit; Vendors
+  stays its own tab.
+
+### On the screen
+
+- **Menu background** is measured from the menu's items, not from the gold glow
+  around the picked item, and shows on every menu. The Debug log says whether the
+  panel is healthy, collapsed (with its size) or unread, and where it attached.
+  Still Experimental.
+- **Map size**: the target buttons slide outward and the LB and RB wheel pieces lift as
+  the map grows. Nothing needs moving by hand up to 110% on the round map and 100%
+  on the square map. Above that a line under the row says: "Above N%, the map
+  covers nearby pieces. Switch on Arrange it yourself to move them." The pieces move at
+  the reload, together with the map; pieces you moved yourself stay put.
+- **PE button**: its default spot is a little higher, so the game's Battle.net
+  notification no longer covers it. Unchanged if you moved the button, use another
+  position, or have Controls reminder On or are in a raid.
+
+### Promotions
+
+- **Screen layout** and **Quest XP preview** lose the Experimental tag. Quest XP
+  preview switches itself On once for anyone who never touched it. Quick messages is
+  a normal Quick Menu piece.
+
+### Nameplates
+
+- Only Debug log lines, no change in behaviour: the game's nameplate settings, why a
+  plate could not be used (once per plate, with its side), and "the game shows enemy
+  plates but none reached us". This is to find out why the three nameplate features
+  show nothing.
+
+### Clean-up
+
+- About 2,200 lines of the old batch switches are gone, and 33 saved batch keys
+  are dropped from the saved file. The Combat tab lists each row once. The chat trace
+  folds the burst of focus lines at login into one, and the quest list's "nothing
+  changed" line comes at most once a minute.
+
 ## [0.28.0] - 2026-12-15
 
 Forty-eighth test build: the 0.28.0 quality-of-life round. **Not yet tested on a
