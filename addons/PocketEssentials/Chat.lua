@@ -2218,7 +2218,7 @@ local function MountStepper()
 end
 
 -- 0.28.0, row "Chat background" (chatDark, spec §10, owner decision 5): how dark the chat
--- windows' own background is, 0 to 100 in steps of 5. A change writes only the game's saved value
+-- windows' own background is. A change writes only the game's saved value
 -- (SetChatWindowAlpha, as FCF_SetWindowAlpha does, FloatingChatFrame.lua:1053-1063) for every
 -- window that is shown, and asks for one reload: the game reads that value at login and keeps it
 -- through its own fades (FCF_FadeInChatFrame / FCF_FadeOutChatFrame use frame.oldAlpha, set from
@@ -2274,10 +2274,9 @@ function Dark.Was(make)
     return type(was) == "table" and was or nil
 end
 
--- Dark.live: the Chat card's login path ran (its OnLoad, before the features start).
 -- Whether the row is On: a percent saved. Read by the Screen layout.
 function Dark.On()
-    return Dark.live == true and Dark.Value() > 0
+    return Dark.Value() > 0
 end
 
 -- The Screen layout looks at the chat's box again (it hides it only while the row is Off).
@@ -2315,7 +2314,7 @@ end
 function Dark.Sync(off, force)
     if not (mod and type(mod.opts) == "table") then return end
     local percent = Dark.Value()
-    local on = not off and Dark.live == true and percent > 0
+    local on = not off and percent > 0
     -- Nothing to write and nothing to put back: no line, no wait (final review finding 18).
     if not on and Dark.Was(false) == nil then return end
     if on and not force and PE.charDB and PE.charDB.chatDarkWrote == percent then return end
@@ -2354,7 +2353,7 @@ function Dark.Sync(off, force)
     if wrote > 0 then Dark.AskReload() end
 end
 
--- The saved percent: 0 (Off) or what we wrote last time.
+-- The row's saved value: 0 (Off) or 25, 40, 60.
 function Dark.Value()
     local v = type(mod.opts) == "table" and mod.opts.chatDark or nil
     if type(v) == "number" and v > 0 and v <= 100 then return v end
@@ -2570,14 +2569,13 @@ look = PE:RegisterModule({
           help = "All chat windows." },
         { c28 = "chatDark", label = "Chat background", choices = DarkChoices, get = DarkGet,
           set = function(_, value) Dark.Set(value) end, experimental = true, guide = false,
-          always = true, help = "How dark the box behind chat text is. Needs a reload." },
+          always = true, help = "How dark the box behind chat text is: Light 25%, Medium 40%, Dark 60%. Needs a reload." },
     },
     -- A dot for the tab (Settings.lua): green while the background is not Off.
     dotOn = function() return Dark.On() end,
     OnLoad = function()
         CarryOver()
         Dark.CarryOnce()
-        Dark.live = true
         Dark.Sync()
         Dark.TellLayout()
     end,

@@ -2671,7 +2671,7 @@ test("chat 0.29.0: chat background Off writes nothing and asks no reload", funct
     eq(c.env.ChatFrame1Background:GetAlpha(), 0.25)
     eq(chatReload(PE), nil)
     eq(PE.Chat.BoxShown(), false)
-    eq(darkRow(PE).help, "How dark the box behind chat text is. Needs a reload.")
+    eq(darkRow(PE).help, "How dark the box behind chat text is: Light 25%, Medium 40%, Dark 60%. Needs a reload.")
 end)
 
 test("test_first_on_is_25_whatever_the_game_had", function()
