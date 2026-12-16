@@ -164,6 +164,10 @@ end
 -- Saves a piece's offset (0, 0 removes the entry). The entry's table is reused.
 local function Write(view, def, x, y)
     local store = Store(view, def)
+    -- 0.29.0 (map size): an offset stepped back to exactly 0, 0 is removed, so a piece the map's size
+    -- moves (Plan.SizeShift) counts as never moved again and goes back to its shifted spot. With today's
+    -- steps (2 and 10) from the whole-unit start Step gives it, that needs an even shift: of today's
+    -- only the wheels' 80 at the round map's 110%.
     if abs(x) < TINY and abs(y) < TINY then
         store[def.key] = nil
         return

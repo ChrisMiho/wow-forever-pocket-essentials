@@ -7689,8 +7689,8 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
     end
     -- Task 8: the map's size at 200%, both looks. Against the same screen with the map at the look's
     -- own size (the 0.24.0 map): the map grows into its neighbours, and every new overlap must be one
-    -- Arrange reports. (0.29.0: 50% up to Plan.CLEAN_MAX is "map size: every step from 50% to
-    -- Plan.CLEAN_MAX has no overlap", against the frozen baseline.)
+    -- Arrange reports. (0.29.0: 50% up to the look's Plan.CleanMax is "map size: every step from 50%
+    -- to the look's Plan.CleanMax has no overlap", against the frozen baseline.)
     for _, mapSize in ipairs({ 200 }) do
         for _, size in ipairs(T23.SIZES) do
             for _, side in ipairs({ 0, 1 }) do
@@ -8429,8 +8429,9 @@ test("map size: the written Edit Mode Size follows the row, once per change, wit
     end
     -- The swing timers follow the map (Ranged is the highest).
     choose(c, PE, "mapSize", 150)
-    local o = mod:View()
-    eq(B25.mapEntry(c, SYS.SwingTimer, SWING.Ranged).anchorInfo.offsetY, Plan.Rects(o)["Ranged timer"][2], "the timer at the plan's spot")
+    -- 0.29.0 (review): the layout is written for the row's value (mod.opts); the session's view keeps
+    -- the map on screen until the reload.
+    eq(B25.mapEntry(c, SYS.SwingTimer, SWING.Ranged).anchorInfo.offsetY, Plan.Rects(mod.opts)["Ranged timer"][2], "the timer at the plan's spot")
     -- Same value again: nothing is written.
     local before = saves()
     choose(c, PE, "mapSize", 150)
@@ -8483,11 +8484,11 @@ test("map size: 200% square, every reader of the map follows", function()
     c:assertClean()
 end)
 
--- 0.29.0: above Plan.CLEAN_MAX (the row's help line says so).
-test("map size: above Plan.CLEAN_MAX Arrange reports what the map touches", function()
+-- 0.29.0: above the look's Plan.CleanMax (the row's help line says so).
+test("map size: above Plan.CleanMax Arrange reports what the map touches", function()
     local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
     for _, look in ipairs({ 0, 1 }) do
-        local atMax = Plan.Rects({ mapLook = look, mapSize = Plan.CLEAN_MAX })
+        local atMax = Plan.Rects({ mapLook = look, mapSize = Plan.CleanMax({ mapLook = look }) })
         local at200 = Plan.Rects({ mapLook = look, mapSize = 200 })
         local was, now = {}, {}
         for _, p in ipairs(Plan.Overlaps(atMax)) do was[p.a .. " + " .. p.b] = true end
@@ -8504,23 +8505,27 @@ end)
 -- 0.29.0 (spec §3): the overlap baseline, frozen before the map size work. Task 1 compares its sweeps
 -- with the plan minus the newer rectangles, which no longer catches a piece that moves into an
 -- overlap. So: every pair Plan.Overlaps reported at the head of the round before that work
--- (f33324d), at the map's own sizes (round 70, square 100), Spell panel sizes 100, 110 and 120,
+-- (f33324d), at the map's own sizes (round 70, square 100), Spell panel sizes 80 to 120 (review fix:
+-- 80 and 90 added, worked out at f33324d too: nothing there),
 -- Arrange Off, over every switch combination MS.Each goes through. A pair not listed here is new.
 local MS = {}
-MS.PANELS = { 100, 110, 120 }
+MS.PANELS = { 80, 90, 100, 110, 120 }
 MS.BIG = { "LB targeting picture|inner left diamond", "RB targeting picture|inner right diamond", "chat|hint box",
     "outer left diamond|teammate 4" }
 MS.BASELINE = {
-    [0] = { [100] = {}, [110] = MS.BIG, [120] = MS.BIG },
-    [1] = { [100] = {}, [110] = MS.BIG, [120] = MS.BIG },
+    [0] = { [80] = {}, [90] = {}, [100] = {}, [110] = MS.BIG, [120] = MS.BIG },
+    [1] = { [80] = {}, [90] = {}, [100] = {}, [110] = MS.BIG, [120] = MS.BIG },
 }
 
 -- fn(o, what) for every switch combination at one look, Spell panel size and map size, Arrange Off:
 -- the three kept rows (the game's timers, Teammate boxes, Hide the game's quest list) as saved
 -- options, and Slim bars, the group, the hint box and its raid setting, Map buttons and Your
--- debuffs in the options handed to the plan.
+-- debuffs in the options handed to the plan. The three saved rows are put back as they were.
+-- (Review fix: b22BarsSide, the old sweep's "side", is gone since 0.29.0's clean-up: Core.lua drops
+-- the saved key and nothing reads it, so it is not swept.)
 function MS.Each(PE, look, panel, mapSize, fn)
     local saved = PE.db.options.ctrlLayout
+    local was = { saved.b22Timers, saved.b25Party, saved.b25Quests }
     for _, timers in ipairs({ 0, 1 }) do for _, party in ipairs({ 0, 1 }) do for _, quests in ipairs({ 0, 1 }) do
         saved.b22Timers, saved.b25Party, saved.b25Quests = timers, party, quests
         for _, slim in ipairs({ 1, 0 }) do for _, group in ipairs({ "alone", "party", "raid" }) do
@@ -8534,7 +8539,7 @@ function MS.Each(PE, look, panel, mapSize, fn)
             end end end
         end end
     end end end
-    saved.b22Timers, saved.b25Party, saved.b25Quests = nil, nil, nil
+    saved.b22Timers, saved.b25Party, saved.b25Quests = was[1], was[2], was[3]
 end
 
 -- The pairs of the plan for o that are not in the baseline for its look and Spell panel size.
@@ -8560,7 +8565,7 @@ test("overlap baseline: at the map's own sizes no pair outside the frozen list",
             end)
         end
     end
-    check(combos == 2 * 3 * 1152, "combinations: " .. combos)
+    check(combos == 2 * #MS.PANELS * 1152, "combinations: " .. combos)
     check(#bad == 0, table.concat(bad, "\n"))
     c:assertClean()
 end)
@@ -8589,13 +8594,16 @@ function MS.Opts(look, size, charOffsets, arrange)
         charOffsets = charOffsets or {} }
 end
 
-test("map size: every step from 50% to Plan.CLEAN_MAX has no overlap, round and square, Spell panels 100 to 120", function()
+-- Review fix: the clean ceiling is the look's own (Plan.CleanMax): round 110, square 100.
+test("map size: every step from 50% to the look's Plan.CleanMax has no overlap, round and square, Spell panels 80 to 120", function()
     local Plan, c, PE = plan()
-    check(type(Plan.CLEAN_MAX) == "number", "no Plan.CLEAN_MAX")
-    local bad, combos = {}, 0
-    for size = 50, Plan.CLEAN_MAX, 10 do
-        local cx, cy, radius = MS.Circle(size)
-        for _, look in ipairs({ 0, 1 }) do
+    check(type(Plan.CleanMax) == "function", "no Plan.CleanMax")
+    local bad, combos, want = {}, 0, 0
+    for _, look in ipairs({ 0, 1 }) do
+        local N = Plan.CleanMax({ mapLook = look })
+        want = want + ((N - 50) / 10 + 1) * #MS.PANELS * 1152
+        for size = 50, N, 10 do
+            local cx, cy, radius = MS.Circle(size)
             for _, panel in ipairs(MS.PANELS) do
                 MS.Each(PE, look, panel, size, function(o, what)
                     combos = combos + 1
@@ -8624,23 +8632,31 @@ test("map size: every step from 50% to Plan.CLEAN_MAX has no overlap, round and 
         end
     end
     check(#bad == 0, table.concat(bad, "\n", 1, math.min(#bad, 40)))
-    check(combos >= 6 * 2 * 3 * 1152, "combinations: " .. combos)
+    eq(combos, want, "combinations")
+    check(combos >= (7 + 6) * 5 * 1152, "combinations: " .. combos)
     c:assertClean()
 end)
 
-test("map size: Plan.CLEAN_MAX is at least 100 and the highest clean size", function()
+test("map size: each look's Plan.CleanMax is at least 100 and its highest clean size", function()
     local Plan, c, PE = plan()
-    check(type(Plan.CLEAN_MAX) == "number", "no Plan.CLEAN_MAX")
-    check(Plan.CLEAN_MAX >= 100 and Plan.CLEAN_MAX <= Plan.B25.map.max, "Plan.CLEAN_MAX " .. tostring(Plan.CLEAN_MAX))
-    eq((Plan.CLEAN_MAX - Plan.B25.map.min) % Plan.B25.map.step, 0, "a step of the row")
-    -- One step higher, the built-in arrangement has an overlap at one look at least.
-    local next = Plan.CLEAN_MAX + Plan.B25.map.step
-    if next <= Plan.B25.map.max then
-        local any = false
-        for _, look in ipairs({ 0, 1 }) do
-            if #MS.NewPairs(Plan, { mapLook = look, mapSize = next, panelSize = 100, slim = 1, arrange = 0 }) > 0 then any = true end
+    eq({ Plan.CleanMax({ mapLook = 0 }), Plan.CleanMax({ mapLook = 1 }) }, { 110, 100 }, "round, square")
+    for _, look in ipairs({ 0, 1 }) do
+        local N = Plan.CleanMax({ mapLook = look })
+        check(N >= 100 and N <= Plan.B25.map.max, "look " .. look .. ": " .. tostring(N))
+        eq((N - Plan.B25.map.min) % Plan.B25.map.step, 0, "look " .. look .. ": a step of the row")
+        -- One step higher the built-in arrangement has an overlap: N is the highest. The ceiling is
+        -- lifted for the check, so the pieces make room as they would there.
+        local next = N + Plan.B25.map.step
+        if next <= Plan.B25.map.max then
+            local name = look == 1 and "square" or "round"
+            Plan.CLEAN_MAXES[name] = next
+            local any = false
+            for _, panel in ipairs(MS.PANELS) do
+                if #MS.NewPairs(Plan, { mapLook = look, mapSize = next, panelSize = panel, slim = 1, arrange = 0 }) > 0 then any = true end
+            end
+            Plan.CLEAN_MAXES[name] = N
+            check(any, "look " .. look .. ": " .. next .. "% is clean too: raise its ceiling")
         end
-        check(any, next .. "% is clean too: raise Plan.CLEAN_MAX")
     end
     c:assertClean()
 end)
@@ -8649,13 +8665,13 @@ test("map size: the targeting pictures' inner edge follows the map", function()
     local Plan, c, PE = plan()
     check(type(Plan.ShoulderEdge) == "function", "no Plan.ShoulderEdge")
     -- Round: max(84, 99k + 8), mirrored from the map's wider right side (its centre is 4 right).
-    for _, case in ipairs({ { 50, 84 }, { 70, 84 }, { 80, 87.2 }, { 90, 97.1 }, { 100, 107 } }) do
+    for _, case in ipairs({ { 50, 84 }, { 70, 84 }, { 80, 87.2 }, { 90, 97.1 }, { 100, 107 }, { 110, 116.9 } }) do
         near(Plan.ShoulderEdge({ mapLook = 0, mapSize = case[1] }), case[2], "round " .. case[1])
     end
     -- Square: max(104, 99k + 5), today's 104 at 100%.
     for _, size in ipairs({ 50, 70, 100 }) do near(Plan.ShoulderEdge({ mapLook = 1, mapSize = size }), 104, "square " .. size) end
     -- The pictures stand there, 36 by 32, 99 to 131 up, mirrored.
-    for _, case in ipairs({ { 0, 70 }, { 0, 90 }, { 0, 100 }, { 1, 100 } }) do
+    for _, case in ipairs({ { 0, 70 }, { 0, 90 }, { 0, 100 }, { 0, 110 }, { 1, 100 } }) do
         local o = { mapLook = case[1], mapSize = case[2], arrange = 0 }
         local edge, r = Plan.ShoulderEdge(o), Plan.Rects(o)
         local what = "look " .. case[1] .. " " .. case[2] .. "%"
@@ -8672,8 +8688,8 @@ test("map size: the wheel clusters rise only where the map would touch them, and
     check(type(Plan.WheelLift) == "function", "no Plan.WheelLift")
     local base = Plan.Rects({ mapLook = 0, mapSize = 70, arrange = 0 })
     eq(base["RB+RT prompt"], { 102, 146, 174, 170 }, "the game's spot at 70%")
-    for size = 50, Plan.CLEAN_MAX, 10 do
-        for _, look in ipairs({ 0, 1 }) do
+    for _, look in ipairs({ 0, 1 }) do
+        for size = 50, Plan.CleanMax({ mapLook = look }), 10 do
             local o = { mapLook = look, mapSize = size, arrange = 0 }
             local lift, r = Plan.WheelLift(o), Plan.Rects(o)
             local what = "look " .. look .. " " .. size .. "%"
@@ -8701,30 +8717,34 @@ test("map size: the wheel clusters rise only where the map would touch them, and
     end
     eq(Plan.WheelLift({ mapLook = 0, mapSize = 90 }), 0, "the owner's 90%: the wheels stay")
     eq(Plan.WheelLift({ mapLook = 1, mapSize = 100 }), 0, "the square's own size: the wheels stay")
-    check(Plan.WheelLift({ mapLook = 0, mapSize = 100 }) > 0, "round 100%: the right prompt reaches the map")
+    eq(Plan.WheelLift({ mapLook = 0, mapSize = 100 }), 43, "round 100%: the right prompt reaches the map")
+    eq(Plan.WheelLift({ mapLook = 0, mapSize = 110 }), 80, "round 110%")
     c:assertClean()
 end)
 
-test("map size: above Plan.CLEAN_MAX nothing shifts further, and the row says why", function()
+test("map size: above the look's Plan.CleanMax nothing shifts further, and the row says why", function()
     local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
     local row = optRow(PE, "mapSize")
     check(type(row.help) == "function", "the Map size row has no help line that follows the size")
-    local N = Plan.CLEAN_MAX
     for _, look in ipairs({ 0, 1 }) do
+        local N = Plan.CleanMax({ mapLook = look })
         local edge, lift = Plan.ShoulderEdge({ mapLook = look, mapSize = N }), Plan.WheelLift({ mapLook = look, mapSize = N })
         for size = N + 10, 200, 10 do
             local o = { mapLook = look, mapSize = size, arrange = 0 }
             eq(Plan.ShoulderEdge(o), edge, "look " .. look .. " " .. size .. "%: edge")
             eq(Plan.WheelLift(o), lift, "look " .. look .. " " .. size .. "%: lift")
         end
+        -- The help line names the look's own ceiling.
+        mod.opts.mapLook = look
+        local text = "Above " .. N .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
+        for size = 50, 200, 10 do
+            mod.opts.mapSize = size
+            eq(row.help(mod), size > N and text or nil, "look " .. look .. " " .. size .. "%")
+        end
+        mod.opts.mapSize = nil
+        eq(row.help(mod), nil, "look " .. look .. ": the look's own size")
     end
-    local text = "Above " .. N .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
-    for size = 50, 200, 10 do
-        mod.opts.mapSize = size
-        eq(row.help(mod), size > N and text or nil, size .. "%")
-    end
-    mod.opts.mapSize = nil
-    eq(row.help(mod), nil, "the look's own size")
+    mod.opts.mapLook = nil
     c:assertClean()
 end)
 
@@ -8795,6 +8815,22 @@ test("map size: a change in a fight waits, and the next login places the pieces 
     c:advance(0.1)
     eq(saves() - before, 1, "written once the fight is over")
     eq(B25.mapSizeWritten(c), 5, "100%")
+    -- Review fix: until the reload the map on screen is still 70%, and so are the pieces beside it,
+    -- even when the bars are placed again (the game's refresh). The help line follows the row at once.
+    local view = mod:View()
+    local _, pu = barFrames(c)
+    pu:RefreshCompactLayout()
+    c:advance(0.1)
+    eq(pointsOf(c, lb), points, "a targeting picture moved before the reload")
+    eq(Plan.MapSize(view), 70, "the session's map")
+    eq(Plan.WheelLift(view), 0, "the wheels lifted before the reload")
+    near(Plan.ShoulderEdge(view), 84, "the edge before the reload")
+    eq(Plan.BarSpots(view).bottom.y, 238, "the bottom anchor before the reload")
+    eq(Plan.Rects(view).map, Plan.Rects({ mapLook = 0, mapSize = 70 }).map, "the map in the session's plan")
+    mod.opts.mapSize = 120
+    eq(optRow(PE, "mapSize").help(mod), Plan.MapSizeHelp({ mapLook = 0 }), "the help line follows the saved 120% at once")
+    mod.opts.mapSize = 100
+    eq(optRow(PE, "mapSize").help(mod), nil, "100%: no help line")
     -- Counts from the reload: the next login places the pictures and the wheels for 100%.
     local c2, PE2 = OL.relogin(c)
     c2:advance(0.1)
@@ -8806,7 +8842,7 @@ test("map size: a change in a fight waits, and the next login places the pieces 
     check(Plan2.WheelLift(PE2:GetModule("ctrlLayout"):View()) > 0, "no lift at 100%")
     local said = 0
     for _, t in ipairs(logTexts(c2, "ctrlLayout")) do
-        if t == "map size: 100% (clean up to 100%): targeting pictures' inner edge 107, wheels up 43; moved in Arrange: LB false, RB false, wheels false" then
+        if t == "map size: 100% (clean up to 110%): targeting pictures' inner edge 107, wheels up 43; moved in Arrange: LB false, RB false, wheels false" then
             said = said + 1
         end
     end

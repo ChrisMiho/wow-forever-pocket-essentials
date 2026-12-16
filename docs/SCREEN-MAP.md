@@ -205,12 +205,14 @@ round look's title strip stays at its fixed spot. With "Marks at 16" the shaman'
 the pet row (no rectangle of their own).
 
 **The pieces beside the map follow its size** (0.29.0, spec §3; counts from the reload the Map size row
-asks for). The map grows up and sideways from a fixed bottom. Up to `Plan.CLEAN_MAX` (100%) the pieces
-beside it make room, 4 units clear of it (`Plan.MAP_CLEAR`). At every size from 50% to 100%, both looks,
-Spell panel sizes 100% to 120%, nothing overlaps the map, the targeting pictures, the wheel clusters, the
-swing timers or your cast bar, and no overlap is added anywhere (the older ones at Spell panel sizes 110%
-and 120%, such as the targeting pictures on the larger inner panels, are unchanged). Numbers from the
-screen's middle and up from the bottom; k is the size over 100.
+asks for: until then the pieces stay with the map that is on screen, the size the session began with).
+The map grows up and sideways from a fixed bottom. Up to its look's clean ceiling (`Plan.CleanMax`:
+**round 110%, square 100%**) the pieces beside it make room, 4 units clear of it (`Plan.MAP_CLEAR`). At
+every size from 50% to that ceiling, Spell panel sizes 80% to 120%, nothing overlaps the map, the
+targeting pictures, the wheel clusters, the swing timers or your cast bar, and no overlap is added
+anywhere (the older ones at Spell panel sizes 110% and 120%, such as the targeting pictures on the
+larger inner panels, are unchanged). Numbers from the screen's middle and up from the bottom; k is the
+size over 100.
 
 - **Targeting pictures** (`Plan.ShoulderEdge`): their inner edge is max(84, 99k + 8) for the round map
   (4 past its right side, the nearer one: its centre is 4 right of the middle; the left side mirrors it)
@@ -227,11 +229,14 @@ screen's middle and up from the bottom; k is the size over 100.
 | 80% | 87.2 | 0 | 104 | 0 |
 | 90% | 97.1 | 0 | 104 | 0 |
 | 100% | 107 | 43 (buttons 212 to 250 up, prompts 189 to 213) | 104 | 0 |
-| above 100% | as at 100% | as at 100% | as at 100% | as at 100% |
+| 110% | 116.9 | 80 (buttons 249 to 287 up, prompts 226 to 250) | as at 100% | as at 100% |
+| above 110% | as at 110% | as at 110% | as at 100% | as at 100% |
 
-Above 100% nothing moves further: at 110% the square's edge box (109.9 either side) reaches the inner
-spell panels (103), which stay where they are. While the size is above 100% the Map size row shows
-"Above 100%, the map covers nearby pieces. Switch on Arrange it yourself to move them." A piece moved in
+Why the ceilings differ: at 120% the round map's swing timers reach your cast bar (332 up); at 110% the
+square's edge box (109.9 either side) reaches the inner spell panels (103). Neither is moved by this.
+Above its look's ceiling nothing moves further, and the Map size row shows "Above 110%, the map covers
+nearby pieces. Switch on Arrange it yourself to move them." (100% for the square). The line follows the
+row's value at once; the pieces follow the reload. A piece moved in
 Arrange (a saved offset in use) stays exactly where the player put it at every size; a piece never moved
 follows the map, and its first step in Arrange starts from where it stands. With Arrange it yourself Off,
 saved offsets count for nothing, as always, and the pieces follow the map. The overlap check

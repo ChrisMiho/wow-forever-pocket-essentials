@@ -493,7 +493,6 @@ Bye	-
 C28Row	-
 CANT_TELL	-
 CDM	-
-CLEAN_MAX	-
 CVarOn	-
 CVarText	-
 Call	-
@@ -553,6 +552,7 @@ Classes	-
 ClassesOf	-
 CleanDone	-
 CleanList	-
+CleanMax	-
 CleanName	-
 CleanOtherErrors	-
 ClearCastLook	-

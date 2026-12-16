@@ -301,8 +301,14 @@ end
 -- 0.25.0: the map's size in percent. The saved
 -- opts.mapSize counts when it is one of the game's steps (Plan.B25.map: min, max, step); anything
 -- else, or none, is the look's own size (round 70, square 100), where the row starts. Not in
--- Plan.DEFAULTS (Fill keeps only 0, 1 and 2). v: an options table (else the saved options).
+-- Plan.DEFAULTS (Fill keeps only 0, 1 and 2). v: an options table (else the session's, Plan.mapSize,
+-- once the session has placed its pieces; before that the saved options).
+-- 0.29.0 (review): the session's size is the one the map has on screen. The row's change is written
+-- into the layout at once but the map takes it at the reload, so the pieces beside it (Plan.SizeShift)
+-- follow it then too. Set by Snap.View; Snap.view carries it as mapSize.
+Plan.mapSize = nil
 function Plan.MapSize(v)
+    if type(v) ~= "table" and Plan.mapSize ~= nil then return Plan.mapSize end
     local m = type(v) == "table" and v.mapSize or nil
     if m == nil then
         local db = PE.db
@@ -707,20 +713,26 @@ end
 -- pictures slide outward and both wheel clusters rise, each by the least that keeps it
 -- Plan.MAP_CLEAR clear of the map. Only a piece with no saved offset in use moves (Arrange Off, or
 -- On and the piece never moved): a moved piece stays where the player put it (Plan.Moved).
---   CLEAN_MAX     the highest Map size at which the built-in arrangement has no overlap
---                 (Plan.Overlaps, the round map as its circle), both looks, Spell panel sizes 100 to
---                 120, the swing timers and your cast bar counted. 100: at 110 the square's edge
---                 box (109.9 either side) reaches the inner spell panels (103), which this does not
---                 move. Above it nothing shifts further, and the Map size row says so.
+--   CLEAN_MAXES   for each look, the highest Map size at which the built-in arrangement has no
+--                 overlap (Plan.Overlaps, the round map as its circle), Spell panel sizes 80 to 120,
+--                 the swing timers and your cast bar counted (Plan.CleanMax). Round 110: at 120 the
+--                 swing timers over the map reach your cast bar. Square 100: at 110 its edge box
+--                 (109.9 either side) reaches the inner spell panels (103), which this does not move.
+--                 Above it nothing shifts further, and the Map size row says so.
 --   MAP_CLEAR     the gap kept between the map and a piece that makes room for it
 --   SHOULDER_STOP the slim bars' inner edge: a targeting picture never goes past it
-Plan.CLEAN_MAX = 100
+Plan.CLEAN_MAXES = { round = 110, square = 100 }
 Plan.MAP_CLEAR = 4
 Plan.SHOULDER_STOP = 236
 
--- The Map size row's help line, shown only above Plan.CLEAN_MAX.
-function Plan.MapSizeHelp()
-    return "Above " .. Plan.CLEAN_MAX .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
+-- The clean ceiling for v's look (as Plan.MapLook takes it).
+function Plan.CleanMax(v)
+    return Plan.MapLook(v) == 1 and Plan.CLEAN_MAXES.square or Plan.CLEAN_MAXES.round
+end
+
+-- The Map size row's help line for v's look, shown only above its Plan.CleanMax.
+function Plan.MapSizeHelp(v)
+    return "Above " .. Plan.CleanMax(v) .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
 end
 
 -- Whether piece `key` has a saved offset in use for v (as Plan.Offset takes it).
@@ -743,9 +755,9 @@ function Plan.WheelParts(wy)
     return out
 end
 
--- The map's box at the size the pieces make room for: the Map size, but never above Plan.CLEAN_MAX.
+-- The map's box at the size the pieces make room for: the Map size, but never above Plan.CleanMax.
 function Plan.RoomBox(v)
-    return Plan.MapBox({ mapLook = Plan.MapLook(v), mapSize = math.min(Plan.MapSize(v), Plan.CLEAN_MAX) })
+    return Plan.MapBox({ mapLook = Plan.MapLook(v), mapSize = math.min(Plan.MapSize(v), Plan.CleanMax(v)) })
 end
 
 -- The targeting pictures' inner edge (the distance of the inner side from the centre line, the same
@@ -3737,6 +3749,11 @@ Snap.View = function()
     -- 0.19.0: the map look counts at once (the size it asks of Edit Mode follows the reload).
     view.mapLook = Plan.MapLook(opts)
     Plan.look = view.mapLook == 1 and 1 or nil
+    -- 0.29.0 (review): the Map size the session began with, kept until the reload (the map on screen;
+    -- the row's later changes wait for the reload, as Edit Mode does). Plan.MapSize reads it.
+    if Snap.mapSizeAt == nil then Snap.mapSizeAt = Plan.MapSize(opts) end
+    view.mapSize = Snap.mapSizeAt
+    Plan.mapSize = Snap.mapSizeAt
     view.slim = (Snap.slimOn == true or (Snap.slimOn == nil and opts.slim == 1)) and 1 or 0
     view.b22MoreAlone = opts.b22MoreAlone -- 0.22.0: the pieces of the cast bar and focus frame left alone
     view.debuffMode = opts.debuffMode -- 0.25.0: where the large timer icons stand (Plan.DebuffMode)
@@ -3848,7 +3865,7 @@ local function PlaceNow()
         -- 0.29.0 (spec §3): once a session, where the map's size put the pieces beside it.
         Snap.mapRoomLogged = true
         local view = Snap.View()
-        PE:Debug("ctrlLayout", "map size: " .. tostring(Plan.MapSize(view)) .. "% (clean up to " .. Plan.CLEAN_MAX
+        PE:Debug("ctrlLayout", "map size: " .. tostring(Plan.MapSize(view)) .. "% (clean up to " .. Plan.CleanMax(view)
             .. "%): targeting pictures' inner edge " .. tostring((Plan.ShoulderEdge(view))) .. ", wheels up "
             .. tostring(Plan.WheelLift(view)) .. "; moved in Arrange: LB "
             .. tostring(Plan.HasOffset(view, "LB targeting picture")) .. ", RB "
@@ -6082,7 +6099,8 @@ do
         number = { min = Plan.B25.map.min, max = Plan.B25.map.max, step = Plan.B25.map.step, suffix = "%",
             unit = "of normal", default = function(m) return Plan.MapSize(m.opts) or Plan.MapOf(m.opts).size end },
         -- 0.29.0 (spec §3): only above the clean range, where the pieces beside the map stop making room.
-        help = function(m) return Plan.MapSize(m.opts) > Plan.CLEAN_MAX and Plan.MapSizeHelp() or nil end,
+        -- The saved choice counts here, not the map on screen (that one follows the reload).
+        help = function(m) return Plan.MapSize(m.opts) > Plan.CleanMax(m.opts) and Plan.MapSizeHelp(m.opts) or nil end,
         OnChange = function()
             local o = mod.opts
             if type(o) ~= "table" then return end
