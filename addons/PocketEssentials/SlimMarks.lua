@@ -909,8 +909,6 @@ Marks["Part"]({
 ---------------------------------------------------------------------------
 
 local COMBO_RED = { 0.93, 0.16, 0.12 }
-local COMBO_GROUND = { 0.22, 0.04, 0.03, 0.85 } -- a point not lit
-local COMBO_COVER = { 0, 0, 0, 0.9 }       -- the dark between the points, and their lines
 local KIND = { gold = { 0.89, 0.73, 0.23 }, silver = { 0.79, 0.80, 0.82 } }
 local LEVEL_GOLD = { 1, 0.82, 0 }          -- a target the player cannot attack
 local LEVEL_FONT = { 1, 1, 1 }             -- the level's own colour (GameFontHighlight)
@@ -1525,7 +1523,6 @@ end
 Marks["Part"]({
     name = "aggro",
     build = function(view)
-        local E = MarksPlan().edge
         local list = {}
         for _, unit in ipairs(AGGRO_UNITS) do
             local bar = view.bars[unit]
@@ -1870,7 +1867,7 @@ TargetWord = function(unit)
     if unit ~= "target" then return nil end
     local word = StatesWord()
     if word then return word end
-    -- "Dead" for a dead target while raid marker and quest boss is on (a hidden answer counts as alive); none for an
+    -- "Dead" for a dead target while the raid marker and quest boss are on (a hidden answer counts as alive); none for an
     -- offline player, as the game (the states give none for it either).
     if marks.on and PlainTrue(UnitIsDeadOrGhost, "target") and not OfflinePlayer() then return DEAD_WORD end
     return nil
@@ -2038,7 +2035,7 @@ Marks["Cast"] = function(kind)
 end
 
 ---------------------------------------------------------------------------
--- Your debuffs on the target (your debuffsspec item 12)
+-- Your debuffs on the target (your debuffs, spec item 12)
 --
 -- Where the facts come from (DOC/ and U/ as above):
 --   * The game's own aura buttons are forbidden under its restricted aura API
@@ -2066,7 +2063,7 @@ end
 -- (DOC/SimpleTextureBaseAPIDocumentation.lua:604-606), the Cooldown and SetText take hidden
 -- values. Nothing tests, compares or adds one. The buttons sit on the plan's "target debuffs"
 -- (Plan.SlimRects): six to a row from its bottom left, a second row above, one row while the
--- game's buff timer bars stand on the Right (Plan.TimersSide).
+-- game's buff timer bars stand beside the target's bar (Plan.TimersBySide).
 --
 -- 0.25.0 (spec item 3): the same part.
 -- With bigger debuffs On the icons are Plan.B25.debuffs.size, one row of perRow, and show the game's

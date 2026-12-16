@@ -1757,12 +1757,26 @@ end)
 -- the game orders it (MainActionBarFrame.lua:415-419); the backing is set by the redraw (see the rim
 -- test below).
 test("shapes: the four colours are the template's after the masks", function()
-    local c, PE, Face = started()
+    local c, PE, Face = new()
+    -- The order: note how many masks a texture carries each time it takes a colour.
+    local methods = c.typeMethods.Texture
+    local orig = methods.SetColorTexture
+    local masksAtColour = setmetatable({}, { __mode = "k" })
+    methods.SetColorTexture = function(self, ...)
+        masksAtColour[self] = #(st(c, self).masks or {})
+        return orig(self, ...)
+    end
+    check(Face:Start() == true, "Start failed")
+    methods.SetColorTexture = orig
     local p = pic(Face, 2, 5)
     eq(st(c, p.glow).color, { 1, 0.82, 0.2, 0.6 })
     eq(st(c, p.checked).color, { 1, 0.82, 0, 1 })
+    eq(st(c, p.face).color, { 0.30, 0.30, 0.33, 1 })
     eq(st(c, p.dim).color, { 0, 0, 0, 0.55 })
     eq(maskCount(c, p), 6, "the six textures take a mask")
+    for _, part in ipairs({ "glow", "checked", "face", "dim" }) do
+        eq(masksAtColour[p[part]], 1, part .. ": its last colour was set before its mask went on")
+    end
     c:assertClean()
 end)
 

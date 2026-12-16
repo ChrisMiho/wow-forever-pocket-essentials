@@ -104,7 +104,7 @@ PE.LayoutPlan = Plan
 
 Plan.NAME = "Pocket Essentials"
 
--- 0.22.0 (spec item 9, a layout for each characterOff by default): a layout for each character, of the
+-- 0.22.0 (spec item 9, a layout for each character): a layout for each character, of the
 -- game's type Character, named "<first name> <surname> -PE" (spec item 9, 2026-11-27: one pattern
 -- for every character, the tag " -PE" always). The game's own name box takes 30 letters
 -- (Blizzard_EditMode/Shared/EditModeDialogs.xml:12, letters="30"); whether a longer name saved
@@ -140,7 +140,7 @@ function Plan.LayoutName(first, last)
     return Plan.CutName(first, room - #last - 1) .. " " .. last .. Plan.OWN_TAG
 end
 
--- The character's own layout this session, set by the module (a layout for each characterOn at login):
+-- The character's own layout this session, set by the module (a layout for each character, in use at login):
 -- { rec = the character's saved record, name = the layout's name once known }; nil otherwise,
 -- and then the layout is the shared account-wide one, as before 0.22.0.
 Plan.own = nil
@@ -275,7 +275,7 @@ Plan.SQUARE_TIGHT_SIZES = {}
 -- pass no options (the targeting pictures' spots). Set by Snap.View.
 Plan.look = nil
 -- 0.22.0: the Spell panel size of this session the same way (nil: 100%), for the two lifts of the
--- large spell panels(Plan.PanelLift, Plan.SlimLift) when they are asked with no options. Set by Snap.View.
+-- large spell panels (Plan.PanelLift, Plan.SlimLift) when they are asked with no options. Set by Snap.View.
 Plan.size = nil
 
 -- The map look: 1 Square, 0 Round. v: an options table decides for itself (mapLook 1 is
@@ -670,7 +670,7 @@ function Plan.PanelLift(v)
     return bottom < 1 and 1 - bottom or 0
 end
 
--- 0.22.0 (spec item 6, the target menuOff by default): the target's menu, which the game opens with
+-- 0.22.0 (spec item 6, the target menu): the target's menu, which the game opens with
 -- menu:SetPoint("LEFT", self, "RIGHT") on its own target frame (Blizzard_UnitFrame/Mainline/
 -- TargetFrame.lua:674-676), follows that frame's right edge. With Slim bars On the frame is
 -- invisible, so our layout puts it higher and the menu opens above the tooltip corner and the
@@ -705,7 +705,7 @@ end
 -- How far a piece is from the spot worked out in this file: its built-in amount (always)
 -- plus its saved offset (v as Plan.Offset takes it). What the plan adds to a piece's spot.
 --
--- 0.22.0 (spec item 10, large spell panelsOff by default): with the row On, a diamond whose bottom
+-- 0.22.0 (spec item 10, large spell panels): with the row On, a diamond whose bottom
 -- would fall under 1 (the screen's bottom edge; the game keeps nothing lower) is raised by
 -- exactly the shortfall, before the saved offset is added. Why it showed "with Arrange Off":
 -- the built-in -16 (Plan.BASE_2) is added in every state, Arrange or not, so a diamond's
@@ -967,7 +967,7 @@ local TOOLTIP = { x = -10, over = 6, w = 200, h = 100 }
 --               1 border
 --   cast        the target's cast bar: 12 tall, 2 under the target bar (127 to 139 up
 --               before the built-in -16; the diamonds, centred 50 up after their -16, end
---               118.6 up at 120%, so with the large spell panelsOn the group rises, Plan.SlimLift)
+--               118.6 up at 120%, so with the large spell panels on the group rises, Plan.SlimLift)
 --   small       the pet bar and the target of target bar: 136 by 17 (128 by 16 px), 3 over
 --               the main bars, lined up with their outer ends
 --   boxes       the room kept for the buff and debuff boxes, which are not built yet: a row
@@ -1440,7 +1440,7 @@ function Plan.TimerSpots(v)
                 IconDirection = C.rightward } }
     end
     if Plan.TimersBySide() then
-        -- 0.25.0 (timers by sideb25Party, bigger debuffs; spec item 3): the large icons above the target
+        -- 0.25.0 (timers by side, party, bigger debuffs; spec item 3): the large icons above the target
         -- bar, at your debuffs' spot (one room for both while the debuff mode is Auto or Off; one
         -- row higher while it is On, or while the 0.24.0 debuffs show: Plan.DebuffLift), and the
         -- small icons under the teammate boxes, never longer than the four boxes. Both from a left
@@ -1662,7 +1662,7 @@ end
 -- largest, HUB.size), with either side of the bars; but never lower than the chat's top, which
 -- rises with the frames (Rising): at 120% the largest button would reach 1.8 into the chat, so
 -- it stands on the chat's top, 1.8 higher and 6.2 under the hints box at its tallest.
--- 0.25.0 (raid framesspec item 2): in a raid its top is never higher than the raid frames'
+-- 0.25.0 (raid frames, spec item 2): in a raid its top is never higher than the raid frames'
 -- bottom, or the hint box's when its setting puts it under them. Where the hint box's bottom and
 -- the chat's top leave no room for it (the game's timers placed: 56 at 100%, none at 120%), it
 -- stands beside the hint box instead, B25.raid.gap right of it, under the raid frames.
@@ -1824,7 +1824,7 @@ function Plan.Rects(v)
         end
     end
     if Plan.RaidShown(v) then
-        -- Row raid frames: the game's raid frames in the top left corner. The controls reminder hides
+        -- The raid frames: the game's raid frames in the top left corner. The controls reminder hides
         -- in a raid (spec item 2), so its box is not listed.
         -- With its setting Under (Plan.RaidHints), the hint box stands under the corner (Plan.HintsDown).
         local Q = B.raid
@@ -2905,7 +2905,7 @@ end
 
 local hintsTapped = false -- the Controls reminder row was tapped since the value was last written
 
--- 0.25.0 (raid framesspec item 2): in the top left corner's raid (Plan.RaidShown) the box hides,
+-- 0.25.0 (raid frames, spec item 2): in the top left corner's raid (Plan.RaidShown) the box hides,
 -- or with the setting "Controls reminder in a raid" Under shows under the raid frames; the box
 -- itself, a plain frame of the game's on UIParent (GamepadPersistentInputLegend.xml:38-42), is moved
 -- there and back (its points read first, as for the extras above). A change of the raid state is
@@ -3621,7 +3621,7 @@ Snap.View = function()
     view.mapLook = Plan.MapLook(opts)
     Plan.look = view.mapLook == 1 and 1 or nil
     view.slim = (Snap.slimOn == true or (Snap.slimOn == nil and opts.slim == 1)) and 1 or 0
-    view.b22MoreAlone = opts.b22MoreAlone -- 0.22.0: the pieces of the the cast bar and focus frameleft alone
+    view.b22MoreAlone = opts.b22MoreAlone -- 0.22.0: the pieces of the cast bar and focus frame left alone
     view.debuffMode = opts.debuffMode -- 0.25.0: where the large timer icons stand (Plan.DebuffMode)
     -- 0.25.0: the group the player is in (Plan.Group), for the teammate boxes' pieces and the raid
     -- frames' corner (IsInRaid, IsInGroup: as TeamBoxes.lua reads them).
@@ -3780,7 +3780,7 @@ local function HookRefresh()
 end
 
 ---------------------------------------------------------------------------
--- 0.22.0 (spec item 9, a layout for each characterOff by default, counts from the next reload): a layout
+-- 0.22.0 (spec item 9, a layout for each character, counts from the next reload): a layout
 -- for each character. With the row On at login, our layout is this character's own one, of the
 -- game's type Character, named by Plan.LayoutName from the character's whole name (read as the
 -- slim bars read it: PE.SlimBars.NameParts), and built fresh from the default setup: the Gamepad
@@ -5051,7 +5051,7 @@ Snap.TimersHub = function()
     end
 end
 
--- 0.22.0 (the cast bar and focus framespec item 7): the cast bar and the focus frame in our layout. On a table,
+-- 0.22.0 (the cast bar and focus frame, spec item 7): the cast bar and the focus frame in our layout. On a table,
 -- not locals (this file is at Lua's limit of 200).
 --   Snap.MoreEntry(layout, e, key) and Snap.MoreAtPreset(entry, key)  the layout's entry for a
 --          piece, and whether it is at the preset's spot
@@ -5173,19 +5173,19 @@ end
 -- record for its own layout, the account's options for the shared one), saved after every write
 -- that succeeds (RunRewrites, AddOurs, Rebuild), for the parts that write touched:
 --   menuLift  1 when the target frame was written lifted (Plan.MenuActive: the row and Slim bars)
---   more    when the cast bar and the focus frame were written (the the cast bar and focus frame): the version of
+--   more    when the cast bar and the focus frame were written (the cast bar and focus frame): the version of
 --           their spots (Plan.MORE.version; 1 before 0.26.0 moved the focus frame), so such a layout
 --           is written again once
 --   timers  1 when the game's timers were written (Plan.TimersActive: the row and Slim bars), and
 --           with them their side, the Spell panel size (sizes up to 100% place them alike, so they
---           count as 100) and the large spell panelswhere it moves them (Plan.SlimLift above 0: 120%);
+--           count as 100) and the large spell panels where it moves them (Plan.SlimLift above 0: 120%);
 --           0.23.0: and the version of their spots (spots, Plan.CDM.version). A record of 0.22.0
 --           has none, so its layout is written again once, with the 0.23.0 spots;
 --           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide), and 1 when the
 --           large icons were written one debuff row higher (debuffUp, Plan.DebuffLift: the debuff
 --           mode On, or the 0.24.0 debuffs)
 --   text    0.25.0: 1 when the tooltip's corner and the large icons were written for Text at 16 (the
---           row as it was at the login, Plan.Text16On, with Slim bars On: Plan.TooltipSpot)
+--           row as it was at the login, with Slim bars On: Plan.TooltipSpot)
 --   party   0.25.0: 1 when the game's party frames were written at the first teammate box (the row
 --           b25Party with Slim bars On, Plan.PartyActive)
 --   raid    0.25.0: 1 when the game's raid frames were written in the top left corner (the row
@@ -6712,7 +6712,7 @@ Snap.Build = function()
         for _, m in ipairs(PE.moduleList) do items[#items + 1] = m.key .. "=" .. tostring(PE:GetModuleState(m.key)) end
         WriteList("features", items)
         items = {}
-        -- 0.22.0: the account's options themselves (with the a layout for each characterOn, mod.opts has no
+        -- 0.22.0: the account's options themselves (with a layout for each character, mod.opts has no
         -- fields of its own for `pairs` to list: Snap.OwnStart).
         local opts = (type(Snap.real) == "table" and Snap.real) or (type(mod.opts) == "table" and mod.opts) or {}
         local keys = {}

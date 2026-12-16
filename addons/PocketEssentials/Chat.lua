@@ -1704,7 +1704,7 @@ local function LiveWanted()
 end
 
 -- Registers or drops the events to match: called when the window opens or
--- closes, and when either row changes.
+-- closes, and when the Quick slots row changes.
 local function LiveSync()
     local want = LiveWanted() and true or false
     if want == Live.registered then return end
