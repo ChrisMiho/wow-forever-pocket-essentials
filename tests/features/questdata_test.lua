@@ -128,6 +128,27 @@ test("quest data: the rebuild line counts the steps and only the time spent work
     c:assertClean("rebuild line")
 end)
 
+-- 0.29.0 clean-up: the game's quest log event fires every second or two; a rebuild that changes
+-- nothing is logged at most once a minute, with a count.
+test("test_rebuild_nothing_changed_logged_once_a_minute", function()
+    local c, PE = newData({ QW.MANY, QW.SEVEN, QW.ONE, QW.ELSEWHERE, 889 })
+    PE:SetDebug(true)
+    c:advance(2)
+    local function quiet() return logLines(c, "nothing changed") end
+    local before = #quiet()
+    for _ = 1, 5 do
+        PE.QuestData:RequestRebuild()
+        c:advance(2)
+    end
+    eq(#quiet() - before, 1, "five quiet rebuilds in 10 s")
+    c:advance(60)
+    PE.QuestData:RequestRebuild()
+    c:advance(1.5)
+    local lines = quiet()
+    check(lines[#lines]:find(", nothing changed x5$"), lines[#lines])
+    c:assertClean("quiet rebuild lines")
+end)
+
 -- CLAUDE.md: "Event handlers and callbacks go through PE:Safe or PE:Wrap"; spec C1: "the performance
 -- recorder can then see them".
 test("quest data: its event handler and rebuild timer run through PE:Wrap (the recorder sees them)", function()

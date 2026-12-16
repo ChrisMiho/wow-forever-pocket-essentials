@@ -210,7 +210,7 @@ test("tabs: nine tabs in the spec's order, each holding the spec's helpers", fun
         got[#got + 1] = t.id .. "=" .. t.label .. "=" .. table.concat(t.features or {}, ",")
     end
     eq(got, { "quests=Quests=questIcons,questArrow", "bags=Bags=bagWindow,bags",
-        "vendors=Vendors=sellJunk,repair", "chat=Chat=chat", "controller=Screen layout=ctrlLayout", "combat=Combat=spotTarget,noFightTips",
+        "vendors=Vendors=sellJunk,repair", "chat=Chat=chat", "controller=Screen layout=ctrlLayout", "combat=Combat=",
         "gameFixes=Game fixes=menuBg,sparkles", "general=General=",
         "help=Help=" })
     openSettings(c, PE)

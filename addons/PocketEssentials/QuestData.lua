@@ -745,15 +745,30 @@ local function DebugReset()
     dbg.rebuilt, dbg.steps, dbg.ms = 0, 0, 0
 end
 
+-- The game's quest log event fires every second or two while questing, and most of those
+-- rebuilds change nothing. Those lines are logged at most once a minute; the one that is
+-- logged says how many rebuilds it stands for ("x5").
+local QUIET_LOG_SECONDS = 60
+local quietLoggedAt, quietCount = nil, 0
+
 -- Debug log: one line for a finished rebuild. Only called while the log is on.
 local function DebugRebuild(changed)
+    local suffix = ""
+    if not changed then
+        quietCount = quietCount + 1
+        local now = GetTime and GetTime() or 0
+        if quietLoggedAt and now - quietLoggedAt < QUIET_LOG_SECONDS then return end
+        quietLoggedAt = now
+        if quietCount > 1 then suffix = " x" .. quietCount end
+        quietCount = 0
+    end
     local pins, maps = 0, 0
     for _, list in pairs(pinsByMap) do
         pins, maps = pins + #list, maps + 1
     end
     PE:Debug("questData", "rebuild: " .. #order .. " quests in log, " .. dbg.rebuilt .. " rebuilt in " .. dbg.steps
         .. (dbg.steps == 1 and " step, " or " steps, ") .. pins .. " icons on " .. maps .. " maps, "
-        .. floor(dbg.ms + 0.5) .. " ms work" .. (changed and "" or ", nothing changed"))
+        .. floor(dbg.ms + 0.5) .. " ms work" .. (changed and "" or ", nothing changed" .. suffix))
 end
 
 -- Returns true when the rebuild is not finished and wants another step.

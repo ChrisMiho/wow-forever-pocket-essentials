@@ -441,7 +441,7 @@ test("tabs: nine (0.28.0 added Combat), in the spec's order, and Quests opens fi
         "vendors=Vendors=sellJunk,repair",
         "chat=Chat=chat",
         "controller=Screen layout=ctrlLayout",
-        "combat=Combat=spotTarget,noFightTips",
+        "combat=Combat=",
         "gameFixes=Game fixes=menuBg,sparkles",
         "general=General=",
         "help=Help=",

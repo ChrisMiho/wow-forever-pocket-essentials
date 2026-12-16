@@ -63,7 +63,7 @@ test("tabs in order: Combat sits after Screen layout and before Game fixes", fun
     local labels = {}
     for i, t in ipairs(PE.SETTINGS_TABS) do labels[i] = t.label end
     eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Screen layout", "Combat", "Game fixes", "General", "Help" })
-    eq(tabById(PE, "combat").features, { "spotTarget", "noFightTips" })
+    eq(tabById(PE, "combat").features, {})
     eq(tabById(PE, "combat").tweaks, { "spotTarget", "fadePlates", "noFightTips" })
     eq(tabById(PE, "quests").tweaks, { "questMarks", "xpPreview" })
     eq(tabById(PE, "gameFixes").tweaks, { "quietErrors", "smallStun", "queueAlert" })
@@ -202,6 +202,20 @@ test("debug lines: a switch says it moved in the settings; a Small tweaks card i
     local before = #PE.db.debug.lines
     PE:SetModuleEnabled("tTest", true)
     eq(#PE.db.debug.lines, before)
+end)
+
+-- 0.29.0 clean-up: the Combat tab names each of its rows once (as a tweak), so the tab's own list of
+-- helper cards is empty (an empty list still keeps the tab's dot).
+test("test_combat_tab_lists_each_row_once", function()
+    local c, PE = T.new({})
+    local combat = tabById(PE, "combat")
+    eq(combat.features, {})
+    local seen = {}
+    for _, key in ipairs(combat.tweaks) do
+        check(not seen[key], key .. " is listed twice")
+        seen[key] = true
+    end
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

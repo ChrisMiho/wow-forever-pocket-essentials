@@ -623,10 +623,43 @@ local function Look(box)
     end
 end
 
+-- At login the game's chat box takes and gives back focus about ten times in one instant. Focus
+-- lines are held for the instant they arrive in; three or more takes in it become one line with
+-- a count, fewer are written as they came. Every other trace line writes the held ones first, so
+-- the order of the log stays true.
+local FOCUS_BURST_MIN = 3
+local focusHeld = { at = nil, lines = {}, gained = 0, serial = 0 }
+
+local function FlushFocus()
+    local h = focusHeld
+    if not h.at then return end
+    local lines, gained = h.lines, h.gained
+    h.at, h.lines, h.gained, h.serial = nil, {}, 0, h.serial + 1
+    if gained >= FOCUS_BURST_MIN then
+        PE:Debug("chat", "focus flapped " .. gained .. " times at login")
+        return
+    end
+    for _, line in ipairs(lines) do PE:Debug("chat", line) end
+end
+
+local function HoldFocus(line, gain)
+    local h = focusHeld
+    local now = Now()
+    if h.at and h.at ~= now then FlushFocus() end
+    if not h.at then
+        h.at = now
+        local serial = h.serial
+        mod:After(0, function() if serial == focusHeld.serial then FlushFocus() end end)
+    end
+    h.lines[#h.lines + 1] = line
+    if gain then h.gained = h.gained + 1 end
+end
+
 local function OnShow(box)
     if not RowOn("c28Trace") then return end
     if C28.watchUntil then C28.watchUntil = math.huge end
     if not PE.debugOn then return end
+    FlushFocus()
     PE:Debug("chat", "box shown: type " .. BoxType(box) .. ", focus " .. YesNo(KeyFocusIs(box)) .. ", A=" .. PadAction()
         .. ", held " .. YesNo(Held(FrameOf(box))) .. ", " .. TaintText())
 end
@@ -635,6 +668,7 @@ local function OnHide(box)
     if RowOn("c28Trace") then
         if C28.watchUntil then C28.watchUntil = Now() + WATCH_AFTER end
         if PE.debugOn then
+            FlushFocus()
             PE:Debug("chat", "box hidden: held " .. YesNo(Held(FrameOf(box))) .. ", A=" .. PadAction())
         end
     end
@@ -649,17 +683,18 @@ end
 
 local function OnFocusGained(box)
     if not (RowOn("c28Trace") and PE.debugOn) then return end
-    PE:Debug("chat", "focus gained: held " .. YesNo(Held(FrameOf(box))) .. ", A=" .. PadAction())
+    HoldFocus("focus gained: held " .. YesNo(Held(FrameOf(box))) .. ", A=" .. PadAction(), true)
 end
 
 local function OnFocusLost(box)
     if not (RowOn("c28Trace") and PE.debugOn) then return end
-    PE:Debug("chat", "focus lost: box shown " .. YesNo(BoxShown(box)) .. ", held " .. YesNo(Held(FrameOf(box))))
+    HoldFocus("focus lost: box shown " .. YesNo(BoxShown(box)) .. ", held " .. YesNo(Held(FrameOf(box))), false)
 end
 
 local function OnPreSend(box)
     if not (RowOn("c28Trace") and PE.debugOn) then return end
     -- The type only: never the text, never who a whisper is for.
+    FlushFocus()
     PE:Debug("chat", "sent (type " .. BoxType(box) .. ")")
 end
 

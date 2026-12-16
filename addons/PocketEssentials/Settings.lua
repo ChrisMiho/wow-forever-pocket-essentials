@@ -38,7 +38,7 @@ local TABS = {
     { id = "vendors", label = "Vendors", features = { "sellJunk", "repair" } },
     { id = "chat", label = "Chat", features = { "chat" } },
     { id = "controller", label = "Screen layout", features = { "ctrlLayout" } },
-    { id = "combat", label = "Combat", features = { "spotTarget", "noFightTips" },
+    { id = "combat", label = "Combat", features = {},
         tweaks = { "spotTarget", "fadePlates", "noFightTips" } },
     { id = "gameFixes", label = "Game fixes", features = { "menuBg", "sparkles" }, heading = true,
         tweaks = { "quietErrors", "smallStun", "queueAlert" } },

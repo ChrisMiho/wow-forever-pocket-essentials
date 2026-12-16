@@ -130,7 +130,7 @@ A device test can come back as one file instead of screenshots. The addon
 keeps a timestamped line for each thing it does or decides, and the game
 writes those lines to disk with the saved settings.
 
-All of it is on the **Help** tab of the settings, in the **Testing** card:
+All of it is on the **Help** tab of the settings, in the **Report a problem** card:
 the **Debug log** switch with its line count, then **Flag this**, **Save the
 log (reloads)**, **Empty the log**, and in a test build **Start as a new
 player**. A test build switches the Debug log on by itself, once per version;
@@ -138,7 +138,7 @@ if you switch it off, it stays off. A release starts with it off.
 
 On the device:
 
-1. Settings, **Help** tab, **Testing** card. Turn **Debug log** on if it is
+1. Settings, **Help** tab, **Report a problem** card. Turn **Debug log** on if it is
    off (it stays as you left it across logins). `/pe debug on` and `/pe debug
    off` do the same if the settings window is the thing that is broken.
 2. Play. When something looks wrong, tap **Flag** on the **Flag this** row.

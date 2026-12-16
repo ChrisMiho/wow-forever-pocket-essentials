@@ -2243,6 +2243,37 @@ test("chat 0.28.0: trace lines hold no text or names", function()
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
+-- 0.29.0 clean-up: the game's chat box flaps focus ten times in one instant at login. One line.
+test("test_trace_login_focus_pairs_collapse", function()
+    local c, PE = rows28({ "c28Trace" })
+    local box = {}
+    for _ = 1, 10 do
+        c:triggerRegistry("ChatFrame.OnEditBoxFocusGained", box)
+        c:triggerRegistry("ChatFrame.OnEditBoxFocusLost", box)
+    end
+    c:advance(0.1)
+    local lines = debugLines(c, "chat")
+    local flapped, singles = 0, 0
+    for _, l in ipairs(lines) do
+        if l == "focus flapped 10 times at login" then flapped = flapped + 1 end
+        if l:find("^focus gained") or l:find("^focus lost") then singles = singles + 1 end
+    end
+    eq(flapped, 1, table.concat(lines, " / "))
+    eq(singles, 0, "single focus lines left: " .. table.concat(lines, " / "))
+    -- Outside a burst: one line per event, as before.
+    c:advance(2)
+    c:triggerRegistry("ChatFrame.OnEditBoxFocusGained", box)
+    c:advance(0.1)
+    c:triggerRegistry("ChatFrame.OnEditBoxFocusLost", box)
+    c:advance(0.1)
+    local gained, lost = 0, 0
+    for _, l in ipairs(debugLines(c, "chat")) do
+        if l:find("^focus gained") then gained = gained + 1 end
+        if l:find("^focus lost") then lost = lost + 1 end
+    end
+    eq({ gained, lost }, { 1, 1 })
+end)
+
 test("chat 0.28.0: trace: a refused controller step after a pick is logged even when the stack does not name us", function()
     local c, PE = rows28({ "c28Trace" })
     tapLabel(c, PE, "Say")
