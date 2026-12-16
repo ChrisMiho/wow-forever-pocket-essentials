@@ -319,4 +319,30 @@ test("hub: a button moved before 0.16.0 takes one step from where it is, with th
     eq(PE.db.ui.moved.hub.x, 28); eq(PE.db.ui.moved.hub.y, -20)
 end)
 
+-- 0.29.0 (spec §8): without the Screen layout the button stands at the left edge, at mid height.
+-- The game's Battle.net notification sits over the chat; with the chat where the game's Gamepad
+-- preset puts it (Plan.TOAST.gamepadChat) the button is clear of it by at least 6 at every size,
+-- so that spot stays as it was.
+test("hub: without the Screen layout the default spot is clear of the Battle.net notification", function()
+    local c, PE = T.new({})
+    local Plan = PE.LayoutPlan
+    check(type(Plan.ToastRectAt) == "function", "no Plan.ToastRectAt")
+    check(not PE:IsModuleEnabled("ctrlLayout"), "the Screen layout is on")
+    local g = Plan.TOAST.gamepadChat
+    local toast = Plan.ToastRectAt(g.x, g.y + g.h)
+    local W = c.env.UIParent:GetWidth()
+    -- From the screen's bottom left, as the button's own edges are.
+    local tl, tb, tr, tt = toast[1] + W / 2, toast[2], toast[3] + W / 2, toast[4]
+    for _, size in ipairs({ "small", "medium", "large" }) do
+        PE:SetUISetting("size", size)
+        local l, r, t, b = c._rect(PE.Hub.button)
+        local p, x, y = point(PE)
+        eq(p, "LEFT", size .. ": not the plain default")
+        eq(y, 0, size .. ": not at mid height")
+        local gap = math.max(tl - r, l - tr, tb - t, b - tt)
+        check(gap >= 6 - 1e-9, size .. ": " .. gap .. " from the notification")
+    end
+    c:assertClean("plain default")
+end)
+
 return { known = KNOWN_FAILURES }

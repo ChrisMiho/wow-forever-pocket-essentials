@@ -5005,7 +5005,11 @@ test("probe: Stop and Fight stay clear of every piece while the controller layou
             check(g.shown, name .. " is not showing at size " .. size)
             check(g.l >= 0 and g.r <= SW and g.b >= 0 and g.t <= SH, name .. " is off the screen at size " .. size)
             for piece, rect in pairs(rects) do
-                check(not overlap(g.box, rect), name .. " overlaps the " .. piece .. " at size " .. size)
+                -- Pocket Essentials 0.29.0: the game's Battle.net notification is a room only its
+                -- PE button keeps clear of; nothing else moves for it.
+                if piece ~= "Battle.net notification room" then
+                    check(not overlap(g.box, rect), name .. " overlaps the " .. piece .. " at size " .. size)
+                end
             end
         end
         check(got.Fight.l > got.Stop.r, "Fight is right of Stop")

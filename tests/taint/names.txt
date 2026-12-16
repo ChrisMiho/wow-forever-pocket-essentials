@@ -2088,6 +2088,8 @@ TintRegion	-
 Tiny	-
 TitleContainer	-
 TitleFor	-
+ToastRect	-
+ToastRectAt	-
 ToggleOption	-
 ToggleSettings	-
 ToggleStep	-
@@ -2123,6 +2125,7 @@ UISpecialFrames	-
 UI_BAG_SORTING_01	-
 Unchain	-
 Unconscious	-
+UnderRaid	-
 UndoCurrent	-
 Unfade	-
 UnfadeMain	-
@@ -2441,6 +2444,7 @@ closed	-
 cluster	-
 coinText	-
 color	-
+column	-
 combat	-
 combinedBags	-
 combo	-

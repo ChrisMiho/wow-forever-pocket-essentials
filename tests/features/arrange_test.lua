@@ -593,7 +593,11 @@ test("arrange plan: the overlap check finds nothing in the built-in arrangement 
             for hints = 0, 1 do
                 local names = {}
                 for _, o in ipairs(Plan.Overlaps(Plan.Rects({ panelSize = size, slim = slim, hints = hints, mapButtons = hints }))) do
-                    names[#names + 1] = o.a .. "|" .. o.b
+                    -- 0.29.0 (spec §8): the game's Battle.net notification is a room the window does
+                    -- not count; layout_test.lua's PE button tests check it.
+                    if o.a ~= "Battle.net notification room" and o.b ~= "Battle.net notification room" then
+                        names[#names + 1] = o.a .. "|" .. o.b
+                    end
                 end
                 -- 0.20.0: the built-in arrangement was made at 100%. At 110% and 120% its targeting
                 -- pictures meet the larger inner panels (the spec's "As built" names it).

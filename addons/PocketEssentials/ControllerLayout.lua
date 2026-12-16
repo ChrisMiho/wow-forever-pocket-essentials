@@ -1052,6 +1052,42 @@ end
 -- 6 over the higher of the pet frame's top and the round button's top, rounded up, so it rises
 -- with the frames (see Rising).
 local CHAT = { x = 17, w = 450, h = 170, over = 6 }
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md, §8): the game's Battle.net notification (a friend
+-- comes online, and so on), BNToastFrame (Blizzard_BNet/BNet.xml:3), kept clear by the PE button's
+-- default spot only (Plan.HubSpot); no other piece moves for it, and nothing of the game's is read
+-- for it at run time. It hangs over the chat:
+--   up      ChatAlertFrame's bottom left is 27 over the top left of the chat's button column
+--           (ChatFrame1ButtonFrame; Blizzard_ChatFrameBase/Shared/ChatAlertFrameMixin.lua:7, which
+--           sets 0, 27 over the XML's -1, 27 of Blizzard_ChatFrame/Mainline/FloatingChatFrameAlertFrame.xml:7)
+--   column  that column's left from the chat's left: it is 29 wide (FloatingChatFrame.xml:503-504),
+--           its top right 3 left of and 3 under the chat's background's top left
+--           (FloatingChatFrame.lua:1563), which is 2 left of and 3 over the chat's own
+--           (FloatingChatFrame.xml:6-8): 29 + 3 + 2 = 34 left, its top level with the chat's top.
+--           The Gamepad UI hides the column (FloatingChatFrame.lua:166-168) but it keeps its place.
+--   under   the alerts stack up from ChatAlertFrame, lowest number first, each on the top of the one
+--           before (Blizzard_FrameXML/Mainline/AlertFrames.lua:417-427, 441-459, 57-73). Under the
+--           notification (its number 1, Blizzard_BNet/Mainline/BNet.lua:32-35) stands the
+--           text-to-speech frame (number 0, Blizzard_ChatFrame/Shared/TextToSpeech.lua:13-16), 26 tall
+--           and shown (Shared/TextToSpeech.xml:3-4). The friends button (number 0 too, 32 tall) is
+--           shown only with mouse and keyboard (Blizzard_QuickJoin/QuickJoinToast.lua:93-100), so
+--           it is not counted.
+--   w, h    the template's size, 250 by 50 (Blizzard_SocialToast/SocialToast.xml:45)
+--   tallest a friend coming online shows three lines and is 63 tall (BNet.lua:216-236, 291-296)
+--   clear   the gap kept between the PE button and the notification's top
+--   gamepadChat  the game's Gamepad preset puts the chat at BOTTOMLEFT 55, 90, 120 tall
+--           (Blizzard_EditMode/Mainline/EditModePresetLayouts.lua:1406-1416): the plain default
+--           spot (Hub.lua, without the Screen layout) is checked against it.
+Plan.TOAST = { up = 27, w = 250, h = 50, column = 34, under = 26, tallest = 63, clear = 6,
+    gamepadChat = { x = 55, y = 90, h = 120 } }
+
+-- The notification's rectangle over a chat whose left edge is chatLeft (from the screen's left
+-- edge) and whose top is chatTop (up): { left, bottom, right, top } from the screen's bottom
+-- centre, as Plan.Rects gives rectangles. The part left of the screen's edge is cut off.
+function Plan.ToastRectAt(chatLeft, chatTop)
+    local T = Plan.TOAST
+    local left, bottom = chatLeft - T.column, chatTop + T.up + T.under
+    return { -SCREEN_W / 2 + math.max(left, 0), bottom, -SCREEN_W / 2 + left + T.w, bottom + T.tallest }
+end
 -- The buffs and debuffs, as one area: the game's default rows of 11 buffs and 8
 -- debuffs, each icon 30 by 40 (Blizzard_BuffFrame/BuffFrameTemplates.xml:5) with 10
 -- between (IconPadding 5, EditModeSettingDisplayInfo.lua:496-503;
@@ -1787,6 +1823,13 @@ local function Rising(v)
     return { hubY = hubY, chatY = chatY, tipX = tipX, tipY = tipY }
 end
 
+-- 0.29.0 (spec §8): the game's Battle.net notification over the chat at its spot in our layout
+-- (Rising; a chat moved in Arrange is not followed, as the chat's-top rule of Plan.HubSpot does
+-- not follow it either), for v as Plan.PanelSize takes it: Plan.ToastRectAt's rectangle.
+function Plan.ToastRect(v)
+    return Plan.ToastRectAt(CHAT.x, Rising(v).chatY + CHAT.h)
+end
+
 -- The PE button's default spot while the layout is placed: point, x, y on UIParent, in UI
 -- units, for the options (or a Spell panel size, or nil). 0.22.0 (row b22Timers): while the
 -- game's timers are placed, its own spot. 0.23.0 (spec item 4): under the game's input hints box
@@ -1798,27 +1841,42 @@ end
 -- bottom, or the hint box's when its setting puts it under them. Where the hint box's bottom and
 -- the chat's top leave no room for it (the game's timers placed: 56 at 100%, none at 120%), it
 -- stands beside the hint box instead, B25.raid.gap right of it, under the raid frames.
+-- 0.29.0 (spec §8): with the game's timers placed that spot is on the game's Battle.net
+-- notification (Plan.ToastRect, over the chat), so the button rises until its bottom is
+-- Plan.TOAST.clear over the notification's top: 537 up at Spell panels up to 100% (the medium
+-- button's bottom was 503). Where a rule that comes first leaves no room over the notification it
+-- keeps its spot of before: the Controls reminder On (the hint box at its tallest stays over the
+-- button, as 0.23.0 has it) and a raid (the raid frames' rule below). Without the timers placed
+-- the button stands under the chat, well clear of the notification.
 function Plan.HubSpot(opts, size)
     if type(size) ~= "number" or size <= 0 then size = HUB.size end
     local rise = Rising(opts)
     local x, y = HUB.x, rise.hubY
+    local clear -- the bottom 6 over the notification, while the button rises to it
     if Plan.TimersActive(opts) then
         local hub = Plan.CDM.hub
         x, y = hub.x, math.max(SCREEN_H - hub.top - size, rise.chatY + CHAT.h)
+        clear = Plan.ToastRect(opts)[4] + Plan.TOAST.clear
+        if y >= clear or Fill(opts).hints == 1 then clear = nil end
     end
-    if Plan.RaidShown(opts) then
+    local function UnderRaid(px, py)
+        if not Plan.RaidShown(opts) then return px, py end
         local Q = Plan.B25.raid
         local under = SCREEN_H - Q.top - Q.h - size -- under the raid frames
         local down = Plan.HintsDown(opts)
         local hintsUnder = SCREEN_H + HINTS.y - down - HINTS.h - size -- under the hint box
-        if down > 0 and y > hintsUnder and hintsUnder >= rise.chatY + CHAT.h then
-            y = hintsUnder
-        elseif down > 0 and y > hintsUnder then
-            x, y = HINTS.x + HINTS.w + Q.gap, math.min(y, under)
-        else
-            y = math.min(y, under)
+        if down > 0 and py > hintsUnder and hintsUnder >= rise.chatY + CHAT.h then
+            return px, hintsUnder
+        elseif down > 0 and py > hintsUnder then
+            return HINTS.x + HINTS.w + Q.gap, math.min(py, under)
         end
+        return px, math.min(py, under)
     end
+    if clear then
+        local rx, ry = UnderRaid(x, clear)
+        if ry >= clear then return "BOTTOMLEFT", rx, ry end
+    end
+    x, y = UnderRaid(x, y)
     return "BOTTOMLEFT", x, y
 end
 
@@ -1914,6 +1972,9 @@ function Plan.Rects(v)
     r["quest tracker"] = { tr - TRACKER.w, H + TRACKER.y - TRACKER.h, tr, H + TRACKER.y }
     local cl = -W / 2 + CHAT.x
     r.chat = { cl, rise.chatY, cl + CHAT.w, rise.chatY + CHAT.h }
+    -- 0.29.0 (spec §8): the game's Battle.net notification over the chat, kept clear by the PE
+    -- button's default only. A room: the Arrange window and the status line leave it out.
+    r["Battle.net notification room"] = Plan.ToastRect(v)
     r["buffs and debuffs"] = { W / 2 + AURAS.right - AURAS.w, H + AURAS.bottom, W / 2 + AURAS.right, H + AURAS.top }
     r["XP bars"] = { -596 / 2, H + XP_TOP_Y - 2 * XP_H, 596 / 2, H + XP_TOP_Y }
     local tipRight = W / 2 + rise.tipX

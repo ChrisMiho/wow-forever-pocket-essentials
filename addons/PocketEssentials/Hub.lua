@@ -36,6 +36,11 @@ local POSITIONS = {
     BOTTOMLEFT  = { point = "LEFT",  x = 1,  y = -0.20 },
     BOTTOMRIGHT = { point = "RIGHT", x = -1, y = -0.20 },
 }
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md, §8): LEFT, the default, is clear of the game's
+-- Battle.net notification with the chat where the game's Gamepad preset puts it (Plan.TOAST,
+-- ControllerLayout.lua: the notification 263 to 326 up, the button's bottom 345.6 up at the
+-- largest size, 19.6 over it), so it stays where it was and a saved move, counted from it, is
+-- unchanged. With the Screen layout placed the layout's spot (Plan.HubSpot) keeps clear of it.
 
 -- For the settings panel, in the order shown.
 Hub.POSITIONS = {
