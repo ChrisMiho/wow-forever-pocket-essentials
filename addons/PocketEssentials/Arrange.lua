@@ -386,6 +386,14 @@ Arrange["Step"] = function(_, key, dirX, dirY)
     local plan = Plan()
     local step = stepBig and STEP_BIG or STEP_SMALL
     local ox, oy = plan.Offset(view, key)
+    local savedX, savedY = ox, oy -- put back on a refusal
+    -- 0.29.0 (map size): a piece never moved stands where the map's size put it (Plan.SizeShift);
+    -- its first step starts from there (to the nearest whole unit, as every offset is), so it does
+    -- not jump back when it gets an offset.
+    if ox == 0 and oy == 0 and type(plan.SizeShift) == "function" then
+        local sx, sy = plan.SizeShift(view, key)
+        ox, oy = floor(sx + 0.5), floor(sy + 0.5)
+    end
     local nx, ny = ox + dirX * step, oy + dirY * step
     local before = plan.Rects(view)
     local snapped = false
@@ -411,7 +419,7 @@ Arrange["Step"] = function(_, key, dirX, dirY)
     local outAfter = Overflow(after, def) + (twin and Overflow(after, twin) or 0)
     -- Off the screen: not taken, unless it brings back a piece that was already partly off.
     if outAfter > TINY and outAfter >= outBefore - TINY then
-        Write(view, def, ox, oy)
+        Write(view, def, savedX, savedY)
         if twin then Write(view, twin, tx, ty) end
         return Refuse(key, "the edge of the screen")
     end

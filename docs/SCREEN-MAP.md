@@ -204,6 +204,40 @@ resizes the map from its look's own size (round 70%, square 100%); the map's swi
 round look's title strip stays at its fixed spot. With "Marks at 16" the shaman's totems are 24 and stand 2 above
 the pet row (no rectangle of their own).
 
+**The pieces beside the map follow its size** (0.29.0, spec §3; counts from the reload the Map size row
+asks for). The map grows up and sideways from a fixed bottom. Up to `Plan.CLEAN_MAX` (100%) the pieces
+beside it make room, 4 units clear of it (`Plan.MAP_CLEAR`). At every size from 50% to 100%, both looks,
+Spell panel sizes 100% to 120%, nothing overlaps the map, the targeting pictures, the wheel clusters, the
+swing timers or your cast bar, and no overlap is added anywhere (the older ones at Spell panel sizes 110%
+and 120%, such as the targeting pictures on the larger inner panels, are unchanged). Numbers from the
+screen's middle and up from the bottom; k is the size over 100.
+
+- **Targeting pictures** (`Plan.ShoulderEdge`): their inner edge is max(84, 99k + 8) for the round map
+  (4 past its right side, the nearer one: its centre is 4 right of the middle; the left side mirrors it)
+  and max(104, 99k + 5) for the square (4 past its edge box). Still 99 to 131 up, 36 by 32, and never past
+  the slim bars' inner edge (236).
+- **Wheel clusters** (`Plan.WheelLift`: both sub-menu buttons and their prompts, on the game's one bottom
+  anchor): they stay at 169 to 207 (buttons) and 146 to 170 up (prompts) until the map would touch one,
+  then rise together by the least whole number of units that keeps every part 4 clear of the round map's
+  circle or the square's edge box.
+
+| Map size | Round: picture edge | Round: wheels rise | Square: picture edge | Square: wheels rise |
+|---|---|---|---|---|
+| 50%, 60%, 70% | 84 | 0 | 104 | 0 |
+| 80% | 87.2 | 0 | 104 | 0 |
+| 90% | 97.1 | 0 | 104 | 0 |
+| 100% | 107 | 43 (buttons 212 to 250 up, prompts 189 to 213) | 104 | 0 |
+| above 100% | as at 100% | as at 100% | as at 100% | as at 100% |
+
+Above 100% nothing moves further: at 110% the square's edge box (109.9 either side) reaches the inner
+spell panels (103), which stay where they are. While the size is above 100% the Map size row shows
+"Above 100%, the map covers nearby pieces. Switch on Arrange it yourself to move them." A piece moved in
+Arrange (a saved offset in use) stays exactly where the player put it at every size; a piece never moved
+follows the map, and its first step in Arrange starts from where it stands. With Arrange it yourself Off,
+saved offsets count for nothing, as always, and the pieces follow the map. The overlap check
+(`Plan.Overlaps`, also Arrange's warning) takes the round map as the circle it is, so a piece in a corner
+of its box is no overlap.
+
 The game's four real action bars sit invisible under the inner spell panels (`Plan.RealBarRects`).
 
 **A1, the game's bars above the map** (0.24.0, row "The game's bars above the map", counts from the next

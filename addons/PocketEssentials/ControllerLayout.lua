@@ -702,8 +702,111 @@ function Plan.SlimLift(v)
     return need > 0 and need or 0
 end
 
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md, §3): the pieces beside the map make room for it
+-- as the Map size grows. The map grows up and sideways from a fixed bottom; the two targeting
+-- pictures slide outward and both wheel clusters rise, each by the least that keeps it
+-- Plan.MAP_CLEAR clear of the map. Only a piece with no saved offset in use moves (Arrange Off, or
+-- On and the piece never moved): a moved piece stays where the player put it (Plan.Moved).
+--   CLEAN_MAX     the highest Map size at which the built-in arrangement has no overlap
+--                 (Plan.Overlaps, the round map as its circle), both looks, Spell panel sizes 100 to
+--                 120, the swing timers and your cast bar counted. 100: at 110 the square's edge
+--                 box (109.9 either side) reaches the inner spell panels (103), which this does not
+--                 move. Above it nothing shifts further, and the Map size row says so.
+--   MAP_CLEAR     the gap kept between the map and a piece that makes room for it
+--   SHOULDER_STOP the slim bars' inner edge: a targeting picture never goes past it
+Plan.CLEAN_MAX = 100
+Plan.MAP_CLEAR = 4
+Plan.SHOULDER_STOP = 236
+
+-- The Map size row's help line, shown only above Plan.CLEAN_MAX.
+function Plan.MapSizeHelp()
+    return "Above " .. Plan.CLEAN_MAX .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
+end
+
+-- Whether piece `key` has a saved offset in use for v (as Plan.Offset takes it).
+function Plan.HasOffset(v, key)
+    local x, y = Plan.Offset(v, key)
+    return x ~= 0 or y ~= 0
+end
+
+-- The two wheel clusters' rectangles, with the bottom anchor wy above its built-in spot: each
+-- sub-menu button, 38 across (CIRCULAR_BUTTON_EXPANDED_SIZE,
+-- Blizzard_GamepadActionBars/ActionBarStyles.lua:20), and its prompt under it (PROMPT). A fresh table.
+function Plan.WheelParts(wy)
+    local out = {}
+    for _, side in ipairs({ -1, 1 }) do
+        local by, py = SPOTS.bottom.y - 50 + wy, PROMPT.y + wy
+        out[side < 0 and "LB+LT button" or "RB+RT button"] = { side * 138 - 38 / 2, by - 38 / 2, side * 138 + 38 / 2, by + 38 / 2 }
+        out[side < 0 and "LB+LT prompt" or "RB+RT prompt"] = { side * PROMPT.x - PROMPT.w / 2, py - PROMPT.h / 2,
+            side * PROMPT.x + PROMPT.w / 2, py + PROMPT.h / 2 }
+    end
+    return out
+end
+
+-- The map's box at the size the pieces make room for: the Map size, but never above Plan.CLEAN_MAX.
+function Plan.RoomBox(v)
+    return Plan.MapBox({ mapLook = Plan.MapLook(v), mapSize = math.min(Plan.MapSize(v), Plan.CLEAN_MAX) })
+end
+
+-- The targeting pictures' inner edge (the distance of the inner side from the centre line, the same
+-- on both sides) for v, and as a second value the edge before the map's size counts (84; the
+-- square's 104, Plan.MAP_SQUARE.shouldersOut). Round: max(84, 99k + 8), Plan.MAP_CLEAR past the
+-- map's right edge (4 + 99k: the round map's centre is 4 right of the screen's, so the right side is
+-- the nearer one and the left mirrors it). Square: max(104, 99k + 5), past its edge box (99k + 1).
+-- Never so far out that the picture (SHOULDER.w) passes Plan.SHOULDER_STOP. key (optional): that
+-- picture; with a saved offset in use its edge is the one before the map's size counts.
+function Plan.ShoulderEdge(v, key)
+    local look = Plan.MapLook(v)
+    local built = -(Plan.SHOULDERS.left[2] + Plan.Base("LB targeting picture")) + (look == 1 and Plan.MAP_SQUARE.shouldersOut or 0)
+    if key ~= nil and Plan.HasOffset(v, key) then return built, built end
+    local want = math.min(Plan.RoomBox(v)[3] + Plan.MAP_CLEAR, Plan.SHOULDER_STOP - SHOULDER.w)
+    return math.max(built, want), built
+end
+
+-- How far up both wheel clusters rise for v: 0 while no part of them reaches the map (the round
+-- map's circle, the square's edge box); else the least whole number of units that puts every part
+-- Plan.MAP_CLEAR clear of it. 0 with a saved offset in use for "spell wheels".
+function Plan.WheelLift(v)
+    if Plan.HasOffset(v, "spell wheels") then return 0 end
+    local _, lift = Plan.SizeShift(v, "spell wheels")
+    return lift
+end
+
+-- What the map's size adds to piece `key`'s spot when it has no saved offset in use: dx, dy
+-- (0, 0 for every piece but the two targeting pictures and the spell wheels). Plan.Moved adds it;
+-- Arrange.lua starts a first step from it, so a piece does not jump when it is first moved.
+function Plan.SizeShift(v, key)
+    if key == "LB targeting picture" or key == "RB targeting picture" then
+        local edge, built = Plan.ShoulderEdge(v)
+        local d = edge - built
+        return key == "LB targeting picture" and -d or d, 0
+    end
+    if key ~= "spell wheels" then return 0, 0 end
+    local box, clear = Plan.RoomBox(v), Plan.MAP_CLEAR
+    local round = Plan.MapLook(v) ~= 1
+    local cx, cy, radius = (box[1] + box[3]) / 2, (box[2] + box[4]) / 2, (box[3] - box[1]) / 2
+    local touch, lift = false, 0
+    for _, q in pairs(Plan.WheelParts(0)) do
+        local dx = math.max(q[1] - cx, 0, cx - q[3])
+        if round then
+            local dy = math.max(q[2] - cy, 0, cy - q[4])
+            if math.sqrt(dx * dx + dy * dy) < radius - 1e-9 then touch = true end
+            if dx < radius + clear then
+                lift = math.max(lift, cy + math.sqrt((radius + clear) ^ 2 - dx * dx) - q[2])
+            end
+        else
+            if math.min(q[3], box[3]) - math.max(q[1], box[1]) > 1e-9 and math.min(q[4], box[4]) - math.max(q[2], box[2]) > 1e-9 then
+                touch = true
+            end
+            if q[1] < box[3] + clear and q[3] > box[1] - clear then lift = math.max(lift, box[4] + clear - q[2]) end
+        end
+    end
+    return 0, touch and math.ceil(lift - 1e-9) or 0
+end
+
 -- How far a piece is from the spot worked out in this file: its built-in amount (always)
 -- plus its saved offset (v as Plan.Offset takes it). What the plan adds to a piece's spot.
+-- 0.29.0: with no saved offset in use, plus what the map's size adds (Plan.SizeShift).
 --
 -- 0.22.0 (spec item 10, large spell panels): with the row On, a diamond whose bottom
 -- would fall under 1 (the screen's bottom edge; the game keeps nothing lower) is raised by
@@ -716,6 +819,10 @@ Plan.Moved = function(v, key)
     local bx, by = Plan.Base(key)
     local x, y = Plan.Offset(v, key)
     if type(key) == "string" and key:find(" diamond$") then by = by + Plan.PanelLift(v) end
+    if x == 0 and y == 0 then
+        local sx, sy = Plan.SizeShift(v, key)
+        bx, by = bx + sx, by + sy
+    end
     return bx + x, by + y
 end
 
@@ -1547,7 +1654,8 @@ end
 -- 0.18.0: the two targeting pictures' spots with their offsets: { left = { point, x, y },
 -- right = { point, x, y } } on UIParent's bottom, a fresh table. Plan.SHOULDERS stays the
 -- built-in numbers. 0.19.0: with the square map each is 20 further out before its offset is
--- added (Plan.MAP_SQUARE.shouldersOut).
+-- added (Plan.MAP_SQUARE.shouldersOut). 0.29.0: a picture with no saved offset in use is further
+-- out still as the map grows (Plan.Moved adds Plan.SizeShift; its edge is Plan.ShoulderEdge).
 function Plan.Shoulders(v)
     local out = {}
     local further = Plan.MapLook(v) == 1 and Plan.MAP_SQUARE.shouldersOut or 0
@@ -1564,6 +1672,9 @@ end
 -- { { a =, b =, w =, h = }, ... }, a before b by name, the list in that order. Each sub-menu
 -- button and the prompt under it are one piece of the game's (the prompt 1 unit into the
 -- button, Blizzard_GamepadActionBars/MainActionBarFrame.xml:94-135) and are not a pair.
+-- 0.29.0 (spec §3): a rectangle listed in Plan.ROUND (the round map, as Plan.Rects gives it) is the
+-- circle inside it, so a piece in a corner of its box is no overlap; w and h stay the boxes'.
+Plan.ROUND = setmetatable({}, { __mode = "k" })
 function Plan.Overlaps(rects)
     local names, out = {}, {}
     for name in pairs(type(rects) == "table" and rects or {}) do names[#names + 1] = name end
@@ -1577,7 +1688,16 @@ function Plan.Overlaps(rects)
             if not one then
                 local w = math.min(a[3], b[3]) - math.max(a[1], b[1])
                 local h = math.min(a[4], b[4]) - math.max(a[2], b[2])
-                if w > 1e-9 and h > 1e-9 then out[#out + 1] = { a = names[i], b = names[j], w = w, h = h } end
+                local hit = w > 1e-9 and h > 1e-9
+                local round = Plan.ROUND[a] and a or (Plan.ROUND[b] and b or nil)
+                if hit and round then
+                    local other = round == a and b or a
+                    local cx, cy, radius = (round[1] + round[3]) / 2, (round[2] + round[4]) / 2, (round[3] - round[1]) / 2
+                    local dx = math.max(other[1] - cx, 0, cx - other[3])
+                    local dy = math.max(other[2] - cy, 0, cy - other[4])
+                    hit = math.sqrt(dx * dx + dy * dy) < radius - 1e-9
+                end
+                if hit then out[#out + 1] = { a = names[i], b = names[j], w = w, h = h } end
             end
         end
     end
@@ -1747,6 +1867,7 @@ function Plan.Rects(v)
         local roundCentre = m.y + MAP.frameUp + MAP.frame * m.size / 100 / 2
         local round = MAP.round * m.size / 100
         box("map", m.x + MAP.frameRight, roundCentre, round, round)
+        Plan.ROUND[r.map] = true -- 0.29.0: checked as the circle it is (Plan.Overlaps)
         local out = o.mapButtons == 1 and STRIP_OUT or { left = 0, right = 0 }
         r["title strip"] = { MAP.x + STRIP.x - STRIP.w / 2 - out.left, MAP.y + STRIP.up,
             MAP.x + STRIP.x + STRIP.w / 2 + out.right, MAP.y + STRIP.up + STRIP.h }
@@ -1769,13 +1890,9 @@ function Plan.Rects(v)
     r["target auras"] = { pictureLeft + a.startX, target[4], pictureLeft + a.startX + a.rowWidth, aurasTop }
     local castTop = target[2] + TARGET_CAST.y
     r["target cast bar"] = { target[1] + TARGET_CAST.x, castTop - TARGET_CAST.h, target[1] + TARGET_CAST.x + TARGET_CAST.w, castTop }
-    -- The sub-menu buttons, 38 across (CIRCULAR_BUTTON_EXPANDED_SIZE,
-    -- Blizzard_GamepadActionBars/ActionBarStyles.lua:20), and their prompts under them.
+    -- The sub-menu buttons and their prompts under them (Plan.WheelParts).
     local _, wheelY = Plan.Moved(v, "spell wheels") -- 0.18.0: both hang on the bottom anchor
-    for _, side in ipairs({ -1, 1 }) do
-        box(side < 0 and "LB+LT button" or "RB+RT button", side * 138, SPOTS.bottom.y - 50 + wheelY, 38, 38)
-        box(side < 0 and "LB+LT prompt" or "RB+RT prompt", side * PROMPT.x, PROMPT.y + wheelY, PROMPT.w, PROMPT.h)
-    end
+    for name, q in pairs(Plan.WheelParts(wheelY)) do r[name] = q end
     local shoulders = Plan.Shoulders(v)
     local sl, sr = shoulders.left, shoulders.right
     r["LB targeting picture"] = RectAt(sl[1], sl[2], sl[3], SHOULDER.w, SHOULDER.h)
@@ -3727,6 +3844,16 @@ local function PlaceNow()
     end
     PlaceExtras()
     if PE.debugOn then PE:Debug("ctrlLayout", "bars placed") end
+    if PE.debugOn and not Snap.mapRoomLogged then
+        -- 0.29.0 (spec §3): once a session, where the map's size put the pieces beside it.
+        Snap.mapRoomLogged = true
+        local view = Snap.View()
+        PE:Debug("ctrlLayout", "map size: " .. tostring(Plan.MapSize(view)) .. "% (clean up to " .. Plan.CLEAN_MAX
+            .. "%): targeting pictures' inner edge " .. tostring((Plan.ShoulderEdge(view))) .. ", wheels up "
+            .. tostring(Plan.WheelLift(view)) .. "; moved in Arrange: LB "
+            .. tostring(Plan.HasOffset(view, "LB targeting picture")) .. ", RB "
+            .. tostring(Plan.HasOffset(view, "RB targeting picture")) .. ", wheels " .. tostring(Plan.HasOffset(view, "spell wheels")))
+    end
     StartFace()
     -- Our pictures are off (FaceStatus says why): the game's bars show, at full size.
     if FaceStatus() then
@@ -5954,6 +6081,8 @@ do
     OPTIONS[#OPTIONS + 1] = { key = "mapSize", label = "Map size",
         number = { min = Plan.B25.map.min, max = Plan.B25.map.max, step = Plan.B25.map.step, suffix = "%",
             unit = "of normal", default = function(m) return Plan.MapSize(m.opts) or Plan.MapOf(m.opts).size end },
+        -- 0.29.0 (spec §3): only above the clean range, where the pieces beside the map stop making room.
+        help = function(m) return Plan.MapSize(m.opts) > Plan.CLEAN_MAX and Plan.MapSizeHelp() or nil end,
         OnChange = function()
             local o = mod.opts
             if type(o) ~= "table" then return end

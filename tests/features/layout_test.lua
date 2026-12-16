@@ -7687,10 +7687,11 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
             end
         end
     end
-    -- Task 8: the map's size at 50% and 200%, both looks. Against the same screen with the map at the
-    -- look's own size (the 0.24.0 map): at 50% nothing new overlaps at 100% and under; at 200% the map
-    -- grows into its neighbours, and every new overlap must be one Arrange reports.
-    for _, mapSize in ipairs({ 50, 200 }) do
+    -- Task 8: the map's size at 200%, both looks. Against the same screen with the map at the look's
+    -- own size (the 0.24.0 map): the map grows into its neighbours, and every new overlap must be one
+    -- Arrange reports. (0.29.0: 50% up to Plan.CLEAN_MAX is "map size: every step from 50% to
+    -- Plan.CLEAN_MAX has no overlap", against the frozen baseline.)
+    for _, mapSize in ipairs({ 200 }) do
         for _, size in ipairs(T23.SIZES) do
             for _, side in ipairs({ 0, 1 }) do
                 for _, look in ipairs({ 0, 1 }) do
@@ -7700,9 +7701,7 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
                         local on = Plan.Rects(o)
                         local off = Plan.Rects(TM.opts(size, side, { mapLook = look, group = group }))
                         for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
-                            if mapSize == 50 and size <= 100 then
-                                bad[#bad + 1] = what .. ": new overlap " .. pair
-                            elseif not M24.warned(pair) then
+                            if not M24.warned(pair) then
                                 bad[#bad + 1] = what .. ": " .. pair .. ", which Arrange does not warn about"
                             end
                         end
@@ -8484,13 +8483,14 @@ test("map size: 200% square, every reader of the map follows", function()
     c:assertClean()
 end)
 
-test("map size: above 100% Arrange reports what the map touches", function()
+-- 0.29.0: above Plan.CLEAN_MAX (the row's help line says so).
+test("map size: above Plan.CLEAN_MAX Arrange reports what the map touches", function()
     local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
     for _, look in ipairs({ 0, 1 }) do
-        local at100 = Plan.Rects({ mapLook = look, mapSize = 100 })
+        local atMax = Plan.Rects({ mapLook = look, mapSize = Plan.CLEAN_MAX })
         local at200 = Plan.Rects({ mapLook = look, mapSize = 200 })
         local was, now = {}, {}
-        for _, p in ipairs(Plan.Overlaps(at100)) do was[p.a .. " + " .. p.b] = true end
+        for _, p in ipairs(Plan.Overlaps(atMax)) do was[p.a .. " + " .. p.b] = true end
         for _, p in ipairs(Plan.Overlaps(at200)) do now[p.a .. " + " .. p.b] = p end
         local touched = {}
         for k, p in pairs(now) do
@@ -8563,6 +8563,255 @@ test("overlap baseline: at the map's own sizes no pair outside the frozen list",
     check(combos == 2 * 3 * 1152, "combinations: " .. combos)
     check(#bad == 0, table.concat(bad, "\n"))
     c:assertClean()
+end)
+
+-- 0.29.0 (spec §3): the pieces beside the map follow its size. The pieces this round owns: the map,
+-- the two targeting pictures, both wheel clusters (button and prompt), the swing timers over the map
+-- and your cast bar above them.
+MS.MINE = { map = true, ["LB targeting picture"] = true, ["RB targeting picture"] = true, ["LB+LT button"] = true,
+    ["LB+LT prompt"] = true, ["RB+RT button"] = true, ["RB+RT prompt"] = true, ["MainHand timer"] = true,
+    ["OffHand timer"] = true, ["Ranged timer"] = true, ["your cast bar"] = true }
+-- The round map as a circle, from the game's numbers (not the plan's): centre x 4, y 30 + 126.5k,
+-- radius 99k, k the size over 100.
+function MS.Circle(size)
+    local k = size / 100
+    return 4, 30 + 126.5 * k, 99 * k
+end
+-- How far rectangle q is from the point x, y (0 inside).
+function MS.Distance(q, x, y)
+    local dx = math.max(q[1] - x, 0, x - q[3])
+    local dy = math.max(q[2] - y, 0, y - q[4])
+    return math.sqrt(dx * dx + dy * dy)
+end
+-- The opts of the size checks: Arrange On with the offsets given (charOffsets, the live pieces').
+function MS.Opts(look, size, charOffsets, arrange)
+    return { mapLook = look, mapSize = size, panelSize = 100, slim = 1, arrange = arrange or 1, offsets = {},
+        charOffsets = charOffsets or {} }
+end
+
+test("map size: every step from 50% to Plan.CLEAN_MAX has no overlap, round and square, Spell panels 100 to 120", function()
+    local Plan, c, PE = plan()
+    check(type(Plan.CLEAN_MAX) == "number", "no Plan.CLEAN_MAX")
+    local bad, combos = {}, 0
+    for size = 50, Plan.CLEAN_MAX, 10 do
+        local cx, cy, radius = MS.Circle(size)
+        for _, look in ipairs({ 0, 1 }) do
+            for _, panel in ipairs(MS.PANELS) do
+                MS.Each(PE, look, panel, size, function(o, what)
+                    combos = combos + 1
+                    -- No pair outside the baseline, and none with the map: Plan.Overlaps with the true circle.
+                    for _, key in ipairs(MS.NewPairs(Plan, o)) do bad[#bad + 1] = what .. ": " .. key end
+                    local r = Plan.Rects(o)
+                    for _, ov in ipairs(Plan.Overlaps(r)) do
+                        local mine = MS.MINE[ov.a] or MS.MINE[ov.b]
+                        local diamond = ov.b:find(" diamond$") and ov.a:find(" targeting picture$")
+                        if mine and not (diamond and panel > 100) then bad[#bad + 1] = what .. ": " .. ov.a .. "|" .. ov.b end
+                    end
+                    -- The round map checked here as the circle it is, every rectangle clear of it.
+                    if look == 0 then
+                        for name, q in pairs(r) do
+                            if name ~= "map" and MS.Distance(q, cx, cy) < radius - 1e-9 then
+                                bad[#bad + 1] = what .. ": " .. name .. " inside the round map"
+                            end
+                        end
+                    end
+                    for name in pairs(MS.MINE) do
+                        if r[name] and not M24.inside(Plan, r[name]) then bad[#bad + 1] = what .. ": " .. name .. " is off the screen" end
+                    end
+                end)
+                if #bad > 20 then break end
+            end
+        end
+    end
+    check(#bad == 0, table.concat(bad, "\n", 1, math.min(#bad, 40)))
+    check(combos >= 6 * 2 * 3 * 1152, "combinations: " .. combos)
+    c:assertClean()
+end)
+
+test("map size: Plan.CLEAN_MAX is at least 100 and the highest clean size", function()
+    local Plan, c, PE = plan()
+    check(type(Plan.CLEAN_MAX) == "number", "no Plan.CLEAN_MAX")
+    check(Plan.CLEAN_MAX >= 100 and Plan.CLEAN_MAX <= Plan.B25.map.max, "Plan.CLEAN_MAX " .. tostring(Plan.CLEAN_MAX))
+    eq((Plan.CLEAN_MAX - Plan.B25.map.min) % Plan.B25.map.step, 0, "a step of the row")
+    -- One step higher, the built-in arrangement has an overlap at one look at least.
+    local next = Plan.CLEAN_MAX + Plan.B25.map.step
+    if next <= Plan.B25.map.max then
+        local any = false
+        for _, look in ipairs({ 0, 1 }) do
+            if #MS.NewPairs(Plan, { mapLook = look, mapSize = next, panelSize = 100, slim = 1, arrange = 0 }) > 0 then any = true end
+        end
+        check(any, next .. "% is clean too: raise Plan.CLEAN_MAX")
+    end
+    c:assertClean()
+end)
+
+test("map size: the targeting pictures' inner edge follows the map", function()
+    local Plan, c, PE = plan()
+    check(type(Plan.ShoulderEdge) == "function", "no Plan.ShoulderEdge")
+    -- Round: max(84, 99k + 8), mirrored from the map's wider right side (its centre is 4 right).
+    for _, case in ipairs({ { 50, 84 }, { 70, 84 }, { 80, 87.2 }, { 90, 97.1 }, { 100, 107 } }) do
+        near(Plan.ShoulderEdge({ mapLook = 0, mapSize = case[1] }), case[2], "round " .. case[1])
+    end
+    -- Square: max(104, 99k + 5), today's 104 at 100%.
+    for _, size in ipairs({ 50, 70, 100 }) do near(Plan.ShoulderEdge({ mapLook = 1, mapSize = size }), 104, "square " .. size) end
+    -- The pictures stand there, 36 by 32, 99 to 131 up, mirrored.
+    for _, case in ipairs({ { 0, 70 }, { 0, 90 }, { 0, 100 }, { 1, 100 } }) do
+        local o = { mapLook = case[1], mapSize = case[2], arrange = 0 }
+        local edge, r = Plan.ShoulderEdge(o), Plan.Rects(o)
+        local what = "look " .. case[1] .. " " .. case[2] .. "%"
+        B25.nearRect(r["LB targeting picture"], { -edge - 36, 99, -edge, 131 }, what .. " LB")
+        B25.nearRect(r["RB targeting picture"], { edge, 99, edge + 36, 131 }, what .. " RB")
+    end
+    -- The owner's map (round, 90%): the picture 4 clear of the map's right edge (4 + 89.1).
+    near(Plan.ShoulderEdge({ mapLook = 0, mapSize = 90 }) - (4 + 89.1), 4, "4 clear at 90%")
+    c:assertClean()
+end)
+
+test("map size: the wheel clusters rise only where the map would touch them, and clear it by 4", function()
+    local Plan, c, PE = plan()
+    check(type(Plan.WheelLift) == "function", "no Plan.WheelLift")
+    local base = Plan.Rects({ mapLook = 0, mapSize = 70, arrange = 0 })
+    eq(base["RB+RT prompt"], { 102, 146, 174, 170 }, "the game's spot at 70%")
+    for size = 50, Plan.CLEAN_MAX, 10 do
+        for _, look in ipairs({ 0, 1 }) do
+            local o = { mapLook = look, mapSize = size, arrange = 0 }
+            local lift, r = Plan.WheelLift(o), Plan.Rects(o)
+            local what = "look " .. look .. " " .. size .. "%"
+            check(lift >= 0, what .. ": a lift down")
+            for _, name in ipairs({ "LB+LT button", "LB+LT prompt", "RB+RT button", "RB+RT prompt" }) do
+                local q, b = r[name], base[name]
+                B25.nearRect(q, { b[1], b[2] + lift, b[3], b[4] + lift }, what .. " " .. name)
+            end
+            if lift > 0 then
+                -- Lifted: every part 4 clear of the map (the circle; the square's box) and no lower than needed.
+                local gap = math.huge
+                for _, name in ipairs({ "LB+LT button", "LB+LT prompt", "RB+RT button", "RB+RT prompt" }) do
+                    local q = r[name]
+                    if look == 0 then
+                        local cx, cy, radius = MS.Circle(size)
+                        gap = math.min(gap, MS.Distance(q, cx, cy) - radius)
+                    else
+                        local m = r.map
+                        gap = math.min(gap, math.max(m[1] - q[3], q[1] - m[3], m[2] - q[4], q[2] - m[4]))
+                    end
+                end
+                check(gap >= 4 - 1e-9 and gap < 5, what .. ": " .. gap .. " clear of the map")
+            end
+        end
+    end
+    eq(Plan.WheelLift({ mapLook = 0, mapSize = 90 }), 0, "the owner's 90%: the wheels stay")
+    eq(Plan.WheelLift({ mapLook = 1, mapSize = 100 }), 0, "the square's own size: the wheels stay")
+    check(Plan.WheelLift({ mapLook = 0, mapSize = 100 }) > 0, "round 100%: the right prompt reaches the map")
+    c:assertClean()
+end)
+
+test("map size: above Plan.CLEAN_MAX nothing shifts further, and the row says why", function()
+    local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
+    local row = optRow(PE, "mapSize")
+    check(type(row.help) == "function", "the Map size row has no help line that follows the size")
+    local N = Plan.CLEAN_MAX
+    for _, look in ipairs({ 0, 1 }) do
+        local edge, lift = Plan.ShoulderEdge({ mapLook = look, mapSize = N }), Plan.WheelLift({ mapLook = look, mapSize = N })
+        for size = N + 10, 200, 10 do
+            local o = { mapLook = look, mapSize = size, arrange = 0 }
+            eq(Plan.ShoulderEdge(o), edge, "look " .. look .. " " .. size .. "%: edge")
+            eq(Plan.WheelLift(o), lift, "look " .. look .. " " .. size .. "%: lift")
+        end
+    end
+    local text = "Above " .. N .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
+    for size = 50, 200, 10 do
+        mod.opts.mapSize = size
+        eq(row.help(mod), size > N and text or nil, size .. "%")
+    end
+    mod.opts.mapSize = nil
+    eq(row.help(mod), nil, "the look's own size")
+    c:assertClean()
+end)
+
+test("map size: a targeting picture moved in Arrange stays where the player put it", function()
+    local Plan, c, PE = plan()
+    for _, look in ipairs({ 0, 1 }) do
+        local edge0 = look == 1 and 104 or 84 -- before this round, at every size
+        local moved = { ["LB targeting picture"] = { x = -10, y = 4 } }
+        local want = { -edge0 - 10 - 36, 99 + 4, -edge0 - 10, 131 + 4 }
+        for size = 50, 200, 10 do
+            local r = Plan.Rects(MS.Opts(look, size, moved))
+            B25.nearRect(r["LB targeting picture"], want, "look " .. look .. " " .. size .. "%: the moved picture")
+            -- Its twin, set free and never moved, follows the map.
+            B25.nearRect(r["RB targeting picture"], { Plan.ShoulderEdge(MS.Opts(look, size)), 99,
+                Plan.ShoulderEdge(MS.Opts(look, size)) + 36, 131 }, "look " .. look .. " " .. size .. "%: the twin")
+        end
+        near(Plan.ShoulderEdge(MS.Opts(look, 100, moved), "LB targeting picture"), edge0, "the edge of a moved picture")
+    end
+    c:assertClean()
+end)
+
+test("map size: the wheels moved in Arrange stay where the player put them", function()
+    local Plan, c, PE = plan()
+    local moved = { ["spell wheels"] = { x = 0, y = 6 } }
+    for _, look in ipairs({ 0, 1 }) do
+        for size = 50, 200, 10 do
+            local o = MS.Opts(look, size, moved)
+            eq(Plan.WheelLift(o), 0, "look " .. look .. " " .. size .. "%: no lift")
+            local r = Plan.Rects(o)
+            eq(r["RB+RT prompt"], { 102, 152, 174, 176 }, "look " .. look .. " " .. size .. "%: prompt")
+            eq(r["LB+LT button"], { -157, 175, -119, 213 }, "look " .. look .. " " .. size .. "%: button")
+            eq(Plan.Wheels(o)[2].y, 194, "the wheel")
+            eq(Plan.BarSpots(o).bottom.y, 244, "the bottom anchor")
+        end
+    end
+    c:assertClean()
+end)
+
+test("map size: with Arrange Off the saved offsets count for nothing and the pieces follow the map", function()
+    local Plan, c, PE = plan()
+    local saved = { ["LB targeting picture"] = { x = -10, y = 4 }, ["RB targeting picture"] = { x = 10, y = 4 },
+        ["spell wheels"] = { x = 0, y = 6 } }
+    for _, look in ipairs({ 0, 1 }) do
+        for size = 50, 200, 10 do
+            local off = MS.Opts(look, size, saved, 0)
+            local fresh = MS.Opts(look, size, {}, 1)
+            local what = "look " .. look .. " " .. size .. "%"
+            eq(Plan.Rects(off), Plan.Rects(fresh), what)
+            near(Plan.ShoulderEdge(off, "LB targeting picture"), Plan.ShoulderEdge(fresh), what .. ": edge")
+            eq(Plan.WheelLift(off), Plan.WheelLift(fresh), what .. ": lift")
+        end
+    end
+    near(Plan.Rects(MS.Opts(0, 100, saved, 0))["RB targeting picture"][1], 107, "round 100%: shifted")
+    c:assertClean()
+end)
+
+test("map size: a change in a fight waits, and the next login places the pieces for the new size", function()
+    local c, PE, mod, Plan = B25.mapClient({ b25Map = 1 })
+    local function saves() return #c:callsTo("C_EditMode.SaveLayouts") end
+    local lb = extras(c)
+    local before, points = saves(), pointsOf(c, lb)
+    eq({ points[1][1], points[1][4], points[1][5] }, { "BOTTOMRIGHT", -84, 99 }, "70%: today's spot")
+    c:enterCombat()
+    choose(c, PE, "mapSize", 100)
+    eq(saves() - before, 0, "written in a fight")
+    eq(pointsOf(c, lb), points, "a targeting picture moved in a fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(saves() - before, 1, "written once the fight is over")
+    eq(B25.mapSizeWritten(c), 5, "100%")
+    -- Counts from the reload: the next login places the pictures and the wheels for 100%.
+    local c2, PE2 = OL.relogin(c)
+    c2:advance(0.1)
+    local Plan2 = PE2.LayoutPlan
+    local p2 = pointsOf(c2, (extras(c2)))
+    eq(p2[1][1], "BOTTOMRIGHT")
+    near(p2[1][4], -107, "100%: the LB picture's inner edge")
+    eq(p2[1][5], 99)
+    check(Plan2.WheelLift(PE2:GetModule("ctrlLayout"):View()) > 0, "no lift at 100%")
+    local said = 0
+    for _, t in ipairs(logTexts(c2, "ctrlLayout")) do
+        if t == "map size: 100% (clean up to 100%): targeting pictures' inner edge 107, wheels up 43; moved in Arrange: LB false, RB false, wheels false" then
+            said = said + 1
+        end
+    end
+    eq(said, 1, "the log says where the pieces went, once: " .. T.show(logTexts(c2, "ctrlLayout")))
+    c2:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

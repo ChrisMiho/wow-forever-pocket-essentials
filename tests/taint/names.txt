@@ -493,6 +493,7 @@ Bye	-
 C28Row	-
 CANT_TELL	-
 CDM	-
+CLEAN_MAX	-
 CVarOn	-
 Call	-
 CanAddress	-
@@ -940,6 +941,7 @@ HappyTitle	-
 Has	-
 HasAtlas	-
 HasLegacy	-
+HasOffset	-
 HasOldEntry	-
 HasPlaces	-
 HealthOf	-
@@ -1143,6 +1145,7 @@ LowRowOn	-
 LowTint	-
 LowerMapFrame	-
 MANA	-
+MAP_CLEAR	-
 MARKS	-
 MESSAGE_MAX	-
 MainButton	-
@@ -1170,6 +1173,7 @@ MapParts	-
 MapPortrait	-
 MapScale	-
 MapSize	-
+MapSizeHelp	-
 Mark	-
 MarkAll	-
 MarkFrame	-
@@ -1706,6 +1710,7 @@ RimPieces	-
 Rising	-
 Risky	-
 RiskyOn	-
+RoomBox	-
 Round	-
 Round3	-
 RoundButton	-
@@ -1862,6 +1867,7 @@ Shot	-
 ShotsNote	-
 ShouldExpand	-
 ShouldUnitIdentityBeSecret	-
+ShoulderEdge	-
 Shoulders	-
 ShowBar	-
 ShowBig	-
@@ -1895,6 +1901,7 @@ Situation	-
 SituationCount	-
 SizeAndPlace	-
 SizeRow	-
+SizeShift	-
 SizeStep	-
 Skip	-
 SlashCommand	-
@@ -2204,6 +2211,8 @@ WatchText	-
 Watched	-
 Welcome	-
 WheelClock	-
+WheelLift	-
+WheelParts	-
 WheelText	-
 WheelsLog	-
 Where	-

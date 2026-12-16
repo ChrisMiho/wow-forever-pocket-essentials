@@ -422,7 +422,8 @@ end
 -- is not on (it must not need the feature). A row with `guide = false` is
 -- drawn in the settings only: the setup guide leaves it out. Rows show in
 -- list order. Each row is a table of one of these kinds; any of them may
--- have help = "text", a grey line under the row name, and experimental =
+-- have help = "text", a grey line under the row name (0.29.0: or a
+-- function(mod) -> text or nil, for a line shown only at times), and experimental =
 -- true, the orange word at the start of that line (0.28.0):
 --   choices: { key, label, choices = { { value, label }, ... }, OnChange }
 --            a segmented choice; the tapped part is saved as mod.opts[key].
@@ -462,7 +463,13 @@ end
 -- Returns the new y (one gap below the last row).
 function Drawer:OptionRow(mod, opt, x, y, innerWidth)
     local refresh = self.refresh
-    local help = type(opt.help) == "string" and opt.help or nil
+    -- 0.29.0: help may also be a function(mod) -> text or nil, for a line that shows only at times.
+    local help = opt.help
+    if type(help) == "function" then
+        local ok, got = PE:Safe(mod.key, help, mod)
+        help = ok and got or nil
+    end
+    help = type(help) == "string" and help or nil
     -- 0.28.0 (spec §8, "Experimental tag"): a row with experimental = true starts its grey help
     -- line with the orange word the cards use; a row with no help line gets the word alone.
     if opt.experimental == true then

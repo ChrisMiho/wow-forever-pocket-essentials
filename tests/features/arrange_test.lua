@@ -610,6 +610,14 @@ test("arrange plan: the overlap check names a pair that overlaps", function()
     eq(Plan.Overlaps({ b = { 0, 0, 10, 10 }, a = { 6, 7, 20, 30 }, c = { 100, 100, 110, 110 } }), { { a = "a", b = "b", w = 4, h = 3 } })
     eq(Plan.Overlaps({ ["LB+LT button"] = { 0, 0, 10, 10 }, ["LB+LT prompt"] = { 0, 9, 10, 20 } }), {}, "the game's button and its prompt")
     eq(Plan.Overlaps(nil), {})
+    -- 0.29.0: the round map is the circle in its box: a piece in a corner of the box is no overlap,
+    -- one that reaches the circle is (w and h are the boxes').
+    local r = Plan.Rects({ mapLook = 0, mapSize = 100 })
+    local m = r.map -- centre 4, 156.5; radius 99
+    eq(Plan.Overlaps({ map = m, corner = { m[3] - 10, m[4] - 10, m[3] + 5, m[4] + 5 } }), {}, "the box's corner")
+    eq(Plan.Overlaps({ map = m, rim = { 100, 150, 120, 160 } }), { { a = "map", b = "rim", w = m[3] - 100, h = 10 } }, "the circle's edge")
+    eq(Plan.Overlaps({ map = { m[1], m[2], m[3], m[4] }, corner = { m[3] - 10, m[4] - 10, m[3] + 5, m[4] + 5 } }),
+        { { a = "corner", b = "map", w = 10, h = 10 } }, "a copy of the box is a box")
     -- The chat moved down: with Slim bars Off onto the round button and the pet frame; with them On
     -- (today's default) onto the pet's boxes and the game's timers. Only the pairs the move made
     -- (none are there before the move; the set taken first keeps the test to the move's own pairs).
@@ -1038,6 +1046,35 @@ test("arrange live: a step moves the piece at once, with no layout write and no 
     eq(saves(c), writes, "the Edit Mode layout was written for a live piece")
     eq(reloadReason(PE), nil)
     eq(A:Waiting(), {})
+    c:assertClean()
+end)
+
+-- 0.29.0 (spec §3, map size): with the map at 100% the targeting pictures stand 23 further out
+-- (inner edge 107) and the wheels 43 higher. The first step starts from there: no jump back.
+test("arrange map size: the first step of a piece the map's size moved starts where it stands", function()
+    local c, PE, A = client({ more = { mapSize = 100 } })
+    local _, pu = barFrames(c)
+    local function off(key) return { PE.LayoutPlan.Offset(nil, key) } end
+    local p = c._state(pu.RightShoulderBackground).points[1]
+    eq({ p.point, p.x, p.y }, { "BOTTOMLEFT", 107, 99 }, "never moved: where the map's size puts it")
+    eq(A:Step("RB targeting picture", 1, 0), true)
+    eq(off("RB targeting picture"), { 25, 0 }, "the shift and the step")
+    eq(off("LB targeting picture"), { -25, 0 }, "the mirrored twin")
+    p = c._state(pu.RightShoulderBackground).points[1]
+    eq({ p.point, p.x, p.y }, { "BOTTOMLEFT", 109, 99 }, "2 further out, no jump")
+    p = c._state(pu.LeftShoulderBackground).points[1]
+    eq({ p.point, p.x, p.y }, { "BOTTOMRIGHT", -109, 99 })
+    -- The wheels: up and down only, from their lifted spot.
+    local Plan, view = PE.LayoutPlan, PE:GetModule("ctrlLayout"):View()
+    eq(Plan.WheelLift(view), 43, "never moved: lifted")
+    eq(Plan.BarSpots(view).bottom.y, 238 + 43)
+    eq(A:Step("spell wheels", 0, 1), true)
+    eq(off("spell wheels"), { 0, 45 }, "the lift and the step")
+    eq(Plan.WheelLift(view), 0, "moved: the map's size adds nothing")
+    eq(Plan.BarSpots(view).bottom.y, 238 + 45, "2 higher, no jump")
+    -- Reset: back to where the map's size puts it.
+    eq(A:Reset("spell wheels"), true)
+    eq(Plan.BarSpots(view).bottom.y, 238 + 43)
     c:assertClean()
 end)
 
