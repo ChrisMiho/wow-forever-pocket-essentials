@@ -290,6 +290,23 @@ test("tabs: a feature tab's dot is green while any of its helpers is on, grey ot
     eq(tabButton(c, "bags").peDotOn, true)
 end)
 
+-- 0.29.0: the Chat card has no switch, so its tab's dot follows the Chat background row.
+test("tabs: the Chat tab's dot is green while Chat background is not Off", function()
+    local c, PE = T.new({})
+    openSettings(c, PE)
+    eq(tabButton(c, "chat").peDotOn, false)
+    local row
+    for _, opt in ipairs(PE.modules.chatLook.options) do if opt.c28 == "chatDark" then row = opt end end
+    row.set(PE.modules.chatLook, 40)
+    c:advance(0.2)
+    openSettings(c, PE, "chat")
+    eq(tabButton(c, "chat").peDotOn, true)
+    row.set(PE.modules.chatLook, 0)
+    openSettings(c, PE, "chat")
+    eq(tabButton(c, "chat").peDotOn, false)
+    c:assertClean("chat tab dot")
+end)
+
 test("tabs: the Help tab has a red badge with the count only while there are errors", function()
     local c, PE = T.new({})
     openSettings(c, PE)

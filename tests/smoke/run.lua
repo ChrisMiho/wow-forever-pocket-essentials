@@ -549,25 +549,20 @@ local CHAT_BOX_EVENTS = { "ChatFrame.OnEditBoxShow", "ChatFrame.OnEditBoxHide", 
     "ChatFrame.OnEditBoxFocusLost", "ChatFrame.OnEditBoxPreSendText" }
 local CHAT_DARK = 40
 
--- Steps the Chat card's "Chat background" row to want ("40%" or "Off"), as taps on it would.
-local function darkTo(PE, want)
+-- Picks a strength (0, 25, 40 or 60) on the Chat card's "Chat background" row, as a tap on it would.
+local function darkTo(PE, percent)
     local look = PE:GetModule("chatLook")
     local row
     for _, opt in ipairs(look.options) do if opt.c28 == "chatDark" then row = opt end end
     check(row, "no Chat background row on the Chat card")
-    for _ = 1, 40 do
-        local box = row.stepper(look)
-        if box.text == want then return end
-        local now, goal = tonumber((box.text or ""):match("%d+")), tonumber(want:match("%d+"))
-        if goal and (now == nil or now < goal) then box.up() else box.down() end
-    end
-    error("the chat background did not reach " .. want)
+    row.set(look, percent)
+    check(row.get(look) == percent, "the chat background did not reach " .. percent)
 end
 
 local function rows28On(PE)
     local chatOpts = PE:GetModule("chat").opts
     for _, key in ipairs(CHAT_ROWS_28) do chatOpts[key] = 1 end
-    darkTo(PE, CHAT_DARK .. "%")
+    darkTo(PE, CHAT_DARK)
     local layoutOpts = PE.db.options.ctrlLayout
     for _, key in ipairs(LAYOUT_ROWS_28) do layoutOpts[key] = 1 end
 end
@@ -750,6 +745,8 @@ local function everythingOn(c, PE, hasQDB, gamepad)
         c:advance(0.2)
         for _, page in ipairs(PAGES) do presses = presses + pressAll(c, PE, page, skip) end
     end
+    -- The walk presses every strength of Chat background and ends on the last (Dark): back to ours.
+    darkTo(PE, CHAT_DARK)
     -- "I play with" ends on Controller (its parts are pressed left to right), which leaves
     -- touch off; put it back so the pages after this are drawn with the scroll bar again.
     PE:SetUISetting("touch", true)
@@ -1077,7 +1074,7 @@ scenarios[#scenarios + 1] = { name = "4 everything off again", needsQDB = true, 
     check(chatBoxCallbacks(c) == 0, "with everything off, " .. chatBoxCallbacks(c) .. " chat box callbacks of ours are held")
     check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - CHAT_DARK / 100) < 0.001,
         "the Quick Menu Off changed the chat background: " .. tostring(c.chatAlphas[1]))
-    darkTo(PE, "Off")
+    darkTo(PE, 0)
     check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - 0.25) < 0.001,
         "with Chat background Off, the first chat window was not put back to 25%: " .. tostring(c.chatAlphas[1]))
     local updates = c.stats.addonOnUpdate
@@ -1448,7 +1445,7 @@ scenarios[#scenarios + 1] = { name = "9 every 0.28.0 switch and row On, then all
     -- layout's three rows (as their rows' OnChange does: ControllerLayout.lua OPTIONS).
     for _, key in ipairs(MODULES_28) do PE:SetModuleEnabled(key, false) end
     PE:SetModuleEnabled("chat", false)
-    darkTo(PE, "Off")
+    darkTo(PE, 0)
     local layoutOpts = PE.db.options.ctrlLayout
     for _, key in ipairs(LAYOUT_ROWS_28) do layoutOpts[key] = 0 end
     PE.SlimMarks["GameDebuffs"]()

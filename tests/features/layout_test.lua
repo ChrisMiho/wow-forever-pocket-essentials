@@ -3666,24 +3666,23 @@ test("0.28.0: Chat background On keeps the chat's box shown under the layout; Of
     local chat = PE.modules.chatLook -- 0.29.0: the row is on the Chat card
     local row
     for _, opt in ipairs(chat.options) do if opt.c28 == "chatDark" then row = opt end end
-    row.stepper(chat).up()
+    row.set(chat, 40)
     c:advance(0.1)
     eq(bg:IsShown(), true, "the box stays hidden with Chat background On")
     eq(top:IsShown(), true)
     eq(bg:GetAlpha(), 0.25, "a texture alpha was set live")
-    eq(c.chatAlphas[1], 0.35)
+    eq(c.chatAlphas[1], 0.4)
     -- Placed again (a later sync) while On: still shown.
     switchOff(c, PE)
     switchOn(c, PE)
     eq(bg:IsShown(), true, "placed again with Chat background On, the box was hidden")
-    -- Off: hidden again by the layout (35% down to 0%, then once more).
-    for _ = 1, 7 do row.stepper(chat).down() end
-    row.stepper(chat).down()
-    eq(row.stepper(chat).text, "Off")
+    -- Off: hidden again by the layout.
+    row.set(chat, 0)
+    eq(row.get(chat), 0)
     c:advance(0.1)
     eq(bg:IsShown(), false, "the box shows after Chat background Off")
     -- On, then the Quick Menu Off: 0.29.0 (spec §1), the row does not depend on it, the box stays.
-    row.stepper(chat).up()
+    row.set(chat, 40)
     c:advance(0.1)
     eq(bg:IsShown(), true)
     PE:SetModuleEnabled("chat", false)
@@ -3705,7 +3704,7 @@ test("0.28.0: Chat background changed in a fight shows or hides the box only aft
     local row
     for _, opt in ipairs(chat.options) do if opt.c28 == "chatDark" then row = opt end end
     c:enterCombat()
-    row.stepper(chat).up()
+    row.set(chat, 25)
     eq(c.env.ChatFrame1Background:IsShown(), false, "the box came back in the fight")
     c:leaveCombat()
     c:advance(0.1)

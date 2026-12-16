@@ -344,7 +344,7 @@ end
 
 -- A choices row can be drawn: a list of choices and where to save them.
 local function IsChoiceRow(opt)
-    return type(opt.choices) == "table"
+    return (type(opt.choices) == "table" or type(opt.choices) == "function")
         and (opt.key ~= nil or (type(opt.get) == "function" and type(opt.set) == "function"))
 end
 
@@ -428,7 +428,8 @@ end
 --            a segmented choice; the tapped part is saved as mod.opts[key].
 --            Instead of key, a row may have get = function(mod) -> value and
 --            set = function(mod, value), when one choice stands for more
---            than one saved value. `toggle` (from older versions) changes
+--            than one saved value. `choices` may be a function(mod) -> the list
+--            (a choice that exists only at times, such as "Custom (50%)"). `toggle` (from older versions) changes
 --            nothing in how it is drawn.
 --   action:  { label, button = "text" or function(mod) -> text, action = function(mod), page }
 --            a button reading `button` ("Open" when missing) that runs the
@@ -475,7 +476,12 @@ function Drawer:OptionRow(mod, opt, x, y, innerWidth)
     elseif IsChoiceRow(opt) then
         local current = CurrentChoice(mod, opt)
         local items = {}
-        for _, choice in ipairs(opt.choices) do
+        local choices = opt.choices
+        if type(choices) == "function" then
+            local ok, list = PE:Safe(mod.key, choices, mod)
+            choices = ok and type(list) == "table" and list or {}
+        end
+        for _, choice in ipairs(choices) do
             if type(choice) == "table" then
                 local value = choice.value
                 items[#items + 1] = {
@@ -1303,6 +1309,12 @@ end
 local function TabIsOn(t)
     for _, key in ipairs(t.features or {}) do
         if PE:IsModuleEnabled(key) then return true end
+        -- A module with no switch may say for itself (0.29.0: the Chat tab's background row).
+        local mod = PE.modules[key]
+        if mod and type(mod.dotOn) == "function" then
+            local ok, on = PE:Safe(key, mod.dotOn, mod)
+            if ok and on == true then return true end
+        end
     end
     for _, key in ipairs(t.tweaks or {}) do
         if PE:IsModuleEnabled(key) then return true end

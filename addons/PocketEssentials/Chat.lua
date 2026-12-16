@@ -2226,13 +2226,17 @@ end
 -- is not called and nothing is written on a game frame (frame.oldAlpha: the 0.16.2 lesson).
 -- While the row is On, the Screen layout leaves the chat's box shown (PE.Chat.BoxShown,
 -- ControllerLayout.lua PlaceChat), so the game's box shows at this darkness.
--- opts.chatDark: nil is Off, else the percent (account-wide). PE.charDB.chatDarkWas: the value
--- each of this character's windows had before the first switch-on, written back when it goes
--- Off (the game keeps chat windows per character). Out of a fight only. Nothing ticks.
+-- 0.29.0 (spec §1): the row is Off / Light / Medium / Dark = 0, 25, 40, 60 percent. The first
+-- switch-on is Light whatever the game had. opts.chatDark: nil or 0 is Off, else the percent
+-- (account-wide). PE.charDB.chatDarkWrote: the last percent written for this character. A login
+-- writes only when the row changed since that write, so a change made with the game's own colour
+-- picker is left alone and shown as "Custom (NN%)". PE.charDB.chatDarkWas: the value each of this
+-- character's windows had before the first switch-on, written back when it goes Off (the game
+-- keeps chat windows per character). Out of a fight only. Nothing ticks.
 -- 0.29.0 (spec §1, §4): the row is on the Chat card (module chatLook) and works whatever the
 -- Quick Menu's pieces are; its saved value stays in the Quick Menu's options (opts.chatDark in
 -- PE.db.options.chat), and its login path is the Chat card's OnLoad.
-local Dark = { MIN = 0, MAX = 100, STEP = 5, RELOAD = "Reload to show the new chat background." }
+local Dark = { STEPS = { light = 25, medium = 40, dark = 60 }, RELOAD = "Reload to show the new chat background." }
 
 local function Percent(alpha)
     return floor(alpha * 100 + 0.5)
@@ -2273,7 +2277,7 @@ end
 -- Dark.live: the Chat card's login path ran (its OnLoad, before the features start).
 -- Whether the row is On: a percent saved. Read by the Screen layout.
 function Dark.On()
-    return Dark.live == true and mod ~= nil and type(mod.opts) == "table" and type(mod.opts.chatDark) == "number"
+    return Dark.live == true and Dark.Value() > 0
 end
 
 -- The Screen layout looks at the chat's box again (it hides it only while the row is Off).
@@ -2305,17 +2309,19 @@ function Dark.AskReload()
     look:CancelReload()
 end
 
--- Puts the saved values to the percent, or back to what they were when it is Off. Waits for
--- a fight to end. Returns nothing; asks for a reload when it wrote something.
-function Dark.Sync(off)
+-- Puts the saved values to the percent, or back to what they were when it is Off. A login
+-- writes only when the row changed since the last write (chatDarkWrote); a pick (force) always
+-- writes. Waits for a fight to end. Returns nothing; asks for a reload when it wrote something.
+function Dark.Sync(off, force)
     if not (mod and type(mod.opts) == "table") then return end
-    local percent = mod.opts.chatDark
-    local on = not off and Dark.live == true and type(percent) == "number"
+    local percent = Dark.Value()
+    local on = not off and Dark.live == true and percent > 0
     -- Nothing to write and nothing to put back: no line, no wait (final review finding 18).
     if not on and Dark.Was(false) == nil then return end
+    if on and not force and PE.charDB and PE.charDB.chatDarkWrote == percent then return end
     if PE:InCombat() then
         if PE.debugOn then PE:Debug("chat", "background waits for the fight") end
-        PE:RunOutOfCombat("chat:dark", function() Dark.Sync(off) end)
+        PE:RunOutOfCombat("chat:dark", function() Dark.Sync(off, force) end)
         return
     end
     Dark.Loaded()
@@ -2329,6 +2335,7 @@ function Dark.Sync(off)
             from = from or Percent(w.alpha)
             if abs(w.alpha - percent / 100) > 0.001 then Dark.Put(w.id, percent / 100) wrote = wrote + 1 end
         end
+        PE.charDB.chatDarkWrote = percent
         if PE.debugOn and wrote > 0 then
             PE:Debug("chat", "background " .. tostring(from) .. "% -> " .. percent .. "% (" .. #windows
                 .. " windows), shows after a reload")
@@ -2341,30 +2348,52 @@ function Dark.Sync(off)
         end
         wrote = n
         PE.charDB.chatDarkWas = nil
+        PE.charDB.chatDarkWrote = nil
         if PE.debugOn then PE:Debug("chat", "background back to what it was (" .. n .. " windows), shows after a reload") end
     end
     if wrote > 0 then Dark.AskReload() end
 end
 
--- The row's value: the saved percent, or nil for Off.
+-- The saved percent: 0 (Off) or what we wrote last time.
 function Dark.Value()
     local v = type(mod.opts) == "table" and mod.opts.chatDark or nil
-    if type(v) == "number" and v >= Dark.MIN and v <= Dark.MAX then return v end
-    return nil
+    if type(v) == "number" and v > 0 and v <= 100 then return v end
+    return 0
+end
+
+-- The old 0.28.0 value (0 to 100) as a strength: 1-32 Light, 33-50 Medium, 51-60 Dark. Above 60
+-- is Light: that value came from the old first press (the game's value plus 10: a player's
+-- 76% became 85%) and cannot be told from a chosen one.
+function Dark.Carry(old)
+    if type(old) ~= "number" or old <= 0 then return 0 end
+    if old <= 32 then return Dark.STEPS.light end
+    if old <= 50 then return Dark.STEPS.medium end
+    if old <= 60 then return Dark.STEPS.dark end
+    return Dark.STEPS.light
+end
+PE.Chat.DarkCarry = Dark.Carry
+
+-- Once (opts.chatCarried), after the Quick Menu's carry-over: the saved value becomes a strength.
+-- The login then writes it once (this character has no chatDarkWrote yet).
+function Dark.CarryOnce()
+    local opts = mod and mod.opts
+    if type(opts) ~= "table" or opts.chatCarried == 1 then return end
+    opts.chatCarried = 1
+    if type(opts.chatDark) == "number" then
+        local new = Dark.Carry(opts.chatDark)
+        if PE.debugOn then PE:Debug("chat", "background: carried " .. opts.chatDark .. " to " .. new) end
+        opts.chatDark = new
+    end
 end
 
 function Dark.Set(percent)
+    if percent ~= 0 and percent ~= Dark.STEPS.light and percent ~= Dark.STEPS.medium and percent ~= Dark.STEPS.dark then
+        return
+    end
     local wasOn = Dark.On()
     mod.opts.chatDark = percent
-    Dark.Sync()
+    Dark.Sync(false, true)
     if Dark.On() ~= wasOn then Dark.TellLayout() end
-end
-
--- The first switch-on: the game's value now plus 10, to the nearest step, at most 100.
-function Dark.First()
-    local windows = Dark.Windows()
-    local base = windows[1] and Percent(windows[1].alpha) or 25
-    return min(Dark.MAX, floor((base + 10) / Dark.STEP + 0.5) * Dark.STEP)
 end
 
 -- Read only, for the Screen layout (ControllerLayout.lua PlaceChat): while the row is On the
@@ -2373,17 +2402,32 @@ function PE.Chat.BoxShown()
     return Dark.On()
 end
 
-local function DarkStepper(self)
-    local v = Dark.Value()
-    if v == nil then
-        return { text = "Off", unit = "of dark", up = function() Dark.Set(Dark.First()) end, downDim = true }
+-- The game's value when the player changed it with the colour picker since our last write: the
+-- row is On, we wrote before, and a shown window now has another value. Else nil.
+function Dark.Custom()
+    local wrote = PE.charDB and PE.charDB.chatDarkWrote
+    if not (Dark.On() and type(wrote) == "number") then return nil end
+    for _, w in ipairs(Dark.Windows()) do
+        if abs(w.alpha - wrote / 100) > 0.001 then return Percent(w.alpha) end
     end
-    return {
-        text = v .. "%", unit = "of dark",
-        down = function() Dark.Set(v > Dark.MIN and (v - Dark.STEP) or nil) end,
-        up = v < Dark.MAX and function() Dark.Set(min(Dark.MAX, v + Dark.STEP)) end or nil,
-        upDim = v >= Dark.MAX,
+    return nil
+end
+
+local function DarkChoices()
+    local list = {
+        { value = 0, label = "Off" },
+        { value = Dark.STEPS.light, label = "Light" },
+        { value = Dark.STEPS.medium, label = "Medium" },
+        { value = Dark.STEPS.dark, label = "Dark" },
     }
+    local custom = Dark.Custom()
+    if custom then list[#list + 1] = { value = "custom", label = "Custom (" .. custom .. "%)" } end
+    return list
+end
+
+local function DarkGet()
+    if Dark.Custom() then return "custom" end
+    return Dark.Value()
 end
 
 -- 0.28.0 (spec §1): the chat test rows, Off / On. Each is saved as opts[key] = 1 for On (nothing
@@ -2524,11 +2568,15 @@ look = PE:RegisterModule({
     options = {
         { label = "Chat text size", value = TextSizeValue, stepper = TextSizeStepper, always = true,
           help = "All chat windows." },
-        { c28 = "chatDark", label = "Chat background", stepper = DarkStepper, experimental = true, guide = false,
-          always = true, help = "How dark the chat windows' background is, after a reload. Off puts yours back." },
+        { c28 = "chatDark", label = "Chat background", choices = DarkChoices, get = DarkGet,
+          set = function(_, value) Dark.Set(value) end, experimental = true, guide = false,
+          always = true, help = "How dark the box behind chat text is. Needs a reload." },
     },
+    -- A dot for the tab (Settings.lua): green while the background is not Off.
+    dotOn = function() return Dark.On() end,
     OnLoad = function()
         CarryOver()
+        Dark.CarryOnce()
         Dark.live = true
         Dark.Sync()
         Dark.TellLayout()

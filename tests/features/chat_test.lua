@@ -1043,7 +1043,7 @@ test("chat size: nothing is called or saved until a button is tapped", function(
     -- The window size (spec 0.9.0, key scale) is the picker's own setting, not the text size.
     -- The whisper list is in the character's file (spec 0.15.0 D1). 0.29.0: the Quick Menu's
     -- pieces and its carry-over mark.
-    local own = { scale = true, qmTalk = true, qmWhispers = true, qmCarried = true }
+    local own = { scale = true, qmTalk = true, qmWhispers = true, qmCarried = true, chatCarried = true }
     for key in pairs(saved) do check(own[key], "the chat feature saved something besides its own settings: " .. key) end
     eq(rawget(c.env, "PocketEssentialsDB").options.chatLook, {}, "the Chat card saved something")
 end)
@@ -1282,7 +1282,7 @@ test("chat size: with the feature off nothing is saved and nothing is called unt
     for key in pairs(type(saved) == "table" and saved or {}) do
         -- scale: the picker window's size (spec 0.9.0), not the text size; 0.29.0: the
         -- carry-over mark.
-        check(key == "scale" or key == "qmCarried", "the chat feature saved something besides its own settings: " .. key)
+        check(key == "scale" or key == "qmCarried" or key == "chatCarried", "the chat feature saved something besides its own settings: " .. key)
     end
 end)
 
@@ -1311,14 +1311,15 @@ local function shownCount(c, label)
 end
 
 -- Spec 3: "If the function or the main chat window is missing, the row says 'Not available...'".
--- 0.29.0: the Chat card's other row, Chat background, has its own - and +: one pair is left.
+-- 0.29.0: the Chat card's other row, Chat background, is a choice (Off / Light / Medium / Dark):
+-- no - or + is drawn without the text size row's buttons.
 test("chat size: without the game's function the row says so and has no buttons", function()
     local c, PE = T.new({ setup = function(cc) rawset(cc.env, "FCF_SetChatWindowFontSize", nil) end })
     PE:OpenSettings("chat")
     c:advance(0.2)
     check(hasText(c, "Chat text size: Not available on this version of the game"), table.concat(settingsTexts(c), " | "))
-    eq(shownCount(c, "+"), 1, "buttons drawn")
-    eq(shownCount(c, "-"), 1, "buttons drawn")
+    eq(shownCount(c, "+"), 0, "buttons drawn")
+    eq(shownCount(c, "-"), 0, "buttons drawn")
 end)
 
 test("chat size: without a main chat window the row says so and has no buttons", function()
@@ -1326,7 +1327,7 @@ test("chat size: without a main chat window the row says so and has no buttons",
     PE:OpenSettings("chat")
     c:advance(0.2)
     check(hasText(c, "Chat text size: Not available on this version of the game"), table.concat(settingsTexts(c), " | "))
-    eq(shownCount(c, "+"), 1, "buttons drawn")
+    eq(shownCount(c, "+"), 0, "buttons drawn")
 end)
 
 -- Guard: a window that fails does not stop the others.
@@ -2632,93 +2633,131 @@ local function chatReload(PE)
     return nil
 end
 
-test("chat 0.28.0: chat background Off writes nothing and asks no reload", function()
+-- 0.29.0 (spec §1): the row is Off / Light / Medium / Dark (0, 25, 40, 60), a choices row read
+-- through its `get` and `set`.
+local function darkLabels(PE)
+    local look = PE.modules.chatLook
+    local row = darkRow(PE)
+    local out = {}
+    for i, choice in ipairs(row.choices(look)) do out[i] = choice.label end
+    return out
+end
+
+-- Taps the choice with this label, as the settings window does.
+local function darkPick(PE, label)
+    local look = PE.modules.chatLook
+    local row = darkRow(PE)
+    for _, choice in ipairs(row.choices(look)) do
+        if choice.label == label then row.set(look, choice.value) return end
+    end
+    error("no choice " .. label .. " in " .. table.concat(darkLabels(PE), ", "))
+end
+
+local function darkShown(PE)
+    local look = PE.modules.chatLook
+    local row = darkRow(PE)
+    local got = row.get(look)
+    for _, choice in ipairs(row.choices(look)) do
+        if choice.value == got then return choice.label end
+    end
+    return nil
+end
+
+test("chat 0.29.0: chat background Off writes nothing and asks no reload", function()
     local c, PE = darkClient()
     eq(#c:callsTo("SetChatWindowAlpha"), 0)
-    eq(darkRow(PE).stepper(PE.modules.chatLook).text, "Off")
+    eq(darkLabels(PE), { "Off", "Light", "Medium", "Dark" })
+    eq(darkShown(PE), "Off")
     eq(c.env.ChatFrame1Background:GetAlpha(), 0.25)
     eq(chatReload(PE), nil)
     eq(PE.Chat.BoxShown(), false)
+    eq(darkRow(PE).help, "How dark the box behind chat text is. Needs a reload.")
 end)
 
--- Owner decision 5: a change writes the game's saved value only and asks for one reload; the game
--- loads it itself and keeps it through its own fades. No texture alpha is set live.
-test("chat 0.28.0: chat background first On is game + 10, saved on every shown window, one reload asked", function()
-    local c, PE = darkClient()
-    darkRow(PE).stepper(PE.modules.chatLook).up()
-    eq(c.chatAlphas[1], 0.35)
-    eq(c.chatAlphas[2], 0.35)
-    eq(c.chatAlphas[3], 0.35)
+test("test_first_on_is_25_whatever_the_game_had", function()
+    local c, PE = darkClient(function(cl) for i = 1, 3 do cl.chatAlphas[i] = 0.76 end end)
+    darkPick(PE, "Light")
+    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.25, 0.25, 0.25 })
     eq(c.chatAlphas[4], nil, "a hidden window was written")
     eq(c.env.ChatFrame1Background:GetAlpha(), 0.25, "a texture alpha was set live")
-    eq(c.env.ChatFrame3TopTexture:GetAlpha(), 0.25, "a texture alpha was set live")
-    eq(darkRow(PE).stepper(PE.modules.chatLook).text, "35%")
+    eq(darkShown(PE), "Light")
+    eq(PE.modules.chat.opts.chatDark, 25)
+    eq(PE.charDB.chatDarkWrote, 25)
     eq(chatReload(PE), "Reload to show the new chat background.")
     eq(PE.Chat.BoxShown(), true)
-    -- the number row moves every shown window, still one reload request
-    darkRow(PE).stepper(PE.modules.chatLook).up()
-    eq(c.chatAlphas[2], 0.4)
-    local n = 0
-    for _, r in ipairs(PE.reloadReasons) do if r.key == "chatLook" then n = n + 1 end end
-    eq(n, 1)
-    check(lineLike(c, "^background 25%% %-> 35%% %(3 windows%), shows after a reload"), table.concat(debugLines(c, "chat"), " / "))
+    check(lineLike(c, "^background 76%% %-> 25%% %(3 windows%), shows after a reload"), table.concat(debugLines(c, "chat"), " / "))
     eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
 end)
 
-test("chat 0.28.0: chat background Off puts back each window's own value and withdraws the reload", function()
+test("chat 0.29.0: the three strengths write 25, 40 and 60, one reload asked", function()
+    local c, PE = darkClient()
+    darkPick(PE, "Medium")
+    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.4, 0.4, 0.4 })
+    darkPick(PE, "Dark")
+    eq(c.chatAlphas[2], 0.6)
+    eq(PE.charDB.chatDarkWrote, 60)
+    local n = 0
+    for _, r in ipairs(PE.reloadReasons) do if r.key == "chatLook" then n = n + 1 end end
+    eq(n, 1)
+end)
+
+test("chat 0.29.0: chat background Off puts back each window's own value and withdraws the reload", function()
     local c, PE = darkClient(function(cl) cl.chatAlphas[2] = 0.5 cl.chatAlphas[3] = 0.1 end)
-    local row = darkRow(PE)
-    row.stepper(PE.modules.chatLook).up() -- window 1's 25% + 10
-    eq(row.stepper(PE.modules.chatLook).text, "35%")
-    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.35, 0.35, 0.35 })
-    row.stepper(PE.modules.chatLook).up()
-    -- down to 0 and once more is Off
-    for _ = 1, 8 do row.stepper(PE.modules.chatLook).down() end
-    eq(row.stepper(PE.modules.chatLook).text, "0%")
-    check(chatReload(PE) ~= nil, "no reload asked at 0%")
-    row.stepper(PE.modules.chatLook).down()
-    eq(row.stepper(PE.modules.chatLook).text, "Off")
+    darkPick(PE, "Medium")
+    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.4, 0.4, 0.4 })
+    darkPick(PE, "Off")
+    eq(darkShown(PE), "Off")
     eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.25, 0.5, 0.1 })
     eq(PE.charDB.chatDarkWas, nil)
+    eq(PE.charDB.chatDarkWrote, nil)
     eq(PE.modules.chat.opts.chatDarkWas, nil)
     eq(chatReload(PE), nil, "back to what the game loaded: no reload needed")
     eq(PE.Chat.BoxShown(), false)
 end)
 
-test("chat 0.28.0: chat background waits for the fight", function()
+test("chat 0.29.0: chat background waits for the fight", function()
     local c, PE = darkClient()
     c:enterCombat()
-    darkRow(PE).stepper(PE.modules.chatLook).up()
+    darkPick(PE, "Medium")
     eq(#c:callsTo("SetChatWindowAlpha"), 0)
     eq(chatReload(PE), nil)
     c:leaveCombat()
-    eq(c.chatAlphas[1], 0.35)
-    eq(c.env.ChatFrame1Background:GetAlpha(), 0.25)
+    eq(c.chatAlphas[1], 0.4)
+    eq(PE.charDB.chatDarkWrote, 40)
     eq(chatReload(PE), "Reload to show the new chat background.")
 end)
 
-test("chat 0.28.0: chat background writes no oldAlpha and never calls FCF_SetWindowAlpha", function()
+test("test_change_in_fight_waits", function()
     local c, PE = darkClient()
-    darkRow(PE).stepper(PE.modules.chatLook).up()
+    c:enterCombat()
+    darkPick(PE, "Dark")
+    eq(#c:callsTo("SetChatWindowAlpha"), 0)
+    c:leaveCombat()
+    eq(c.chatAlphas[3], 0.6)
+end)
+
+test("chat 0.29.0: chat background writes no oldAlpha and never calls FCF_SetWindowAlpha", function()
+    local c, PE = darkClient()
+    darkPick(PE, "Light")
     eq(rawget(c.chatWindows[1], "oldAlpha"), 0.25)
     eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
 end)
 
 -- Final review finding 28: the game keeps chat windows per character, so the value before is too.
-test("chat 0.28.0: chat background keeps the value before in this character's saved table", function()
+test("chat 0.29.0: chat background keeps the value before in this character's saved table", function()
     local c, PE = darkClient(function(cl) cl.chatAlphas[1] = 0.6 end)
-    darkRow(PE).stepper(PE.modules.chatLook).up()
+    darkPick(PE, "Light")
     eq(type(PE.charDB.chatDarkWas), "table")
     eq(PE.charDB.chatDarkWas[1], 0.6)
     eq(PE.modules.chat.opts.chatDarkWas, nil, "kept in the account-wide options")
 end)
 
-test("chat 0.28.0: chat background: a value before left in the account-wide options moves to this character", function()
+test("chat 0.29.0: chat background: a value before left in the account-wide options moves to this character", function()
     local c, PE = darkClient(function(cl) cl.chatAlphas[1] = 0.7 end)
     local chat = PE.modules.chat
-    chat.opts.chatDark = 0
+    chat.opts.chatDark = 25
     chat.opts.chatDarkWas = { [1] = 0.2 }
-    darkRow(PE).stepper(PE.modules.chatLook).down() -- 0% and once more is Off
+    darkPick(PE, "Off")
     eq(c.chatAlphas[1], 0.2)
     eq(chat.opts.chatDarkWas, nil)
     eq(PE.charDB.chatDarkWas, nil)
@@ -2726,13 +2765,13 @@ end)
 
 -- 0.29.0 (spec §1): the row is independent of the Quick Menu: every piece Off and On again
 -- leaves the background as it is.
-test("chat 0.28.0: chat background: the Quick Menu Off and On leaves it alone", function()
+test("chat 0.29.0: chat background: the Quick Menu Off and On leaves it alone", function()
     local c, PE = darkClient()
-    darkRow(PE).stepper(PE.modules.chatLook).up()
-    eq(c.chatAlphas[1], 0.35)
+    darkPick(PE, "Medium")
+    eq(c.chatAlphas[1], 0.4)
     local writes = #c:callsTo("SetChatWindowAlpha")
     PE:SetModuleEnabled("chat", false)
-    eq(c.chatAlphas[1], 0.35)
+    eq(c.chatAlphas[1], 0.4)
     eq(PE.Chat.BoxShown(), true)
     PE:SetModuleEnabled("chat", true)
     eq(#c:callsTo("SetChatWindowAlpha"), writes, "the Quick Menu wrote the background")
@@ -2741,19 +2780,111 @@ test("chat 0.28.0: chat background: the Quick Menu Off and On leaves it alone", 
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
-test("chat 0.28.0: chat background: a login with the row On and the value already saved asks no reload", function()
+test("test_off_with_all_quick_menu_pieces_off_still_works", function()
+    local c, PE = darkClient()
+    PE:SetModuleEnabled("chat", false)
+    darkPick(PE, "Medium")
+    eq(c.chatAlphas[1], 0.4)
+    darkPick(PE, "Off")
+    eq(c.chatAlphas[1], 0.25)
+    eq(darkShown(PE), "Off")
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.29.0: a login with the row On and the value already written asks no reload", function()
     local c, PE = T.new({
-        saved = { options = { chat = { chatDark = 35, qmCarried = 1 } } },
-        savedChar = { chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 } },
+        saved = { options = { chat = { chatDark = 40, qmCarried = 1, chatCarried = 1 } } },
+        savedChar = { chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 }, chatDarkWrote = 40 },
         setup = function(cl)
             for i = 4, 10 do cl.chatWindows[i]:Hide() end
-            for i = 1, 3 do cl.chatAlphas[i] = 0.35 end
+            for i = 1, 3 do cl.chatAlphas[i] = 0.4 end
         end,
     })
     eq(#c:callsTo("SetChatWindowAlpha"), 0)
-    eq(c.chatAlphas[1], 0.35)
+    eq(c.chatAlphas[1], 0.4)
     eq(PE.Chat.BoxShown(), true)
     eq(chatReload(PE), nil)
+    eq(darkShown(PE), "Medium")
+end)
+
+test("test_picker_change_survives_login", function()
+    local c, PE = T.new({
+        saved = { options = { chat = { chatDark = 25, qmCarried = 1, chatCarried = 1 } } },
+        savedChar = { chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 }, chatDarkWrote = 25 },
+        setup = function(cl)
+            for i = 4, 10 do cl.chatWindows[i]:Hide() end
+            for i = 1, 3 do cl.chatAlphas[i] = 0.5 end -- changed with the game's colour picker
+        end,
+    })
+    eq(#c:callsTo("SetChatWindowAlpha"), 0, "the login wrote over the picker's value")
+    eq(c.chatAlphas[1], 0.5)
+    eq(darkShown(PE), "Custom (50%)")
+    eq(chatReload(PE), nil)
+    -- Off with the picker's value: put the earlier one back, never shown as Custom after.
+    darkPick(PE, "Off")
+    eq(darkShown(PE), "Off")
+end)
+
+test("test_choice_after_custom_takes_over", function()
+    local c, PE = T.new({
+        saved = { options = { chat = { chatDark = 25, qmCarried = 1, chatCarried = 1 } } },
+        savedChar = { chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 }, chatDarkWrote = 25 },
+        setup = function(cl)
+            for i = 4, 10 do cl.chatWindows[i]:Hide() end
+            for i = 1, 3 do cl.chatAlphas[i] = 0.5 end
+        end,
+    })
+    eq(darkShown(PE), "Custom (50%)")
+    darkPick(PE, "Light") -- the same step as saved still takes over
+    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.25, 0.25, 0.25 })
+    eq(darkShown(PE), "Light")
+    eq(PE.charDB.chatDarkWrote, 25)
+    darkPick(PE, "Dark")
+    eq(c.chatAlphas[1], 0.6)
+    eq(darkShown(PE), "Dark")
+end)
+
+test("test_custom_never_shows_with_the_row_off", function()
+    local c, PE = darkClient(function(cl) for i = 1, 3 do cl.chatAlphas[i] = 0.5 end end)
+    eq(darkShown(PE), "Off")
+    eq(darkLabels(PE), { "Off", "Light", "Medium", "Dark" })
+    eq(#c:callsTo("SetChatWindowAlpha"), 0)
+end)
+
+test("test_picker_was_off_before_update_clears_chatDark", function()
+    local c, PE = T.new({ saved = { options = { chat = { chatDark = 85 } } } })
+    eq(PE.modules.chat.opts.chatDark, nil)
+    eq(#c:callsTo("SetChatWindowAlpha"), 0)
+    eq(darkShown(PE), "Off")
+end)
+
+-- The old 0-100 saved value becomes 0, 25, 40 or 60, once.
+test("test_carry", function()
+    local want = { [0] = 0, [20] = 25, [40] = 40, [55] = 60, [76] = 25, [85] = 25 }
+    for old, new in pairs(want) do
+        local c, PE = T.new({
+            saved = { enabled = { chat = true }, options = { chat = { chatDark = old, qmCarried = 1 } } },
+        })
+        eq(PE.Chat.DarkCarry(old), new, "Carry(" .. old .. ")")
+        eq(PE.modules.chat.opts.chatDark, new, "saved " .. old)
+        eq(PE.modules.chat.opts.chatCarried, 1)
+    end
+end)
+
+test("test_carry_writes_the_new_percent_once_and_not_again", function()
+    local setup = function(cl)
+        for i = 4, 10 do cl.chatWindows[i]:Hide() end
+        for i = 1, 3 do cl.chatAlphas[i] = 0.85 end
+    end
+    local c, PE = T.new({
+        saved = { enabled = { chat = true }, options = { chat = { chatDark = 85, qmCarried = 1 } } },
+        savedChar = { chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 } },
+        setup = setup,
+    })
+    eq(PE.modules.chat.opts.chatDark, 25)
+    eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.25, 0.25, 0.25 })
+    eq(PE.charDB.chatDarkWrote, 25)
+    eq(chatReload(PE), "Reload to show the new chat background.", "the game loaded 85%, shows 25% after a reload")
 end)
 
 -- Final review finding 18.
