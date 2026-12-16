@@ -42,9 +42,11 @@ stays off does nothing at all. No libraries.
 - **Auto repair:** fixes your gear from your own gold.
 
 ### Chat
-- **Chat picker:** tap the **PE button** and pick who to talk to: Say,
-  Party, Guild, General, Trade and so on, one big button each, plus your last
-  six whisperers. A badge shows when someone is waiting on a reply.
+- **Quick Menu:** tap the **PE button** for a small window with the pieces you
+  switch on in the Quick Menu tab: **Talk in** (pick who to talk to: Say, Party,
+  Guild, General, Trade and so on, one big button each), **Quick messages**,
+  **Whispers** (your last six whisperers; a badge shows when someone is waiting
+  on a reply) and **Mount square**.
 - **Chat text size:** a simple - size + control for every chat window.
 
 ### Screen layout
@@ -102,8 +104,8 @@ The two quest helpers stay off and the settings say why. Everything else works.
 
 ## Using it
 
-- **Tap the PE button** to open the settings. With the Chat picker on, a
-  tap opens the picker; **hold the button a moment** to open the settings.
+- **Tap the PE button** to open the settings. With a Quick Menu piece on, a
+  tap opens the Quick Menu; **hold the button a moment** to open the settings.
 - While the world map is open, the PE button sits on the map's book icon,
   out of the way.
 - The addon button on the minimap and `/pe` open the settings too; `/pe setup`

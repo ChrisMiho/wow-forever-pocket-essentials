@@ -45,9 +45,11 @@ test `docs/TESTING.md` 43. This is a test build: the Debug log switches itself o
   on the square map. Above that a line under the row says: "Above N%, the map
   covers nearby pieces. Switch on Arrange it yourself to move them." The pieces move at
   the reload, together with the map; pieces you moved yourself stay put.
-- **PE button**: its default spot is a little higher, so the game's Battle.net
-  notification no longer covers it. Unchanged if you moved the button, use another
-  position, or have Controls reminder On or are in a raid.
+- **PE button**: with the Screen layout, Slim bars and Place the game's timers all
+  on, its default spot is higher, so the game's Battle.net notification (a friend
+  comes online, and so on) no longer covers it. Everywhere else it stays where it
+  was: without those three, if you moved the button, use another position, or have
+  Controls reminder On or are in a raid.
 
 ### Promotions
 
@@ -58,14 +60,15 @@ test `docs/TESTING.md` 43. This is a test build: the Debug log switches itself o
 ### Nameplates
 
 - Only Debug log lines, no change in behaviour: the game's nameplate settings, why a
-  plate could not be used (once per plate, with its side), and "the game shows enemy
-  plates but none reached us". This is to find out why the three nameplate features
-  show nothing.
+  plate could not be used (once per plate, with its side, also for plates already up
+  when a switch goes on), the first plate the game sends and the first one the addon
+  takes on, and "enemy plates are on in the game; none tracked yet". This is to find
+  out why the three nameplate features show nothing.
 
 ### Clean-up
 
-- About 2,200 lines of the old batch switches are gone, and 33 saved batch keys
-  are dropped from the saved file. The Combat tab lists each row once. The chat trace
+- About 2,200 lines of the old batch switches are gone, and 34 old saved switches
+  (33 that were forced on and one unused) are dropped from the saved file. The Combat tab lists each row once. The chat trace
   folds the burst of focus lines at login into one, and the quest list's "nothing
   changed" line comes at most once a minute.
 

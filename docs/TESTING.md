@@ -146,7 +146,7 @@ On the device:
    which pieces overlap (in a fight it waits for the end), runs the addon's
    checks on itself, and says "Flag N saved. A screenshot now would help." in
    chat. A **Flag this** button is also at the end of the round button's
-   window while **Chat picker** and the Debug log are on. Both close their
+   window while a **Quick Menu** piece and the Debug log are on. Both close their
    window first, so a screenshot shows the screen.
 3. When you stop, tap **Save** on the **Save the log (reloads)** row. This
    reloads the interface, which is when the game writes the file. Logging out writes it too.
@@ -3787,7 +3787,7 @@ starts at Light. A new **Quick Menu** tab has four separate switches (Talk in,
 Quick messages, Whispers, Mount square) for the PE button's window. The menu
 background is measured from the menu's items. **Map size** now moves the target
 buttons and the LB/RB wheel pieces with the map. The PE button's default spot
-sits a little higher, clear of the game's Battle.net notification. Screen layout
+sits higher, clear of the game's Battle.net notification. Screen layout
 and Quest XP preview are full features now (Quest XP preview switches itself On
 once). The nameplate features write log lines that say why a plate was not used.
 Behind the scenes about 2,200 lines of old test switches are gone.
@@ -3813,9 +3813,10 @@ Behind the scenes about 2,200 lines of old test switches are gone.
    how the menu background fared.
 5. Open Map size, set it to **110**, tap **Reload now** and look at the target
    buttons, the LB/RB wheel pieces and the swing timers next to the map. Then
-   set **120**, reload, and look again. Above 110 a line under the row says the
-   map covers nearby pieces; that is expected, and says to switch on **Arrange
-   it yourself**.
+   set **120**, reload, and look again. A line under the row says the map covers
+   nearby pieces above 110 on the round map and above 100 on the square map (so
+   with the square map you see it already at 110); that is expected, and it says
+   to switch on **Arrange it yourself**.
 6. When a game Battle.net notification shows (a friend coming online), take
    **one screenshot** with it showing, so we can see the PE button next to it.
 7. When you stop: Settings, **Help**, the **Save the log (reloads)** row, button
@@ -3829,16 +3830,22 @@ Behind the scenes about 2,200 lines of old test switches are gone.
   Medium 40%, Dark 60%. If an earlier test left it too dark, it is Light now.
   Each change needs one reload. A colour you set in the game's own colour picker
   shows as "Custom (NN%)" and is left alone.
+- Chat background showing "Custom (NN%)": that is a fifth button on a row sized
+  for four at your screen size. Look at the row and say if it is cut off.
 - Quick Menu: the PE button opens the window with the pieces you switched on;
   with none on it opens the settings. Quick messages still go to your group,
   else Say.
 - Map size 100 and 110: the target buttons slide outward and the wheel pieces
-  lift, with nothing overlapping the map. Look closely at the wheel icons; they
+  lift, with nothing overlapping the map up to 110 on the round map and up to
+  100 on the square map. Above that (110 on the square map) the line under the
+  row shows and the map can touch nearby pieces. Look closely at the wheel icons; they
   are the one thing checked only on the screen. With Spell panels at 110 or
   120 the target buttons already sat a little over the inner diamonds' top
   edge before; sliding outward makes it a little wider.
-- PE button: with the Screen layout on and the button unmoved, it sits clear of
-  the Battle.net notification.
+- PE button: with the Screen layout on, Slim bars and Place the game's timers on,
+  Controls reminder Off and the button unmoved, it sits clear of the Battle.net
+  notification, higher than in 0.28.0, with room to spare in case the
+  notification sits higher than worked out.
 - Everything from test 42 that was not yet seen in a fight: the fight notice,
   game-drawn debuffs, low-health colour, no tooltips, quiet red errors, smaller
   stun alert, quest mob marks, spot your target, fade other nameplates, fade
