@@ -41,6 +41,8 @@ local POSITIONS = {
 -- ControllerLayout.lua: the notification 263 to 326 up, the button's bottom 345.6 up at the
 -- largest size, 19.6 over it), so it stays where it was and a saved move, counted from it, is
 -- unchanged. With the Screen layout placed the layout's spot (Plan.HubSpot) keeps clear of it.
+-- The highest place the notification can sit (Plan.TOAST.spare, 32 more) would reach 3.9 to 12.4
+-- into this spot; it is still not moved for it, as every saved move is counted from it.
 
 -- For the settings panel, in the order shown.
 Hub.POSITIONS = {

@@ -1074,10 +1074,14 @@ local CHAT = { x = 17, w = 450, h = 170, over = 6 }
 --   w, h    the template's size, 250 by 50 (Blizzard_SocialToast/SocialToast.xml:45)
 --   tallest a friend coming online shows three lines and is 63 tall (BNet.lua:216-236, 291-296)
 --   clear   the gap kept between the PE button and the notification's top
+--   spare   used only for the PE button's clearance, not for the rectangle: the friends button
+--           (32 tall) stacked under the notification too, the highest place it can sit. On the
+--           device the button covered most of it, more than the rectangle above gives
+--           (docs/ARCHITECTURE.md)
 --   gamepadChat  the game's Gamepad preset puts the chat at BOTTOMLEFT 55, 90, 120 tall
 --           (Blizzard_EditMode/Mainline/EditModePresetLayouts.lua:1406-1416): the plain default
 --           spot (Hub.lua, without the Screen layout) is checked against it.
-Plan.TOAST = { up = 27, w = 250, h = 50, column = 34, under = 26, tallest = 63, clear = 6,
+Plan.TOAST = { up = 27, w = 250, h = 50, column = 34, under = 26, tallest = 63, clear = 6, spare = 32,
     gamepadChat = { x = 55, y = 90, h = 120 } }
 
 -- The notification's rectangle over a chat whose left edge is chatLeft (from the screen's left
@@ -1843,8 +1847,8 @@ end
 -- stands beside the hint box instead, B25.raid.gap right of it, under the raid frames.
 -- 0.29.0 (spec §8): with the game's timers placed that spot is on the game's Battle.net
 -- notification (Plan.ToastRect, over the chat), so the button rises until its bottom is
--- Plan.TOAST.clear over the notification's top: 537 up at Spell panels up to 100% (the medium
--- button's bottom was 503). Where a rule that comes first leaves no room over the notification it
+-- Plan.TOAST.clear over the highest place the notification can sit (its top plus
+-- Plan.TOAST.spare): 569 up at Spell panels up to 100% (the medium button's bottom was 503). Where a rule that comes first leaves no room over the notification it
 -- keeps its spot of before: the Controls reminder On (the hint box at its tallest stays over the
 -- button, as 0.23.0 has it) and a raid (the raid frames' rule below). Without the timers placed
 -- the button stands under the chat, well clear of the notification.
@@ -1852,11 +1856,11 @@ function Plan.HubSpot(opts, size)
     if type(size) ~= "number" or size <= 0 then size = HUB.size end
     local rise = Rising(opts)
     local x, y = HUB.x, rise.hubY
-    local clear -- the bottom 6 over the notification, while the button rises to it
+    local clear -- the bottom 6 over the notification's highest place, while the button rises to it
     if Plan.TimersActive(opts) then
         local hub = Plan.CDM.hub
         x, y = hub.x, math.max(SCREEN_H - hub.top - size, rise.chatY + CHAT.h)
-        clear = Plan.ToastRect(opts)[4] + Plan.TOAST.clear
+        clear = Plan.ToastRect(opts)[4] + Plan.TOAST.spare + Plan.TOAST.clear
         if y >= clear or Fill(opts).hints == 1 then clear = nil end
     end
     local function UnderRaid(px, py)

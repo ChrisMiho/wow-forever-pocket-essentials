@@ -5684,11 +5684,12 @@ test("0.22.0 timers: while placed the PE button takes its new spot at once, cent
     local size = PE.UI:Metrics().hub
     local p, x, y = spot()
     -- 0.23.0 (spec item 4): under the hints box, its top 201 down. 0.29.0 (spec §8): with the
-    -- Controls reminder Off, 6 over the game's Battle.net notification instead (537 up at 100%).
+    -- Controls reminder Off, 6 over the highest place the game's Battle.net notification can sit
+    -- instead (its derived rectangle plus the 32 of the friends button; 569 up at 100%).
     eq({ p, x }, { "BOTTOMLEFT", 17 })
     eq(m.opts.hints or 0, 0, "the Controls reminder")
-    near(y, PE.LayoutPlan.ToastRect(m:View())[4] + 6, "6 over the notification")
-    near(y, 537, "537 up")
+    near(y, PE.LayoutPlan.ToastRect(m:View())[4] + 32 + 6, "6 over the notification's highest place")
+    near(y, 569, "569 up")
     check(y > 768 - 201 - size, "not higher than 0.23.0's spot")
     choose(c, PE, "b22Timers", 0)
     eq({ spot() }, { "BOTTOMLEFT", 10, 162 })
@@ -7682,7 +7683,8 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
                     for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
                         if pair:find(TOAST_ROOM, 1, true) then
                             -- 0.29.0: the raid corner over the Battle.net notification room at 110%
-                            -- and 120%, kept in the frozen baseline (MS.BASELINE).
+                            -- and 120% and the hint box under the raid frames, allowed by the frozen
+                            -- baseline (MS.BASELINE, MS.ToastKept).
                         elseif size <= 100 then
                             bad[#bad + 1] = what .. ": new overlap " .. pair
                         elseif not M24.warned(pair) then
@@ -8532,21 +8534,26 @@ MS.BASELINE = {
     [1] = { [80] = {}, [90] = {}, [100] = {}, [110] = MS.BIG, [120] = MS.BIG },
 }
 -- 0.29.0 (spec §8, after the freeze): the game's Battle.net notification room (Plan.ToastRect, over
--- the chat) joined the plan's rectangles. Pieces that already stood there before it was listed: in
--- a raid, the hint box under the raid frames (raidHints 1) at every Spell panel size, and the raid
--- corner at 110% and 120%, where the chat and so the notification are higher. No piece moves for it.
+-- the chat) joined the plan's rectangles. Pieces that already stood there before it was listed: the
+-- raid corner at 110% and 120%, where the chat and so the notification are higher (in the list
+-- below), and in a raid the hint box under the raid frames (MS.ToastKept). No piece moves for it.
 for _, look in ipairs({ 0, 1 }) do
     for panel, list in pairs(MS.BASELINE[look]) do
-        local out = { "Battle.net notification room|hint box" }
+        local out = {}
         if panel >= 110 then out[#out + 1] = "Battle.net notification room|raid corner" end
         for _, p in ipairs(list) do out[#out + 1] = p end
         MS.BASELINE[look][panel] = out
     end
 end
--- The PE button on the notification is allowed only where a rule of Plan.HubSpot that comes first
--- keeps it there: the game's timers placed and the Controls reminder On (the hint box at its
--- tallest stays over the button) or a raid (the raid frames' rule). Anywhere else it is a new pair.
+-- Pairs on the notification allowed only with the settings that put them there, so the same pair
+-- anywhere else is new: the hint box only in a raid with the setting "Under the raid frames"
+-- (raidHints 1, which moves it there); the PE button only where a rule of Plan.HubSpot that comes
+-- first keeps it there: the game's timers placed and the Controls reminder On (the hint box at its
+-- tallest stays over the button) or a raid (the raid frames' rule).
 function MS.ToastKept(Plan, o, key)
+    if key == "Battle.net notification room|hint box" then
+        return Plan.RaidShown(o) and Plan.RaidHints(o) == 1
+    end
     return key == "Battle.net notification room|round button" and Plan.TimersActive(o) and (o.hints == 1 or o.group == "raid")
 end
 
@@ -8586,6 +8593,23 @@ function MS.NewPairs(Plan, o)
     end
     return out
 end
+
+test("overlap baseline: the notification's pairs are allowed only with the settings that put them there", function()
+    local Plan, c = plan()
+    local HINT = "Battle.net notification room|hint box"
+    for _, look in ipairs({ 0, 1 }) do
+        for _, panel in ipairs(MS.PANELS) do
+            for _, p in ipairs(MS.BASELINE[look][panel]) do
+                check(p ~= HINT, "the hint box pair is allowed everywhere at look " .. look .. " panels " .. panel)
+            end
+        end
+    end
+    check(MS.ToastKept(Plan, { group = "raid", raidHints = 1 }, HINT), "in a raid, Under the raid frames: not allowed")
+    check(not MS.ToastKept(Plan, { group = "raid", raidHints = 0 }, HINT), "in a raid, the hint box Off: allowed")
+    check(not MS.ToastKept(Plan, { group = "party", raidHints = 1 }, HINT), "in a party: allowed")
+    check(not MS.ToastKept(Plan, { raidHints = 1, hints = 1 }, HINT), "alone: allowed")
+    c:assertClean()
+end)
 
 test("overlap baseline: at the map's own sizes no pair outside the frozen list", function()
     local Plan, c, PE = plan()
@@ -8899,6 +8923,12 @@ end
 function BN.gap(a, b)
     return math.max(b[1] - a[3], a[1] - b[3], b[2] - a[4], a[2] - b[4])
 end
+-- The highest place the notification can sit: its derived rectangle 32 higher (the game's friends
+-- button, 32 tall, stacked under it too; docs/ARCHITECTURE.md, unverified).
+BN.SPARE = 32
+function BN.high(toast)
+    return { toast[1], toast[2] + BN.SPARE, toast[3], toast[4] + BN.SPARE }
+end
 -- fn(o, what, timers) over the switches that move the PE button: the game's timers (a kept row),
 -- Slim bars, Spell panel sizes 80 to 120, the group, the hint box and its raid setting.
 function BN.Each(PE, fn)
@@ -8926,7 +8956,9 @@ test("PE button: the Battle.net notification's rectangle, from the game's source
     -- ChatAlertFrame 27 over the chat button column's top (its top is the chat's), the column 34 left
     -- of the chat; the text-to-speech frame (26) under the notification; the template 250 by 50, a
     -- friend coming online 63 tall.
-    eq(Plan.TOAST, { up = 27, w = 250, h = 50, column = 34, under = 26, tallest = 63, clear = 6,
+    -- spare: the friends button (32 tall) also stacked under it, the highest place it can sit; the
+    -- PE button's default clears that, the rectangle itself stays the derived one.
+    eq(Plan.TOAST, { up = 27, w = 250, h = 50, column = 34, under = 26, tallest = 63, clear = 6, spare = 32,
         gamepadChat = { x = 55, y = 90, h = 120 } })
     local L = -Plan.SCREEN.w / 2
     -- Spell panels 100% (the owner's): the chat's top 415, so 468 to 531 up; from 17 - 34 = -17 (cut
@@ -8948,7 +8980,7 @@ test("PE button: its default clears the notification by 6 at every button size, 
     check(type(Plan.ToastRect) == "function", "no Plan.ToastRect")
     local bad, stuck, combos = {}, {}, 0
     BN.Each(PE, function(o, what, timers)
-        local toast = Plan.ToastRect(o)
+        local toast = BN.high(Plan.ToastRect(o))
         for _, size in ipairs(BN.SIZES) do
             combos = combos + 1
             local r = BN.rect(Plan, o, size)
@@ -8961,8 +8993,8 @@ test("PE button: its default clears the notification by 6 at every button size, 
                 if BN.gap(r, toast) < 6 - 1e-9 then stuck[#stuck + 1] = label end
             else
                 if BN.gap(r, toast) < 6 - 1e-9 then bad[#bad + 1] = label .. ": " .. BN.gap(r, toast) .. " from the notification" end
-                -- The least raise: 6 over its top with the game's timers placed, else where it was.
-                if timers then near(r[2], toast[4] + 6, label .. ": 6 over the notification") end
+                -- The least raise: 6 over its highest top with the game's timers placed, else where it was.
+                if timers then near(r[2], toast[4] + 6, label .. ": 6 over the notification's highest place") end
             end
         end
     end)
@@ -8970,9 +9002,10 @@ test("PE button: its default clears the notification by 6 at every button size, 
     check(#bad == 0, table.concat(bad, "\n", 1, math.min(#bad, 30)))
     check(#stuck > 0, "no setting keeps the button on the notification: the stuck rule is not needed")
     -- The owner's switches (Slim bars, the game's timers, Controls reminder Off, Spell panels 100%,
-    -- the medium button): from 17, 503 up to 17, 537.
+    -- the medium button): from 17, 503 up to 17, 569 (the notification's derived top 531, plus 32,
+    -- plus 6).
     PE.db.options.ctrlLayout.b22Timers = 1
-    eq({ Plan.HubSpot({ slim = 1, panelSize = 100, hints = 0, mapLook = 0, mapSize = 90 }, 64) }, { "BOTTOMLEFT", 17, 537 })
+    eq({ Plan.HubSpot({ slim = 1, panelSize = 100, hints = 0, mapLook = 0, mapSize = 90 }, 64) }, { "BOTTOMLEFT", 17, 569 })
     c:assertClean()
 end)
 
@@ -9009,7 +9042,7 @@ test("PE button: the Controls reminder row moves the untouched button at once, a
     local Plan = PE.LayoutPlan
     local size = PE.UI:Metrics().hub
     local function y() local _, _, _, _, py = PE.Hub.button:GetPoint(1) return py end
-    near(y(), Plan.ToastRect(m:View())[4] + 6, "Off: 6 over the notification")
+    near(y(), Plan.ToastRect(m:View())[4] + 32 + 6, "Off: 6 over the notification's highest place")
     choose(c, PE, "hints", 1)
     near(y(), 768 - 201 - size, "On: under the hint box at its tallest, as 0.23.0")
     c:enterCombat()
@@ -9017,7 +9050,7 @@ test("PE button: the Controls reminder row moves the untouched button at once, a
     near(y(), 768 - 201 - size, "moved in a fight")
     c:leaveCombat()
     c:advance(0.1)
-    near(y(), Plan.ToastRect(m:View())[4] + 6, "Off again: 6 over the notification")
+    near(y(), Plan.ToastRect(m:View())[4] + 32 + 6, "Off again: 6 over the notification's highest place")
     c:assertClean()
 end)
 
@@ -9037,7 +9070,7 @@ test("PE button: a button the player placed keeps its exact spot on screen", fun
     check(type(Plan.ToastRect) == "function", "no Plan.ToastRect")
     local size = PE0.UI:Metrics().hub
     local _, hx, hy = Plan.HubSpot(PE0:GetModule("ctrlLayout"):View(), size)
-    eq({ hx, hy }, { 17, Plan.ToastRect(PE0:GetModule("ctrlLayout"):View())[4] + 6 }, "the untouched default")
+    eq({ hx, hy }, { 17, Plan.ToastRect(PE0:GetModule("ctrlLayout"):View())[4] + 32 + 6 }, "the untouched default")
     nearSpot(spot(c0, PE0), { 17, hy, size, size }, "the untouched button")
     c0:assertClean()
     -- Where the plain default plus the saved move puts the button (Hub.lua: LEFT, 10 px in, the
