@@ -930,9 +930,9 @@ function AreaMethods:PlaceThumb()
 end
 
 -- Shows or hides the whole bar. It stays hidden while the player does not use
--- the touch screen, unless the row "Menu arrows, always" is On (0.22.0).
+-- the touch screen, unless the arrows are always shown (0.22.0, built in at 0.26.0).
 function AreaMethods:SetBarShown(shown)
-    shown = shown and (PE:UsesTouch() or UI.ArrowsAlways()) or false
+    shown = shown and true or false
     self.barShown = shown
     self.upButton:SetShown(shown)
     self.downButton:SetShown(shown)
@@ -980,7 +980,7 @@ end
 function AreaMethods:SetContentHeight(height)
     self.contentHeight = max(height or 0, 1)
     self.child:SetHeight(self.contentHeight)
-    if self.barShown and PE.debugOn and UI.ArrowsAlways() and not PE:UsesTouch() then
+    if self.barShown and PE.debugOn and not PE:UsesTouch() then
         local m = AreaMetrics(self)
         PE:Debug("ui", ("menu arrows: shown (list %d rows, window fits %d)"):format(
             math.ceil(self.contentHeight / m.row), math.floor(self.viewHeight / m.row)))
@@ -997,7 +997,7 @@ function AreaMethods:Layout(width, height, noPaging, metrics)
     self.peMetrics = type(metrics) == "table" and metrics or nil
     local m = AreaMetrics(self)
     local column = m.button * 0.75
-    local bar = not noPaging and (PE:UsesTouch() or UI.ArrowsAlways())
+    local bar = not noPaging
     width, height = max(width or 0, column + m.gap + 10), max(height or 0, 10)
     self.viewWidth = bar and (width - column - m.gap) or width
     self:SetBarShown(bar)
@@ -1172,19 +1172,7 @@ function UI:NavSameRow(a, b)
     return (a and b and SameRow(a, b)) or false
 end
 
--- 0.22.0 row "Menu arrows, always": read at call time (Batch.lua loads first,
--- but the row can change while the game runs).
-function UI.ArrowsAlways()
-    local batch = PE.Batch
-    return batch ~= nil and batch.On("b22Arrows") or false
-end
-
-function UI.DpadByDirection()
-    local batch = PE.Batch
-    return batch ~= nil and batch.On("b22Dpad") or false
-end
-
--- 0.22.0 row "D-pad moves by direction". The rectangle of a button as
+-- 0.22.0 "D-pad moves by direction" (built in at 0.26.0). The rectangle of a button as
 -- { left, bottom, right, top }, from its own frame (reads only); nil when the
 -- frame has no place on screen yet.
 local function FrameRect(btn)
@@ -1233,7 +1221,7 @@ local function NavMove(panel, step, byRow)
     local focus = panel.peNavFocus
     if not IndexOf(all, focus) then focus = nil end
     -- A panel with its own rule (navCross) keeps it whole, as in 0.21.0.
-    local byDirection = type(panel.navCross) ~= "function" and UI.DpadByDirection()
+    local byDirection = type(panel.navCross) ~= "function"
     if type(panel.navCross) == "function" then
         local ok, target = xpcall(panel.navCross, Handler(), focus, step, byRow)
         -- navCross may have redrawn the window: read its list again.

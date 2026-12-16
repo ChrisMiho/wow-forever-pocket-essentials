@@ -87,11 +87,6 @@ test("hardening debuffs: many UNIT_AURA in one frame are read once, on the next 
     setTarget(c, hostile({ auras = bites(1) }))
     eq(shownDebuffs(Slim), 1)
     eq(markOnUpdates(c), 0, "the waiting read was dropped")
-    -- The row Off while a read waits: nothing left ticking.
-    c:fire("UNIT_AURA", "target", {})
-    PE.db.options.ctrlLayout.b24Debuffs = 0
-    PE.Batch.Changed("b24Debuffs")
-    eq(markOnUpdates(c), 0, "an OnUpdate left with the row Off")
     c:assertClean()
 end)
 

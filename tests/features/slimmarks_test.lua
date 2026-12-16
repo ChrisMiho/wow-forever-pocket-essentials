@@ -30,11 +30,6 @@ local function saved(rows)
     return { options = { ctrlLayout = ctrl } }
 end
 
-local function setRow(PE, key, on)
-    PE.db.options.ctrlLayout[key] = on and 1 or 0
-    PE.Batch.Changed(key)
-end
-
 -- Every frame SlimMarks.lua made.
 local function markFrames(c)
     local out = {}
@@ -71,8 +66,8 @@ local function noted(c, text)
     return n
 end
 
--- 0.26.0: every mark row is built in (forced On at each load), so a test part stands on a row of
--- its own that no player has (TEST_ROW, TEST_ROW2): saved Off unless a test saves or sets it.
+-- 0.29.0: a mark has no switch of its own any more (a part starts with Slim bars), so a test part
+-- has a name that no mark has (TEST_ROW, TEST_ROW2).
 local TEST_ROW, TEST_ROW2 = "peTestRow", "peTestRow2"
 
 -- A test part: counts each of its calls; o.raise makes its event handler raise.
@@ -80,7 +75,7 @@ local function testPart(Marks, o)
     o = o or {}
     local p = { built = 0, on = 0, off = 0, events = {}, views = {} }
     Marks.Part({
-        row = o.row or TEST_ROW,
+        name = o.row or TEST_ROW,
         classes = o.classes,
         build = function(view) p.built = p.built + 1 p.views[#p.views + 1] = view end,
         on = function(view) p.on = p.on + 1 p.views[#p.views + 1] = view end,
@@ -113,13 +108,9 @@ local function layoutOnSlimOff()
     return { gamepadUI = true, saved = file, setup = function(c) c.world.layouts = { layouts = {}, activeLayout = 3 } end }
 end
 
-test("marks: a row On with Slim bars Off makes nothing and says so once", function()
+test("marks: with Slim bars Off a part makes nothing", function()
     local c, PE, Slim, Marks = new(layoutOnSlimOff())
     local p = testPart(Marks)
-    setRow(PE, TEST_ROW, true)
-    setRow(PE, TEST_ROW, false)
-    setRow(PE, TEST_ROW, true)
-    eq(noted(c, TEST_ROW .. ": Slim bars is off, the game's own frame shows it"), 1)
     eq(#markFrames(c), 0)
     eq({ p.built, p.on, p.off }, { 0, 0, 0 })
     c:assertClean()
@@ -134,14 +125,13 @@ local function heldSince(c, from)
     return n, names
 end
 
-test("marks: a part is built the first time its row is On with Slim bars running; its events are held only while On; Stop and Off drop them", function()
+test("marks: a part is built the first time Slim bars run; its events are held only while they run; Stop drops them", function()
     local c, PE, Slim, Marks = new()
-    local p = testPart(Marks)
     check(Slim:Start() == true, "Slim bars did not start")
     eq(Slim.Running(), true)
     local base = #markFrames(c) -- the built-in marks' own frames
-    eq({ p.built, #markFrames(c) }, { 0, base }, "built while the row is Off")
-    setRow(PE, TEST_ROW, true)
+    local p = testPart(Marks)
+    eq({ p.built, #markFrames(c) }, { 1, base + 1 }, "built when it was made, with Slim bars running")
     eq({ p.built, p.on, p.off }, { 1, 1, 0 })
     eq(#markFrames(c), base + 1, "one listening frame")
     check(p.views[1] == Slim.view, "build was not given the slim bars' view")
@@ -153,24 +143,13 @@ test("marks: a part is built the first time its row is On with Slim bars running
     c:fire("UNIT_HEALTH", "target")
     c:fire("UNIT_HEALTH", "player") -- not its unit
     eq(p.events, { { "PLAYER_TARGET_CHANGED" }, { "UNIT_HEALTH", "target" } })
-    -- Off: the events go, off() runs, no reload.
-    setRow(PE, TEST_ROW, false)
-    eq({ p.on, p.off }, { 1, 1 })
-    eq(heldSince(c, base), 0)
-    c:fire("PLAYER_TARGET_CHANGED")
-    eq(#p.events, 2)
-    -- On again: not built again.
-    setRow(PE, TEST_ROW, true)
-    eq({ p.built, p.on, p.off }, { 1, 2, 1 })
-    eq(heldSince(c, base), 2)
-    eq(#markFrames(c), base + 1, "a second frame")
     -- Stop drops them with the bars (every part's); a new Start brings them back.
     Slim:Stop()
     eq(Slim.Running(), false)
-    eq({ p.on, p.off }, { 2, 2 })
+    eq({ p.on, p.off }, { 1, 1 })
     eq(eventsHeld(c), 0)
     check(Slim:Start() == true, "Slim bars did not start again")
-    eq({ p.built, p.on, p.off }, { 1, 3, 2 })
+    eq({ p.built, p.on, p.off }, { 1, 2, 1 })
     eq(heldSince(c, base), 2)
     Slim:Stop()
     c:assertClean()
@@ -190,8 +169,6 @@ test("marks: a part for another class is not built, and the log says so once", f
     eq({ anyone.built, anyone.on }, { 1, 1 }, "a part for every class")
     eq(noted(c, TEST_ROW .. ": not for a WARRIOR, nothing made"), 1)
     eq(#markFrames(c), base + 1, "only the part for every class has a frame")
-    setRow(PE, TEST_ROW, false)
-    setRow(PE, TEST_ROW, true)
     Slim:Stop()
     Slim:Start()
     eq(rogue.built, 0)
@@ -224,7 +201,6 @@ test("marks: a part that raises three times stops for the session, said once", f
     local p = testPart(Marks, { raise = true })
     local other = testPart(Marks, { row = TEST_ROW2 })
     Slim:Start()
-    setRow(PE, TEST_ROW2, true)
     eq(p.on, 1)
     c:fire("PLAYER_TARGET_CHANGED")
     c:fire("PLAYER_TARGET_CHANGED")
@@ -239,9 +215,7 @@ test("marks: a part that raises three times stops for the session, said once", f
     eq(errorCount(PE), 3, "a fourth error")
     check(names.PLAYER_TARGET_CHANGED, "the other part lost its events")
     eq(#other.events, 4)
-    -- Stopped for the session: the row, a Stop and a Start do not bring it back.
-    setRow(PE, TEST_ROW, false)
-    setRow(PE, TEST_ROW, true)
+    -- Stopped for the session: a Stop and a Start do not bring it back.
     Slim:Stop()
     Slim:Start()
     eq(p.on, 1)
@@ -287,20 +261,18 @@ end)
 
 test("marks: an error while a part is started (its frame, its events) is logged and counted", function()
     local c, PE, Slim, Marks = new()
-    local p = testPart(Marks)
-    local other = testPart(Marks, { row = TEST_ROW2 })
     check(Slim:Start() == true, "Slim bars did not start")
     local realCreate = rawget(c.env, "CreateFrame")
     rawset(c.env, "CreateFrame", function() error("no frame today") end)
-    setRow(PE, TEST_ROW, true)
+    local p = testPart(Marks)
     rawset(c.env, "CreateFrame", realCreate)
     check(loggedError(PE, "no frame today"), "the error is not in the error log")
     eq({ p.built, p.on }, { 0, 0 })
-    -- The other part is not held up, and the first one starts at its next On.
-    setRow(PE, TEST_ROW2, true)
+    -- Another part is not held up, and the first one starts at the next Start.
+    local other = testPart(Marks, { row = TEST_ROW2 })
     eq({ other.built, other.on }, { 1, 1 })
-    setRow(PE, TEST_ROW, false)
-    setRow(PE, TEST_ROW, true)
+    Slim:Stop()
+    Slim:Start()
     eq({ p.built, p.on }, { 1, 1 })
 end)
 
@@ -312,30 +284,23 @@ local function loginSaved(rows, extra)
     return file
 end
 
-test("marks: a mark row saved On in a session without Slim bars says so once at login", function()
+test("marks: each mark says once at login that Slim bars is off, with the layout on and Slim bars saved Off", function()
     -- (Second review of 0.26.0: with the layout on; Slim bars saved Off.)
-    local file = loginSaved({ b24Combo = 1, b24Debuffs = 1, b24Questie = 1, b24BarsHigh = 1 }, { slim = 0 })
+    local file = loginSaved({}, { slim = 0 })
     file.enabled = { ctrlLayout = true }
     local c, PE = T.new({ gamepadUI = true, saved = file, setup = function(x) x.world.layouts = { layouts = {}, activeLayout = 3 } end })
-    -- 0.26.0: every mark row is built in, so each says it once.
-    for _, row in ipairs(PE.SlimMarks.ROWS) do
-        eq(noted(c, row .. ": Slim bars is off, the game's own frame shows it"), 1, row)
-    end
-    -- Not for the rows that are not marks.
-    for _, l in ipairs(lines(c)) do
-        check(not l:find("^b24Questie") and not l:find("^b24BarsHigh"), "a line: " .. l)
+    -- 0.29.0: every mark is built in, so each says it once, under its own name.
+    for _, name in ipairs({ "combo", "happy", "aggro", "elite", "pvp", "marks", "cast", "petPower", "totems", "states", "debuffs" }) do
+        eq(noted(c, name .. ": Slim bars is off, the game's own frame shows it"), 1, name)
     end
     -- After the login lines.
     local all = rawget(c.env, "PocketEssentialsDB").debug.lines
     local batch, mark
     for i, l in ipairs(all) do
         if l:find("core: layout settings:", 1, true) then batch = i end -- 0.26.0: it stands where the batch lines stood
-        if l:find("b24Combo: Slim bars is off", 1, true) then mark = i end
+        if l:find("combo: Slim bars is off", 1, true) then mark = i end
     end
     check(batch and mark and mark > batch, "not after the login lines")
-    -- Once: a change of the row says nothing more.
-    PE.Batch.Changed("b24Combo")
-    eq(noted(c, "b24Combo: Slim bars is off, the game's own frame shows it"), 1)
     c:assertClean()
 end)
 
@@ -355,7 +320,7 @@ test("marks: no line at login with every row Off, with the Debug log off, or wit
     end })
     c3:advance(1)
     eq(PE3.SlimBars.Running(), true, "Slim bars did not start")
-    eq(noted(c3, "b24Combo: Slim bars is off, the game's own frame shows it"), 0)
+    eq(noted(c3, "combo: Slim bars is off, the game's own frame shows it"), 0)
     c:assertClean()
     c3:assertClean()
 end)
@@ -536,14 +501,14 @@ test("happiness: a warlock gets nothing made, and the log says so once", functio
     eq(marksOf(Slim).happy, nil)
     _, names = eventsHeld(c)
     eq(names.UNIT_HAPPINESS, nil, "the happiness event is held after a restart")
-    eq(noted(c, "b24Happy: not for a WARLOCK, nothing made"), 1)
+    eq(noted(c, "happy: not for a WARLOCK, nothing made"), 1)
     eq(#c:callsTo("C_PetInfo.GetPetHappiness"), 0, "the game was asked")
     eq(rowLines(c, "^happiness:"), 0)
     -- A shaman neither, and the hunter-only face is not in the totems' row.
     local c2, PE2, Slim2 = petClient("SHAMAN", { b24Happy = 1 })
     Slim2:Start()
     eq(marksOf(Slim2).happy, nil)
-    eq(noted(c2, "b24Happy: not for a SHAMAN, nothing made"), 1)
+    eq(noted(c2, "happy: not for a SHAMAN, nothing made"), 1)
     c:assertClean()
     c2:assertClean()
 end)
@@ -594,11 +559,11 @@ test("pet power: a hunter's focus strip and a warlock's mana strip, fed as the g
     local c, PE, Slim = petClient("SHAMAN", { b24PetPower = 1 })
     Slim:Start()
     eq(marksOf(Slim).petPower, nil)
-    eq(noted(c, "b24PetPower: not for a SHAMAN, nothing made"), 1)
+    eq(noted(c, "petPower: not for a SHAMAN, nothing made"), 1)
     c:assertClean()
 end)
 
-test("pet attack: the pulse plays only between start and stop; Off and Stop end it; no OnUpdate", function()
+test("pet attack: the pulse plays only between start and stop; Stop ends it; no OnUpdate", function()
     local c, PE, Slim = petClient("HUNTER", { b24PetPower = 1 })
     check(Slim:Start() == true, "Slim bars did not start")
     local pulse = marksOf(Slim).pulse
@@ -658,22 +623,13 @@ test("pet attack: the pulse plays only between start and stop; Off and Stop end 
     c:fire("UNIT_PET", "player")
     eq(p.playing == true, false, "after UNIT_PET")
     eq(g.alpha, 0)
-    -- The row Off ends it, and On again does not start it.
-    c:fire("PET_ATTACK_START")
-    setRow(PE, "b24PetPower", false)
-    eq(p.playing == true, false, "after Off")
-    eq(g.alpha, 0)
-    c:fire("PET_ATTACK_START")
-    eq(p.playing == true, false, "heard while Off")
-    setRow(PE, "b24PetPower", true)
-    eq(p.playing == true, false, "after On")
     -- A Stop of the bars ends it.
     c:fire("PET_ATTACK_START")
     Slim:Stop()
     eq(p.playing == true, false, "after Stop")
     eq(g.alpha, 0)
-    eq(noted(c, "pet attack: start"), 4)
-    eq(noted(c, "pet attack: stop"), 4)
+    eq(noted(c, "pet attack: start"), 3)
+    eq(noted(c, "pet attack: stop"), 3)
     c:assertClean()
 end)
 
@@ -789,7 +745,7 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
         local c2, PE2, Slim2 = petClient(class, { b24Totems = 1 })
         Slim2:Start()
         eq(marksOf(Slim2).totems, nil, class)
-        eq(noted(c2, "b24Totems: not for a " .. class .. ", nothing made"), 1, class)
+        eq(noted(c2, "totems: not for a " .. class .. ", nothing made"), 1, class)
         eq(#c2:callsTo("GetTotemInfo"), 0, class)
         c2:assertClean()
     end
@@ -928,11 +884,6 @@ test("totems: the guard follows the player frame when the layout places the guar
     c:advance(0.1)
     close(uiRect(c, marksOf(Slim).totemGuard)[2] - after[2], -30, "the guard after the world loaded")
     totemsGuarded(c, Slim, "after the world loaded")
-    -- Row Off: placing the guards again does not bring the totem guard back.
-    setRow(PE, "b24Totems", false)
-    movePlayerFrame(c, 10)
-    Slim:Start()
-    eq(marksOf(Slim).totemGuard:IsShown(), false, "the guard came back while the row is Off")
     c:assertClean()
 end)
 
@@ -1217,9 +1168,9 @@ test("combo: a warrior gets nothing made", function()
         local _, names = eventsHeld(c)
         eq(names.COMBO_TARGET_CHANGED, nil, class .. ": the combo points' event is held")
         eq(names.UNIT_POWER_POINT_CHARGE, nil, class .. ": the combo points' event is held")
-        eq(noted(c, "b24Combo: not for a " .. class .. ", nothing made"), 1, class)
+        eq(noted(c, "combo: not for a " .. class .. ", nothing made"), 1, class)
         eq(#c:callsTo("GetComboPoints"), 0, class .. ": GetComboPoints")
-        eq(rowLines(c, "^combo:"), 0, class .. ": lines")
+        eq(rowLines(c, "^combo:"), 1, class .. ": lines (the one that says it is not for the class)")
         c:assertClean()
     end
 end)
@@ -1293,7 +1244,7 @@ local function overlaps(a, b)
     return math.min(a[3], b[3]) - math.max(a[1], b[1]) > 1e-6 and math.min(a[4], b[4]) - math.max(a[2], b[2]) > 1e-6
 end
 
-test("elite: the target's power strip draws above the edge; Off gives the strip its own level back", function()
+test("elite: the target's power strip draws above the edge; Stop gives the strip its own level back", function()
     local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1 })
     check(Slim:Start() == true, "Slim bars did not start")
     local bar = targetBar(Slim)
@@ -1318,17 +1269,12 @@ test("elite: the target's power strip draws above the edge; Off gives the strip 
         eq(edge:IsVisible(), true, tostring(kind.classification))
         stripOverEdge(tostring(kind.classification) .. (kind.boss and " boss" or ""))
     end
-    -- Stop: the strip's own level. As a measure, a client whose mark rows are set Off after the
-    -- load (no player has that since 0.26.0; only the level the bars give the strip is read).
-    local c0, PE0, Slim0 = targetClient("WARRIOR")
-    for _, row in ipairs(PE0.SlimMarks.ROWS) do PE0.db.options.ctrlLayout[row] = 0 end
-    Slim0:Start()
-    own = stOf(c0, targetBar(Slim0).power).level
+    -- Stop: the strip's own level, under the edge's.
     setTarget(c, hostile({ classification = "rareelite" }))
     stripOverEdge("rare elite")
-    check(strip.level ~= own, "the strip is not lifted while the edge shows (nothing to check)")
+    local lifted = strip.level
     Slim:Stop()
-    eq(strip.level, own, "the strip's level after Stop")
+    check(strip.level < lifted, "the strip is not back at its own level after Stop")
     c:assertClean()
 end)
 
@@ -1362,15 +1308,10 @@ test("elite: the level takes the difficulty colour for an enemy and gold for a f
     c.world.units.target.difficulty = 2
     c:fire("PLAYER_LEVEL_UP", 11)
     eq(level.textColor, { 1.00, 0.82, 0.00, 1 }, "after PLAYER_LEVEL_UP")
-    -- Off: the font's own colour.
-    setRow(PE, "b24Elite", false)
-    eq(level.textColor, { 1, 1, 1, 1 }, "Off")
-    c:fire("UNIT_LEVEL", "target")
-    eq(level.textColor, { 1, 1, 1, 1 }, "after Off")
     c:assertClean()
 end)
 
-test("elite: a neutral monster's bar is yellow; a tapped one stays grey; Off gives the red back", function()
+test("elite: a neutral monster's bar is yellow; a tapped one stays grey", function()
     local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1 })
     check(Slim:Start() == true, "Slim bars did not start")
     local bar = targetBar(Slim)
@@ -1398,16 +1339,6 @@ test("elite: a neutral monster's bar is yellow; a tapped one stays grey; Off giv
     c.world.unitAnswerHidden = {}
     c:fire("UNIT_FACTION", "target")
     eq(bar.colour, { 1, 1, 0 })
-    -- Off: red at once.
-    setRow(PE, "b24Elite", false)
-    eq(bar.colour, ENEMY, "Off")
-    eq(stOf(c, bar.health).barColor, { 0.80, 0.15, 0.15, 1 }, "the fill after Off")
-    c:fire("UNIT_FACTION", "target")
-    eq(bar.colour, ENEMY, "after Off")
-    -- The other row that asks for a colour (b24States) On: still no yellow from this row.
-    setRow(PE, "b24States", true)
-    c:fire("UNIT_FACTION", "target")
-    eq(bar.colour, ENEMY, "with b24States On")
     c:assertClean()
 end)
 
@@ -1446,7 +1377,7 @@ test("marks: the raid marker is set from a secret index and hidden for a plain n
     c:assertClean()
 end)
 
-test("marks: the quest-boss mark and \"Dead\" in place of the number; Off gives the number back", function()
+test("marks: the quest-boss mark and \"Dead\" in place of the number", function()
     local c, PE, Slim = targetClient("WARRIOR", { b24Marks = 1 })
     check(Slim:Start() == true, "Slim bars did not start")
     local quest = marksOf(Slim).questBoss
@@ -1491,15 +1422,6 @@ test("marks: the quest-boss mark and \"Dead\" in place of the number; Off gives 
     c.world.units.player.dead = true
     c:fire("UNIT_HEALTH", "player")
     eq(tostring(Slim.view.bars.player.value:GetText()), "100")
-    -- Off: the number at once.
-    setRow(PE, "b24Marks", false)
-    eq(tostring(bar.value:GetText()), "0", "Off")
-    c:fire("UNIT_HEALTH", "target")
-    eq(tostring(bar.value:GetText()), "0", "after Off")
-    -- The other row that asks for a word (b24States) On: still no "Dead" from this row.
-    setRow(PE, "b24States", true)
-    c:fire("UNIT_HEALTH", "target")
-    eq(tostring(bar.value:GetText()), "0", "with b24States On")
     c:assertClean()
 end)
 
@@ -1831,21 +1753,8 @@ test("states: in combat the swords show on the zzz's spot and the zzz hides; aft
     c:fire("PLAYER_UPDATE_RESTING")
     eq(zzz:IsVisible(), false, "the zzz in a fight")
     eq(noted(c, "slim bars: rest: zzz hidden (in a fight)"), 2)
-    -- The row turned Off in the fight: the swords go and the zzz is back at once.
-    setRow(PE, "b24States", false)
-    eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "Off in a fight")
-    eq(Marks.SwordsShown(), false)
-    -- On again in the fight: the swords at once.
-    setRow(PE, "b24States", true)
-    eq({ swords:IsVisible(), zzz:IsVisible() }, { true, false }, "On in a fight")
     c:leaveCombat()
     eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "after the second fight")
-    -- The zzz row Off: the swords still come and go.
-    setRow(PE, "b23Rest", false)
-    c:enterCombat()
-    eq(swords:IsVisible(), true, "the swords without the zzz row")
-    c:leaveCombat()
-    eq(swords:IsVisible(), false)
     c:assertClean()
 end)
 
@@ -1956,9 +1865,6 @@ test("states: a druid's mana strip shows in cat and bear form, hides in caster f
     c.world.unitAnswerHidden = {}
     c:fire("UNIT_DISPLAYPOWER", "player")
     eq(strip:IsShown(), true, "cat form again")
-    -- Off: hidden at once.
-    setRow(PE, "b24States", false)
-    eq(strip:IsShown(), false, "Off")
     c:assertClean()
     -- A mage (and a warrior): no strip made, no power event held.
     for _, class in ipairs({ "MAGE", "WARRIOR" }) do
@@ -2063,12 +1969,6 @@ test("states: a Stop of the bars in a fight leaves no swords, strip or edge behi
     setTarget(c, otherPlayer({ health = 0, ghost = true, pvp = true }))
     c:enterCombat()
     local m, bar, zzz = marksOf(Slim), targetBar(Slim), Slim.view.rest
-    -- The strip's own level: as a measure, a client whose mark rows are set Off after the load (no
-    -- player has that since 0.26.0; only the level the bars give the strip is read).
-    local c0, PE0, Slim0 = targetClient("DRUID")
-    for _, row in ipairs(PE0.SlimMarks.ROWS) do PE0.db.options.ctrlLayout[row] = 0 end
-    Slim0:Start()
-    local own = stOf(c0, Slim0.view.bars.player.power).level
     local function allShow(what)
         for _, key in ipairs({ "swords", "pvp", "targetPvp", "druidMana" }) do eq(m[key]:IsVisible(), true, what .. ": " .. key) end
         eq(m.aggro.player:IsVisible(), true, what .. ": the player's edge")
@@ -2079,7 +1979,7 @@ test("states: a Stop of the bars in a fight leaves no swords, strip or edge behi
         eq(bar.colour, GHOST_TINT, what .. ": the tint")
     end
     allShow("On")
-    check(stOf(c, Slim.view.bars.player.power).level ~= own, "the strip is not lifted while the edge shows (nothing to check)")
+    local lifted = stOf(c, Slim.view.bars.player.power).level
     -- 0.26.0: the rows are built in; a Stop of the bars leaves nothing behind.
     c:enterCombat()
     Slim:Stop() -- in a fight: waits for its end
@@ -2089,13 +1989,13 @@ test("states: a Stop of the bars in a fight leaves no swords, strip or edge behi
         if rec.parent ~= nil then check(not rec.frame:IsVisible(), "Stop: a mark's frame still shows") end
     end
     eq(Marks.SwordsShown(), false, "Stop: SwordsShown")
-    eq(stOf(c, Slim.view.bars.player.power).level, own, "Stop: the strip's level")
+    check(stOf(c, Slim.view.bars.player.power).level < lifted, "Stop: the strip's level is its own again")
     eq(eventsHeld(c), 0, "Stop: events")
     c:assertClean()
 end)
 
-test("pet bar: the attack pulse draws above the aggro edge and the power strip above both; either row Off leaves the other right", function()
-    local c, PE, Slim = petClient("HUNTER", { b24Aggro = 1, b24PetPower = 1 })
+test("pet bar: the attack pulse draws above the aggro edge and the power strip above both", function()
+    local c, PE, Slim = petClient("HUNTER", {})
     check(Slim:Start() == true, "Slim bars did not start")
     local m, pet = marksOf(Slim), petBar(Slim)
     local edge, strip, glow = m.aggro.pet, m.petPower, stOf(c, m.pulse).parent
@@ -2108,25 +2008,9 @@ test("pet bar: the attack pulse draws above the aggro edge and the power strip a
     end
     threat(c, "pet", 3)
     c:fire("PET_ATTACK_START")
-    eq({ edge:IsVisible(), glow:IsVisible(), strip:IsVisible() }, { true, true, true }, "both rows On")
+    eq({ edge:IsVisible(), glow:IsVisible(), strip:IsVisible() }, { true, true, true }, "edge, pulse and strip")
     eq(stOf(c, m.pulse).playing, true, "the pulse plays")
-    order("both rows On")
-    -- b24Aggro Off: the pulse and the strip as they were, no edge.
-    setRow(PE, "b24Aggro", false)
-    eq(edge:IsShown(), false, "aggro Off: the edge")
-    eq({ glow:IsVisible(), strip:IsVisible(), stOf(c, m.pulse).playing }, { true, true, true }, "aggro Off: the pulse and the strip")
-    order("aggro Off")
-    setRow(PE, "b24Aggro", true)
-    eq(edge:IsVisible(), true, "aggro On again")
-    order("aggro On again")
-    -- b24PetPower Off: the edge as it was, no pulse or strip.
-    setRow(PE, "b24PetPower", false)
-    eq(edge:IsVisible(), true, "pet power Off: the edge")
-    for i, t in ipairs(stOf(c, edge).regions) do eq(stOf(c, t).color, { 1, 0, 0, 1 }, "pet power Off: the edge's colour " .. i) end
-    eq({ glow:IsVisible(), strip:IsVisible(), stOf(c, m.pulse).playing or false }, { false, false, false },
-        "pet power Off: the pulse and the strip")
-    setRow(PE, "b24PetPower", true)
-    order("pet power On again")
+    order("the layers")
     c:assertClean()
 end)
 
@@ -2601,8 +2485,6 @@ end
 test("marks 0.24: every mark row On through a restricted fight", function()
     for _, class in ipairs(MARK_CLASSES) do
         local c, PE, Slim, Marks = markClient(class, allMarkRows(true))
-        eq(#Marks.ROWS, #MARK_ROWS, "the mark rows")
-        for _, row in ipairs(Marks.ROWS) do eq(PE.Batch.On(row), true, class .. ": " .. row .. " On") end
         setTarget(c, hostile({ classification = "elite", raidMarker = 8, questBoss = true, auras = bites(7) }))
         -- Threat, PvP identity, auras, casts, power and the totems all hidden at once.
         c:restrict(true)

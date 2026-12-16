@@ -2028,11 +2028,10 @@ test("arrows 0.24: a touch player's window is the same with or without the bar r
     near(a, b, "the row changed a touch player's window")
 end)
 
--- 0.25.0 item 9 (row b25ChatFight): a pick in a fight with the Gamepad UI on lends A when the fight ends.
-local function fightChat(on)
+-- 0.25.0 item 9 (built in at 0.26.0): a pick in a fight with the Gamepad UI on lends A when the fight ends.
+local function fightChat()
     local c = T.new({ on = { "chat" }, gamepadUI = true })
     local PE = c.PE
-    if on ~= false then PE.db.options.ctrlLayout.b25ChatFight = 1 end
     PE:SetDebug(true)
     return c, PE, rawget(c.env, "PocketEssentialsChatKeyOwner")
 end
@@ -2093,17 +2092,17 @@ test("chat fight: two picks in one fight lend once, for the last one", function(
     eq(lines, { "Press A to type", "Chat is set to Yell" })
 end)
 
--- Final review Minor 8: at the fight's end the row and the Gamepad UI are asked again, and a lend
--- that fails says so.
-test("chat fight: the row turned Off in the fight lends nothing at its end, and says why", function()
+-- Final review Minor 8: at the fight's end the Gamepad UI is asked again, and a lend that fails
+-- says so (0.29.0: the "Chat in a fight" switch is built in, so only the Gamepad UI can have gone).
+test("chat fight: the Gamepad UI turned Off in the fight lends nothing at its end, and says why", function()
     local c, PE, owner = fightChat()
     openPicker(c, PE)
     c:enterCombat()
     c:click(buttonLabelled(c, "Say"))
-    PE.db.options.ctrlLayout.b25ChatFight = 0
+    c.world.gamepadUI = false
     c:leaveCombat()
     eq(c._state(owner).bindings, nil)
-    check(hasLine(c, "fight over, the row or the Gamepad UI is off, A not lent"), "no row Off line")
+    check(hasLine(c, "fight over, the Gamepad UI is off, A not lent"), "no Gamepad UI Off line")
     check(not hasLine(c, "fight over, A lent"), "lent anyway")
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)

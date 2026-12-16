@@ -1467,8 +1467,8 @@ test("0.16.4 face: with the debug log off no drawn line is written", function()
     eq(#rawget(c.env, "PocketEssentialsDB").debug.lines, 0)
 end)
 
--- 0.22.0 item 1 (spec 2026-11-27-0.22.0-parked-batch.md): empty spell slots drawn cleanly, row b22Empty.
-local function emptyOn(PE, on) PE.db.options.ctrlLayout.b22Empty = on and 1 or nil end
+-- 0.22.0 item 1 (spec 2026-11-27-0.22.0-parked-batch.md): empty spell slots drawn cleanly (built in
+-- at 0.26.0).
 
 -- What a button the game leaves behind on an empty slot can carry: a range dot, a proc glow, a
 -- count, a checked edge and a cooldown. Slot 3 is the top bar's third button, empty.
@@ -1494,7 +1494,6 @@ end
 
 test("0.22.0 empty slots: with the row On an empty picture shows only the faint outline, in every state", function()
     local c, PE, Face = new({ setup = function(cl) cl:addTargetingBars() end })
-    emptyOn(PE, true)
     check(Face:Start() == true, "Start failed")
     local linger = {}
     for _, g in ipairs(Face.view) do
@@ -1536,7 +1535,6 @@ end)
 
 test("0.22.0 empty slots: a spell that arrives gets its glow, edge, dot and count back; one that leaves loses them", function()
     local c, PE, Face = new()
-    emptyOn(PE, true)
     check(Face:Start() == true, "Start failed")
     local real, p = c.barButtons.TopCenteredAnchor[3], pic(Face, 1, 3)
     lingerOn(c, real, 3)
@@ -1556,7 +1554,6 @@ end)
 
 test("0.22.0 empty slots: the game's empty-slot art counts as empty", function()
     local c, PE, Face = new()
-    emptyOn(PE, true)
     check(Face:Start() == true, "Start failed")
     local real, p = c.barButtons.TopCenteredAnchor[3], pic(Face, 1, 3)
     c:setAction(3, { texture = "Interface\\Buttons\\UI-EmptySlot", duration = 0, count = "" })
@@ -1576,7 +1573,6 @@ end)
 
 test("0.22.0 empty slots: one log line per picture when its emptiness or its reason changes, with the row On only", function()
     local c, PE, Face = new()
-    emptyOn(PE, true)
     PE:SetDebug(true)
     check(Face:Start() == true, "Start failed")
     c:advance(0.1)
@@ -1613,7 +1609,6 @@ end)
 
 test("0.22.0 empty slots: pictures already empty when the Debug log is switched on log their reason then", function()
     local c, PE, Face = new()
-    emptyOn(PE, true)
     check(Face:Start() == true, "Start failed")
     c:advance(0.1)
     eq(#emptyLines(c), 0, "logged while the log was off")
@@ -1627,8 +1622,7 @@ test("0.22.0 empty slots: pictures already empty when the Debug log is switched 
 end)
 
 -- 0.23.0 item 6 (spec 2026-11-30-0.23.0-batch.md): round face pictures, square d-pad pictures and no
--- small marks, row b22Marks ("Round and square pictures").
-local function shapesOn(PE, on) PE.db.options.ctrlLayout.b22Marks = on and 1 or nil end
+-- small marks ("Round and square pictures", built in at 0.26.0).
 
 local function shapeLines(c)
     local out = {}
@@ -1682,7 +1676,6 @@ end
 
 test("shapes: row On, face pictures round, d-pad square, no marks", function()
     local c, PE, Face = new()
-    shapesOn(PE, true)
     check(Face:Start() == true, "Start failed")
     everyPic(Face, function(p, g, n)
         if n >= 5 then
@@ -1726,7 +1719,6 @@ end
 
 test("shapes: each trigger state shows face buttons round and d-pad square", function()
     local c, PE, Face = new()
-    shapesOn(PE, true)
     check(Face:Start() == true, "Start failed")
     checkShapes(c, Face, "rest")
     c:pressTriggers(true, false)
@@ -1750,7 +1742,6 @@ end)
 
 test("shapes: the count and the range dot sit as the game's round buttons place them", function()
     local c, PE, Face = new()
-    shapesOn(PE, true)
     check(Face:Start() == true, "Start failed")
     local round, square = pic(Face, 1, 5), pic(Face, 1, 1)
     local cp, rp = st(c, round.count).points[1], st(c, round.range).points[1]
@@ -1762,97 +1753,27 @@ test("shapes: the count and the range dot sit as the game's round buttons place 
     c:assertClean()
 end)
 
-test("shapes: On, Off, On with a cooldown, glow and dimming showing leaves no round leftover when Off", function()
-    local c, PE, Face = new()
-    PE:SetDebug(true)
-    check(Face:Start() == true, "Start failed")
-    -- The main bar's four face buttons hold the game's special icons; the LT bar's hold spells.
-    local p, button = pic(Face, 2, 5), c.barButtons.LeftCenteredAnchor[5]
-    c:pressTriggers(true, false) -- 0.26.0: the LT face half in view, so its sweep is drawn
-    c:setAction(button.action, { texture = 4321, start = 0, duration = 8, count = "", usable = true })
-    c:fire("SPELL_UPDATE_COOLDOWN")
-    c:spellAlert(button, true)
-    c:advance(0.1)
-    eq({ shown(c, p.cd), shown(c, p.dim), shown(c, p.glow) }, { true, true, true }, "cooldown, dimming and glow showing")
-    local before = {}
-    for _, part in ipairs(PARTS) do before[part] = st(c, p[part]).color end
-    for round = 1, 2 do
-        shapesOn(PE, true)
-        PE.Batch.Changed("b22Marks")
-        eq(isRound(c, p), true, "round " .. round)
-        eq({ shown(c, p.cd), shown(c, p.dim), shown(c, p.glow) }, { true, true, true }, "still showing, round " .. round)
-        eq(smallShown(c, p), 0)
-        shapesOn(PE, false)
-        PE.Batch.Changed("b22Marks")
-        eq(isSquare(c, p), true, "square again " .. round)
-        everyPic(Face, function(q)
-            eq(maskCount(c, q), 0, "no texture carries a mask")
-            eq(st(c, q.cd).swipeTexture or "", "", "the swipe texture is the default")
-            eq(smallShown(c, q), #q.small, "marks are back")
-        end)
-        eq(st(c, p.cd).swipeColor, { 0, 0, 0, 0.64 }, "the sweep colour as the template's")
-        local cp, rp = st(c, p.count).points[1], st(c, p.range).points[1]
-        eq({ cp.point, cp.x, cp.y }, { "BOTTOMRIGHT", -2, 2 }, "the count at its old anchor")
-        eq({ rp.point, rp.x, rp.y }, { "TOPRIGHT", -3, -3 }, "the range dot at its old anchor")
-        eq({ shown(c, p.cd), shown(c, p.dim), shown(c, p.glow) }, { true, true, true }, "still showing, Off " .. round)
-    end
-    for _, part in ipairs(PARTS) do eq(st(c, p[part]).color, before[part], part .. " colour") end
-    c:advance(0.1)
-    eq(onUpdates(c), 0, "nothing ticks")
-    Face:Stop()
-    PE.Batch.Changed("b22Marks") -- nothing runs: no error
-    c:assertClean()
-end)
-
--- Final review: the glow, checked, face and dimming colours are set again after the masks go on
--- or come off, as the game orders it (MainActionBarFrame.lua:415-419); the backing is set by the
--- redraw (see the rim test below).
-test("shapes: the four colours are set again after the masks, On and Off", function()
+-- Final review: the glow, checked, face and dimming colours are set again after the masks go on, as
+-- the game orders it (MainActionBarFrame.lua:415-419); the backing is set by the redraw (see the rim
+-- test below).
+test("shapes: the four colours are the template's after the masks", function()
     local c, PE, Face = started()
     local p = pic(Face, 2, 5)
-    local events = {}
-    for _, part in ipairs({ "glow", "checked", "face", "dim" }) do
-        local t = p[part]
-        local add, remove, colour = t.AddMaskTexture, t.RemoveMaskTexture, t.SetColorTexture
-        events[part] = {}
-        local log = events[part]
-        rawset(t, "AddMaskTexture", function(self, ...) log[#log + 1] = "mask"; return add(self, ...) end)
-        rawset(t, "RemoveMaskTexture", function(self, ...) log[#log + 1] = "mask"; return remove(self, ...) end)
-        rawset(t, "SetColorTexture", function(self, ...) log[#log + 1] = "colour"; return colour(self, ...) end)
-    end
-    local before = {}
-    for part in pairs(events) do before[part] = st(c, p[part]).color end
-    for _, on in ipairs({ true, false }) do
-        for part, log in pairs(events) do for i = #log, 1, -1 do log[i] = nil end end
-        shapesOn(PE, on)
-        PE.Batch.Changed("b22Marks")
-        c:advance(0.1)
-        for part, log in pairs(events) do
-            eq(log[1], "mask", part .. ": the mask first, " .. tostring(on))
-            eq(log[#log], "colour", part .. ": the colour set after the mask, " .. tostring(on))
-            eq(st(c, p[part]).color, before[part], part .. " colour, " .. tostring(on))
-        end
-    end
+    eq(st(c, p.glow).color, { 1, 0.82, 0.2, 0.6 })
+    eq(st(c, p.checked).color, { 1, 0.82, 0, 1 })
+    eq(st(c, p.dim).color, { 0, 0, 0, 0.55 })
+    eq(maskCount(c, p), 6, "the six textures take a mask")
     c:assertClean()
 end)
 
-test("shapes: a special icon on the main bar keeps its rim backing through On, Off and On", function()
+test("shapes: a special icon on the main bar keeps its rim backing", function()
     local c, PE, Face = started()
     local RIMC = { 0.55, 0.55, 0.60, 1 }
     local p = pic(Face, 1, 6)
     eq(p.special, true)
     eq(st(c, p.back).color, RIMC, "before")
-    for round = 1, 2 do
-        shapesOn(PE, true)
-        PE.Batch.Changed("b22Marks")
-        c:advance(0.1)
-        eq(isRound(c, p), true, "round " .. round)
-        eq(st(c, p.back).color, RIMC, "On " .. round)
-        shapesOn(PE, false)
-        PE.Batch.Changed("b22Marks")
-        c:advance(0.1)
-        eq(st(c, p.back).color, RIMC, "Off " .. round)
-    end
+    c:advance(0.1)
+    eq(st(c, p.back).color, RIMC, "after a redraw")
     c:assertClean()
 end)
 
@@ -1897,26 +1818,15 @@ end)
 
 test("shapes: the log line counts the pictures", function()
     local c, PE, Face = new()
-    shapesOn(PE, true)
     PE:SetDebug(true)
     check(Face:Start() == true, "Start failed")
     eq(shapeLines(c), { "shapes: 16 face pictures round, 16 d-pad pictures square, marks hidden" })
-    shapesOn(PE, false)
-    PE.Batch.Changed("b22Marks")
-    eq(shapeLines(c)[2], "shapes: off: square pictures and small marks")
-    eq(#shapeLines(c), 2)
-    shapesOn(PE, true)
-    PE.Batch.Changed("b22Marks")
-    eq(shapeLines(c)[3], "shapes: 16 face pictures round, 16 d-pad pictures square, marks hidden")
     c:assertClean()
 end)
 
 test("shapes: an empty picture keeps its round shape and its mark stays hidden", function()
     local c, PE, Face = new()
-    shapesOn(PE, true)
     check(Face:Start() == true, "Start failed")
-    emptyOn(PE, true)
-    PE.Batch.Changed("b22Empty")
     c:advance(0.1)
     local p = pic(Face, 1, 7)
     eq(isRound(c, p), true)

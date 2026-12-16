@@ -66,7 +66,7 @@ local ADDON_NAME, PE = ...
 --     and TIMEMANAGER_TICKER_24HOUR or TIMEMANAGER_TICKER_12HOUR (same file, lines 9-33). The
 --     same calls are made here, the settings read with C_CVar.GetCVar: GetGameTime
 --     (SystemTimeDocumentation.lua:10).
---   The name strip, tidy (0.22.0, row b22Strip of PE.Batch, off by default; the code is
+--   The name strip, tidy (0.22.0, built in at 0.26.0; the code is
 --     "The name strip" below). Two game frames are handled, both plain frames that are no Edit
 --     Mode system, and handled the way PlayerCoords is: its points read first, written back
 --     only while they are still the ones written here, nothing assigned on the frame:
@@ -133,7 +133,6 @@ local lowered              -- { frame, points = the game's own, set = { point, r
 local headerHooked = false
 local coords = { mode = nil, applied = false } -- mode "game" or "ours" once decided
 local lastName, lastClock, lastCoords
-local batchRows = PE.Batch -- Batch.lua loads first
 local nameWidth            -- the name's own width while the name strip is tidy, else nil
 local tidySun              -- { frame, points = the game's own, set } while the mark is moved
 local tidyHolder           -- { frame, shown } while the holder is hidden
@@ -651,14 +650,10 @@ local function ShowStrip()
 end
 
 ---------------------------------------------------------------------------
--- The name strip (row b22Strip)
+-- The name strip
 ---------------------------------------------------------------------------
 
 local NAME_GAP = 4 -- between the place name and the day and night mark (map units)
-
-local function StripRowOn()
-    return type(batchRows) == "table" and type(batchRows.On) == "function" and batchRows.On("b22Strip") == true
-end
 
 -- The name's own text frame: x in from the map's left, `width` across. width nil: as 0.21.0
 -- has it (centred under the top edge, as wide as the text).
@@ -955,7 +950,7 @@ local function PlaceNow(opts, redraw)
     HookHeader(cluster)
     LowerMapFrame(map, box, cluster)
     HideStrip(cluster)
-    if StripRowOn() then TidyStrip(map, cluster) else Untidy() end
+    TidyStrip(map, cluster)
     local level = Num(map, "GetFrameLevel") or 0
     words:SetFrameLevel(level + WORDS_LEVEL)
     if square then
@@ -1004,14 +999,6 @@ function Look:Place(opts, redraw)
     local held = waiting and want.mapLook == look and want.redraw
     want = { mapLook = look, redraw = (redraw or held) and true or false }
     Replace()
-end
-
--- The row b22Strip changed: placed again at once (or given back). Registered once at load;
--- it does nothing unless Square is placed.
-if type(batchRows) == "table" and type(batchRows.Listen) == "function" then
-    batchRows.Listen("b22Strip", PE:Wrap(KEY, function()
-        if on then Replace() end
-    end))
 end
 
 function Look:Restore()

@@ -4383,19 +4383,15 @@ function Client:loadAddon()
     return PE
 end
 
--- For c.afterFiles: the addon with the rows as 0.25.0 had them. 0.26.0 folded the batch rows in:
--- the built-in ones are saved On at every load (Batch.Force) and the defaults changed (built-in
--- rows On, Slim bars On, two of the four kept rows On). The code each row's Off value reaches
--- is still in the addon, and the tests written before 0.26.0 reach it through a saved value or
--- through "Off until switched on". With this, nothing is forced, and every batch row and Slim
--- bars are Off when not saved. Only two tables of the addon are changed, between loading its
--- files and its login; no addon code knows about it.
+-- For c.afterFiles: the addon with the settings kept from the batch as 0.25.0 had them. 0.26.0
+-- folded the batch rows in and changed the defaults (two of the four kept rows On, Slim bars On);
+-- 0.29.0 took the built-in switches out of the code. With this, the four kept rows and Slim bars
+-- are Off when not saved. Only two tables of the addon are changed, between loading its files and
+-- its login; no addon code knows about it.
 function Client.OldRows(c, PE)
-    local batch, mod, plan = PE.Batch, PE.modules and PE.modules.ctrlLayout, PE.LayoutPlan
-    if type(batch) ~= "table" or type(batch.BUILT_IN) ~= "table" or type(mod) ~= "table" or type(mod.defaults) ~= "table" then return end
-    for key in pairs(batch.BUILT_IN) do mod.defaults[key] = 0 end
-    for key in pairs(batch.KEPT) do mod.defaults[key] = 0 end
-    batch.BUILT_IN = {}
+    local mod, plan = PE.modules and PE.modules.ctrlLayout, PE.LayoutPlan
+    if type(mod) ~= "table" or type(mod.defaults) ~= "table" then return end
+    for _, key in ipairs({ "b25Party", "b25Quests", "b22Timers", "b24StepAside" }) do mod.defaults[key] = 0 end
     mod.defaults.slim = 0
     if type(plan) == "table" and type(plan.DEFAULTS) == "table" then plan.DEFAULTS.slim = 0 end
 end

@@ -2,12 +2,12 @@ local ADDON_NAME, PE = ...
 
 -- The slim bars' marks (0.24.0, spec docs/superpowers/specs/2026-11-30-0.24.0-batch.md, items 2
 -- to 12): what the game's own unit frames showed and our slim bars (SlimBars.lua) lost, drawn on
--- our own bars. Each mark is a part with its own row (Batch.lua, Off by default) and its spot on
+-- our own bars. Each mark is a part with its own name and its spot on
 -- the plan (ControllerLayout.lua, Plan.MARKS and Plan.SlimRects).
 --
 -- This file is the frame the parts hang on:
 --   Marks.Part(def)      registers one part (at load). def:
---                          row        its row in Batch.lua ("b24Combo")
+--                          name       its name, for the log ("combo")
 --                          classes    nil (every class) or { ROGUE = true, ... }: the classes
 --                                     that can use it; for any other class nothing is made
 --                          build(view)  makes its frames, once, the first time it starts
@@ -23,8 +23,8 @@ local ADDON_NAME, PE = ...
 --                          placed()     optional: place its tap guard again (Marks.Placed)
 --                          guardsDown() optional: take its tap guard down (Marks.GuardsDown)
 --                        view is PE.SlimBars.view. Each part has its own listening frame.
---   Marks.Start()        called by SlimBars.lua at the end of a start: every part whose row is
---                        On and whose class fits is built (once) and switched on.
+--   Marks.Start()        called by SlimBars.lua at the end of a start: every part whose class
+--                        fits is built (once) and switched on. (0.29.0: no mark has a switch.)
 --   Marks.Stop(keepGuards)  called by SlimBars.lua when the bars stop: every part's events are
 --                        dropped and off() runs; keepGuards while the game's frames stay invisible.
 --   Marks.Placed()       called by SlimBars.lua each time it placed its tap guards.
@@ -34,16 +34,14 @@ local ADDON_NAME, PE = ...
 --   Marks.SwordsShown()  whether the in-combat swords show now (SlimBars.lua hides the zzz then).
 --
 -- The rules (spec, "How it is built and tested", 4 to 6):
---   * Only while Slim bars run. With Slim bars off the game's own frames show all of this; a row
---     turned On then does nothing and says so once.
---   * Nothing is made while a row is Off: no frame, no event, no game call. A part's frames are
---     built the first time its row is On with Slim bars running, and its events are registered
---     only while it is on. The class is read only when a part for some classes is to start.
+--   * Only while Slim bars run. With Slim bars off the game's own frames show all of this.
+--   * Nothing is made while Slim bars are off: no frame, no event, no game call. A part's frames are
+--     built the first time Slim bars run, and its events are registered only while it is on. The class is read only when a part for some classes is to start.
 --   * Every handler runs through PE:Wrap, and our own start and stop of a part through PE:Safe;
 --     the third error in one part stops that part for the session (the other parts go on).
 --     SlimBars.lua calls Start, Stop, Word and Colour through PE:Safe too, so every error lands
 --     in the error log.
---   * A mark row saved On in a session where Slim bars does not start says so once at login.
+--   * In a session where Slim bars does not start, each mark says so once at login.
 --
 -- Debug lines go under "ctrlLayout" (the marks are part of Controller layout), only while the
 -- Debug log is on.
@@ -85,11 +83,6 @@ local function Once(text)
     Note(text)
 end
 
-local function RowOn(row)
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On(row) == true
-end
-
 local function View()
     local slim = PE.SlimBars
     return type(slim) == "table" and slim.view or nil
@@ -118,7 +111,7 @@ local function Fits(part)
     local cls = Class()
     if not cls then return false end
     if classes[cls] then return true end
-    Once(part.def.row .. ": not for a " .. cls .. ", nothing made")
+    Once(part.def.name .. ": not for a " .. cls .. ", nothing made")
     return false
 end
 
@@ -138,7 +131,7 @@ local function Failed(part)
     part.active = false
     Drop(part)
     if part.built and type(part.def.off) == "function" then PE:Safe(KEY, part.def.off) end
-    Note(part.def.row .. ": turned off after " .. part.errors .. " errors")
+    Note(part.def.name .. ": turned off after " .. part.errors .. " errors")
 end
 
 -- fn through PE:Wrap; returns a function that answers true when fn ran to its end.
@@ -166,7 +159,7 @@ local function Register(part)
     if type(events) == "function" then events = events() end
     for _, event in ipairs(type(events) == "table" and events or {}) do
         local ok, err = pcall(f.RegisterEvent, f, event)
-        if not ok then Once(def.row .. ": the event " .. tostring(event) .. " could not be registered: " .. tostring(err)) end
+        if not ok then Once(def.name .. ": the event " .. tostring(event) .. " could not be registered: " .. tostring(err)) end
     end
     -- One call per event with all of its units, in a fixed order.
     local unitEvents = def.unitEvents
@@ -187,22 +180,12 @@ local function Register(part)
     end
     for _, event in ipairs(order) do
         local ok, err = pcall(f.RegisterUnitEvent, f, event, unpack(byEvent[event]))
-        if not ok then Once(def.row .. ": the event " .. tostring(event) .. " could not be registered: " .. tostring(err)) end
+        if not ok then Once(def.name .. ": the event " .. tostring(event) .. " could not be registered: " .. tostring(err)) end
     end
-end
-
--- Whether the part is wanted: its row is On, or (0.25.0, def.rows) any of its rows.
-local function Wanted(part)
-    local rows = part.def.rows
-    if type(rows) ~= "table" then return RowOn(part.def.row) end
-    for _, row in ipairs(rows) do
-        if RowOn(row) then return true end
-    end
-    return false
 end
 
 local function StartPart(part)
-    if part.dead or part.active or not started or not Wanted(part) or not Fits(part) then return end
+    if part.dead or part.active or not started or not Fits(part) then return end
     local view = View()
     if not part.frame then
         part.frame = CreateFrame("Frame")
@@ -238,7 +221,7 @@ end
 ---------------------------------------------------------------------------
 
 Marks["Part"] = function(def)
-    if type(def) ~= "table" or type(def.row) ~= "string" then return false end
+    if type(def) ~= "table" or type(def.name) ~= "string" then return false end
     local part = { def = def, errors = 0 }
     part.build = Guarded(part, def.build)
     part.on = Guarded(part, def.on)
@@ -251,45 +234,18 @@ Marks["Part"] = function(def)
         if part.active and type(onEvent) == "function" then onEvent(event, ...) end
     end)
     parts[#parts + 1] = part
-    local batch = PE.Batch
-    if type(batch) == "table" and type(batch.Listen) == "function" then
-        batch.Listen(def.row, function(on)
-            if part.dead then return end
-            if not started then
-                if on and SlimOffSaid() then Once(def.row .. ": Slim bars is off, the game's own frame shows it") end
-                return
-            end
-            if type(def.rows) == "table" then
-                if part.active then RunPart(StopPart, part) end
-                if Wanted(part) then RunPart(StartPart, part) end
-                return
-            end
-            RunPart(on and StartPart or StopPart, part)
-        end)
-        -- 0.25.0: a part with more rows (def.rows) starts when any is On, stops when none is, and
-        -- starts again when another row changes while it runs (its numbers and events follow the rows).
-        for _, row in ipairs(type(def.rows) == "table" and def.rows or {}) do
-            if row ~= def.row then
-                batch.Listen(row, function(on)
-                    if part.dead or not started then return end
-                    if part.active then RunPart(StopPart, part) end
-                    if Wanted(part) then RunPart(StartPart, part) end
-                end)
-            end
-        end
-    end
     if started then RunPart(StartPart, part) end
     return true
 end
 
--- 0.28.0: the part of a row stopped and started again (its events follow its state anew), while
+-- 0.28.0: the part of that name stopped and started again (its events follow its state anew), while
 -- the bars run. Out of a fight only: the callers hold it until the fight ends.
-local function RestartRow(row)
+local function RestartPart(name)
     if not started then return end
     for _, part in ipairs(parts) do
-        if part.def.row == row and not part.dead then
+        if part.def.name == name and not part.dead then
             if part.active then RunPart(StopPart, part) end
-            if Wanted(part) then RunPart(StartPart, part) end
+            RunPart(StartPart, part)
         end
     end
 end
@@ -323,33 +279,12 @@ Marks["GuardsDown"] = function()
     end
 end
 
--- The rows of the marks (spec items 2 to 12). Once a login, after the features have started: each
--- of them that is On while Slim bars is not running and will not start this session says so (a
--- row that does nothing says why). Reads the saved rows first and stops there when every mark
--- row is Off; with one On it asks the layout's state too (its blocked check reads the Gamepad UI
--- style, one game read). When
--- Slim bars is to start but has not yet (a fight, a placement still to come), the slim bars' own
--- lines say why, and the row's line comes with its first change.
-local MARK_ROWS = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
-    "b24Totems", "b24States", "b24Debuffs" }
-Marks.ROWS = MARK_ROWS
-
--- True while every mark row is Off and no part was built this session: SlimBars.lua then skips
--- its per-update calls into the marks (they would answer at once). Reads the saved rows and the
--- parts only; no game call.
-Marks["Idle"] = function()
-    for _, part in ipairs(parts) do
-        if part.built or part.active then return false end
-    end
-    for _, row in ipairs(MARK_ROWS) do
-        if RowOn(row) then return false end
-    end
-    return true
-end
+-- The parts' names (spec items 2 to 12), for the login lines below.
+local MARK_NAMES = { "combo", "happy", "aggro", "elite", "pvp", "marks", "cast", "petPower", "totems", "states", "debuffs" }
 
 local SlimComing
 -- The "Slim bars is off" lines: only with the layout on and Slim bars not coming (second review of
--- 0.26.0). With the layout off or blocked the mark rows, built in since 0.26.0, say nothing.
+-- 0.26.0). With the layout off or blocked the marks say nothing.
 SlimOffSaid = function()
     return PE:GetModuleState("ctrlLayout") == "on" and not SlimComing()
 end
@@ -366,30 +301,22 @@ end
 if type(PE.OnLogin) == "function" then
     PE:OnLogin(function()
         if not PE.debugOn or started then return end
-        -- The rows first: with every mark row Off nothing more is asked (SlimComing asks the
-        -- layout's state, and its blocked check reads the Gamepad UI style).
-        local any = false
-        for _, row in ipairs(MARK_ROWS) do
-            if RowOn(row) then any = true break end
-        end
-        if not any or not SlimOffSaid() then return end
-        for _, row in ipairs(MARK_ROWS) do
-            if RowOn(row) then Once(row .. ": Slim bars is off, the game's own frame shows it") end
+        if not SlimOffSaid() then return end
+        for _, name in ipairs(MARK_NAMES) do
+            Once(name .. ": Slim bars is off, the game's own frame shows it")
         end
     end)
 end
 
--- Answer at once, with no game call, while their rows are Off. The marks that use them fill
--- them in (rows b24Marks and b24States for the word, b24Elite and b24States for the colour).
+-- The marks that use them fill them in (marks and states for the word, elite and states for the
+-- colour).
 local TargetWord, TargetColour -- the target bar's marks, at the end of this file
 
 Marks["Word"] = function(unit)
-    if not (RowOn("b24Marks") or RowOn("b24States")) then return nil end
     return TargetWord(unit)
 end
 
 Marks["Colour"] = function(unit, c)
-    if not (RowOn("b24Elite") or RowOn("b24States")) then return c end
     return TargetColour(unit, c)
 end
 
@@ -469,12 +396,6 @@ local function Bars()
     return PE.SlimBars
 end
 
--- Marks at 16 (row b25Marks, 0.25.0), as it was at the login (Plan.Marks16On: a reload row).
-local function Marks16()
-    local plan = PE.LayoutPlan
-    return type(plan) == "table" and type(plan.Marks16On) == "function" and plan.Marks16On() == true
-end
-
 -- The 0.25.0 numbers (Plan.B25), or nil before the plan is there.
 local function B25()
     local plan = PE.LayoutPlan
@@ -501,7 +422,7 @@ local function Game(fn, ...)
 end
 
 ---------------------------------------------------------------------------
--- Pet happiness (row b24Happy): a hunter's pet
+-- Pet happiness (pet happiness): a hunter's pet
 ---------------------------------------------------------------------------
 
 local happy = { face = nil, tex = nil, level = nil, damage = nil, rate = nil, word = nil, tip = false }
@@ -580,7 +501,7 @@ local function ReadHappiness()
 end
 
 Marks["Part"]({
-    row = "b24Happy",
+    name = "happy",
     classes = { HUNTER = true },
     build = function(view)
         local M, pet = MarksPlan(), view.bars.pet
@@ -611,7 +532,7 @@ Marks["Part"]({
 })
 
 ---------------------------------------------------------------------------
--- Pet power and the attack pulse (row b24PetPower): a hunter's or a warlock's pet
+-- Pet power and the attack pulse (pet power): a hunter's or a warlock's pet
 ---------------------------------------------------------------------------
 
 local power = { strip = nil, glowFrame = nil, glow = nil, pulse = nil, colour = nil, token = nil, attacking = false }
@@ -658,13 +579,13 @@ local function EndPulse()
 end
 
 Marks["Part"]({
-    row = "b24PetPower",
+    name = "petPower",
     classes = { HUNTER = true, WARLOCK = true },
     build = function(view)
         local M, pet = MarksPlan(), view.bars.pet
         local frame = pet.frame
         local level = pet.health:GetFrameLevel()
-        -- The levels over the health fill: the aggro edge (row b24Aggro) at + 1, this pulse at + 2
+        -- The levels over the health fill: the aggro edge (the aggro edge) at + 1, this pulse at + 2
         -- (it bounces in alpha, so the threat colour shows through in its low phase), the strip at
         -- + 3, over both.
         -- The strip: inside the pet bar's bottom, above its 1-unit line.
@@ -738,7 +659,7 @@ Marks["Part"]({
 })
 
 ---------------------------------------------------------------------------
--- Totems and the tap guard over the game's totem buttons (row b24Totems): a shaman
+-- Totems and the tap guard over the game's totem buttons (totems): a shaman
 ---------------------------------------------------------------------------
 
 local totems = { row = nil, slots = {}, guard = nil, on = false, up = nil, placed = false, guardSaid = false, petBar = nil }
@@ -864,7 +785,7 @@ local function PlaceTotemGuard()
 end
 
 Marks["Part"]({
-    row = "b24Totems",
+    name = "totems",
     classes = { SHAMAN = true },
     build = function(view)
         local M, pet = MarksPlan(), view.bars.pet
@@ -1046,7 +967,7 @@ local function PlaceEdge(sides, frame, E)
 end
 
 ---------------------------------------------------------------------------
--- Combo points (row b24Combo): a rogue, or a druid in cat form
+-- Combo points (combo points): a rogue, or a druid in cat form
 ---------------------------------------------------------------------------
 
 local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil, gems = nil, glows = nil, zero = false }
@@ -1122,100 +1043,52 @@ end
 local COMBO_POWER = "COMBO_POINTS"
 
 Marks["Part"]({
-    row = "b24Combo",
+    name = "combo",
     classes = { ROGUE = true, DRUID = true },
     build = function(view)
-        local C, target = MarksPlan().combo, view.bars.target
-        if Marks16() then
-            -- Plan.SlimRects, "combo gems": five circles in the strip above the target bar, from
-            -- its inner end; a glow circle behind each, full at 5 points. One StatusBar per circle, not the one wide bar.
-            local G = B25().combo
-            local gw = (G.n - 1) * G.step + G.size
-            local frame = CreateFrame("Frame", nil, target.frame)
-            frame:SetSize(gw, G.size)
-            frame:SetPoint("BOTTOMLEFT", target.frame, "TOPLEFT", 0, G.gap)
-            frame:Hide()
-            -- Three layers: the glow bars, over them each gem's socket (a dark circle) with its fill
-            -- bar on top. Each bar takes the count as it came (a hidden one too).
-            local function circleBar(parent, size, from, to, colour, alpha)
-                local bar = CreateFrame("StatusBar", nil, parent)
-                bar:SetSize(size, size)
-                bar:SetStatusBarTexture(CIRCLE_TEXTURE)
-                bar:SetStatusBarColor(colour[1], colour[2], colour[3], alpha)
-                bar:SetMinMaxValues(from, to)
-                bar:SetValue(0)
-                return bar
-            end
-            local glows, gems = {}, {}
-            for i = 1, G.n do
-                local x = (i - 1) * G.step + G.size / 2
-                local glow = circleBar(frame, G.glow, G.n - 1, G.n, COMBO_RED, COMBO_GLOW_ALPHA)
-                glow:SetPoint("CENTER", frame, "BOTTOMLEFT", x, G.size / 2)
-                glows[i] = glow
-            end
-            for i = 1, G.n do
-                local socket = CreateFrame("Frame", nil, frame)
-                socket:SetSize(G.size, G.size)
-                socket:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * G.step, 0)
-                socket:SetFrameLevel(frame:GetFrameLevel() + 2)
-                local ground = socket:CreateTexture(nil, "BACKGROUND")
-                ground:SetAllPoints(socket)
-                ground:SetTexture(CIRCLE_TEXTURE)
-                ground:SetVertexColor(COMBO_SOCKET[1], COMBO_SOCKET[2], COMBO_SOCKET[3], 1)
-                local gem = circleBar(socket, G.size, i - 1, i, COMBO_RED, 1)
-                gem:SetPoint("CENTER", socket, "CENTER", 0, 0)
-                gems[i] = gem
-            end
-            target.frame:HookScript("OnShow", PE:Wrap(KEY, ComboState))
-            target.frame:HookScript("OnHide", PE:Wrap(KEY, ComboState))
-            combo.frame, combo.gems, combo.glows = frame, gems, glows
-            view.marks.combo = frame
-            return
-        end
-        local w = (C.n - 1) * C.step + C.size
-        -- Past the target bar's inner end, centred on it (Plan.SlimRects, "combo points").
+        local target = view.bars.target
+        -- Plan.SlimRects, "combo gems": five circles in the strip above the target bar, from
+        -- its inner end; a glow circle behind each, full at 5 points. One StatusBar per circle, not the one wide bar.
+        local G = B25().combo
+        local gw = (G.n - 1) * G.step + G.size
         local frame = CreateFrame("Frame", nil, target.frame)
-        frame:SetSize(w, C.size)
-        frame:SetPoint("RIGHT", target.frame, "LEFT", -C.gap, 0)
+        frame:SetSize(gw, G.size)
+        frame:SetPoint("BOTTOMLEFT", target.frame, "TOPLEFT", 0, G.gap)
         frame:Hide()
-        local bar = CreateFrame("StatusBar", nil, frame)
-        bar:SetAllPoints(frame)
-        bar:SetStatusBarTexture(BAR_TEXTURE)
-        bar:SetStatusBarColor(COMBO_RED[1], COMBO_RED[2], COMBO_RED[3])
-        bar:SetMinMaxValues(0, C.n)
-        bar:SetValue(0)
-        local ground = bar:CreateTexture(nil, "BACKGROUND")
-        ground:SetAllPoints(bar)
-        ground:SetColorTexture(COMBO_GROUND[1], COMBO_GROUND[2], COMBO_GROUND[3], COMBO_GROUND[4])
-        -- The drawing over the bar: five points with a dark line round each, and dark covers over
-        -- the gaps between them, so one fill (which takes a hidden count) reads as points.
-        local drawing = CreateFrame("Frame", nil, frame)
-        drawing:SetAllPoints(frame)
-        drawing:SetFrameLevel(bar:GetFrameLevel() + 1)
-        local k = COMBO_COVER
-        for i = 1, C.n do
-            local pip = CreateFrame("Frame", nil, drawing)
-            pip:SetSize(C.size, C.size)
-            pip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * C.step, 0)
-            for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
-                { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
-                local line = pip:CreateTexture(nil, "ARTWORK")
-                line:SetPoint(side[1], pip, side[1], 0, 0)
-                line:SetPoint(side[2], pip, side[2], 0, 0)
-                if side[3] then line:SetWidth(side[3]) else line:SetHeight(side[4]) end
-                line:SetColorTexture(k[1], k[2], k[3], k[4])
-            end
-            if i < C.n then
-                local cover = drawing:CreateTexture(nil, "ARTWORK")
-                cover:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * C.step + C.size, 0)
-                cover:SetSize(C.step - C.size, C.size)
-                cover:SetColorTexture(k[1], k[2], k[3], k[4])
-            end
+        -- Three layers: the glow bars, over them each gem's socket (a dark circle) with its fill
+        -- bar on top. Each bar takes the count as it came (a hidden one too).
+        local function circleBar(parent, size, from, to, colour, alpha)
+            local bar = CreateFrame("StatusBar", nil, parent)
+            bar:SetSize(size, size)
+            bar:SetStatusBarTexture(CIRCLE_TEXTURE)
+            bar:SetStatusBarColor(colour[1], colour[2], colour[3], alpha)
+            bar:SetMinMaxValues(from, to)
+            bar:SetValue(0)
+            return bar
         end
-        -- The target bar is ours: the line follows it at once when it shows or hides.
+        local glows, gems = {}, {}
+        for i = 1, G.n do
+            local x = (i - 1) * G.step + G.size / 2
+            local glow = circleBar(frame, G.glow, G.n - 1, G.n, COMBO_RED, COMBO_GLOW_ALPHA)
+            glow:SetPoint("CENTER", frame, "BOTTOMLEFT", x, G.size / 2)
+            glows[i] = glow
+        end
+        for i = 1, G.n do
+            local socket = CreateFrame("Frame", nil, frame)
+            socket:SetSize(G.size, G.size)
+            socket:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * G.step, 0)
+            socket:SetFrameLevel(frame:GetFrameLevel() + 2)
+            local ground = socket:CreateTexture(nil, "BACKGROUND")
+            ground:SetAllPoints(socket)
+            ground:SetTexture(CIRCLE_TEXTURE)
+            ground:SetVertexColor(COMBO_SOCKET[1], COMBO_SOCKET[2], COMBO_SOCKET[3], 1)
+            local gem = circleBar(socket, G.size, i - 1, i, COMBO_RED, 1)
+            gem:SetPoint("CENTER", socket, "CENTER", 0, 0)
+            gems[i] = gem
+        end
         target.frame:HookScript("OnShow", PE:Wrap(KEY, ComboState))
         target.frame:HookScript("OnHide", PE:Wrap(KEY, ComboState))
-        combo.frame, combo.bar = frame, bar
+        combo.frame, combo.gems, combo.glows = frame, gems, glows
         view.marks.combo = frame
     end,
     on = function()
@@ -1247,7 +1120,7 @@ Marks["Part"]({
 })
 
 ---------------------------------------------------------------------------
--- The target's kind and level (row b24Elite): the edge, the level's colour, neutral yellow
+-- The target's kind and level (elite colours): the edge, the level's colour, neutral yellow
 ---------------------------------------------------------------------------
 
 local elite = { edge = nil, sides = {}, level = nil, bar = nil, on = false, look = nil, said = nil, colours = {},
@@ -1279,51 +1152,16 @@ local function ReadKind()
     local ok, cls = Game(UnitClassification, "target")
     local kind = (ok and not IsSecret(cls) and type(cls) == "string") and cls or nil
     local boss = PlainTrue(UnitIsBossMob, "target")
-    local E = MarksPlan().edge
     local colour, width
-    if Marks16() then
-        -- 0.25.0: one edge width (Plan.B25.edge.big) for every kind; the dragon is gold or silver as
-        -- the edge is, and a plain rare has the silver edge only.
-        local mark = Marks["KindMark"](boss and "boss" or kind)
-        if mark == "gold" then
-            colour = KIND.gold
-        elseif mark == "silver" or kind == "rare" then
-            colour = KIND.silver
-        end
-        width = B25().edge.big
-        if colour then
-            local look = width .. (colour == KIND.gold and " gold" or " silver")
-            if elite.look ~= look then
-                elite.look = look
-                PlaceEdge(elite.sides, elite.edge:GetParent(), width)
-                for _, t in ipairs(elite.sides) do t:SetColorTexture(colour[1], colour[2], colour[3], 1) end
-            end
-            elite.edge:Show()
-        else
-            elite.edge:Hide()
-        end
-        if mark then
-            if elite.dragonLook ~= mark then
-                elite.dragonLook = mark
-                elite.dragonTex:SetTexture(DRAGON_TEXTURE .. mark)
-            end
-            elite.dragon:Show()
-        else
-            elite.dragon:Hide()
-        end
-        local word = kind or "unknown"
-        if boss and kind ~= "worldboss" then word = word .. " (boss)" end
-        return word, mark
+    -- 0.25.0: one edge width (Plan.B25.edge.big) for every kind; the dragon is gold or silver as
+    -- the edge is, and a plain rare has the silver edge only.
+    local mark = Marks["KindMark"](boss and "boss" or kind)
+    if mark == "gold" then
+        colour = KIND.gold
+    elseif mark == "silver" or kind == "rare" then
+        colour = KIND.silver
     end
-    if boss or kind == "worldboss" then
-        colour, width = KIND.gold, E.thick
-    elseif kind == "rareelite" then
-        colour, width = KIND.silver, E.thick
-    elseif kind == "elite" then
-        colour, width = KIND.gold, E.thin
-    elseif kind == "rare" then
-        colour, width = KIND.silver, E.thin
-    end
+    width = B25().edge.big
     if colour then
         local look = width .. (colour == KIND.gold and " gold" or " silver")
         if elite.look ~= look then
@@ -1335,9 +1173,18 @@ local function ReadKind()
     else
         elite.edge:Hide()
     end
+    if mark then
+        if elite.dragonLook ~= mark then
+            elite.dragonLook = mark
+            elite.dragonTex:SetTexture(DRAGON_TEXTURE .. mark)
+        end
+        elite.dragon:Show()
+    else
+        elite.dragon:Hide()
+    end
     local word = kind or "unknown"
     if boss and kind ~= "worldboss" then word = word .. " (boss)" end
-    return word
+    return word, mark
 end
 
 -- The level's colour; gives its name for the log.
@@ -1378,9 +1225,7 @@ local function ReadElite(always)
     if always or elite.said ~= line then
         elite.said = line
         Note(line)
-        if Marks16() then
-            Note("marks: 16 or more; kind mark " .. (mark and (mark .. " dragon") or "none") .. " (" .. kind .. ")")
-        end
+        Note("marks: 16 or more; kind mark " .. (mark and (mark .. " dragon") or "none") .. " (" .. kind .. ")")
     end
 end
 
@@ -1434,7 +1279,7 @@ local function DropStrip(bar, key)
 end
 
 Marks["Part"]({
-    row = "b24Elite",
+    name = "elite",
     build = function(view)
         local target = view.bars.target
         -- Inside the target bar, one level over its health fill (the level and the name sit 4 or
@@ -1447,19 +1292,17 @@ Marks["Part"]({
         edge:Hide()
         elite.edge, elite.sides, elite.level, elite.bar = edge, sides, target.level, target
         view.marks.kind = edge
-        if Marks16() then
-            -- Plan.SlimRects, "kind mark": the dragon past the bar's inner end, centred on it.
-            local K = B25().kind
-            local dragon = CreateFrame("Frame", nil, target.frame)
-            dragon:SetSize(K.w, K.h)
-            dragon:SetPoint("RIGHT", target.frame, "LEFT", -K.gap, 0)
-            local tex = dragon:CreateTexture(nil, "ARTWORK")
-            tex:SetAllPoints(dragon)
-            tex:SetTexCoord(0, DRAGON_SHARE, 0, 1)
-            dragon:Hide()
-            elite.dragon, elite.dragonTex = dragon, tex
-            view.marks.kindMark = dragon
-        end
+        -- Plan.SlimRects, "kind mark": the dragon past the bar's inner end, centred on it.
+        local K = B25().kind
+        local dragon = CreateFrame("Frame", nil, target.frame)
+        dragon:SetSize(K.w, K.h)
+        dragon:SetPoint("RIGHT", target.frame, "LEFT", -K.gap, 0)
+        local tex = dragon:CreateTexture(nil, "ARTWORK")
+        tex:SetAllPoints(dragon)
+        tex:SetTexCoord(0, DRAGON_SHARE, 0, 1)
+        dragon:Hide()
+        elite.dragon, elite.dragonTex = dragon, tex
+        view.marks.kindMark = dragon
     end,
     on = function()
         elite.on, elite.said = true, nil
@@ -1483,7 +1326,7 @@ Marks["Part"]({
 })
 
 ---------------------------------------------------------------------------
--- The raid marker, the quest boss and "Dead" (row b24Marks)
+-- The raid marker, the quest boss and "Dead" (raid marker and quest boss)
 ---------------------------------------------------------------------------
 
 local marks = { raid = nil, raidTex = nil, quest = nil, on = false, said = nil, boss = false, dead = false, marker = "none" }
@@ -1553,7 +1396,7 @@ local function MarkFrame(target, point, y)
 end
 
 Marks["Part"]({
-    row = "b24Marks",
+    name = "marks",
     build = function(view)
         local target = view.bars.target
         local S = SlimSize()
@@ -1647,7 +1490,7 @@ local STATE_WORD = { unconscious = "Unconscious", ghost = "Ghost", dead = DEAD_W
 local MANA_GROUND = { 0, 0, 0, 0.6 }       -- as the bars' ground (SlimBars.lua)
 
 ---------------------------------------------------------------------------
--- The aggro edge (row b24Aggro): your bar and your pet's
+-- The aggro edge (the aggro edge): your bar and your pet's
 ---------------------------------------------------------------------------
 
 local aggro = { edges = {}, sides = {}, bars = {}, said = {} }
@@ -1680,7 +1523,7 @@ local function ReadAggro(unit)
 end
 
 Marks["Part"]({
-    row = "b24Aggro",
+    name = "aggro",
     build = function(view)
         local E = MarksPlan().edge
         local list = {}
@@ -1693,8 +1536,7 @@ Marks["Part"]({
             local sides = {}
             for i = 1, 4 do sides[i] = edge:CreateTexture(nil, "OVERLAY") end
             -- 0.25.0 (Marks at 16): 3 on the big bar, 2 on the small one (Plan.B25.edge).
-            local width = E.thin
-            if Marks16() then width = (unit == "player") and B25().edge.big or B25().edge.small end
+            local width = (unit == "player") and B25().edge.big or B25().edge.small
             PlaceEdge(sides, bar.frame, width)
             edge:Hide()
             aggro.edges[unit], aggro.sides[unit], aggro.bars[unit] = edge, sides, bar
@@ -1703,7 +1545,7 @@ Marks["Part"]({
         view.marks.aggro = list
     end,
     on = function()
-        -- The power strip over the player's edge (on the pet bar, b24PetPower's pulse and strip
+        -- The power strip over the player's edge (on the pet bar, pet power's pulse and strip
         -- are built at + 2 and + 3, over this edge at + 1).
         LiftStrip(aggro.bars.player, "aggro", aggro.edges.player)
         for _, unit in ipairs(AGGRO_UNITS) do
@@ -1727,7 +1569,7 @@ Marks["Part"]({
 })
 
 ---------------------------------------------------------------------------
--- The PvP mark (row b24PvP): yours, and a player target's
+-- The PvP mark (the PvP flag): yours, and a player target's
 ---------------------------------------------------------------------------
 
 local pvp = { marks = {}, said = {} }
@@ -1792,25 +1634,19 @@ local function PvpMark(bar, w, h, x, y)
 end
 
 Marks["Part"]({
-    row = "b24PvP",
+    name = "pvp",
     build = function(view)
         local M, R, S = MarksPlan(), PE.LayoutPlan.REST, SlimSize()
         -- Plan.SlimRects: yours past the zzz's room, centred on your bar; the target's past the
         -- target bar's outer end, level with the cast bar (the cast bar's middle is this far under
         -- the target bar's).
         local mine, theirs
-        if Marks16() then
-            -- 0.25.0: both 16; the target's beside the quest-boss mark, on its outer side, centred
-            -- on the bar (Plan.SlimRects, "pvp mark" and "target pvp mark").
-            local B = B25()
-            mine = PvpMark(view.bars.player, B.pvp.w, B.pvp.h, R.gap + R.w + M.gap, 0)
-            theirs = PvpMark(view.bars.target, B.targetPvp.w, B.targetPvp.h,
-                M.marker.gap + M.marker.size + B.targetPvp.gap, 0)
-        else
-            mine = PvpMark(view.bars.player, M.pvp.w, M.pvp.h, R.gap + R.w + M.gap, 0)
-            theirs = PvpMark(view.bars.target, M.targetPvp.w, M.targetPvp.h, M.targetPvp.gap,
-                -(S.h / 2 + S.cast.gap + S.cast.h / 2))
-        end
+        -- 0.25.0: both 16; the target's beside the quest-boss mark, on its outer side, centred
+        -- on the bar (Plan.SlimRects, "pvp mark" and "target pvp mark").
+        local B = B25()
+        mine = PvpMark(view.bars.player, B.pvp.w, B.pvp.h, R.gap + R.w + M.gap, 0)
+        theirs = PvpMark(view.bars.target, B.targetPvp.w, B.targetPvp.h,
+            M.marker.gap + M.marker.size + B.targetPvp.gap, 0)
         pvp.marks.player, pvp.marks.target = mine, theirs
         view.marks.pvp, view.marks.targetPvp = mine.frame, theirs.frame
     end,
@@ -1838,7 +1674,7 @@ Marks["Part"]({
 })
 
 ---------------------------------------------------------------------------
--- The small combat states (row b24States): the swords, the target's states, a druid's mana
+-- The small combat states (combat states): the swords, the target's states, a druid's mana
 ---------------------------------------------------------------------------
 
 local states = { on = false, swords = nil, swordsShown = false, target = nil, mana = nil, manaShown = false }
@@ -1941,7 +1777,7 @@ local function ReadDruidMana(form)
 end
 
 local statesPart = {
-    row = "b24States",
+    name = "states",
     build = function(view)
         local player = view.bars.player
         local R, M = PE.LayoutPlan.REST, MarksPlan()
@@ -2018,23 +1854,23 @@ states.unitEventsFor = { target = { "UNIT_CONNECTION", "UNIT_HEALTH" } }
 statesPart.unitEvents = states.unitEventsFor
 Marks["Part"](statesPart)
 
--- 0.24.0 (row b24States): whether the swords show now (SlimBars.lua hides the zzz then).
+-- 0.24.0 (combat states): whether the swords show now (SlimBars.lua hides the zzz then).
 Marks["SwordsShown"] = function()
     return states.swordsShown == true
 end
 
 ---------------------------------------------------------------------------
 -- The word and the colour for a bar (SlimBars.lua asks; Marks.Word and Marks.Colour above check
--- the rows first). One word per bar: the states' (row b24States) before "Dead" (row b24Marks), so
+-- the rows first). One word per bar: the states' (combat states) before "Dead" (raid marker and quest boss), so
 -- a player ghost reads "Ghost" with both rows on; an offline player has no word from either row.
--- One colour: the states' tint or grey before a neutral monster's yellow (row b24Elite).
+-- One colour: the states' tint or grey before a neutral monster's yellow (elite colours).
 ---------------------------------------------------------------------------
 
 TargetWord = function(unit)
     if unit ~= "target" then return nil end
     local word = StatesWord()
     if word then return word end
-    -- "Dead" for a dead target while b24Marks is on (a hidden answer counts as alive); none for an
+    -- "Dead" for a dead target while raid marker and quest boss is on (a hidden answer counts as alive); none for an
     -- offline player, as the game (the states give none for it either).
     if marks.on and PlainTrue(UnitIsDeadOrGhost, "target") and not OfflinePlayer() then return DEAD_WORD end
     return nil
@@ -2046,7 +1882,7 @@ TargetColour = function(unit, c)
 end
 
 ---------------------------------------------------------------------------
--- The target cast bar's icon and the "cannot be interrupted" look (row b24Cast)
+-- The target cast bar's icon and the "cannot be interrupted" look (the cast bar icon)
 --
 -- Where the facts come from (DOC/ = Blizzard_APIDocumentationGenerated/, G/ = Blizzard_UIPanels_Game/):
 --   * UnitCastingInfo (DOC/UnitDocumentation.lua:828-852): the third answer is the spell's picture
@@ -2068,20 +1904,17 @@ end
 -- The cast bar's height (Plan.SlimSize().cast.h: 12, or 18 with Text at 16) and the cast text's
 -- left offset.
 local function CastSize() return SlimSize().cast.h end
--- The icon's side: the cast bar's height; with Marks at 16 Plan.B25.castIcon at most, square (18
--- with Text at 16, otherwise the bar's 12).
-local function CastIconSize() return Marks16() and math.min(B25().castIcon, CastSize()) or CastSize() end
+-- The icon's side: the cast bar's height, Plan.B25.castIcon at most, square.
+local function CastIconSize() return math.min(B25().castIcon, CastSize()) end
 local function CastTextX(on) return on and 4 + CastIconSize() or 4 end
 local SHIELD_ATLAS = "ui-castingbar-shield"
 local CAST_GREY = { r = 0.55, g = 0.55, b = 0.55, a = 1 } -- a cast that cannot be interrupted
--- The cast text's width: SlimBars.lua's S.w - 10; with the row On two icon widths less, so the text
--- ends before the shield (the shield's left edge is S.w - 12, the text starts at 17).
+-- The cast text's width: SlimBars.lua's S.w - 10; with the icon on, one icon width less, so the
+-- text ends before the shield.
 local function CastTextWidth(on)
     local w = SlimSize().w - 10
-    if on and Marks16() then
+    if on then
         w = w - CastIconSize() -- the shield sits on the icon: only the icon's width is taken
-    elseif on then
-        w = w - CastSize() * 2
     end
     return w
 end
@@ -2156,7 +1989,7 @@ local function ShowCastLook(kind)
 end
 
 Marks["Part"]({
-    row = "b24Cast",
+    name = "cast",
     build = function(view)
         local bar = view.cast and view.cast.bar
         if not bar then return false end
@@ -2166,15 +1999,10 @@ Marks["Part"]({
         icon:SetSize(CastIconSize(), CastIconSize())
         icon:SetPoint("LEFT", frame, "LEFT", 0, 0)
         icon:Hide()
-        local shield = bar:CreateTexture(nil, "OVERLAY", nil, Marks16() and 1 or nil)
-        if Marks16() then
-            -- 0.25.0: on the icon's bottom right, half its size.
-            shield:SetSize(CastIconSize() / 2, CastIconSize() / 2)
-            shield:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 0, 0)
-        else
-            shield:SetSize(CastSize(), CastSize())
-            shield:SetPoint("RIGHT", frame, "RIGHT", 0, 0)
-        end
+        local shield = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+        -- 0.25.0: on the icon's bottom right, half its size.
+        shield:SetSize(CastIconSize() / 2, CastIconSize() / 2)
+        shield:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 0, 0)
         shield:SetAtlas(SHIELD_ATLAS)
         shield:Hide()
         cast.icon, cast.shield, cast.bar, cast.text = icon, shield, bar, view.cast.text
@@ -2201,7 +2029,7 @@ Marks["Part"]({
     end,
 })
 
--- 0.24.0 (row b24Cast): SlimBars.lua read the target's cast again: kind "cast" or "channel", or nil
+-- 0.24.0 (the cast bar icon): SlimBars.lua read the target's cast again: kind "cast" or "channel", or nil
 -- when the bar hides. With the row Off this answers at once and calls nothing of the game's.
 Marks["Cast"] = function(kind)
     if not cast.on then return end
@@ -2210,7 +2038,7 @@ Marks["Cast"] = function(kind)
 end
 
 ---------------------------------------------------------------------------
--- Your debuffs on the target (row b24Debuffs, spec item 12)
+-- Your debuffs on the target (your debuffsspec item 12)
 --
 -- Where the facts come from (DOC/ and U/ as above):
 --   * The game's own aura buttons are forbidden under its restricted aura API
@@ -2240,8 +2068,8 @@ end
 -- (Plan.SlimRects): six to a row from its bottom left, a second row above, one row while the
 -- game's buff timer bars stand on the Right (Plan.TimersSide).
 --
--- 0.25.0 (row b25Debuffs, spec item 3): the same part, running while b24Debuffs or b25Debuffs is On.
--- With b25Debuffs On the icons are Plan.B25.debuffs.size, one row of perRow, and show the game's
+-- 0.25.0 (spec item 3): the same part.
+-- With bigger debuffs On the icons are Plan.B25.debuffs.size, one row of perRow, and show the game's
 -- own countdown numbers. New game calls and where they are documented (DOC/ as above):
 --   * Cooldown:SetCountdownFont(fontName) (DOC/FrameAPICooldownDocumentation.lua:359, a font's
 --     name): a CreateFont object of ours, at Plan.B25.debuffs.numbers (16, with Text at 16 Off too).
@@ -2265,16 +2093,11 @@ local debuffs = { room = nil, bar = nil, buttons = {}, list = {}, limit = 0, sho
     on = false, hidden = false, pending = false, decision = nil, reason = "", fontName = nil }
 local DEBUFF_FONT = "PocketEssentialsDebuffNumbers"
 
--- Whether the 0.25.0 icons are wanted (row b25Debuffs).
-local function Debuffs25() return RowOn("b25Debuffs") end
-
--- The icon size, the gap, the icons to a row, the rows, and whether these are the 0.25.0 icons:
--- Plan.MARKS.debuffs (0.24.0), or with b25Debuffs On Plan.B25.debuffs and one row.
+-- The icon size, the gap, the icons to a row, the rows, and whether these are the 0.25.0 icons
+-- (they always are): Plan.B25.debuffs and one row.
 local function DebuffSpec()
-    local D = MarksPlan().debuffs
-    local B = B25()
-    if Debuffs25() and B then return B.debuffs.size, B.debuffs.gap, B.debuffs.perRow, 1, true end
-    return D.size, D.gap, D.perRow, D.rows, false
+    local B = B25().debuffs
+    return B.size, B.gap, B.perRow, 1, true
 end
 
 local ArrangeDebuff -- defined with the buttons, below
@@ -2286,15 +2109,10 @@ local function PlaceDebuffs()
     local plan = PE.LayoutPlan
     local layout = PE.ControllerLayout
     local opts = type(layout) == "table" and layout.opts or nil
-    local size, gap, perRow, specRows, big = DebuffSpec()
+    local size, gap, perRow, rows, big = DebuffSpec()
     local rects = plan.SlimRects(opts)
     local room, bar = rects["target debuffs"] or rects["target boxes room"], rects["target bar"]
-    -- 0.25.0: one row by side too (Plan.DebuffRows), and always with the bigger icons.
-    local rows = 1
-    if not big then
-        rows = type(plan.DebuffRows) == "function" and plan.DebuffRows(opts)
-            or ((plan.TimersActive(opts) and plan.TimersSide(opts) == 1) and 1 or specRows)
-    end
+    -- 0.25.0: one row, with the bigger icons.
     local f = debuffs.room
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", debuffs.bar, "BOTTOMLEFT", room[1] - bar[1], room[2] - bar[2])
@@ -2331,7 +2149,7 @@ local function DebuffFont()
     return DEBUFF_FONT
 end
 
--- The countdown numbers of one icon: hidden as 0.24.0 has them, or (b25Debuffs) the game's own, in
+-- The countdown numbers of one icon: hidden as 0.24.0 has them, or (bigger debuffs) the game's own, in
 -- our font where the game takes one. Only when the setting changed for that icon.
 local function DebuffNumbers(b, big)
     if not b.cd or b.numbers == big then return end
@@ -2581,7 +2399,7 @@ local function BoxWaits()
     else
         Note("debuffs: back to our own icons after the fight")
     end
-    PE:RunOutOfCombat(BOX_KEY, function() RestartRow("b24Debuffs") end)
+    PE:RunOutOfCombat(BOX_KEY, function() RestartPart("debuffs") end)
 end
 
 -- Placed again by the layout (out of a fight): the box takes the number of icons and the layout as
@@ -2728,11 +2546,7 @@ local function DecideDebuffs()
     local opts = type(layout) == "table" and layout.opts or nil
     local mode = type(plan) == "table" and type(plan.DebuffMode) == "function" and plan.DebuffMode(opts) or 0
     local line
-    if not Debuffs25() then
-        debuffs.hidden = false -- 0.24.0's icons: always shown
-        debuffs.decision = nil
-        return
-    elseif mode == 1 then
+    if mode == 1 then
         debuffs.hidden, line = false, "debuffs: On"
     elseif mode == 2 then
         debuffs.hidden, line = true, "debuffs: Off"
@@ -2773,7 +2587,7 @@ end
 -- A change that may move the decision (a game event, or the mode row): out of a fight at once, in
 -- one held until PLAYER_REGEN_ENABLED.
 local function DebuffsMayChange()
-    if not debuffs.on or not Debuffs25() then return end
+    if not debuffs.on then return end
     if PE:InCombat() then
         debuffs.pending = true
         return
@@ -2804,12 +2618,11 @@ end
 Marks["GameDebuffs"] = function()
     if not debuffs.on then return end -- not running: its next start reads the option
     if PE:InCombat() then return BoxWaits() end
-    RestartRow("b24Debuffs")
+    RestartPart("debuffs")
 end
 
 Marks["Part"]({
-    row = "b24Debuffs",
-    rows = { "b24Debuffs", "b25Debuffs" },
+    name = "debuffs",
     build = function(view)
         local target = view.bars.target
         -- On the target bar (it moves and hides with it), one level over it.
@@ -2870,15 +2683,10 @@ Marks["Part"]({
         if box.on then return BoxPlaced() end
         if debuffs.limit ~= limit and not debuffs.hidden then ReadDebuffs() end
     end,
-    -- 0.25.0: with b25Debuffs On also the game's timers (Auto): their data, their switch, a fight's end.
+    -- 0.25.0: and the game's timers (Auto): their data, their switch, a fight's end.
     events = function()
-        local list = { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED" }
-        if Debuffs25() then
-            list[#list + 1] = "COOLDOWN_VIEWER_DATA_LOADED"
-            list[#list + 1] = "CVAR_UPDATE"
-            list[#list + 1] = "PLAYER_REGEN_ENABLED"
-        end
-        return list
+        return { "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "COOLDOWN_VIEWER_DATA_LOADED", "CVAR_UPDATE",
+            "PLAYER_REGEN_ENABLED" }
     end,
     -- 0.28.0: not while the game's box draws them (it holds its own).
     unitEvents = function()

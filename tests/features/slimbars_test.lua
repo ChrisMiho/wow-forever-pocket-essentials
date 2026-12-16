@@ -1533,17 +1533,6 @@ test("rest: row On, the event shows and hides the mark, and the log says so", fu
     c:fire("PLAYER_UPDATE_RESTING")
     eq(mark:IsShown(), false)
     eq(noted(c, "rest: zzz hidden (resting no)"), 1)
-    -- The row turned Off while running: event dropped, mark gone, no reload.
-    c.world.resting = true
-    c:fire("PLAYER_UPDATE_RESTING")
-    PE.db.options.ctrlLayout.b23Rest = 0
-    PE.Batch.Changed("b23Rest")
-    eq(restEvent(c), 0)
-    eq(mark:IsShown(), false)
-    PE.db.options.ctrlLayout.b23Rest = 1
-    PE.Batch.Changed("b23Rest")
-    eq(restEvent(c), 1)
-    eq(mark:IsShown(), true)
     -- Stop drops it with the rest.
     Slim:Stop()
     eq(restEvent(c), 0)

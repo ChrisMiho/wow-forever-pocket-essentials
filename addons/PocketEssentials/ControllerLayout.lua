@@ -104,7 +104,7 @@ PE.LayoutPlan = Plan
 
 Plan.NAME = "Pocket Essentials"
 
--- 0.22.0 (spec item 9, row b22OwnLayout, Off by default): a layout for each character, of the
+-- 0.22.0 (spec item 9, a layout for each characterOff by default): a layout for each character, of the
 -- game's type Character, named "<first name> <surname> -PE" (spec item 9, 2026-11-27: one pattern
 -- for every character, the tag " -PE" always). The game's own name box takes 30 letters
 -- (Blizzard_EditMode/Shared/EditModeDialogs.xml:12, letters="30"); whether a longer name saved
@@ -140,7 +140,7 @@ function Plan.LayoutName(first, last)
     return Plan.CutName(first, room - #last - 1) .. " " .. last .. Plan.OWN_TAG
 end
 
--- The character's own layout this session, set by the module (row b22OwnLayout On at login):
+-- The character's own layout this session, set by the module (a layout for each characterOn at login):
 -- { rec = the character's saved record, name = the layout's name once known }; nil otherwise,
 -- and then the layout is the shared account-wide one, as before 0.22.0.
 Plan.own = nil
@@ -170,7 +170,7 @@ Plan.DEFAULTS = {
     arrange = 0,
     -- 0.19.0: the map's look: 0 Round (as 0.18.0 has it), 1 Square, bigger (MapLook.lua).
     mapLook = 0,
-    -- 0.25.0 (row b25Debuffs): your debuffs on the target: 0 Auto, 1 On, 2 Off (Plan.DebuffMode).
+    -- 0.25.0 (bigger debuffs): your debuffs on the target: 0 Auto, 1 On, 2 Off (Plan.DebuffMode).
     debuffMode = 0,
     -- 0.28.0 (spec §2): your debuffs drawn by the game's aura box (SlimMarks.lua): 0 Off (our own
     -- icons, as 0.27.0), 1 On.
@@ -179,7 +179,7 @@ Plan.DEFAULTS = {
     -- teammate's box fades to half when out of range (TeamBoxes.lua): 0 Off, 1 On.
     lowTint = 0,
     rangeFade = 0,
-    -- 0.25.0 (row b25Raid): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
+    -- 0.25.0 (raid frames): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
     -- (Plan.RaidHints).
     raidHints = 0,
 }
@@ -275,7 +275,7 @@ Plan.SQUARE_TIGHT_SIZES = {}
 -- pass no options (the targeting pictures' spots). Set by Snap.View.
 Plan.look = nil
 -- 0.22.0: the Spell panel size of this session the same way (nil: 100%), for the two lifts of the
--- row b22Panels (Plan.PanelLift, Plan.SlimLift) when they are asked with no options. Set by Snap.View.
+-- large spell panels(Plan.PanelLift, Plan.SlimLift) when they are asked with no options. Set by Snap.View.
 Plan.size = nil
 
 -- The map look: 1 Square, 0 Round. v: an options table decides for itself (mapLook 1 is
@@ -288,24 +288,21 @@ end
 -- The map's numbers for that look: { size, x, y } (the Edit Mode size in percent and the
 -- spot written into the layout). Every reader of the three goes through here, except the
 -- swing timers, which keep the round map's spot and are only lifted (see Timers).
--- 0.25.0 (row b25Map, spec item 6): with the row On the size is the row's (Plan.MapSize) in a copy
--- of the look's table; with it Off the look's own table, so every number is 0.24.0's.
+-- 0.25.0 (spec item 6, built in at 0.26.0): the size is the Map size setting's (Plan.MapSize) in a
+-- copy of the look's table.
 function Plan.MapOf(v)
     local base = Plan.MapLook(v) == 1 and MAP.square or MAP
-    local size = Plan.MapSize(v)
-    if not size then return base end
     local m = {}
     for k, val in pairs(base) do m[k] = val end
-    m.size = size
+    m.size = Plan.MapSize(v)
     return m
 end
 
--- 0.25.0 (row b25Map): the map's size in percent while the row is On, else nil. The saved
+-- 0.25.0: the map's size in percent. The saved
 -- opts.mapSize counts when it is one of the game's steps (Plan.B25.map: min, max, step); anything
 -- else, or none, is the look's own size (round 70, square 100), where the row starts. Not in
 -- Plan.DEFAULTS (Fill keeps only 0, 1 and 2). v: an options table (else the saved options).
 function Plan.MapSize(v)
-    if not Plan.B25On("b25Map") then return nil end
     local m = type(v) == "table" and v.mapSize or nil
     if m == nil then
         local db = PE.db
@@ -581,7 +578,7 @@ Plan.ARRANGE = {
       rects = { "large timer icons", "large timer icons room", "small timer icons" } },
     { key = "tracked buff icons", label = "Tracked buff icons", kind = "apply", when = "timers", rects = { "tracked buff icons" } },
     { key = "buff timer bars", label = "Buff timer bars", kind = "apply", when = "timers", rects = { "buff timer bars" } },
-    -- 0.22.0 (row b22More): the game's own cast bar and focus frame, listed only while they are
+    -- 0.22.0 (the cast bar and focus frame): the game's own cast bar and focus frame, listed only while they are
     -- in our layout (Plan.MoreActive; one the player moved in Edit Mode is left out).
     { key = "your cast bar", label = "Your cast bar", kind = "apply", when = "more", rects = { "your cast bar" } },
     { key = "focus frame", label = "Focus frame", kind = "apply", when = "more", rects = { "focus frame" } },
@@ -660,19 +657,12 @@ function Plan.Offset(v, key)
     return x, y
 end
 
--- Whether the row b22Panels (Batch.lua) is On.
-function Plan.PanelsOn()
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b22Panels") == true
-end
-
--- 0.22.0 (row b22Panels): how far the diamonds rise, before any saved offset: the shortfall
--- of their bottom under 1, found from the built-in numbers only (0 with the row Off, and at
--- 100% and below). The two targeting pictures rise by the same amount.
+-- 0.22.0 (large spell panels, built in at 0.26.0): how far the diamonds rise, before any saved
+-- offset: the shortfall of their bottom under 1, found from the built-in numbers only (0 at 100%
+-- and below). The two targeting pictures rise by the same amount.
 -- v nil: the session's size (Plan.size), as the slim bars, the Arrange window and the targeting
 -- pictures ask with no argument.
 function Plan.PanelLift(v)
-    if not Plan.PanelsOn() then return 0 end
     if v == nil then v = Plan.size end
     local _, by = Plan.Base("inner left diamond")
     local face = Plan.Face(v)
@@ -680,7 +670,7 @@ function Plan.PanelLift(v)
     return bottom < 1 and 1 - bottom or 0
 end
 
--- 0.22.0 (spec item 6, row b22Menu, Off by default): the target's menu, which the game opens with
+-- 0.22.0 (spec item 6, the target menuOff by default): the target's menu, which the game opens with
 -- menu:SetPoint("LEFT", self, "RIGHT") on its own target frame (Blizzard_UnitFrame/Mainline/
 -- TargetFrame.lua:674-676), follows that frame's right edge. With Slim bars On the frame is
 -- invisible, so our layout puts it higher and the menu opens above the tooltip corner and the
@@ -690,25 +680,17 @@ end
 -- bar's room over the corner (spec item 6, mockup "Target menu").
 Plan.MENU_LIFT = 174
 
--- Whether the row b22Menu (Batch.lua) is On.
-function Plan.MenuOn()
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b22Menu") == true
-end
-
--- Whether the target frame is written higher for v: the row is On and v is an options table with
--- Slim bars On (a Spell panel size number, or nil, never lifts it).
+-- Whether the target frame is written higher for v: v is an options table with Slim bars On
+-- (a Spell panel size number, or nil, never lifts it).
 function Plan.MenuActive(v)
-    return Plan.MenuOn() and type(v) == "table" and Fill(v).slim == 1
+    return type(v) == "table" and Fill(v).slim == 1
 end
 
--- 0.22.0 (row b22Panels): how far the slim bars group rises, one amount for every part and
+-- 0.22.0 (large spell panels): how far the slim bars group rises, one amount for every part and
 -- both sides, before the saved offsets: exactly enough that the cast bar's bottom is
--- Plan.PANEL_CAST_CLEAR above the lifted diamonds' top (0 where it already is, and with the
--- row Off). Built-in numbers only, so a diamond or bar the player moved does not move the group.
+-- Plan.PANEL_CAST_CLEAR above the lifted diamonds' top (0 where it already is). Built-in numbers only, so a diamond or bar the player moved does not move the group.
 Plan.PANEL_CAST_CLEAR = 2
 function Plan.SlimLift(v)
-    if not Plan.PanelsOn() then return 0 end
     if v == nil then v = Plan.size end -- the session's size, as Plan.PanelLift
     local S = Plan.SlimSize() -- 0.25.0: the taller cast bar while Text at 16 is On
     local _, dby = Plan.Base("inner left diamond")
@@ -723,7 +705,7 @@ end
 -- How far a piece is from the spot worked out in this file: its built-in amount (always)
 -- plus its saved offset (v as Plan.Offset takes it). What the plan adds to a piece's spot.
 --
--- 0.22.0 (spec item 10, row b22Panels, Off by default): with the row On, a diamond whose bottom
+-- 0.22.0 (spec item 10, large spell panelsOff by default): with the row On, a diamond whose bottom
 -- would fall under 1 (the screen's bottom edge; the game keeps nothing lower) is raised by
 -- exactly the shortfall, before the saved offset is added. Why it showed "with Arrange Off":
 -- the built-in -16 (Plan.BASE_2) is added in every state, Arrange or not, so a diamond's
@@ -833,7 +815,7 @@ local function Geometry(v)
 end
 
 -- The player, pet and target frames' spots for size v.
--- 0.22.0 (row b22Menu): with Slim bars On the target frame, which is invisible then, is written
+-- 0.22.0 (the target menu): with Slim bars On the target frame, which is invisible then, is written
 -- Plan.MENU_LIFT higher (Plan.MenuActive), on top of the rise at the larger Spell panel sizes.
 local function Frames(v)
     local y = Geometry(v).frameY
@@ -849,28 +831,22 @@ function Plan.Face(v)
     return Geometry(v).face
 end
 
--- 0.23.0 (row b23Wheels, Off by default, counts from the next reload): a spell's own wheel opens
+-- 0.23.0 (spell wheels, built in at 0.26.0): a spell's own wheel opens
 -- centred on the real button it comes from (GamepadFlyoutMixin:AttachToButton,
 -- Blizzard_GamepadActionBars/FlyoutRadial.lua:200-224, which never keeps it inside the screen),
 -- its choices 60 out with 36-unit icons (FlyoutRadial.lua:25, 28): about 78 clear all round. The
 -- lowest button sits 18 under its bar's centre (ActionBarStyles.lua:180-187) and 2 more while
 -- pressed (ActionBarStyles.lua:11-12, 140-143), so a bar's centre needs about 98 up. The bars'
--- own spot with the row On: x either side of the centre, y up from the screen's bottom.
+-- own spot: x either side of the centre, y up from the screen's bottom.
 Plan.WHEELS = { x = 170, y = 100 }
--- Whether the row is On, as it was at the login (set once by the module's OnLoad; nil before).
-Plan.wheelsAtLogin = nil
-function Plan.WheelsOn()
-    return Plan.wheelsAtLogin == true
-end
-
 -- Where each real bar group's centre goes, and its scale, for size v (nil: 100%). x and
 -- y are UI units from the screen's bottom centre.
 -- 0.18.0: the two bars of a side follow that side's inner spell panel when it is moved, and
 -- the bottom anchor (the sub-menu buttons and the wheels) follows "spell wheels", up and down.
--- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 2; row b23Wheels): with the row On the four
--- bars have a spot of their own, Plan.WHEELS (main and LT at its x to the left, RT and LT+RT at
--- its x to the right), whatever the Arrange moves of the panels. asOff: the spots as with the
--- row Off (for the log's "were").
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 2; built in at 0.26.0): the four bars have a spot
+-- of their own, Plan.WHEELS (main and LT at its x to the left, RT and LT+RT at its x to the
+-- right), whatever the Arrange moves of the panels. asOff: the spots of before the wheels (for the
+-- log's "were").
 local function BarSpots(v, asOff)
     local g = Geometry(v)
     local up, down = FACE_Y + g.barStep, FACE_Y - g.barStep
@@ -879,7 +855,7 @@ local function BarSpots(v, asOff)
     local _, wy = Plan.Moved(v, "spell wheels")
     local bottom = DeepCopy(SPOTS.bottom)
     bottom.y = bottom.y + wy
-    if Plan.WheelsOn() and not asOff then
+    if not asOff then
         local w = Plan.WHEELS
         return {
             top = { x = -w.x, y = w.y, s = g.barScale },
@@ -899,8 +875,7 @@ local function BarSpots(v, asOff)
 end
 Plan.BarSpots = BarSpots
 
--- 0.24.0 (row b24BarsHigh, spec item 13, "A1"; counts from the next reload, as the wheels row
--- does, so a session never mixes the two sets of spots): with our pictures off, the game's four
+-- 0.24.0 (spec item 13, "A1", built in at 0.26.0): with our pictures off, the game's four
 -- full-size bars go in a 2 by 2 block just above the map instead: main and RT up, LT and LT+RT
 -- under them, 4 apart across (each bar is 208 wide), at full scale. Centres from the screen's
 -- bottom centre. Every spell's wheel fits: a bar's centre needs about 98 up (see WHEELS).
@@ -913,20 +888,11 @@ Plan.FULL_HIGH = {
     right = { x = 102, y = 385, s = 1 },
     both = { x = 102, y = 290, s = 1 },
 }
--- Whether the row is On, as it was at the login (set once by the module's OnLoad; nil before).
-Plan.barsHighAtLogin = nil
-function Plan.BarsHighOn()
-    return Plan.barsHighAtLogin == true
-end
-
 -- The same for when our pictures are off (see FULL_SPOTS).
 function Plan.FullBarSpots()
-    if Plan.BarsHighOn() then
-        local spots = DeepCopy(Plan.FULL_HIGH)
-        spots.bottom = DeepCopy(FULL_SPOTS.bottom)
-        return spots
-    end
-    return DeepCopy(FULL_SPOTS)
+    local spots = DeepCopy(Plan.FULL_HIGH)
+    spots.bottom = DeepCopy(FULL_SPOTS.bottom)
+    return spots
 end
 
 -- The four spots a diamond can be drawn at, for size v (nil: 100%; see Geometry):
@@ -1001,7 +967,7 @@ local TOOLTIP = { x = -10, over = 6, w = 200, h = 100 }
 --               1 border
 --   cast        the target's cast bar: 12 tall, 2 under the target bar (127 to 139 up
 --               before the built-in -16; the diamonds, centred 50 up after their -16, end
---               118.6 up at 120%, so with the row b22Panels On the group rises, Plan.SlimLift)
+--               118.6 up at 120%, so with the large spell panelsOn the group rises, Plan.SlimLift)
 --   small       the pet bar and the target of target bar: 136 by 17 (128 by 16 px), 3 over
 --               the main bars, lined up with their outer ends
 --   boxes       the room kept for the buff and debuff boxes, which are not built yet: a row
@@ -1019,18 +985,11 @@ Plan.SLIM = { x = 218, y = 141, w = 280, h = 28, health = 19, power = 6,
 -- SlimBars.lua places from these, and Plan.Rects lists them while the switch is on.
 -- 0.18.0: v as Plan.Moved takes it; each side's rectangles carry that side's offset (the
 -- pieces "player bar" and "target bar" of Plan.ARRANGE).
--- 0.23.0 (spec 2026-11-30-0.23.0-batch.md item 3, row b23Rest, Off by default): the letters
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md item 3, built in at 0.26.0): the letters
 -- "zzz" just past the player bar's inner end (the end toward the screen's middle, its right
 -- end), level with the bar, while the player rests. gap: from the bar's right end; w, h: the
--- mark's room (14 point letters; h is the bar's height). The rectangle exists only while the
--- row is On; SlimBars.lua draws the mark. It moves with the player bar (Plan.ARRANGE).
+-- mark's room (14 point letters; h is the bar's height). SlimBars.lua draws the mark. It moves with the player bar (Plan.ARRANGE).
 Plan.REST = { gap = 4, w = 26, h = 28 }
-
--- Whether the row b23Rest (Batch.lua) is On.
-function Plan.RestOn()
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b23Rest") == true
-end
 
 -- 0.24.0 (spec 2026-11-30-0.24.0-batch.md, items 2 to 12): the marks that went with the game's unit
 -- frames, drawn by SlimMarks.lua on our slim bars, each behind its own row (Batch.lua), Off by
@@ -1069,42 +1028,35 @@ Plan.MARKS = {
     totemGuard = { w = 160, h = 45 },
 }
 
--- Whether a row of Batch.lua is On (false before Batch.lua is there).
-function Plan.MarkOn(key)
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On(key) == true
-end
-
--- 0.25.0 (spec 2026-12-03-0.25.0-layout.md, items 1 to 8): every new size and spot, each read only
--- while its row is On (Batch.lua). UI units at UI scale 1; x from the screen's bottom centre unless
+-- 0.25.0 (spec 2026-12-03-0.25.0-layout.md, items 1 to 8): every new size and spot, built in at 0.26.0. UI units at UI scale 1; x from the screen's bottom centre unless
 -- named. On a table, not locals. Later rounds can add an adjuster for any of these numbers.
---   bars       the slim bars with Text at 16 (row b25Text): these replace Plan.SLIM's sizes; x, y,
+--   bars       the slim bars with Text at 16 (Text at 16): these replace Plan.SLIM's sizes; x, y,
 --              the boxes and the tooltip stay Plan.SLIM's (Plan.SlimSize). The group grows upward
 --              and the marks above it rise with it
 --   text       the text sizes with Text at 16 (today 12, 11, 10, 14 and 10): the big bars, the
 --              small bars, the cast bar, the zzz, the debuff stack count
---   combo      Marks at 16 (row b25Marks): the five gems, from the target bar's inner (left) end,
---              `gap` above the bar's top. Your debuffs (row b25Debuffs) stand over this strip with
+--   combo      Marks at 16 (Marks at 16): the five gems, from the target bar's inner (left) end,
+--              `gap` above the bar's top. Your debuffs (bigger debuffs) stand over this strip with
 --              Marks at 16 Off too. `glow`: the circle behind each gem at 5 points (across)
 --   kind       the elite dragon, past the target bar's inner end (its right edge `gap` from the
 --              bar), centred on the bar
 --   pvp        your PvP mark at 16; targetPvp the target's, `gap` right of the quest-boss mark,
 --              centred on the bar
 --   castIcon   the cast bar's icon; edge the aggro and kind edges inside the big and small bars
---   debuffs    your debuffs (row b25Debuffs): one row, its bottom `up` above the combo strip's top;
+--   debuffs    your debuffs (bigger debuffs): one row, its bottom `up` above the combo strip's top;
 --              numbers, the size of the game's countdown numbers on them (Text at 16 or not)
 --   team       the teammate boxes (row b25Party), from the screen's left and bottom edges: each
 --              w by h, gap apart; inside, the power strip `power` high at the bottom, the name's
 --              row `name` high at the top, the name `pad` in from each side (TeamBoxes.lua)
---   raid       the game's raid frames (row b25Raid) from the screen's top left, at the game's
+--   raid       the game's raid frames (raid frames) from the screen's top left, at the game's
 --              smallest frame size: five groups in 376 by 188. minW and minH are the least of the
 --              game's Frame Width and Frame Height sliders, which store the steps from it
 --              (EditModeSettingDisplayInfo.lua:16-22, 277-298); the hint box, when its setting puts it
 --              there, stands `gap` under the corner
---   timers     the game's timers by side (row b25Timers): the small icons from the left and
+--   timers     the game's timers by side (timers by side): the small icons from the left and
 --              bottom edges. essentialUp is unused since the shared-room ruling: the large icons
 --              (Essential) stand at Plan.DebuffSpot, one debuff row higher while Plan.DebuffLift
---   map        the map size row (b25Map): the game's Minimap Size range and step, in percent;
+--   map        the map size row (map size): the game's Minimap Size range and step, in percent;
 --              squareOver, the swing timers' gap over the square map's edge box
 --   questTimer our quest timer box (row b25Quests), at the quest list's old top right (TRACKER)
 --   totems     a shaman's totems with Text at 16 (Plan.TotemSpec): each this many wide and high
@@ -1145,22 +1097,13 @@ function Plan.B25On(key)
     return type(batch) == "table" and type(batch.On) == "function" and batch.On(key) == true
 end
 
--- Rows b25Text and b25Marks are reload rows: whether each was On at the login (set once by the
--- module's OnLoad; nil before), the way Plan.barsHighAtLogin is. Every reader uses these.
-Plan.textAtLogin, Plan.marksAtLogin = nil, nil
-function Plan.Text16On() return Plan.textAtLogin == true end
-function Plan.Marks16On() return Plan.marksAtLogin == true end
-
--- The text sizes now: Plan.B25.text while Text at 16 is On (as at the login), otherwise 0.24.0's.
+-- The text sizes: Plan.B25.text (Text at 16, built in at 0.26.0).
 function Plan.SlimText()
-    if Plan.Text16On() then return Plan.B25.text end
-    return Plan.TEXT
+    return Plan.B25.text
 end
 
--- The slim bars' sizes now: Plan.B25.bars over Plan.SLIM while Text at 16 is On (a fresh table),
--- otherwise Plan.SLIM itself. Only read.
+-- The slim bars' sizes: Plan.B25.bars over Plan.SLIM (a fresh table). Only read.
 function Plan.SlimSize()
-    if not Plan.Text16On() then return Plan.SLIM end
     local out = {}
     for k, x in pairs(Plan.SLIM) do out[k] = x end
     for k, x in pairs(Plan.B25.bars) do out[k] = x end
@@ -1174,10 +1117,9 @@ function Plan.Group(v)
     return (g == "party" or g == "raid") and g or nil
 end
 
--- A shaman's totems: Plan.MARKS.totems, each B25.totems.size with Text at 16 (a fresh table then).
+-- A shaman's totems: Plan.MARKS.totems, each B25.totems.size (a fresh table).
 function Plan.TotemSpec()
     local T = Plan.MARKS.totems
-    if not Plan.Text16On() then return T end
     return { n = T.n, size = Plan.B25.totems.size, gap = T.gap }
 end
 
@@ -1193,15 +1135,15 @@ function Plan.PartyActive(o)
     return Plan.B25On("b25Party") and Fill(type(o) == "table" and o or nil).slim == 1
 end
 
--- Whether the raid frames stand in the top left corner for v: the row b25Raid On and in a raid.
+-- Whether the raid frames stand in the top left corner for v: in a raid.
 function Plan.RaidShown(v)
-    return Plan.B25On("b25Raid") and Plan.Group(v) == "raid"
+    return Plan.Group(v) == "raid"
 end
 
--- Whether our layout holds the game's raid frames in the top left corner: the row b25Raid On,
--- whatever the group (the game shows them only in a raid) and the Slim bars.
+-- Whether our layout holds the game's raid frames in the top left corner: always, whatever the
+-- group (the game shows them only in a raid).
 function Plan.RaidActive()
-    return Plan.B25On("b25Raid")
+    return true
 end
 
 -- 0.28.0 (spec section 6, Q2): the loss-of-control box (the stun and fear alert) at 70% while the
@@ -1215,10 +1157,9 @@ function Plan.StunOn()
 end
 
 -- The hint box in a raid for v: 0 Off (hidden), 1 Under the raid frames (the option raidHints,
--- Plan.DEFAULTS; 0 while the row b25Raid is Off). v.raidHints when v is an options table that has
+-- Plan.DEFAULTS). v.raidHints when v is an options table that has
 -- it, otherwise the saved options.
 function Plan.RaidHints(v)
-    if not Plan.B25On("b25Raid") then return 0 end
     local m = type(v) == "table" and v.raidHints or nil
     if m == nil then
         local db = PE.db
@@ -1236,13 +1177,13 @@ function Plan.HintsDown(v)
 end
 
 -- The tooltip's corner while Slim bars are On: x, y of its BOTTOMRIGHT from the screen's bottom
--- right. With Text at 16, B25.tooltipDown lower.
+-- right, B25.tooltipDown lower (Text at 16).
 function Plan.TooltipSpot()
     local tip = Plan.SLIM.tooltip
-    return tip.x, tip.y - (Plan.Text16On() and Plan.B25.tooltipDown or 0)
+    return tip.x, tip.y - Plan.B25.tooltipDown
 end
 
--- Your debuffs' spot with the 0.25.0 numbers (row b25Debuffs), and the large timer icons' by side:
+-- Your debuffs' spot with the 0.25.0 numbers (bigger debuffs), and the large timer icons' by side:
 -- left, bottom, from the target bar's left and top and the target of target bar's top (S: the
 -- slim sizes). Its bottom stands `up` over the combo strip's top, and a small bars' gap over the
 -- target of target bar's top, which the six icons reach over.
@@ -1251,23 +1192,19 @@ function Plan.DebuffSpot(left, top, totTop, S)
     return left, math.max(top + C.gap + C.size + D.up, totTop + S.small.gap)
 end
 
--- 0.25.0: the game's timers by side (Plan.TimerSpots) while any of the rows b25Timers, b25Party or
--- b25Debuffs is On: they all want the room the timers stood in.
+-- 0.25.0: the game's timers stand by side (Plan.TimerSpots), built in at 0.26.0.
 function Plan.TimersBySide()
-    return Plan.B25On("b25Timers") or Plan.B25On("b25Party") or Plan.B25On("b25Debuffs")
+    return true
 end
 
--- Whether the timers stand by side for v: one of the three rows On and the timers placed.
+-- Whether the timers stand by side for v: the timers are placed.
 function Plan.BySideActive(v)
     return Plan.TimersBySide() and Plan.TimersActive(v)
 end
 
--- Whether the large icons, by side, stand one debuff row higher for v: with the debuff mode On, and
--- (final review Important 1) with the 0.24.0 debuffs showing (b24Debuffs On, b25Debuffs Off), which
--- never step aside, so the one shared room cannot hold both. Never while the timers are not by side.
+-- Whether the large icons, by side, stand one debuff row higher for v: with the debuff mode On.
 function Plan.DebuffLift(v)
-    if not Plan.TimersBySide() then return false end
-    return Plan.DebuffMode(v) == 1 or (not Plan.B25On("b25Debuffs") and Plan.MarkOn("b24Debuffs"))
+    return Plan.DebuffMode(v) == 1
 end
 
 -- Whether the game's large icons stand above the target for o (the options): the timers by side
@@ -1283,18 +1220,17 @@ function Plan.LargeAboveTarget(o)
     return true
 end
 
--- The rows of the 0.24.0 debuffs (row b24Debuffs) for v: one while the game's buff timer bars stand
+-- The rows of the 0.24.0 debuffs for v: one while the game's buff timer bars stand
 -- on the Right, and one by side (0.25.0: at your debuffs' spot, sharing the large icons' room).
 function Plan.DebuffRows(v)
-    if Plan.BySideActive(v) or (Plan.TimersActive(v) and Plan.TimersSide(v) == 1) then return 1 end
+    if Plan.BySideActive(v) then return 1 end
     return Plan.MARKS.debuffs.rows
 end
 
 -- Your debuffs' mode for v: 0 Auto, 1 On, 2 Off (the option debuffMode, Plan.DEFAULTS; 0 when not
--- saved yet, and 0 while the row b25Debuffs is Off). v.debuffMode when v is an options table that has
+-- saved yet). v.debuffMode when v is an options table that has
 -- it, otherwise the saved options.
 function Plan.DebuffMode(v)
-    if not Plan.B25On("b25Debuffs") then return 0 end
     local m = type(v) == "table" and v.debuffMode or nil
     if m == nil then
         local db = PE.db
@@ -1326,62 +1262,38 @@ function Plan.SlimRects(v)
         ["target boxes room"] = { l, row, r - S.small.w - S.boxes.short, row + S.boxes.h },
     }
     local R = Plan.REST
-    -- 0.24.0: the zzz's room is also the in-combat mark's (row b24States).
-    if Plan.RestOn() or Plan.MarkOn("b24States") then
-        out["resting mark"] = { -l + R.gap, b, -l + R.gap + R.w, b + R.h }
-    end
-    -- 0.24.0: the marks, each only while its row is On (Plan.MARKS).
+    -- 0.24.0: the zzz's room is also the in-combat mark's.
+    out["resting mark"] = { -l + R.gap, b, -l + R.gap + R.w, b + R.h }
+    -- 0.24.0: the marks (Plan.MARKS).
     local M, mid, smallMid = Plan.MARKS, (b + t) / 2, row + S.small.h / 2
     local function centred(left, w, h, y) return { left, y - h / 2, left + w, y + h / 2 } end
-    local B, marks16 = Plan.B25, Plan.Marks16On()
-    if Plan.MarkOn("b24PvP") then
-        local P = marks16 and B.pvp or M.pvp
+    local B = Plan.B25
+    do
+        local P = B.pvp
         out["pvp mark"] = centred(-l + R.gap + R.w + M.gap, P.w, P.h, mid)
-        if marks16 then
-            -- 0.25.0: beside the quest-boss mark, on its outer side, centred on the bar.
-            local T = B.targetPvp
-            out["target pvp mark"] = centred(r + M.marker.gap + M.marker.size + T.gap, T.w, T.h, mid)
-        else
-            local cast = out["cast bar"]
-            out["target pvp mark"] = centred(r + M.targetPvp.gap, M.targetPvp.w, M.targetPvp.h, (cast[2] + cast[4]) / 2)
-        end
+        -- 0.25.0: beside the quest-boss mark, on its outer side, centred on the bar.
+        local T = B.targetPvp
+        out["target pvp mark"] = centred(r + M.marker.gap + M.marker.size + T.gap, T.w, T.h, mid)
     end
-    if Plan.MarkOn("b24Happy") then
-        out["pet happiness"] = centred(-r + S.small.w + M.gap, M.happy.w, M.happy.h, smallMid)
-    end
-    if Plan.MarkOn("b24States") then
-        out["druid mana"] = { -r, b - M.mana.gap - M.mana.h, -l, b - M.mana.gap }
-    end
-    if marks16 then
-        -- 0.25.0: the gems in the strip above the target bar, from its inner end, in place of the
-        -- combo points; the dragon past that end, centred on the bar.
+    out["pet happiness"] = centred(-r + S.small.w + M.gap, M.happy.w, M.happy.h, smallMid)
+    out["druid mana"] = { -r, b - M.mana.gap - M.mana.h, -l, b - M.mana.gap }
+    do
+        -- 0.25.0: the gems in the strip above the target bar, from its inner end; the dragon past
+        -- that end, centred on the bar.
         local C, K = B.combo, B.kind
         out["combo gems"] = { l, t + C.gap, l + (C.n - 1) * C.step + C.size, t + C.gap + C.size }
         out["kind mark"] = centred(l - K.gap - K.w, K.w, K.h, mid)
-    elseif Plan.MarkOn("b24Combo") then
-        local C = M.combo
-        local w = (C.n - 1) * C.step + C.size
-        out["combo points"] = centred(l - C.gap - w, w, C.size, mid)
     end
-    if Plan.MarkOn("b24Marks") then
+    do
         local K = M.marker
         out["quest boss mark"] = centred(r + K.gap, K.size, K.size, mid)
         out["raid marker"] = centred(r + K.gap, K.size, K.size, smallMid)
     end
-    if Plan.B25On("b25Debuffs") then
-        -- 0.25.0: one row of bigger icons, over the combo strip (its numbers count with Marks at
-        -- 16 Off too, so the row does not move when that row changes).
+    do
+        -- 0.25.0: one row of bigger icons, over the combo strip.
         local D = B.debuffs
         local left, bottom = Plan.DebuffSpot(l, t, row + S.small.h, S)
         out["target debuffs"] = { left, bottom, left + D.perRow * D.size + (D.perRow - 1) * D.gap, bottom + D.size }
-    elseif Plan.MarkOn("b24Debuffs") then
-        local D, room = M.debuffs, out["target boxes room"]
-        local rows = Plan.DebuffRows(v)
-        local left, bottom = room[1], room[2]
-        -- 0.25.0: by side, one row at your debuffs' spot, in the large icons' room.
-        if Plan.BySideActive(v) then left, bottom = Plan.DebuffSpot(l, t, row + S.small.h, S) end
-        out["target debuffs"] = { left, bottom, left + D.perRow * D.size + (D.perRow - 1) * D.gap,
-            bottom + rows * D.size + (rows - 1) * D.gap }
     end
     local lift = Plan.SlimLift(v) -- 0.22.0: the whole group, before the saved offsets
     if lift ~= 0 then
@@ -1497,13 +1409,6 @@ function Plan.TimersActive(v)
     return Plan.TimersOn() and type(v) == "table" and Fill(v).slim == 1
 end
 
--- The side of the buff timer bars for v (the row b22BarsSide): 0 left, by your name; 1 right.
--- 0.25.0: always 0 while the timers stand by side (Plan.TimersBySide).
-function Plan.TimersSide(v)
-    if Plan.TimersBySide() then return 0 end
-    return type(v) == "table" and v.b22BarsSide == 1 and 1 or 0
-end
-
 -- The four pieces' spots, settings and rectangles at their built-in places, for v (an options
 -- table), or nil while they are not placed (Plan.TimersActive). A fresh table:
 --   [index name] = { point, x, y (on UIParent's BOTTOMLEFT), settings, key (Plan.ARRANGE),
@@ -1523,7 +1428,7 @@ function Plan.TimerSpots(v)
     local dx = Plan.Base("outer left diamond")
     local panelLeft = half - g.outer + dx - g.w / 2 -- from the screen's left edge
     local right = math.min(C.right, math.floor(panelLeft - C.diamondGap + 1e-9))
-    local out = { side = Plan.TimersSide(v) }
+    local out = {}
     for _, name in ipairs({ "Essential", "Utility" }) do
         local icon, pad = C.icon[name] * s, C.pad.icons
         local limit = math.min(C.limit[name], math.floor((right + pad) / (icon + pad) + 1e-9))
@@ -1535,7 +1440,7 @@ function Plan.TimerSpots(v)
                 IconDirection = C.rightward } }
     end
     if Plan.TimersBySide() then
-        -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs; spec item 3): the large icons above the target
+        -- 0.25.0 (timers by sideb25Party, bigger debuffs; spec item 3): the large icons above the target
         -- bar, at your debuffs' spot (one room for both while the debuff mode is Auto or Off; one
         -- row higher while it is On, or while the 0.24.0 debuffs show: Plan.DebuffLift), and the
         -- small icons under the teammate boxes, never longer than the four boxes. Both from a left
@@ -1570,24 +1475,15 @@ function Plan.TimerSpots(v)
     out.BuffIcon = { point = "BOTTOMLEFT", x = iconX, y = iconY, key = C.keys.BuffIcon,
         rect = { iconX - half, iconY, iconX - half + C.buffIconsW, iconY + C.icon.BuffIcon * s },
         settings = { IconSize = stored, IconPadding = C.pad.buffs, Orientation = C.horizontal, IconDirection = C.rightward } }
-    if out.side == 1 then
-        -- Right: above the target boxes room, as 0.22.0.
-        local room = slim["target boxes room"]
-        local y = room[4] + C.above
-        out.BuffBar = { point = "BOTTOMLEFT", x = half + room[1], y = y, key = C.keys.BuffBar,
-            rect = { room[1], y, room[1] + C.bar.w * s * C.width / 100, y + barsH },
-            settings = { IconSize = stored, BarWidthScale = C.width - 50, IconPadding = C.pad.buffs } }
-    else
-        -- Left (0.23.0): at the wall, the lowest bar level with the player bar.
-        local y = slim["player bar"][2]
-        out.BuffBar = { point = "BOTTOMLEFT", x = C.wallX, y = y, key = C.keys.BuffBar,
-            rect = { C.wallX - half, y, C.wallX - half + C.bar.w * s * (C.wallWidth + 50) / 100, y + barsH },
-            settings = { IconSize = stored, BarWidthScale = C.wallWidth, IconPadding = C.pad.buffs } }
-    end
+    -- Left (0.23.0): at the wall, the lowest bar level with the player bar.
+    local y = slim["player bar"][2]
+    out.BuffBar = { point = "BOTTOMLEFT", x = C.wallX, y = y, key = C.keys.BuffBar,
+        rect = { C.wallX - half, y, C.wallX - half + C.bar.w * s * (C.wallWidth + 50) / 100, y + barsH },
+        settings = { IconSize = stored, BarWidthScale = C.wallWidth, IconPadding = C.pad.buffs } }
     return out
 end
 
--- 0.22.0 (spec item 7, row b22More, Off by default): the game's own cast bar and focus frame join
+-- 0.22.0 (spec item 7, built in at 0.26.0): the game's own cast bar and focus frame join
 -- our layout, so the Arrange window can list and move them. Their spots are the ones the game
 -- gives them today: the Gamepad preset, which our layout is a copy of, in the file camelot loads
 -- (Blizzard_EditMode.toc: [Family]\EditModePresetLayouts.lua, here Mainline/EditModePresetLayouts.lua):
@@ -1608,7 +1504,7 @@ end
 -- that the game places itself while it is in its default position (EditModeSystemMixin:
 -- ApplySystemAnchor, Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:350-365); writing the
 -- spot marks it as the layout's own, which is what makes it movable.
--- A piece whose entry our layout holds somewhere else when the row is first turned On was moved
+-- A piece whose entry our layout holds somewhere else when it is first written was moved
 -- by the player in Edit Mode: it is left alone (opts.b22MoreAlone, Snap.MoreJudge).
 --
 -- 0.26.0 (hardening): the focus frame no longer stays at the preset's spot. There its top 28 stood
@@ -1634,16 +1530,10 @@ Plan.MORE = {
         relativePoint = "BOTTOM", x = 240, y = 416, rect = { 240, 416, 414, 491 }, preset = { x = 386, y = 316 } },
 }
 
--- Whether the row b22More (Batch.lua) is On.
-function Plan.MoreOn()
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b22More") == true
-end
-
--- Whether piece `key` of Plan.MORE is in our layout for v: the row is On, v is an options table
--- and the piece is not one the player had moved in Edit Mode (v.b22MoreAlone).
+-- Whether piece `key` of Plan.MORE is in our layout for v: v is an options table and the piece
+-- is not one the player had moved in Edit Mode (v.b22MoreAlone).
 function Plan.MoreActive(v, key)
-    if not Plan.MORE[key] or not Plan.MoreOn() or type(v) ~= "table" then return false end
+    if not Plan.MORE[key] or type(v) ~= "table" then return false end
     local alone = v.b22MoreAlone
     return not (type(alone) == "table" and alone[key] == true)
 end
@@ -1772,7 +1662,7 @@ end
 -- largest, HUB.size), with either side of the bars; but never lower than the chat's top, which
 -- rises with the frames (Rising): at 120% the largest button would reach 1.8 into the chat, so
 -- it stands on the chat's top, 1.8 higher and 6.2 under the hints box at its tallest.
--- 0.25.0 (row b25Raid, spec item 2): in a raid its top is never higher than the raid frames'
+-- 0.25.0 (raid framesspec item 2): in a raid its top is never higher than the raid frames'
 -- bottom, or the hint box's when its setting puts it under them. Where the hint box's bottom and
 -- the chat's top leave no room for it (the game's timers placed: 56 at 100%, none at 120%), it
 -- stands beside the hint box instead, B25.raid.gap right of it, under the raid frames.
@@ -1809,7 +1699,7 @@ local function Timers(v)
     local y, step = {}, math.floor(TIMER.h + 0.5) + TIMER.gap -- 12 + 2
     local bottom = math.ceil(mapTop + TIMER.over - 1e-9)
     if Plan.MapLook(v) == 1 then bottom = bottom + Plan.MAP_SQUARE.timersUp end
-    -- 0.25.0 (row b25Map): the timers follow the map's size, 6 over the round map's top or
+    -- 0.25.0 (map size): the timers follow the map's size, 6 over the round map's top or
     -- Plan.B25.map.squareOver over the square's edge box (both as above at the look's own size).
     local size = Plan.MapSize(v)
     if size then
@@ -1853,7 +1743,7 @@ function Plan.Rects(v)
     if Plan.MapLook(v) == 1 then
         r.map = Plan.MapBox(v)
     else
-        local m = Plan.MapOf(v) -- 0.25.0: the size follows the row b25Map
+        local m = Plan.MapOf(v) -- 0.25.0: the size follows the Map size setting
         local roundCentre = m.y + MAP.frameUp + MAP.frame * m.size / 100 / 2
         local round = MAP.round * m.size / 100
         box("map", m.x + MAP.frameRight, roundCentre, round, round)
@@ -1908,10 +1798,10 @@ function Plan.Rects(v)
     if o.slim == 1 then
         for _, name in ipairs({ "player", "pet", "target", "target of target", "target auras", "target cast bar" }) do r[name] = nil end
         for name, rect in pairs(Plan.SlimRects(v)) do r[name] = rect end
-        -- 0.24.0 (row b24Debuffs): your debuffs fill the room kept for the target's boxes, so it
-        -- is not listed twice. Plan.SlimRects keeps it (Plan.TimerSpots reads it).
-        if Plan.MarkOn("b24Debuffs") then r["target boxes room"] = nil end
-        local tipX, tipY = Plan.TooltipSpot() -- 0.25.0: lower with Text at 16
+        -- 0.24.0: your debuffs fill the room kept for the target's boxes, so it is not listed
+        -- twice. Plan.SlimRects keeps it (Plan.TimerSpots reads it).
+        r["target boxes room"] = nil
+        local tipX, tipY = Plan.TooltipSpot() -- 0.25.0: lower (Text at 16)
         r.tooltip = { W / 2 + tipX - TOOLTIP.w, tipY, W / 2 + tipX, tipY + TOOLTIP.h }
     end
     -- 0.22.0 (row b22Timers): the game's four timer pieces and the room over the large icons.
@@ -1934,7 +1824,7 @@ function Plan.Rects(v)
         end
     end
     if Plan.RaidShown(v) then
-        -- Row b25Raid: the game's raid frames in the top left corner. The controls reminder hides
+        -- Row raid frames: the game's raid frames in the top left corner. The controls reminder hides
         -- in a raid (spec item 2), so its box is not listed.
         -- With its setting Under (Plan.RaidHints), the hint box stands under the corner (Plan.HintsDown).
         local Q = B.raid
@@ -1952,7 +1842,7 @@ function Plan.Rects(v)
         r["quest tracker"] = nil
         r["quest timer"] = { tr - Q.w, H + TRACKER.y - Q.h, tr, H + TRACKER.y }
     end
-    -- 0.22.0 (row b22More): the cast bar and the focus frame, where the preset has them.
+    -- 0.22.0 (the cast bar and focus frame): the cast bar and the focus frame, where the preset has them.
     for _, key in ipairs(Plan.MORE.order) do
         if Plan.MoreActive(v, key) then
             local q = Plan.MORE[key].rect
@@ -2000,7 +1890,7 @@ function Plan.RealBarRects(v)
     return r
 end
 
--- 0.23.0 (row b23Wheels): each bar's eight buttons, collapsed (the layout's ShouldExpand 0), as
+-- 0.23.0 (spell wheels): each bar's eight buttons, collapsed (the layout's ShouldExpand 0), as
 -- { x, y } from the bar's centre: the d-pad group then the face group
 -- (Blizzard_GamepadActionBars/ActionBarStyles.lua:180-187). A pressed button sits 2 lower
 -- (ActionBarStyles.lua:11-12, 140-143). A wheel's choices reach 78 from its centre (60 out,
@@ -2052,7 +1942,7 @@ end
 -- must be told the piece is no longer in its default position.
 function Plan.Pieces(opts)
     local o = Fill(opts)
-    o.mapSize = type(opts) == "table" and opts.mapSize or nil -- 0.25.0 (row b25Map): not a default, Plan.MapSize reads it
+    o.mapSize = type(opts) == "table" and opts.mapSize or nil -- 0.25.0: not a default, Plan.MapSize reads it
     local FRAMES = Frames(opts) -- they rise at the larger Spell panel sizes
     local rise = Rising(opts)   -- and the chat and the tooltip with them (0.16.0)
     local list = {}
@@ -2115,7 +2005,7 @@ function Plan.Pieces(opts)
             add("CooldownViewer", name, Spot(t.point, "BOTTOMLEFT", t.x, t.y), t.settings, t.key)
         end
     end
-    -- 0.22.0 (row b22More): the cast bar and the focus frame at the preset's spots, with the
+    -- 0.22.0 (the cast bar and focus frame): the cast bar and the focus frame at the preset's spots, with the
     -- settings the layout already holds (none written). Left out by Plan.Apply on a client
     -- without them.
     for _, key in ipairs(Plan.MORE.order) do
@@ -2130,7 +2020,7 @@ function Plan.Pieces(opts)
         local T = Plan.B25.team
         add("UnitFrame", "Party", Spot("BOTTOMLEFT", "BOTTOMLEFT", T.left, T.bottom), { UseRaidStylePartyFrames = 0 })
     end
-    -- 0.25.0 (row b25Raid): the game's raid frames from the screen's top left (Plan.B25.raid), at the
+    -- 0.25.0 (raid frames): the game's raid frames from the screen's top left (Plan.B25.raid), at the
     -- least Frame Width and Frame Height (stored as the steps from the least, so 0 and 0:
     -- EditModeSettingDisplayInfo.lua:16-22, 277-298), separate groups side by side, one column each
     -- (EditModeSettingDisplayInfo.lua:303-311, read the same way in EditModeManager.lua:480-488).
@@ -2213,7 +2103,7 @@ function Plan.Apply(layout, pieces, enums)
 end
 
 -- A new layout: a copy of `base` with our name, the account-wide type and the
--- Gamepad style, and every piece applied. 0.22.0 (row b22OwnLayout): with `name`, a character's
+-- Gamepad style, and every piece applied. 0.22.0 (a layout for each character): with `name`, a character's
 -- own layout: that name and the type Character.
 function Plan.Build(base, opts, enums, name)
     local layout = DeepCopy(base)
@@ -2359,7 +2249,7 @@ local function ReadEnums()
             -- 0.22.0 (row b22Timers): the game's timers (EditModeManagerConstantsDocumentation.lua:758).
             -- Here and below each may be missing on another client: Plan.Apply then leaves the four out.
             CooldownViewer = Optional(function() return Enum.EditModeSystem.CooldownViewer end),
-            -- 0.22.0 (row b22More): the cast bar (EditModeManagerConstantsDocumentation.lua:739).
+            -- 0.22.0 (the cast bar and focus frame): the cast bar (EditModeManagerConstantsDocumentation.lua:739).
             CastBar = Optional(function() return Enum.EditModeSystem.CastBar end),
             -- 0.28.0 (smallStun; EditModeManagerConstantsDocumentation.lua:766): may be missing.
             LossOfControl = Optional(function() return Enum.EditModeSystem.LossOfControl end),
@@ -2393,7 +2283,7 @@ local function ReadEnums()
                 -- 0.25.0 (row b25Party; EditModeManagerConstantsDocumentation.lua:794). May be missing:
                 -- Plan.Apply then leaves it out.
                 UseRaidStylePartyFrames = Optional(function() return Enum.EditModeUnitFrameSetting.UseRaidStylePartyFrames end),
-                -- 0.25.0 (row b25Raid; EditModeManagerConstantsDocumentation.lua:800-803). Each may be
+                -- 0.25.0 (raid frames; EditModeManagerConstantsDocumentation.lua:800-803). Each may be
                 -- missing: Plan.Apply then leaves it out.
                 FrameWidth = Optional(function() return Enum.EditModeUnitFrameSetting.FrameWidth end),
                 FrameHeight = Optional(function() return Enum.EditModeUnitFrameSetting.FrameHeight end),
@@ -2422,11 +2312,11 @@ local function ReadEnums()
                 Player = Enum.EditModeUnitFrameSystemIndices.Player,
                 Target = Enum.EditModeUnitFrameSystemIndices.Target,
                 Pet = Enum.EditModeUnitFrameSystemIndices.Pet,
-                -- 0.22.0 (row b22More): the focus frame (EditModeManagerConstantsDocumentation.lua:825).
+                -- 0.22.0 (the cast bar and focus frame): the focus frame (EditModeManagerConstantsDocumentation.lua:825).
                 Focus = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Focus end),
                 -- 0.25.0 (row b25Party): the party frames (EditModeManagerConstantsDocumentation.lua:826).
                 Party = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Party end),
-                -- 0.25.0 (row b25Raid): the raid frames (EditModeManagerConstantsDocumentation.lua:827).
+                -- 0.25.0 (raid frames): the raid frames (EditModeManagerConstantsDocumentation.lua:827).
                 Raid = Optional(function() return Enum.EditModeUnitFrameSystemIndices.Raid end),
             },
             SwingTimer = {
@@ -2451,7 +2341,7 @@ local function ReadEnums()
         layoutType = {
             Preset = Enum.EditModeLayoutType.Preset,
             Account = Enum.EditModeLayoutType.Account,
-            -- 0.22.0 (row b22OwnLayout; EditModeManagerConstantsDocumentation.lua:520). May be
+            -- 0.22.0 (a layout for each character; EditModeManagerConstantsDocumentation.lua:520). May be
             -- missing on another client: a character's own layout is then not made.
             Character = Optional(function() return Enum.EditModeLayoutType.Character end),
         },
@@ -2462,7 +2352,7 @@ local function ReadEnums()
         preset = { Gamepad = Enum.EditModePresetLayouts.Gamepad,
                    Modern = Optional(function() return Enum.EditModePresetLayouts.Modern end) },
         numPresets = Enum.EditModePresetLayoutsMeta.NumValues,
-        -- 0.25.0 (row b25Raid): setting values Plan.Pieces gives by name (Plan.Apply), here the raid
+        -- 0.25.0 (raid frames): setting values Plan.Pieces gives by name (Plan.Apply), here the raid
         -- frames' group columns (EditModeManagerConstantsDocumentation.lua:985-995). May be missing:
         -- Plan.Apply then leaves the setting out.
         value = { RaidGroupDisplayType = Optional(function()
@@ -2592,7 +2482,7 @@ local function FindPreset(state, id)
     return nil
 end
 
--- The index of our saved layout, or nil. 0.22.0 (row b22OwnLayout): in a session with the
+-- The index of our saved layout, or nil. 0.22.0 (a layout for each character): in a session with the
 -- character's own layout (Plan.own) that one, of type Character, and nil until its name is known.
 local function OursIndex(state)
     local e = Enums()
@@ -3015,7 +2905,7 @@ end
 
 local hintsTapped = false -- the Controls reminder row was tapped since the value was last written
 
--- 0.25.0 (row b25Raid, spec item 2): in the top left corner's raid (Plan.RaidShown) the box hides,
+-- 0.25.0 (raid framesspec item 2): in the top left corner's raid (Plan.RaidShown) the box hides,
 -- or with the setting "Controls reminder in a raid" Under shows under the raid frames; the box
 -- itself, a plain frame of the game's on UIParent (GamepadPersistentInputLegend.xml:38-42), is moved
 -- there and back (its points read first, as for the extras above). A change of the raid state is
@@ -3081,8 +2971,7 @@ do
             end
             said = now
         elseif said ~= nil then
-            PE:Debug("ctrlLayout", Plan.B25On("b25Raid") and "raid: out of the raid, the reminder as the Controls reminder row has it"
-                or "raid: the row is Off, the reminder as the Controls reminder row has it")
+            PE:Debug("ctrlLayout", "raid: out of the raid, the reminder as the Controls reminder row has it")
             said = nil
         end
     end
@@ -3090,8 +2979,8 @@ do
     PlaceHints = function()
         local opts = mod and mod.opts
         if type(opts) ~= "table" then return end
-        -- The group, for Plan.RaidShown; asked only while the row b25Raid is On.
-        local view = Plan.B25On("b25Raid") and type(mod.View) == "function" and mod:View() or nil
+        -- The group, for Plan.RaidShown.
+        local view = type(mod.View) == "function" and mod:View() or nil
         local inRaid = Plan.RaidShown(view)
         local down = Plan.HintsDown(view)
         PlaceLegend(down)
@@ -3479,12 +3368,12 @@ do
         PE:Safe("ctrlLayout", PlaceChat)
         PE:Safe("ctrlLayout", PlaceRing, false)
         PE:Safe("ctrlLayout", PlaceButtons)
-        PE:Safe("ctrlLayout", Snap.RaidListen) -- 0.25.0: the group followed while the row b25Raid is On
+        PE:Safe("ctrlLayout", Snap.RaidListen) -- 0.25.0: the group followed
         PE:Safe("ctrlLayout", Snap.StunRow) -- 0.28.0: the stun alert's size, if the switch changed while this was off
         PE:Safe("ctrlLayout", Snap.QuestCall, "Start") -- 0.25.0: the quest list off while the row b25Quests is On
     end
 
-    -- 0.25.0 (row b25Raid): whether these pieces are placed (Snap.RaidCorner places the hint box again).
+    -- 0.25.0 (raid frames): whether these pieces are placed (Snap.RaidCorner places the hint box again).
     Snap.ScreenPlaced = function() return screenPlaced end
 
     -- 0.25.0 (row b25Quests): QuestTimer.lua's Start or Stop (it loads after this file, so it is
@@ -3732,14 +3621,11 @@ Snap.View = function()
     view.mapLook = Plan.MapLook(opts)
     Plan.look = view.mapLook == 1 and 1 or nil
     view.slim = (Snap.slimOn == true or (Snap.slimOn == nil and opts.slim == 1)) and 1 or 0
-    view.b22BarsSide = opts.b22BarsSide -- 0.22.0: the side of the game's buff timer bars
-    view.b22MoreAlone = opts.b22MoreAlone -- 0.22.0: the pieces of the row b22More left alone
+    view.b22MoreAlone = opts.b22MoreAlone -- 0.22.0: the pieces of the the cast bar and focus frameleft alone
     view.debuffMode = opts.debuffMode -- 0.25.0: where the large timer icons stand (Plan.DebuffMode)
-    -- 0.25.0 (row b25Party): the group the player is in (Plan.Group), for the teammate boxes' pieces;
-    -- asked of the game only while the row is On (IsInRaid, IsInGroup: as TeamBoxes.lua reads them).
-    -- 0.25.0 (row b25Raid): and for the raid frames' corner, while that row is On.
-    view.group = nil
-    if Plan.B25On("b25Party") or Plan.B25On("b25Raid") then view.group = Snap.GroupNow() end
+    -- 0.25.0: the group the player is in (Plan.Group), for the teammate boxes' pieces and the raid
+    -- frames' corner (IsInRaid, IsInGroup: as TeamBoxes.lua reads them).
+    view.group = Snap.GroupNow()
     view.raidHints = opts.raidHints -- 0.25.0: the hint box in a raid (Plan.RaidHints)
     -- Our spell pictures are off (FaceBars.lua says why): no panel is drawn.
     view.faceOff = FaceStatus() ~= nil and true or nil
@@ -3782,11 +3668,11 @@ Snap.ArrangeBack = function()
     end
 end
 
--- 0.23.0 (row b23Wheels): one line at each placement while the row is On and our pictures show:
--- where the real bars are, where they would be with the row Off (BarSpots' asOff), and the two
+-- 0.23.0 (spell wheels): one line at each placement while our pictures show:
+-- where the real bars are, where they were before the wheels (BarSpots' asOff), and the two
 -- frames over them that take a tap (FaceBars.lua, as it last put them).
 Snap.WheelsLog = function(spots)
-    if not PE.debugOn or not Plan.WheelsOn() then return end
+    if not PE.debugOn then return end
     local function N(x)
         if type(x) ~= "number" then return tostring(x) end
         if x == math.floor(x) then return tostring(x) end
@@ -3825,7 +3711,7 @@ local function PlaceNow()
         local f = frames[b.spot]
         if not Remember(f) or not Movable(f) then
             if PE.debugOn then PE:Debug("ctrlLayout", "bars not placed: a bar frame cannot be read or moved") end
-            if PE.debugOn and Plan.BarsHighOn() then
+            if PE.debugOn then
                 PE:Debug("ctrlLayout", "bars high: not placed (a bar frame cannot be read or moved)")
             end
             return
@@ -3851,9 +3737,9 @@ local function PlaceNow()
             Put(frames[b.spot], spot.x, spot.y, spot.s)
         end
         if PE.debugOn then PE:Debug("ctrlLayout", "bars at full size: the spell pictures are off") end
-        if PE.debugOn and Plan.BarsHighOn() then PE:Debug("ctrlLayout", "bars high: placed at A1") end
-    elseif Plan.BarsHighOn() and PE.debugOn and not Snap.barsHighLogged then
-        -- 0.24.0 (row b24BarsHigh): once a session; our pictures show, so the bars keep BarSpots.
+        if PE.debugOn then PE:Debug("ctrlLayout", "bars high: placed at A1") end
+    elseif PE.debugOn and not Snap.barsHighLogged then
+        -- 0.24.0: once a session; our pictures show, so the bars keep BarSpots.
         Snap.barsHighLogged = true
         PE:Debug("ctrlLayout", "bars high: not placed (the spell pictures are on)")
     end
@@ -3894,7 +3780,7 @@ local function HookRefresh()
 end
 
 ---------------------------------------------------------------------------
--- 0.22.0 (spec item 9, row b22OwnLayout, Off by default, counts from the next reload): a layout
+-- 0.22.0 (spec item 9, a layout for each characterOff by default, counts from the next reload): a layout
 -- for each character. With the row On at login, our layout is this character's own one, of the
 -- game's type Character, named by Plan.LayoutName from the character's whole name (read as the
 -- slim bars read it: PE.SlimBars.NameParts), and built fresh from the default setup: the Gamepad
@@ -3951,19 +3837,13 @@ Snap.OWN_TEXT = {
     noType = "This game version has no layouts for one character, so the shared layout \"Pocket Essentials\" stays in use.",
 }
 
--- Whether the row is On (Batch.lua).
-Snap.OwnRow = function()
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b22OwnLayout") == true
-end
-
 -- At login (OnLoad), before anything reads the options: with the row On, the session uses this
 -- character's own layout (Plan.own) and mod.opts becomes a table that reads and writes
 -- Snap.OWN_KEYS in the character's record and everything else in the account's options. A table
 -- of no fields of its own: `pairs` sees nothing in it (the snapshot reads Snap.real).
 Snap.OwnStart = function()
     local char = CharDB()
-    if not Snap.OwnRow() or not char or type(mod.opts) ~= "table" then return end
+    if not char or type(mod.opts) ~= "table" then return end
     if type(char.ctrlOwn) ~= "table" then char.ctrlOwn = { arrangeBase = Plan.ARRANGEMENT } end
     local rec = char.ctrlOwn
     if rec.notKept ~= nil then
@@ -4230,10 +4110,9 @@ Snap.LogActive = function()
     PE:Debug("ctrlLayout", "layout: active at login \"" .. tostring(cur.name) .. "\" (" .. kind .. ")")
 end
 
--- The tab's lines while the row is On and the feature is on: s (the status as it was) and
--- the note. Row Off: s itself.
+-- The tab's lines while the feature is on: s (the status as it was) and the note.
 Snap.OwnLines = function(s)
-    if not Snap.OwnRow() or not mod:IsEnabled() then return s end
+    if not mod:IsEnabled() then return s end
     local add = {}
     if Snap.ownNote then
         add[1] = Snap.ownNote
@@ -4296,7 +4175,7 @@ end
 -- true once something was written (even if a later call failed). On failure it
 -- says why or logs it, and switches the feature back off.
 --
--- 0.22.0 (row b22OwnLayout): in a session with the character's own layout (Plan.own), that one,
+-- 0.22.0 (a layout for each character): in a session with the character's own layout (Plan.own), that one,
 -- of type Character, after the last character layout (else after the last account one), built
 -- from the Gamepad preset. Where the game takes none (see the notes above Snap.OWN_KEYS) nothing
 -- is said or switched off here: a third answer, "five" or "notKept", tells SwitchOn to go on with
@@ -4344,9 +4223,9 @@ local function AddOurs(state, e)
     end
     local kept = Plan.TimersActive(mod.opts) and Snap.TimersKept(base, e) or nil -- 0.22.0, before the build
     mod.opts.b22MoreAlone = nil -- 0.22.0: a new layout holds the preset's spots, so nothing is left alone
-    local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
+    local moreKept = Snap.MoreKept(base, e)
     local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0, before the build
-    local raidKept = Plan.RaidActive() and Snap.RaidKept(base, e) or nil -- 0.25.0 (row b25Raid)
+    local raidKept = Snap.RaidKept(base, e) -- 0.25.0
     local stunKept = Plan.StunOn() and Snap.StunKept(base, e) or nil -- 0.28.0 (smallStun)
     local layout = Plan.Build(base, mod.opts, e, own or nil)
     local newIndex = (lastKind or lastAccount or state.numPresets) + 1
@@ -4437,9 +4316,9 @@ local function Rebuild()
     Snap.MoreCarry(mod.opts, type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.more or nil)
     local kept = Plan.TimersActive(mod.opts) and Snap.TimersKept(base, e) or nil -- 0.22.0, before the build
     mod.opts.b22MoreAlone = nil -- 0.22.0: the layout is the preset's again, so nothing is left alone
-    local moreKept = Plan.MoreOn() and Snap.MoreKept(base, e) or nil
+    local moreKept = Snap.MoreKept(base, e)
     local partyKept = Plan.PartyActive(mod.opts) and Snap.PartyKept(base, e) or nil -- 0.25.0
-    local raidKept = Plan.RaidActive() and Snap.RaidKept(base, e) or nil -- 0.25.0 (row b25Raid)
+    local raidKept = Snap.RaidKept(base, e) -- 0.25.0
     local stunKept = Plan.StunOn() and Snap.StunKept(base, e) or nil -- 0.28.0 (smallStun)
     state.saved[pos] = Plan.Build(base, mod.opts, e, Plan.own and Plan.own.name or nil) -- 0.22.0: the character's own, by its name
     local ok, err = SaveAll(state, state.saved)
@@ -4502,7 +4381,7 @@ local function SwitchOn(given)
     local current = state.current
     local prev = current and { name = current.name, layoutType = current.layoutType, preset = current.preset }
         or { preset = e.preset.Gamepad }
-    -- 0.22.0 (row b22OwnLayout): the other one of ours is active (the shared one, or the
+    -- 0.22.0 (a layout for each character): the other one of ours is active (the shared one, or the
     -- character's own while the row is Off): the layout to go back to stays the one remembered
     -- before (the Gamepad preset when there is none), and a failure keeps it. Otherwise `keep`
     -- is nil and every step is as before.
@@ -4675,7 +4554,7 @@ local function SwitchOff(atLogin)
     end
     local oursIndex = OursIndex(state)
     local changed = false
-    -- 0.22.0 (row b22OwnLayout): either of ours active (Snap.OtherOursActive: no game call for a
+    -- 0.22.0 (a layout for each character): either of ours active (Snap.OtherOursActive: no game call for a
     -- character that never had the row On).
     local target, fellBack
     local oursActive = (oursIndex and state.active == oursIndex) or Snap.OtherOursActive(state)
@@ -4788,18 +4667,13 @@ local function RememberApplied(opts)
     local o = Fill(opts)
     for k in pairs(Plan.DEFAULTS) do applied[k] = o[k] end
     applied.panelSize = Plan.PanelSize(opts)
-    applied.mapSize = type(opts) == "table" and opts.mapSize or nil -- 0.25.0 (row b25Map)
-    -- 0.22.0: the two timer rows, which rewrite pieces too (put back on a refusal).
-    if type(opts) == "table" then applied.b22Timers, applied.b22BarsSide = opts.b22Timers, opts.b22BarsSide end
-    if type(opts) == "table" then applied.b22More = opts.b22More end -- 0.22.0: and the cast bar and focus frame row
-    if type(opts) == "table" then applied.b22Menu = opts.b22Menu end -- 0.22.0: and the target menu row
-    if type(opts) == "table" then applied.b22Panels = opts.b22Panels end -- 0.22.0: and the panels row (the timers)
-    -- 0.25.0: and the rows that rewrite pieces with their own key (Snap.TimersRow, Snap.PartyRow,
-    -- Snap.RaidRow), so a put-back in Edit Mode gives each its own value, never nil; the listeners
-    -- keep these in step when a change writes nothing (Snap.AppliedRow).
-    if type(opts) == "table" then
-        for _, k in ipairs({ "b25Party", "b25Raid", "b25Timers", "b25Debuffs" }) do applied[k] = opts[k] end
-    end
+    applied.mapSize = type(opts) == "table" and opts.mapSize or nil -- 0.25.0
+    -- 0.22.0: the timers row, which rewrites pieces too (put back on a refusal).
+    if type(opts) == "table" then applied.b22Timers = opts.b22Timers end
+    -- 0.25.0: and the teammate boxes row, which rewrites pieces with its own key (Snap.TimersRow,
+    -- Snap.PartyRow), so a put-back in Edit Mode gives it its own value, never nil; the listener
+    -- keeps it in step when a change writes nothing (Snap.AppliedRow).
+    if type(opts) == "table" then applied.b25Party = opts.b25Party end
 end
 
 -- Which pieces of Plan.Pieces each row rewrites: its own swing timer only (one
@@ -4820,45 +4694,36 @@ local REWRITES = {
         or p.system == "CooldownViewer" end,
     -- 0.17.0, Slim bars: the tooltip's spot (the corner while they are on). 0.22.0: with the row
     -- b22Timers On also the game's timers, which need the slim bars, and the chat over them.
-    -- 0.22.0 (row b22Menu): and the target frame, which the row lifts only while they are on.
+    -- 0.22.0: and the target frame, which is lifted only while they are on.
     -- 0.25.0 (row b25Party): and the game's party frames, which our layout holds only with them on
     -- (Plan.PartyActive). (The raid frames do not need them.)
     slim = function(p) return p.system == "HudTooltip"
         or (Plan.TimersOn() and (p.system == "CooldownViewer" or p.system == "ChatFrame"))
-        or (Plan.MenuOn() and p.system == "UnitFrame" and p.index == "Target")
+        or (p.system == "UnitFrame" and p.index == "Target")
         or Snap.IsParty(p) end,
-    -- 0.22.0 (row b22Menu): the target frame.
-    b22Menu = function(p) return p.system == "UnitFrame" and p.index == "Target" end,
-    -- 0.22.0 (rows b22Timers and b22BarsSide): the game's four timer pieces and the chat, which
-    -- ends higher while the bars are on the left.
+    -- 0.22.0: the target frame (the target menu's lift).
+    menuLift = function(p) return p.system == "UnitFrame" and p.index == "Target" end,
+    -- 0.22.0 (row b22Timers): the game's four timer pieces and the chat, which ends higher while
+    -- the bars are on the left.
     b22Timers = function(p) return p.system == "CooldownViewer" or p.system == "ChatFrame" end,
-    b22BarsSide = function(p) return p.system == "CooldownViewer" or p.system == "ChatFrame" end,
-    -- 0.22.0 (row b22Panels): the same, the slim bars the timers stand on rising at 120%.
-    b22Panels = function(p) return p.system == "CooldownViewer" or p.system == "ChatFrame" end,
-    -- 0.22.0 (row b22More): the cast bar and the focus frame.
-    b22More = function(p) return p.system == "CastBar" or (p.system == "UnitFrame" and p.index == "Focus") end,
+    -- 0.22.0: the cast bar and the focus frame.
+    castFocus = function(p) return p.system == "CastBar" or (p.system == "UnitFrame" and p.index == "Focus") end,
     -- 0.19.0, Map look: the map (its size and spot) and the three swing timers (14 up with Square).
     mapLook = function(p) return p.system == "Minimap" or p.system == "SwingTimer" end,
-    -- 0.25.0 (row b25Map): the same two, for the map's size.
+    -- 0.25.0: the same two, for the map's size.
     mapSize = function(p) return p.system == "Minimap" or p.system == "SwingTimer" end,
-    -- 0.25.0 (rows b25Timers, b25Party, b25Debuffs): the game's timers, by side while any is On, and
-    -- the game's party frames (row b25Party) and raid frames (row b25Raid), so that "Turn all on"
-    -- writes them all in one go.
-    b25Timers = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
+    -- 0.25.0 (row b25Party): the game's timers and the game's party and raid frames.
     b25Party = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
-    b25Debuffs = function(p) return p.system == "CooldownViewer" or Snap.IsParty(p) or Snap.IsRaid(p) end,
-    -- 0.25.0 (final review): the 0.24.0 debuffs row and the debuff mode lift the large icons a row
-    -- (Plan.DebuffLift), so each rewrites the game's timers: the mode under its own key (put back on
-    -- a refusal), the row b24Debuffs with none (it shows our own icons and is never put back).
-    b24Debuffs = function(p) return p.system == "CooldownViewer" end,
+    -- 0.25.0 (final review): the debuff mode lifts the large icons a row (Plan.DebuffLift), so it
+    -- rewrites the game's timers, under its own key (put back on a refusal).
     debuffMode = function(p) return p.system == "CooldownViewer" end,
-    -- 0.25.0 (row b25Raid): the game's raid frames.
-    b25Raid = function(p) return Snap.IsRaid(p) end,
-    -- 0.25.0 (row b25Text): the tooltip, lower, and the large icons, which stand over the taller bars.
-    b25Text = function(p) return p.system == "HudTooltip" or p.system == "CooldownViewer" end,
+    -- 0.25.0: the raid frames, and the tooltip, lower, and the large icons, which stand over the
+    -- taller bars (Text at 16).
+    raidFrames = function(p) return Snap.IsRaid(p) end,
+    tooltipText = function(p) return p.system == "HudTooltip" or p.system == "CooldownViewer" end,
 }
 
--- 0.22.0 (rows b22Timers and b22BarsSide, spec item 8): the game's timers in our layout. On a
+-- 0.22.0 (rows b22Timers and the buff bars' side, spec item 8): the game's timers in our layout. On a
 -- table, not locals (this file is at Lua's limit of 200).
 --   Snap.TimersKept(layout, e)  copies of what the layout holds for the four pieces, or nil
 --   Snap.TimersKeep(layout, e, pieces)  before the first write of the four (one of them in
@@ -4960,9 +4825,9 @@ Snap.PartyRow = function(key)
             or "; Controller layout is off, so the layout is written once it is on"))
     end
 end
--- 0.25.0 (row b25Raid): the game's raid frames in our layout, kept and put back as the party frames
+-- 0.25.0 (raid frames): the game's raid frames in our layout, kept and put back as the party frames
 -- are: Snap.IsRaid, Snap.RaidKept, Snap.RaidKeep (opts.b25RaidBefore), Snap.RaidBack (while the
--- row is Off), and Snap.RaidRow (the row changed and no other write took them).
+-- row is Off).
 Snap.IsRaid = function(p) return p.system == "UnitFrame" and p.index == "Raid" end
 Snap.RaidKept = function(layout, e)
     local sys = e and e.system and e.system.UnitFrame
@@ -4992,16 +4857,6 @@ Snap.RaidBack = function(layout)
         end
     end
     return true
-end
-Snap.RaidRow = function(key)
-    local o = mod and mod.opts
-    if type(o) ~= "table" then return end
-    if not Snap.RewritePieces(Snap.IsRaid, key) then return end
-    if PE.debugOn then
-        PE:Debug("ctrlLayout", "raid: the game's raid frames " .. (Plan.RaidActive() and "written in the top left corner"
-            or "put back as they were") .. (wanted and "; they follow the next reload"
-            or "; Controller layout is off, so the layout is written once it is on"))
-    end
 end
 
 -- 0.28.0 (smallStun, spec section 6, Q2): the stun alert's entry in our layout, kept and put back
@@ -5050,7 +4905,7 @@ end
 -- once, when it ends: PE:RunOutOfCombat keeps the last wish of a key). A roster change inside the
 -- raid, or inside the party, changes nothing.
 Snap.RaidListen = function()
-    local want = wanted and Plan.B25On("b25Raid") and Snap.ScreenPlaced and Snap.ScreenPlaced() == true
+    local want = wanted and Snap.ScreenPlaced and Snap.ScreenPlaced() == true
     if want and not Snap.raidHeld then
         if not Snap.raidFrame then
             Snap.raidFrame = CreateFrame("Frame")
@@ -5111,7 +4966,7 @@ Snap.TimersLog = function(layout, e)
         end
     end
     if Plan.TimersBySide() then D("by side (large by the target, small under the team)") end
-    D("bars on the " .. (Plan.TimersSide(o) == 1 and "right" or "left"))
+    D("bars on the left")
     local rise = Rising(o)
     D("chat ends at " .. N(rise.chatY) .. ", its normal spot")
     local view = type(Snap.view) == "table" and Snap.view or o
@@ -5196,19 +5051,15 @@ Snap.TimersHub = function()
     end
 end
 
--- 0.22.0 (row b22More, spec item 7): the cast bar and the focus frame in our layout. On a table,
+-- 0.22.0 (the cast bar and focus framespec item 7): the cast bar and the focus frame in our layout. On a table,
 -- not locals (this file is at Lua's limit of 200).
 --   Snap.MoreEntry(layout, e, key) and Snap.MoreAtPreset(entry, key)  the layout's entry for a
 --          piece, and whether it is at the preset's spot
 --   Snap.MoreKept(layout, e)  copies of what the layout holds for the two pieces, or nil
---   Snap.MoreJudge(layout, e)  the first time the row is On (nothing kept yet): each piece whose
+--   Snap.MoreJudge(layout, e)  the first write (nothing kept yet): each piece whose
 --          entry is still at the preset's spot is written, the others are left alone
 --          (opts.b22MoreAlone, logged); the entries it will write are kept as opts.b22MoreBefore,
---          so the row Off puts back exactly what was there. True when it judged now.
---   Snap.MoreBack(layout)  while the row is Off and copies are kept: puts them back into the
---          layout, in place; true when it did (the copies are dropped after the save)
---   Snap.MoreRow()  a change of the row: the pieces rewritten, out of a fight, and the reload
---          asked for; nothing while the row is Off and nothing is to be put back
+--          so they can be put back exactly as they were. True when it judged now.
 Snap.MoreEntry = function(layout, e, key)
     local m = Plan.MORE[key]
     local sys = e and e.system and e.system[m.system]
@@ -5286,7 +5137,7 @@ Snap.MoreKept = function(layout, e)
 end
 Snap.MoreJudge = function(layout, e)
     local o = mod.opts
-    if not Plan.MoreOn() or type(o.b22MoreBefore) == "table" then return false end
+    if type(o.b22MoreBefore) == "table" then return false end
     local kept, alone = {}, nil
     for _, key in ipairs(Plan.MORE.order) do
         local entry = Snap.MoreEntry(layout, e, key)
@@ -5303,48 +5154,7 @@ Snap.MoreJudge = function(layout, e)
     o.b22MoreBefore, o.b22MoreAlone = kept, alone
     return true
 end
-Snap.MoreBack = function(layout)
-    local kept = mod.opts.b22MoreBefore
-    if type(kept) ~= "table" or Plan.MoreOn() or type(layout) ~= "table" or type(layout.systems) ~= "table" then
-        return false
-    end
-    for _, old in ipairs(kept) do
-        for i, entry in ipairs(layout.systems) do
-            if type(old) == "table" and type(entry) == "table" and entry.system == old.system and entry.systemIndex == old.systemIndex then
-                layout.systems[i] = DeepCopy(old)
-                break
-            end
-        end
-    end
-    return true
-end
-Snap.MoreRow = function()
-    local o = mod and mod.opts
-    if type(o) ~= "table" then return end
-    if not Plan.MoreOn() and type(o.b22MoreBefore) ~= "table" then
-        -- The layout holds none of the row's spots: never written, or put back already by an earlier
-        -- write (for example another row's in "Turn all off").
-        if PE.debugOn then PE:Debug("ctrlLayout", "arrange: the cast bar and focus frame row is Off; the layout holds none of its spots, nothing more to put back") end
-        return
-    end
-    if not Snap.RewritePieces(REWRITES.b22More, "b22More") then return end -- RewritePieces, defined above
-    if PE.debugOn then
-        PE:Debug("ctrlLayout", "arrange: the cast bar and focus frame row is now " .. tostring(o.b22More) .. "; the layout follows the next reload")
-    end
-end
-
--- 0.22.0 (row b22Menu, spec item 6): a change of the row rewrites the target frame, out of a
--- fight, and asks for the reload. It is queued whatever Slim bars are now: the spot written is
--- worked out when the write happens (Plan.MenuActive), so no order of the two switches in a
--- fight can leave the frame lifted. Snap.MenuSpot reads the layout's target frame spot.
-Snap.MenuRow = function()
-    local o = mod and mod.opts
-    if type(o) ~= "table" then return end
-    if not Snap.RewritePieces(REWRITES.b22Menu, "b22Menu") then return end -- RewritePieces, defined above
-    if PE.debugOn then
-        PE:Debug("ctrlLayout", "target menu: the row is now " .. tostring(o.b22Menu) .. "; the layout follows the next reload")
-    end
-end
+-- 0.22.0 (the target menu, spec item 6): Snap.MenuSpot reads the layout's target frame spot.
 Snap.MenuSpot = function(layout, e)
     local sys = e and e.system and e.system.UnitFrame
     local group = e and e.index and e.index.UnitFrame
@@ -5363,12 +5173,12 @@ end
 -- record for its own layout, the account's options for the shared one), saved after every write
 -- that succeeds (RunRewrites, AddOurs, Rebuild), for the parts that write touched:
 --   menuLift  1 when the target frame was written lifted (Plan.MenuActive: the row and Slim bars)
---   more    when the cast bar and the focus frame were written (the row b22More): the version of
+--   more    when the cast bar and the focus frame were written (the the cast bar and focus frame): the version of
 --           their spots (Plan.MORE.version; 1 before 0.26.0 moved the focus frame), so such a layout
 --           is written again once
 --   timers  1 when the game's timers were written (Plan.TimersActive: the row and Slim bars), and
 --           with them their side, the Spell panel size (sizes up to 100% place them alike, so they
---           count as 100) and the row b22Panels where it moves them (Plan.SlimLift above 0: 120%);
+--           count as 100) and the large spell panelswhere it moves them (Plan.SlimLift above 0: 120%);
 --           0.23.0: and the version of their spots (spots, Plan.CDM.version). A record of 0.22.0
 --           has none, so its layout is written again once, with the 0.23.0 spots;
 --           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide), and 1 when the
@@ -5379,7 +5189,7 @@ end
 --   party   0.25.0: 1 when the game's party frames were written at the first teammate box (the row
 --           b25Party with Slim bars On, Plan.PartyActive)
 --   raid    0.25.0: 1 when the game's raid frames were written in the top left corner (the row
---           b25Raid, Plan.RaidActive)
+--           raid frames, Plan.RaidActive)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
@@ -5398,19 +5208,19 @@ Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
     return {
         menuLift = Plan.MenuActive(o) and 1 or 0,
-        more = Plan.MoreOn() and Plan.MORE.version or 0, -- 0.26.0: the version of their spots (Plan.MORE)
+        more = Plan.MORE.version, -- 0.26.0: the version of their spots (Plan.MORE)
         timers = timers and 1 or 0,
-        side = timers and Plan.TimersSide(o) or 0,
+        side = 0,
         size = timers and math.max(Plan.PanelSize(o), Plan.PANEL_SIZE_DEFAULT) or 0,
         panels = (timers and Plan.SlimLift(o) > 0) and 1 or 0,
         spots = timers and Plan.CDM.version or 0,
         bySide = (timers and Plan.TimersBySide()) and 1 or 0, -- 0.25.0: by side (Plan.TimerSpots)
         -- 0.25.0: the large icons one debuff row higher (Plan.DebuffLift)
         debuffUp = (timers and Plan.DebuffLift(o)) and 1 or 0,
-        text16 = (type(o) == "table" and Fill(o).slim == 1 and Plan.Text16On()) and 1 or 0, -- 0.25.0: Text at 16
+        text16 = (type(o) == "table" and Fill(o).slim == 1) and 1 or 0, -- 0.25.0: Text at 16
         party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)
-        raid = Plan.RaidActive() and 1 or 0, -- 0.25.0: the game's raid frames (b25Raid)
-        -- 0.25.0: the map's size (b25Map) while it is not the look's own (the layout holds that anyway)
+        raid = 1, -- 0.25.0: the game's raid frames
+        -- 0.25.0: the map's size while it is not the look's own (the layout holds that anyway)
         mapSize = (function()
             local size = Plan.MapSize(o)
             return (size and size ~= (Plan.MapLook(o) == 1 and MAP.square or MAP).size) and size or 0
@@ -5482,9 +5292,9 @@ Snap.InStep = function()
             .. "): written again as the settings are now")
     end
     local filter = function(p)
-        return (parts.menuLift and REWRITES.b22Menu(p))
-            or (parts.more and (bump and p.system == "UnitFrame" and p.index == "Focus" or not bump and REWRITES.b22More(p)))
-            or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.b25Text(p))
+        return (parts.menuLift and REWRITES.menuLift(p))
+            or (parts.more and (bump and p.system == "UnitFrame" and p.index == "Focus" or not bump and REWRITES.castFocus(p)))
+            or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.tooltipText(p))
             or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p))
             or (parts.map and REWRITES.mapSize(p)) or false
     end
@@ -5543,16 +5353,14 @@ local function RunRewrites()
     for i, p in ipairs(all) do
         if picked[i] or (p.arrange and keys[p.arrange]) then pieces[#pieces + 1] = p end
     end
-    local menuWasX, menuWasY = Snap.MenuSpot(state.saved[pos], e) -- 0.22.0: for the target menu line, before the write
     Snap.TimersKeep(state.saved[pos], e, pieces) -- 0.22.0: before the game's timers are first written
     Snap.PartyKeep(state.saved[pos], e, pieces) -- 0.25.0: and the game's party frames
     Snap.RaidKeep(state.saved[pos], e, pieces) -- 0.25.0: and the game's raid frames
     Snap.StunKeep(state.saved[pos], e, pieces) -- 0.28.0: and the stun alert
     Plan.Apply(state.saved[pos], pieces, e) -- our entry, in place (GetLayouts gave a copy)
     local timersBack = Snap.TimersBack(state.saved[pos]) -- 0.22.0: the row Off puts them back
-    local moreBack = Snap.MoreBack(state.saved[pos]) -- 0.22.0: and so does the row b22More
     local partyBack = Snap.PartyBack(state.saved[pos]) -- 0.25.0: and the row b25Party
-    local raidBack = Snap.RaidBack(state.saved[pos]) -- 0.25.0: and the row b25Raid
+    local raidBack = Snap.RaidBack(state.saved[pos]) -- 0.25.0: and the raid frames
     local stunBack = Snap.StunBack(state.saved[pos], e) -- 0.28.0: and the switch smallStun
     local ok, err = SaveAll(state, state.saved)
     if not ok then
@@ -5579,23 +5387,20 @@ local function RunRewrites()
     -- ones it put back, and the ones a request named (a row's own change, or Snap.InStep).
     local hadBySide = type(mod.opts.b22Wrote) == "table" and mod.opts.b22Wrote.bySide == 1 -- before this write's record
     do
-        local done = { timers = timersBack, more = moreBack, party = partyBack, raid = raidBack }
+        local done = { timers = timersBack, party = partyBack, raid = raidBack }
         for _, p in ipairs(pieces) do
             if Snap.IsParty(p) then done.party = true end
             if Snap.IsRaid(p) then done.raid = true end
             if p.system == "UnitFrame" and p.index == "Target" then done.menuLift = true end
-            if REWRITES.b22More(p) then done.more = true end
+            if REWRITES.castFocus(p) then done.more = true end
             if p.system == "CooldownViewer" then done.timers = true end
             if p.system == "HudTooltip" then done.text = true end -- written with the latched Text at 16
             if p.system == "Minimap" then done.map = true end -- 0.25.0: and with the map's size
         end
         for _, r in ipairs(list) do
-            if r.key == "b22Menu" then done.menuLift = true end
-            if r.key == "b22More" then done.more = true end
-            if r.key == "b22Timers" or r.key == "b22BarsSide" or r.key == "b25Timers" or r.key == "b25Party"
-                or r.key == "b25Debuffs" or r.key == "debuffMode" then done.timers = true end
-            if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" then done.party = true end
-            if r.key == "b25Timers" or r.key == "b25Party" or r.key == "b25Debuffs" or r.key == "b25Raid" then done.raid = true end
+            if r.key == "b22Timers" or r.key == "b25Party" or r.key == "debuffMode" then done.timers = true end
+            if r.key == "b25Party" then done.party = true end
+            if r.key == "b25Party" then done.raid = true end
             for part in pairs(type(r.parts) == "table" and r.parts or {}) do done[part] = true end
         end
         Snap.WroteSet(done)
@@ -5632,32 +5437,6 @@ local function RunRewrites()
             end
             if chat then names[#names + 1] = "chat" end
             PE:Debug("ctrlLayout", "timers: brought to the 0.23.0 spots at login (" .. table.concat(names, ", ") .. ")")
-            break
-        end
-    end
-    -- 0.22.0: the cast bar and the focus frame, written (the row's own change only) or put back.
-    if moreBack then
-        mod.opts.b22MoreBefore, mod.opts.b22MoreAlone = nil, nil
-        if PE.debugOn then PE:Debug("ctrlLayout", "arrange: the cast bar and the focus frame put back in the layout as they were before") end
-    end
-    for _, r in ipairs(list) do
-        if r.key == "b22More" and PE.debugOn then
-            for _, p in ipairs(pieces) do
-                if p.arrange and Plan.MORE[p.arrange] and Snap.MoreEntry(state.saved[pos], e, p.arrange) then
-                    PE:Debug("ctrlLayout", "arrange: " .. p.arrange .. " joined the layout at " .. p.anchor.x .. ", " .. p.anchor.y)
-                end
-            end
-            break
-        end
-    end
-    -- 0.22.0 (row b22Menu): where the game's target frame was written, and where it was.
-    for _, r in ipairs(list) do
-        if r.key == "b22Menu" and PE.debugOn then
-            local nx, ny = Snap.MenuSpot(state.saved[pos], e)
-            if nx and menuWasX then
-                PE:Debug("ctrlLayout", "target menu: the game's target frame written at " .. tostring(nx) .. ", " .. tostring(ny)
-                    .. " (was " .. tostring(menuWasX) .. ", " .. tostring(menuWasY) .. ")")
-            end
             break
         end
     end
@@ -6138,7 +5917,7 @@ Plan.VISIBILITY = { { value = 0, label = "Always" }, { value = 1, label = "In co
 -- in (Batch.lua) and have no row here; four of them stay as settings under a new name, with the
 -- same saved key. The rows after "More settings" are drawn only while that row is open
 -- (Plan.moreOpen: not saved, closed each time the window opens, OnSettingsOpen below).
--- Gone with the batch: the four headings, the "Turn all" rows, "Buff timer bars" (b22BarsSide:
+-- Gone with the batch: the four headings, the "Turn all" rows, "Buff timer bars" (the buff bars' side:
 -- it has no effect while the timers are by side, which is always now; the saved value is left
 -- alone), and "Mark a test section" and "Save a snapshot" (PE:MarkSection and mod:Snapshot stay).
 local OPTIONS = {}
@@ -6203,7 +5982,7 @@ do
             if type(o) == "table" then
                 local was = type(o.b22Wrote) == "table" and o.b22Wrote.debuffUp or 0
                 -- Its own key (final review Minor 5): a refusal in Edit Mode puts the mode
-                -- back, never the row b25Debuffs.
+                -- back, never the bigger debuffs.
                 if Snap.WroteNow(o).debuffUp ~= was then
                     Snap.TimersRow("debuffMode")
                 else
@@ -6335,94 +6114,29 @@ do
     OPTIONS[#OPTIONS + 1] = { label = "Remove the old shared layout", shown = function() return More() and Snap.OldShown() end,
         button = function() return (Snap.oldUntil or 0) > 0 and Now() <= Snap.oldUntil and "Tap again" or "Remove" end,
         action = function() Snap.OldTap() end }
-    -- The listeners of the batch rows (Batch.lua). A built-in row never changes in the window
-    -- now; they stay for the four kept rows, and for a test that flips a row.
+    -- The listeners of the kept rows (Batch.lua).
     local batchRows = PE.Batch
     batchRows.Listen("b22Timers", function() Snap.TimersRow("b22Timers") end)
-    -- 0.25.0: the timers by side while any of three rows is On; only the first one On, or the
-    -- last one Off, moves them.
-    -- A change is written when the by-side state differs from what our layout was last written
-    -- with (opts.b22Wrote.bySide, Snap.WroteNow): so "Turn all on", which saves all three rows before
-    -- it tells any of them, writes too, and a row whose change leaves the state as it is writes nothing.
-    -- Final review Important 1: and the row b24Debuffs, whose 0.24.0 debuffs lift the large icons a
-    -- row while they stand by side (Plan.DebuffLift, the record's debuffUp).
-    for _, key in ipairs({ "b25Timers", "b25Party", "b25Debuffs", "b24Debuffs" }) do
-        batchRows.Listen(key, function()
-            local o = mod.opts
-            if type(o) ~= "table" then return end
-            local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
-            local now = Snap.WroteNow(o)
-            local timersDue = now.bySide ~= (was.bySide or 0) or now.debuffUp ~= (was.debuffUp or 0)
-            local wrote = timersDue and (Plan.TimersActive(o) or type(o.b22TimersBefore) == "table")
-            if timersDue and key == "b24Debuffs" then
-                -- The row shows our own icons and is never put back: no key. A write Edit Mode refuses
-                -- is made at the next login (Snap.InStep: the record still differs).
-                if Snap.RewritePieces(REWRITES.b24Debuffs, nil, { timers = true }) and PE.debugOn then
-                    PE:Debug("ctrlLayout", "timers: b24Debuffs is now " .. tostring(o.b24Debuffs)
-                        .. "; the large icons " .. (now.debuffUp == 1 and "one row higher" or "back in the room"))
-                end
-            elseif timersDue then
-                Snap.TimersRow(key)
-            end
-            -- 0.25.0 (row b25Party): the game's party frames, when the timers' write above (whose
-            -- filter takes them too) did not run: one write either way.
-            if now.party ~= (was.party or 0) and not wrote and key ~= "b24Debuffs" then
-                Snap.PartyRow(key)
-                wrote = true
-            end
-            if not wrote and key ~= "b24Debuffs" then Snap.AppliedRow(key) end
-        end)
-    end
-    -- 0.25.0 (row b25Raid, spec item 2): the game's raid frames join our layout, or are put back, when
-    -- the record (Snap.WroteNow) differs, so after "Turn all on", whose first rows' write (their
-    -- filters take the raid frames too) set it, nothing more is written. The hint box and the PE
-    -- button follow at once (Snap.RaidCorner, out of a fight), and the group is followed while the
-    -- row is On (Snap.RaidListen).
-    batchRows.Listen("b25Raid", function()
+    -- 0.25.0: the timers by side and the game's party frames follow the teammate boxes. A change is
+    -- written when the by-side state differs from what our layout was last written with
+    -- (opts.b22Wrote.bySide, Snap.WroteNow): a change that leaves the state as it is writes nothing.
+    batchRows.Listen("b25Party", function()
         local o = mod.opts
         if type(o) ~= "table" then return end
-        local was = type(o.b22Wrote) == "table" and o.b22Wrote.raid or 0
-        if Snap.WroteNow(o).raid ~= was then Snap.RaidRow("b25Raid") else Snap.AppliedRow("b25Raid") end
-        Snap.RaidListen()
-        PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
-    end)
-    -- 0.25.0 (row b25Map): the map and the swing timers are written when the row turns On or Off,
-    -- if the record (Snap.WroteNow) differs; the size row below writes on its own steps.
-    batchRows.Listen("b25Map", function()
-        local o = mod.opts
-        if type(o) ~= "table" then return end
-        local was = type(o.b22Wrote) == "table" and o.b22Wrote.mapSize or 0
-        if Snap.WroteNow(o).mapSize ~= was then Snap.RewritePieces(REWRITES.mapSize) end
-    end)
-    -- 0.25.0 (row b25Text, counts from the reload): no listener. The tooltip's corner and the large
-    -- icons follow the value at the login (Plan.Text16On), and the record of what the rows wrote
-    -- (text16, Snap.WroteNow) has Snap.InStep write them once at the next login.
-    -- 0.22.0 (spec item 7): the cast bar and the focus frame join the layout, or are put back.
-    batchRows.Listen("b22More", function() Snap.MoreRow() end)
-    -- 0.22.0 (spec item 6): the game's target frame higher while Slim bars are On.
-    batchRows.Listen("b22Menu", function() Snap.MenuRow() end)
-    -- 0.22.0 (spec item 10): the larger spell panels lift the slim bars, which the game's timers
-    -- stand on, so while the timers are placed the row writes them again and asks for the reload.
-    batchRows.Listen("b22Panels", function()
-        local o = mod.opts
-        if type(o) ~= "table" or not Plan.TimersActive(o) then return end
-        local was = type(o.b22Wrote) == "table" and o.b22Wrote.panels or 0
-        if Plan.SlimLift(o) > 0 or was ~= 0 then Snap.TimersRow("b22Panels") end -- else they stay where they are
-    end)
-    -- 0.22.0 (spec item 9): a layout for each character counts from the next reload (Snap.OwnStart),
-    -- so a change only asks for it, out of a fight, while the layout is on. Turned On, a layout the
-    -- game did not keep before is tried once more at that reload.
-    batchRows.Listen("b22OwnLayout", function()
-        PE:RunOutOfCombat("ctrlLayout:ownLayout", function()
-            local on = Snap.OwnRow()
-            local char = CharDB()
-            if on and char and type(char.ctrlOwn) == "table" then char.ctrlOwn.notKept = nil end
-            if PE.debugOn then
-                PE:Debug("ctrlLayout", "layout: a layout for each character is now " .. (on and "on" or "off")
-                    .. "; it counts from the next reload")
-            end
-            if wanted then mod:RequestReload(RELOAD_REASON) end
-        end)
+        local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
+        local now = Snap.WroteNow(o)
+        local timersDue = now.bySide ~= (was.bySide or 0) or now.debuffUp ~= (was.debuffUp or 0)
+        local wrote = timersDue and (Plan.TimersActive(o) or type(o.b22TimersBefore) == "table")
+        if timersDue then
+            Snap.TimersRow("b25Party")
+        end
+        -- 0.25.0 (row b25Party): the game's party frames, when the timers' write above (whose
+        -- filter takes them too) did not run: one write either way.
+        if now.party ~= (was.party or 0) and not wrote then
+            Snap.PartyRow("b25Party")
+            wrote = true
+        end
+        if not wrote then Snap.AppliedRow("b25Party") end
     end)
 end
 
@@ -6448,7 +6162,7 @@ Settle = function()
     pending, pendingTap = false, false
     StopWaiting()
     Migrate()
-    Snap.OwnResolve() -- 0.22.0 (row b22OwnLayout): the own layout's name, or the shared layout
+    Snap.OwnResolve() -- 0.22.0 (a layout for each character): the own layout's name, or the shared layout
     if wanted then
         -- 0.22.0: a character with its layout to go back to and the other one of ours active is
         -- switched to this session's one (Snap.NeedsSwitch; false for one that never had the row On).
@@ -6504,14 +6218,11 @@ end
 local defaults = DeepCopy(Plan.DEFAULTS)
 defaults.panelSize = Plan.PANEL_SIZE_DEFAULT
 defaults.prev = false -- the 0.11.0 file's single layout to go back to; read once, then false
--- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1 and A2): the built-in rows start On (and are saved
--- On at every load, Batch.Force); of the four kept as settings "Hide the game's quest list" and
--- "Step aside without the Gamepad UI" start Off (On, the second would set Quest icons and Bags
--- aside for a touch-only player). The buff timer bars' side has no row any more and starts on the
--- left as before.
-for key in pairs(PE.Batch.BUILT_IN) do defaults[key] = 1 end
+-- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1 and A2): of the four settings kept from the batch
+-- "Hide the game's quest list" and "Step aside without the Gamepad UI" start Off (On, the second
+-- would set Quest icons and Bags aside for a touch-only player), the other two On. The other
+-- switches are built in and have no saved value any more (Core.lua drops them).
 defaults.b25Party, defaults.b25Quests, defaults.b22Timers, defaults.b24StepAside = 1, 0, 1, 0
-defaults.b22BarsSide = 0
 -- (opts.prevs, 0.11.1's entries by character name, is only read: Migrate. Each
 -- character's entry now lives in its own saved file, PE.charDB.ctrlLayoutPrev.)
 
@@ -6604,18 +6315,10 @@ mod = PE:RegisterModule({
     -- remembered for this character (it was switched off on another one), Settle puts it back.
     -- With the feature on, OnEnable (right after) does the same check.
     OnLoad = function(self)
-        -- 0.23.0 (row b23Wheels): read once; the row counts from the next reload.
-        local batch = PE.Batch
-        Plan.wheelsAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b23Wheels") == true
-        -- 0.24.0 (row b24BarsHigh): the same, read once.
-        Plan.barsHighAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b24BarsHigh") == true
-        -- 0.25.0 (rows b25Text, b25Marks, both reload rows): the same, read once.
-        Plan.textAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b25Text") == true
-        Plan.marksAtLogin = type(batch) == "table" and type(batch.On) == "function" and batch.On("b25Marks") == true
         if type(self.opts) ~= "table" then return end
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.SeenStart() -- 0.26.0 (B1): the character's mark, before anything can write it
-        Snap.OwnStart() -- 0.22.0 (row b22OwnLayout): before anything reads the options
+        Snap.OwnStart() -- 0.22.0 (a layout for each character): before anything reads the options
         -- 0.20.0: values saved for rows that are gone (the "Part: ..." rows) are removed.
         for _, key in ipairs(Plan.GONE) do self.opts[key] = nil end
         Snap.Carry() -- offsets saved for the older built-in arrangement, and the old wheels switch
@@ -6649,7 +6352,7 @@ mod = PE:RegisterModule({
             -- Option changes not yet written when the feature went off.
             if #pendingRewrites > 0 then PE:RunOutOfCombat("ctrlLayout:rewrite", RunRewrites) end
             -- A login whose layout was built from an older template: Settle rebuilds it.
-            -- 0.22.0 (row b22OwnLayout): Settle also when this session's layout is the character's
+            -- 0.22.0 (a layout for each character): Settle also when this session's layout is the character's
             -- own, or one was made for it before (it may have to be made or made active).
             -- 0.26.0 (B1): and when ours was active when last seen (it may have to be put back).
             -- Without a check to wait for, the mark is kept from here on (Snap.Seen).
@@ -6680,7 +6383,7 @@ mod = PE:RegisterModule({
     end,
 })
 
--- 0.22.0 (row b22OwnLayout): the tab's note under the status lines (Snap.OwnLines; with the row
+-- 0.22.0 (a layout for each character): the tab's note under the status lines (Snap.OwnLines; with the row
 -- Off the status is exactly what it was).
 Snap.statusBase = mod.status
 mod.status = function(m) return Snap.OwnLines(Snap.statusBase(m)) end
@@ -7009,7 +6712,7 @@ Snap.Build = function()
         for _, m in ipairs(PE.moduleList) do items[#items + 1] = m.key .. "=" .. tostring(PE:GetModuleState(m.key)) end
         WriteList("features", items)
         items = {}
-        -- 0.22.0: the account's options themselves (with the row b22OwnLayout On, mod.opts has no
+        -- 0.22.0: the account's options themselves (with the a layout for each characterOn, mod.opts has no
         -- fields of its own for `pairs` to list: Snap.OwnStart).
         local opts = (type(Snap.real) == "table" and Snap.real) or (type(mod.opts) == "table" and mod.opts) or {}
         local keys = {}

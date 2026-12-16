@@ -43,7 +43,7 @@ local ADDON_NAME, PE = ...
 -- Each picture takes the mouse, and under the pictures one plain frame per side
 -- takes the mouse over that side's inner diamond and both real bars under it, so a
 -- tap between two pictures (or the game's cursor) never reaches a hidden button
--- (the outer diamonds have no real bar under them; 0.23.0, row b23Wheels: the bars at a
+-- (the outer diamonds have no real bar under them; 0.23.0, spell wheels: the bars at a
 -- spot of their own get two more such frames, BackingRects): the real bars take taps at
 -- see-through 0 (enableMouse,
 -- G/ActionBarTemplates.xml:606-699). Nothing is ever written into Blizzard's tables or
@@ -159,8 +159,7 @@ local STATES_DEFAULT = {
 -- up ({ left, bottom, right, top } from the screen's bottom centre). 0.20.0: 16 lower than
 -- until 0.19.0 (87 and 45), with the panels of the built-in arrangement.
 local function BarRect(x, y) return { x - 62.4, y - 20.4, x + 62.4, y + 20.4 } end
-local REAL_DEFAULT = { main = BarRect(-170, 71), lt = BarRect(-170, 29), rt = BarRect(170, 71), both = BarRect(170, 29) }
--- 0.23.0 (row b23Wheels On at the login, ControllerLayout.lua Plan.WheelsOn): all four at 100 up,
+-- 0.23.0 (spell wheels, built in at 0.26.0; ControllerLayout.lua Plan.WHEELS): all four at 100 up,
 -- the two of a side on one spot, whatever the Arrange moves (Plan.WHEELS).
 local REAL_WHEELS = { main = BarRect(-170, 100), lt = BarRect(-170, 100), rt = BarRect(170, 100), both = BarRect(170, 100) }
 -- 0.23.0: the d-pad's left button reaches 108 from its bar's centre (offset -92, 32 across,
@@ -243,7 +242,7 @@ local panelScale = 1      -- the Spell panel size as a fraction, read at Build: 
 local builtSize           -- that size in percent, once built
 local states              -- Plan.FaceStates (or the default), read at Build
 local backings = {}       -- [1] left, [2] right: the plain frames under the pictures that take a tap
-                          -- (0.23.0, row b23Wheels: and [3] left, [4] right, over the real bars)
+                          -- (0.23.0, spell wheels: and [3] left, [4] right, over the real bars)
 local buttonPic = {}      -- [real button] = picture, for the buttons bound now
 local hooked = {}         -- [real button or Blizzard frame] = true: its hooks are on
 local callbackSet, alertsHooked, pageHooked, mainHooked = false, false, false, false
@@ -254,14 +253,14 @@ local activeGroup         -- index of the group in use, or nil (the "nothing hel
 local pending = false     -- the OnUpdate is set
 local bindDirty, picsDirty, stateDirty, cooldownDirty, swapDirty = false, false, false, false, false
 local Flush, OnUpdate     -- set below
-local emptyLogOn          -- 0.22.0 (row b22Empty): the Debug log was on at the last Flush
+local emptyLogOn          -- 0.22.0: the Debug log was on at the last Flush
 
 -- Read only, for the offline tests and for looking around in /dump: the groups, their
 -- halves and pictures, and the frames under them. Never written from outside.
 Face.view = groups
 Face.backing = backings
 -- 0.23.0: where each of those frames was last put, { left, bottom, right, top } from the screen's
--- bottom centre, for ControllerLayout.lua's "wheels:" line (row b23Wheels).
+-- bottom centre, for ControllerLayout.lua's "wheels:" line.
 Face.backingRects = {}
 
 local function IsSecret(v)
@@ -444,12 +443,11 @@ local function Scaled(n, size)
     return max(1, math.floor(n * size / BASE_BUTTON + 0.5))
 end
 
--- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 6; row "b22Marks", labelled "Round and square
--- pictures", Off by default; the row key is the one 0.22.0 gave its bigger marks, which are gone).
--- With the row On the face half's pictures are round, as the game's own round buttons are, the d-pad
+-- 0.23.0 (spec 2026-11-30-0.23.0-batch.md, item 6; "Round and square pictures", built in at 0.26.0).
+-- The face half's pictures are round, as the game's own round buttons are, the d-pad
 -- half's stay square, and no picture carries a small position mark (the half and the panel say where
 -- it is). Each round picture gets three MaskTextures with the atlas "CircleMask", built the first time
--- the row is On and kept (with the row never On nothing is made):
+-- the pictures are made and kept:
 --   pic  the whole picture: masks the backing and the checked highlight;
 --   icon the icon's rect: masks the icon, the button face and the dimming;
 --   glow the glow's rect: the glow is drawn outside the picture, so its mask is its own, bigger rect.
@@ -473,10 +471,6 @@ local ROUND_COUNT_IN, ROUND_RANGE_OUT = 7, 7 -- drawn for 28; the game's +10 on 
 
 local LogShapes -- set below, after the groups exist
 
-local function ShapesOn()
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b22Marks") == true
-end
 
 -- A circle mask covering the rect of target (a texture or the picture's frame).
 local function NewMask(p, target)
@@ -486,50 +480,37 @@ local function NewMask(p, target)
     return m
 end
 
--- The picture round (on) or square (off). The small marks are hidden while on, on both halves.
-local function ApplyShape(pic, on)
-    -- With the row never On nothing is touched: 0.22.0's game calls stay as they were.
-    if not on and not pic.shaped then return end
-    if on then pic.shaped = true end
-    for _, t in ipairs(pic.small) do t:SetShown(not on) end
+-- The picture round. The small marks are hidden, on both halves.
+local function ApplyShape(pic)
+    for _, t in ipairs(pic.small) do t:SetShown(false) end
     if pic.dpad then return end
-    if on and not pic.masks then
-        local p = pic.frame
-        if type(p.CreateMaskTexture) ~= "function" then return end
-        pic.masks = { pic = NewMask(p, p), icon = NewMask(p, pic.icon), glow = NewMask(p, pic.glow) }
-    end
-    if not pic.masks then return end
+    local p = pic.frame
+    if type(p.CreateMaskTexture) ~= "function" then return end
+    pic.masks = { pic = NewMask(p, p), icon = NewMask(p, pic.icon), glow = NewMask(p, pic.glow) }
     local m = pic.masks
     -- Each texture with the mask it takes.
     local parts = {
         { pic.back, m.pic }, { pic.checked, m.pic }, { pic.icon, m.icon },
         { pic.face, m.icon }, { pic.dim, m.icon }, { pic.glow, m.glow },
     }
-    for _, e in ipairs(parts) do
-        if on then e[1]:AddMaskTexture(e[2]) else e[1]:RemoveMaskTexture(e[2]) end
-    end
+    for _, e in ipairs(parts) do e[1]:AddMaskTexture(e[2]) end
     -- The colours are set again after the masks, as the game orders it (MainActionBarFrame.lua:415-419),
     -- with MakePicture's values. The backing's colour is the redraw's (the rim of a special icon, the
-    -- empty outline): the listener marks every picture for one.
+    -- empty outline).
     pic.glow:SetColorTexture(1, 0.82, 0.2, 0.6)
     pic.checked:SetColorTexture(1, 0.82, 0, 1)
     pic.face:SetColorTexture(FACE_COLOUR[1], FACE_COLOUR[2], FACE_COLOUR[3], 1)
     pic.dim:SetColorTexture(0, 0, 0, 0.55)
-    pic.round = on
-    pcall(pic.cd.SetSwipeTexture, pic.cd, on and SWIPE_ROUND or "")
+    pic.round = true
+    pcall(pic.cd.SetSwipeTexture, pic.cd, SWIPE_ROUND)
     pcall(pic.cd.SetSwipeColor, pic.cd, 0, 0, 0, SWIPE_ALPHA)
     pic.count:ClearAllPoints()
     pic.range:ClearAllPoints()
     local size = pic.size
-    if on then
-        local inset = Scaled(ROUND_COUNT_IN, size)
-        pic.count:SetPoint("BOTTOMRIGHT", pic.frame, "BOTTOMRIGHT", -inset, inset)
-        local out = Scaled(ROUND_RANGE_OUT, size)
-        pic.range:SetPoint("CENTER", pic.frame, "CENTER", out, out)
-    else
-        pic.count:SetPoint("BOTTOMRIGHT", pic.frame, "BOTTOMRIGHT", -pic.countIn, pic.countIn)
-        pic.range:SetPoint("TOPRIGHT", pic.frame, "TOPRIGHT", -pic.rangeIn, -pic.rangeIn)
-    end
+    local inset = Scaled(ROUND_COUNT_IN, size)
+    pic.count:SetPoint("BOTTOMRIGHT", pic.frame, "BOTTOMRIGHT", -inset, inset)
+    local out = Scaled(ROUND_RANGE_OUT, size)
+    pic.range:SetPoint("CENTER", pic.frame, "CENTER", out, out)
 end
 
 -- One picture, centred (x, y) UI units from its half's centre (parent is the half's
@@ -620,7 +601,7 @@ local function MakePicture(parent, x, y, size, quad, dpad)
     pic.count:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -countIn, countIn)
     pic.count:SetJustifyH("RIGHT")
     pic.dpad, pic.size, pic.countIn, pic.rangeIn = dpad, size, countIn, rangeIn
-    ApplyShape(pic, ShapesOn())
+    ApplyShape(pic)
     return pic
 end
 
@@ -685,12 +666,11 @@ local function FaceNumbers(size)
 end
 
 -- The text size of the trigger tags ("LT", "RT", "LT+RT") in the middle of each diamond: 8 at the
--- 28 button size, grown with the picture; 0.25.0 (row b25Text, as at the login): the plan's
+-- 28 button size, grown with the picture; 0.25.0 (Text at 16): the plan's
 -- SlimText().bar, 16, in the picture's own scale like the rest of the half.
 local function TagSize(face)
     local plan = PE.LayoutPlan
-    if type(plan) == "table" and type(plan.Text16On) == "function" and plan.Text16On() == true
-        and type(plan.SlimText) == "function" then
+    if type(plan) == "table" and type(plan.SlimText) == "function" then
         return plan.SlimText().bar
     end
     return Scaled(8, face.button)
@@ -701,22 +681,12 @@ local function IsRect(r)
         and type(r[3]) == "number" and type(r[4]) == "number"
 end
 
--- 0.23.0: whether the row b23Wheels was On at the login (ControllerLayout.lua's Plan.WheelsOn;
--- false without it).
-local function WheelsOn()
-    local plan = PE.LayoutPlan
-    local fn = type(plan) == "table" and plan.WheelsOn
-    if type(fn) ~= "function" then return false end
-    local ok, on = pcall(fn)
-    return ok and on == true
-end
-
 -- The four real bars' rectangles at that size: ControllerLayout.lua's, when it has them
--- (the copy is at 100%; 0.23.0: at the row b23Wheels' spot while it is On).
+-- (the copy is at 100%, at the spell wheels' spot).
 local function RealBars(size)
     return FromPlan("RealBarRects", function(r)
         return type(r) == "table" and IsRect(r.main) and IsRect(r.lt) and IsRect(r.rt) and IsRect(r.both)
-    end, size) or (WheelsOn() and REAL_WHEELS or REAL_DEFAULT)
+    end, size) or REAL_WHEELS
 end
 
 local function Grow(box, l, b, r, t)
@@ -728,7 +698,7 @@ end
 -- centre, [2] the inner-right diamond and the real bars right of it, each grown by
 -- the margin and cut at the player and target frames and under the targeting pictures.
 -- face is at 100%, s the Spell panel size as a fraction; spots are at that size.
--- 0.23.0 (row b23Wheels On at the login): four. The bars sit at a spot of their own, over the
+-- 0.23.0 (spell wheels): four. The bars sit at a spot of their own, over the
 -- panels' top, so [1] and [2] are the inner panels alone (grown and cut as before), and [3] and
 -- [4] the two bars left and right of the centre with the d-pad's left button (DPAD_REACH), grown
 -- by the margin on every side.
@@ -738,18 +708,15 @@ local function BackingRects(face, spots, s, size)
     for side, c in ipairs({ spots.inner.left, spots.inner.right }) do
         Grow(boxes[side], c.x - hw, c.y - hh, c.x + hw, c.y + hh)
     end
-    local wheels = WheelsOn()
-    local bars = wheels and { { huge, huge, -huge, -huge }, { huge, huge, -huge, -huge } } or boxes
+    local bars = { { huge, huge, -huge, -huge }, { huge, huge, -huge, -huge } }
     for _, r in pairs(RealBars(size)) do
-        local left = wheels and (r[1] + r[3]) / 2 - (r[3] - r[1]) / 2 * DPAD_REACH or r[1]
+        local left = (r[1] + r[3]) / 2 - (r[3] - r[1]) / 2 * DPAD_REACH
         Grow(bars[(r[1] + r[3]) < 0 and 1 or 2], left, r[2], r[3], r[4])
     end
     -- 0.23.0: the bars' frames are grown by the margin too: a pressed face button sits 2 lower at
     -- bar scale (ActionBarStyles.lua:11-12, 140-143) and reaches 1 past the bar's bottom.
-    if wheels then
-        for _, box in ipairs(bars) do
-            box[1], box[2], box[3], box[4] = box[1] - BACKING_MARGIN, box[2] - BACKING_MARGIN, box[3] + BACKING_MARGIN, box[4] + BACKING_MARGIN
-        end
+    for _, box in ipairs(bars) do
+        box[1], box[2], box[3], box[4] = box[1] - BACKING_MARGIN, box[2] - BACKING_MARGIN, box[3] + BACKING_MARGIN, box[4] + BACKING_MARGIN
     end
     -- 0.18.0 (Arrange it yourself): an inner panel the player moved takes its two cuts with
     -- it, so the frame under it keeps its shape and still lies under every picture and real
@@ -766,18 +733,17 @@ local function BackingRects(face, spots, s, size)
         if side == 1 then box[1] = max(box[1], -FRAME_EDGE + dx) else box[3] = min(box[3], FRAME_EDGE + dx) end
         box[4] = min(box[4], SHOULDER_BOTTOM + dy)
     end
-    if wheels then boxes[3], boxes[4] = bars[1], bars[2] end
+    boxes[3], boxes[4] = bars[1], bars[2]
     return boxes
 end
 
 local OnEvent -- below
 
--- 0.22.0 (spec item 10, row b22Panels): one line when the pictures are placed, with the lowest
+-- 0.22.0 (spec item 10, the lifted panels): one line when the pictures are placed, with the lowest
 -- button's bottom (the four centres' lowest, less half a picture's height, in UI units up from
--- the screen's bottom). Only while the row is On; ControllerLayout.lua's plan does the lifting.
+-- the screen's bottom). ControllerLayout.lua's plan does the lifting.
 local function LogPanels(face)
-    local batch = PE.Batch
-    if not PE.debugOn or type(batch) ~= "table" or type(batch.On) ~= "function" or batch.On("b22Panels") ~= true then return end
+    if not PE.debugOn then return end
     local low
     for _, c in pairs(centres) do low = low and min(low, c.y) or c.y end
     if not low then return end
@@ -848,7 +814,7 @@ local function Build(size)
     return true
 end
 
--- 0.22.0 (spec 2026-11-27-0.22.0-parked-batch.md, item 1; row "b22Empty", Off by default).
+-- 0.22.0 (spec 2026-11-27-0.22.0-parked-batch.md, item 1; built in at 0.26.0).
 --
 -- The smear on an empty slot (docs/11-25-evening/Screenshot_20261125-151752.png, the top face
 -- button of the right panel). What is established: ShowEmpty hid only the icon and the face; the
@@ -861,18 +827,11 @@ end
 -- image, and there is no client here. So the row clears every overlay of an empty picture, and
 -- counts an icon whose texture or atlas names the game's empty art as empty; the log line says
 -- which reason each empty picture had, to settle the cause on the device.
--- With the row Off this is exactly 0.21.0: the icon and the face hidden, the faint backing.
-local function EmptyOn()
-    local batch = PE.Batch
-    return type(batch) == "table" and type(batch.On) == "function" and batch.On("b22Empty") == true
-end
-
 local function ShowEmpty(pic, why)
     pic.icon:Hide()
     pic.face:Hide()
     pic.back:SetColorTexture(1, 1, 1, 0.12) -- a faint outline
     pic.empty = true
-    if not EmptyOn() then return end
     -- The overlays the game's button may still carry.
     pic.glow:Hide()
     pic.checked:Hide()
@@ -931,7 +890,7 @@ local function CopyIcon(pic, icon)
         pic.tex = nil
     else
         if tex == nil or tex == "" then return ShowEmpty(pic, "no texture") end
-        if EmptyOn() and IsEmptyArt(icon, tex) then pic.tex = nil return ShowEmpty(pic, "the game's empty art") end
+        if IsEmptyArt(icon, tex) then pic.tex = nil return ShowEmpty(pic, "the game's empty art") end
         if tex ~= pic.tex then
             if not pcall(pic.icon.SetTexture, pic.icon, tex) then pic.tex = nil return ShowEmpty(pic, "no texture") end
             pic.tex = tex
@@ -1028,13 +987,13 @@ local function RefreshIcon(pic)
     end
     if pic.empty ~= wasEmpty or pic.special ~= wasSpecial then pic.dCooldown = true end
     -- 0.22.0: a picture that was cleared as empty, or that is now, takes the other parts again.
-    if pic.empty ~= wasEmpty and EmptyOn() then
+    if pic.empty ~= wasEmpty then
         pic.dRange, pic.dCount, pic.dChecked, pic.dGlow = true, true, true, true
     end
 end
 
 local function RefreshRange(pic)
-    if pic.empty and EmptyOn() then return pic.range:Hide() end
+    if pic.empty then return pic.range:Hide() end
     local range = pic.button and Field(pic.button, "RangeIndicator")
     if range and Shown(range) then
         pic.range:SetVertexColor(Colour(range))
@@ -1047,7 +1006,7 @@ end
 -- The count goes from the game's text to ours as it is: in a fight it may be
 -- secret, which our SetText takes; it is never compared or changed.
 local function RefreshCount(pic)
-    if pic.empty and EmptyOn() then return pic.count:SetText("") end
+    if pic.empty then return pic.count:SetText("") end
     local count, text = pic.button and Field(pic.button, "Count"), ""
     if count then
         local ok, v = pcall(count.GetText, count)
@@ -1057,7 +1016,7 @@ local function RefreshCount(pic)
 end
 
 local function RefreshChecked(pic)
-    if pic.empty and EmptyOn() then return pic.checked:Hide() end
+    if pic.empty then return pic.checked:Hide() end
     local b, on = pic.button, false
     if b and not pic.special then
         local ok, v = pcall(b.GetChecked, b)
@@ -1067,7 +1026,7 @@ local function RefreshChecked(pic)
 end
 
 local function RefreshGlow(pic)
-    if pic.empty and EmptyOn() then return pic.glow:Hide() end
+    if pic.empty then return pic.glow:Hide() end
     local b, on = pic.button, false
     local manager = ActionButtonSpellAlertManager
     if b and type(manager) == "table" then
@@ -1224,14 +1183,9 @@ local function ForgetDim()
     end
 end
 
--- The line for the shapes: how many pictures are round and square now, written only while the Debug
--- log is on. changed is true when the row was just switched, which also writes the Off line.
-function LogShapes(changed)
+-- The line for the shapes: how many pictures are round and square, written only while the Debug log is on.
+function LogShapes()
     if not PE.debugOn then return end
-    if not ShapesOn() then
-        if changed then PE:Debug(KEY, "shapes: off: square pictures and small marks") end
-        return
-    end
     local face, dpad = 0, 0
     for _, g in ipairs(groups) do
         for _, pic in ipairs(g.pics) do
@@ -1239,35 +1193,6 @@ function LogShapes(changed)
         end
     end
     PE:Debug(KEY, "shapes: " .. face .. " face pictures round, " .. dpad .. " d-pad pictures square, marks hidden")
-end
-
--- The row b22Marks changed: each picture's shape is switched at once. Registered once at load.
-local shapeRows = PE.Batch
-if type(shapeRows) == "table" and type(shapeRows.Listen) == "function" then
-    shapeRows.Listen("b22Marks", Guard(function()
-        if not running then return end
-        local on = ShapesOn()
-        for _, g in ipairs(groups) do
-            for _, pic in ipairs(g.pics) do ApplyShape(pic, on) end
-        end
-        MarkAll() -- every colour set again after the masks, by the normal redraw
-        Schedule()
-        LogShapes(true)
-    end))
-end
-
--- The row b22Empty changed: every picture is drawn again (cleared, or as 0.21.0 draws it).
--- Registered once at load; it does nothing unless the pictures run, and nothing runs after.
-local batchRows = PE.Batch
-if type(batchRows) == "table" and type(batchRows.Listen) == "function" then
-    batchRows.Listen("b22Empty", Guard(function()
-        if not running then return end
-        for _, g in ipairs(groups) do
-            for _, pic in ipairs(g.pics) do pic.emptyWhy = nil end
-        end
-        MarkAll()
-        Schedule()
-    end))
 end
 
 local function Hook(t, name, fn)
@@ -1432,9 +1357,9 @@ Flush = function()
     if driver then driver:SetScript("OnUpdate", nil) end
     pending = false
     if not running or barsHidden then return end
-    -- 0.22.0 (row b22Empty): the Debug log switched on since the last look: every picture that is
+    -- 0.22.0: the Debug log switched on since the last look: every picture that is
     -- empty already is looked at again, so its reason is written (ShowEmpty).
-    if PE.debugOn and not emptyLogOn and EmptyOn() then
+    if PE.debugOn and not emptyLogOn then
         for _, g in ipairs(groups) do
             for _, pic in ipairs(g.pics) do
                 if pic.empty then
@@ -1634,17 +1559,7 @@ local function StartNow(size)
     local api = C_ActionBar
     if type(api) ~= "table" or type(api.GetActionCooldownDuration) ~= "function" then return Fail(TEXT_NO_COOLDOWN) end
     pageUnit = pu
-    if holder then
-        -- A restart reuses the pictures. The row b22Marks may have changed while they were halted
-        -- (its listener does nothing then): each takes its shape now. A picture never made round,
-        -- with the row Off, is not touched (0.22.0's calls).
-        local on = ShapesOn()
-        for _, g in ipairs(groups) do
-            for _, pic in ipairs(g.pics) do
-                if (pic.shaped or on) and (pic.dpad or (pic.round == true) ~= on) then ApplyShape(pic, on) end
-            end
-        end
-    else
+    if not holder then -- a restart reuses the pictures
         local ok, made, why = pcall(Build, size)
         if not ok or not made then
             buildFailed = (ok and why) or TEXT_BUILD
@@ -1704,7 +1619,7 @@ function Public.Reason()
 end
 
 -- 0.18.0 (Arrange it yourself): the spots read again from the plan, and the panels and the
--- frames under them placed there (two; four with the row b23Wheels, a count fixed at the
+-- frames under them placed there (two; four with the spell wheels, a count fixed at the
 -- login). For a move made while the pictures show; a session that starts with the pieces
 -- moved is built there by Build. Our own frames only. Out of a
 -- fight (its one caller, ControllerLayout.lua's placement, runs there). True when placed.
@@ -1728,14 +1643,6 @@ function Public.Place()
     ApplyState()
     if picsDirty then Schedule() end -- a half that shows now copies what it missed
     return true
-end
-
--- The row b22Panels changed: the pictures are placed again at once (lifted, or as 0.21.0).
-local panelRows = PE.Batch
-if type(panelRows) == "table" and type(panelRows.Listen) == "function" then
-    panelRows.Listen("b22Panels", Guard(function()
-        if running then Public.Place() end
-    end))
 end
 
 Face["Start"] = function(_, whenOff, size) return Public.Start(whenOff, size) end

@@ -390,7 +390,6 @@ ArrangeDebuff	-
 ArrangeFilter	-
 ArrangePlace	-
 ArrangeReady	-
-ArrowsAlways	-
 AsideBack	-
 AsideTarget	-
 Ask	-
@@ -412,7 +411,6 @@ AutoReason	-
 Away	-
 B25	-
 B25On	-
-BUILT_IN	-
 Back	-
 BackFill	-
 BackFromMove	-
@@ -439,7 +437,6 @@ BarSpots	-
 BarWidthScale	-
 Bars	-
 BarsEnum	-
-BarsHighOn	-
 BarsSnapshot	-
 Base	-
 BattlegroundWaiting	-
@@ -655,11 +652,9 @@ DebuffLift	-
 DebuffMode	-
 DebuffNumbers	-
 DebuffReadFailed	-
-DebuffRows	-
 DebuffSaid	-
 DebuffSpec	-
 DebuffSpot	-
-Debuffs25	-
 DebuffsHidden	-
 DebuffsMayChange	-
 DebuffsShown	-
@@ -695,12 +690,12 @@ DoSort	-
 Done	-
 DoneKey	-
 Down	-
-DpadByDirection	-
 DpadGlyph	-
 DrawArrow	-
 DrawPortrait	-
 Drop	-
 DropAuraRead	-
+DropBatchKeys	-
 DropCount	-
 DropFocus	-
 DropNote	-
@@ -713,7 +708,6 @@ EditModeOpen	-
 EditModePresetLayoutManager	-
 EditModeReady	-
 EditWait	-
-EmptyOn	-
 EmptySlot	-
 EnableModule	-
 EnableMouseWheel	-
@@ -802,8 +796,6 @@ FontFile	-
 FontFor	-
 FooterUp	-
 Forbidden	-
-Force	-
-ForceBuiltIn	-
 Forget	-
 ForgetCVar	-
 ForgetDim	-
@@ -1169,12 +1161,9 @@ MapSize	-
 Mark	-
 MarkAll	-
 MarkFrame	-
-MarkOn	-
 MarkPart	-
 MarkWhole	-
 MarkWritten	-
-Marks16	-
-Marks16On	-
 MarksCall	-
 MarksPlan	-
 Master	-
@@ -1186,10 +1175,7 @@ MeasuredCall	-
 Medium	-
 MemoryField	-
 MenuActive	-
-MenuOn	-
 MenuOpen	-
-MenuRow	-
-MenuSpot	-
 MenusShown	-
 Merge	-
 MergeErrors	-
@@ -1218,14 +1204,11 @@ More	-
 MoreActive	-
 MoreAnchor	-
 MoreAtPreset	-
-MoreBack	-
 MoreCarry	-
 MoreEntry	-
 MoreJudge	-
 MoreKept	-
 MoreMovedAlone	-
-MoreOn	-
-MoreRow	-
 Mount	-
 MountLabel	-
 Mounted	-
@@ -1367,7 +1350,6 @@ OverlapsOf	-
 OwnIndex	-
 OwnLines	-
 OwnResolve	-
-OwnRow	-
 OwnStart	-
 Owner	-
 OwnerLabel	-
@@ -1383,7 +1365,6 @@ Panel	-
 PanelLayout	-
 PanelLift	-
 PanelSize	-
-PanelsOn	-
 ParentOf	-
 Part	-
 Party	-
@@ -1543,7 +1524,6 @@ QuestTitle	-
 QuestieCheck	-
 QuestieDB	-
 QuestieDBState	-
-QuestieRowOn	-
 Quests	-
 QueueDraw	-
 QueueNav	-
@@ -1560,9 +1540,6 @@ QuietOff	-
 QuietOn	-
 RELOAD	-
 REST	-
-ROWS	-
-ROWS23	-
-ROWS24	-
 Raid	-
 RaidActive	-
 RaidBack	-
@@ -1572,7 +1549,6 @@ RaidHints	-
 RaidKeep	-
 RaidKept	-
 RaidListen	-
-RaidRow	-
 RaidShown	-
 RaiseTestError	-
 RangeFade	-
@@ -1674,7 +1650,6 @@ ReloadNow	-
 Remeasure	-
 Remember	-
 RememberApplied	-
-RemoveMaskTexture	-
 RemoveSaved	-
 RepairAllItems	-
 Replace	-
@@ -1689,8 +1664,7 @@ ResetDebugSession	-
 ResolvePendingCVar	-
 Rest	-
 RestAgain	-
-RestOn	-
-RestartRow	-
+RestartPart	-
 Restore	-
 RestoreBars	-
 RestoreButtons	-
@@ -1860,7 +1834,6 @@ SettingsMissing	-
 SettingsPanel	-
 SettingsShown	-
 SetupFonts	-
-ShapesOn	-
 SharedFont	-
 Short	-
 ShortPath	-
@@ -1989,7 +1962,6 @@ StopWaiting	-
 StopWords	-
 Store	-
 Str	-
-StripRowOn	-
 StripSay	-
 Strips	-
 StunBack	-
@@ -2056,7 +2028,6 @@ TeamShown	-
 TellLayout	-
 TemplateBase	-
 Text	-
-Text16On	-
 TextHeight	-
 TextOf	-
 TextSizeAvailable	-
@@ -2080,7 +2051,6 @@ TimersKept	-
 TimersLog	-
 TimersOn	-
 TimersRow	-
-TimersSide	-
 TintCurve	-
 TintRegion	-
 Tiny	-
@@ -2098,7 +2068,6 @@ TopCenteredAnchor	-
 Total	-
 TotemRowShown	-
 TotemSpec	-
-Totems	-
 TotemsFailed	-
 Touch	-
 Track	-
@@ -2216,7 +2185,6 @@ Welcome	-
 WheelClock	-
 WheelText	-
 WheelsLog	-
-WheelsOn	-
 Where	-
 Whispers	-
 Whole	-
@@ -2399,6 +2367,7 @@ cancelled	-
 card	-
 cards	-
 cast	-
+castFocus	-
 castIcon	-
 casting	-
 casts	-
@@ -2652,7 +2621,6 @@ hyperlink	-
 i	-
 icon	-
 id	-
-idle	-
 impossible	-
 inPress	-
 index	-
@@ -2734,6 +2702,7 @@ mapLook	-
 mapSize	-
 mappedButtonKey	-
 mark	-
+marks	-
 match	-
 max	-
 measure	-
@@ -2974,10 +2943,8 @@ raidHints	-
 raidTex	-
 ran	-
 rangeFade	-
-rangeIn	-
 ranged	-
 rare	-
-rareelite	-
 rate	-
 rawequal	-
 rawget	-
@@ -3132,6 +3099,7 @@ startTime	-
 startX	-
 started	-
 state	-
+states	-
 status	-
 statusBase	-
 statusWhenOff	-
@@ -3182,7 +3150,6 @@ test	-
 testOn	-
 tex	-
 text16	-
-textAtLogin	-
 texture	-
 that	-
 thumb	-
@@ -3201,6 +3168,7 @@ titleFont	-
 titleText	-
 to	-
 tonumber	-
+tooltipText	-
 top	-
 tostring	-
 tot	-

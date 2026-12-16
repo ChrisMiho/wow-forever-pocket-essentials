@@ -605,7 +605,6 @@ test("move: the d-pad reaches every button; A down then up on an arrow nudges on
     local c, PE = T.new({})
     openMove(c, PE)
     local panel = movePanel(c)
-    check(PE.UI.DpadByDirection(), "the d-pad does not move by direction today")
     press(c, "RIGHT")
     check(panel.peNavFocus ~= nil, "the first press highlighted nothing")
     -- Every button is reached by pressing directions toward it, from wherever the last one left off.

@@ -366,19 +366,11 @@ end
 -- 0.24.0: one of the marks' functions (SlimMarks.lua, which loads after this file), looked up at
 -- call time: true and its answers, or false when it is not there or raised. It runs through
 -- PE:Safe, so an error goes to the error log (the Errors page) under Controller layout, never
--- silently. With every mark's row Off they answer at once and call nothing of the game's; while
--- the marks are idle (Marks.Idle: every mark row Off, no part built) the per-update calls are
--- not made at all, and false comes back as for a mark that is not there. Start, Stop and
--- GuardsDown always go through: they keep the marks' own state.
-local MARKS_ALWAYS = { Start = true, Stop = true, GuardsDown = true }
+-- silently.
 local function MarksCall(name, ...)
     local marks = PE.SlimMarks
     local fn = type(marks) == "table" and marks[name] or nil
     if type(fn) ~= "function" then return false end
-    if not MARKS_ALWAYS[name] then
-        local idle = marks["Idle"]
-        if type(idle) == "function" and idle() == true then return false end
-    end
     return PE:Safe(KEY, fn, ...)
 end
 
@@ -593,7 +585,7 @@ local function UpdateHealth(bar)
     ok = Widget("StatusBar:SetValue (health)", bar.health, "SetValue", now) and ok
     if bar.value then
         ok = Widget("FontString:SetText (the health number)", bar.value, "SetText", now) and ok
-        -- 0.24.0 (rows b24Marks, b24States): "Dead", "Ghost" or "Unconscious" in place of the number.
+        -- 0.24.0 (raid marker and quest boss and combat states): "Dead", "Ghost" or "Unconscious" in place of the number.
         local okWord, word = MarksCall("Word", unit)
         if okWord and not IsSecret(word) and type(word) == "string" then
             Widget("FontString:SetText (a word for the health number)", bar.value, "SetText", word)
@@ -650,7 +642,7 @@ local function SurnameJoin()
 end
 
 -- 0.20.0, shared since 0.22.0 (ControllerLayout.lua names a character's own layout with it, row
--- b22OwnLayout): UnitName's two answers read the way the bars read them (see "Names" above). The
+-- a layout for each character): UnitName's two answers read the way the bars read them (see "Names" above). The
 -- first answer and, when a second one is there (a string that is not empty), the surname; nil
 -- for the surname when there is none. Nothing at all when either answer is hidden or the first
 -- is not a string. Joins nothing and makes no game call.
@@ -749,7 +741,7 @@ local function UpdateColour(bar)
             if okTap and not IsSecret(tapped) and tapped == true then c = COLOUR.tapped end
         end
     end
-    -- 0.24.0 (rows b24Elite, b24States): a neutral monster's yellow, an offline player's grey.
+    -- 0.24.0 (elite colours and combat states): a neutral monster's yellow, an offline player's grey.
     local okColour, picked = MarksCall("Colour", bar.def.unit, c)
     if okColour and not IsSecret(picked) and type(picked) == "table" then c = picked end
     if bar.colour ~= c then
@@ -1173,15 +1165,10 @@ local function Build(S, T)
     plainFrame, ownFrame, targetFrame = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
 end
 
--- 0.23.0 (row b23Rest): the mark shows while the player rests. IsResting:
+-- 0.23.0 (built in at 0.26.0): the mark shows while the player rests. IsResting:
 -- Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua:1471-1478, read as
 -- QuestArrow.lua does (guarded, a plain true only). One debug line, on a change.
-local function RestOn()
-    local plan = PE.LayoutPlan
-    return type(plan) == "table" and type(plan.RestOn) == "function" and plan.RestOn() == true
-end
-
--- The mark is made the first time it must show, so a session with the row Off makes nothing.
+-- The mark is made the first time it must show.
 local function MakeRestMark()
     local R, frame = PE.LayoutPlan.REST, bars.player.frame
     restMark = Text(frame, PE.LayoutPlan.SlimText().rest)
@@ -1191,13 +1178,12 @@ local function MakeRestMark()
     Slim.view.rest = restMark
 end
 
--- 0.24.0 (row b24States): the in-combat swords (SlimMarks.lua) share the zzz's spot and win in a
--- fight: while Marks.SwordsShown() is true the zzz hides, and SlimMarks.lua calls Slim.Rest when
--- the swords come or go. With that row Off the swords never show and this is 0.23.0's mark: one
--- line per change of resting.
+-- 0.24.0: the in-combat swords (SlimMarks.lua) share the zzz's spot and win in a fight: while
+-- Marks.SwordsShown() is true the zzz hides, and SlimMarks.lua calls Slim.Rest when the swords
+-- come or go. One line per change of resting.
 local function RefreshRest()
     local resting = false
-    if running and RestOn() then
+    if running then
         local ok, answer = Game("IsResting")
         resting = ok and not IsSecret(answer) and answer == true
     end
@@ -1316,8 +1302,8 @@ local function Register()
         end
     end
     each(plainFrame, PLAIN_EVENTS)
-    -- 0.23.0: PLAYER_UPDATE_RESTING (UnitDocumentation.lua:3992, no payload) only while the row is On.
-    if RestOn() then each(plainFrame, { "PLAYER_UPDATE_RESTING" }) end
+    -- 0.23.0: PLAYER_UPDATE_RESTING (UnitDocumentation.lua:3992, no payload).
+    each(plainFrame, { "PLAYER_UPDATE_RESTING" })
     each(ownFrame, OWN_EVENTS, "player", "pet")
     each(targetFrame, TARGET_EVENTS, "target")
 end
@@ -1517,7 +1503,7 @@ Slim["LowTint"] = function()
     if bar.shown then UpdateHealth(bar) else UpdateTint(bar) end
 end
 
--- 0.24.0 (row b24States): the in-combat swords came or went (SlimMarks.lua); the zzz reads its
+-- 0.24.0 (combat states): the in-combat swords came or went (SlimMarks.lua); the zzz reads its
 -- state again (our own font string only, so this also runs in a fight). Nothing while stopped.
 Slim["Rest"] = function()
     if running then RefreshRest() end
@@ -1575,16 +1561,3 @@ Slim["PartyGuard"] = function()
     end
 end
 
--- 0.23.0: the row b23Rest changed (no reload). While the bars run, the event and the mark follow it
--- at once; otherwise Start reads the row.
-if PE.Batch and PE.Batch.Listen then
-    PE.Batch.Listen("b23Rest", function(on)
-        if not running then return end
-        if on then
-            pcall(plainFrame.RegisterEvent, plainFrame, "PLAYER_UPDATE_RESTING")
-        else
-            pcall(plainFrame.UnregisterEvent, plainFrame, "PLAYER_UPDATE_RESTING")
-        end
-        RefreshRest()
-    end)
-end

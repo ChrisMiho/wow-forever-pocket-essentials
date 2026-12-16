@@ -5143,7 +5143,6 @@ test("0.22.0 panels: every diamond is whole at every size, Arrange Off and On al
         local first
         for i, v in ipairs(states(size)) do
             local Plan, _, PE = plan()
-            check(PE.Batch.On("b22Panels"), "the row is not built in")
             local r, spots = Plan.Rects(v), Plan.FaceSpots(v)
             for _, k in ipairs(DIAMONDS) do
                 check(r[k][2] >= 1 - 1e-9, k .. " at " .. size .. "% (state " .. i .. ") bottom " .. r[k][2])
@@ -5164,8 +5163,8 @@ test("0.22.0 panels: every diamond is whole at every size, Arrange Off and On al
 end)
 
 -- 0.22.0 fix round 1: what the lifted panels run into, with the owner's switches.
--- 0.26.0: the row is built in. The plan with the row set to 0 after the load is kept only as the
--- yardstick the lift is measured from; the checks of that plan itself are gone.
+-- 0.29.0: the row is built in and its Off plan is gone, so the lifts are checked by their own numbers
+-- (Plan.PanelLift, Plan.SlimLift) and by what they leave clear.
 test("0.22.0 panels: lifted, the diamonds clear the cast bar; the pictures and slim bars rise by one amount each", function()
     local OWNER = { slim = 1, mapLook = 1, mapButtons = 1, hints = 1, arrange = 1 }
     local function opts(size)
@@ -5173,60 +5172,44 @@ test("0.22.0 panels: lifted, the diamonds clear the cast bar; the pictures and s
         o.panelSize, o.offsets, o.charOffsets = size, {}, {}
         return o
     end
-    local DIAMONDS = { "inner left diamond", "inner right diamond", "outer left diamond", "outer right diamond" }
     local function isDiamond(n) return n:find(" diamond$") ~= nil end
-    local off, offOverlaps = {}, {}
+    local DIAMONDS = { "inner left diamond", "inner right diamond", "outer left diamond", "outer right diamond" }
     for _, size in ipairs(plan().PANEL_SIZES) do
-        local Plan, _, PE = plan()
-        PE.db.options.ctrlLayout.b22Panels = 0
-        off[size] = Plan.Rects(opts(size))
-        offOverlaps[size] = Plan.Overlaps(off[size])
-    end
-    for _, size in ipairs(plan().PANEL_SIZES) do
-        local Plan, _, PE = plan()
-        check(PE.Batch.On("b22Panels"), "the row is not built in")
+        local Plan = plan()
         local r = Plan.Rects(opts(size))
         for _, k in ipairs(DIAMONDS) do
             check(r["cast bar"][2] >= r[k][4] + 2 - 1e-9, "cast bar bottom " .. r["cast bar"][2] .. " under " .. k .. " top " .. r[k][4] .. " at " .. size)
         end
-        -- Overlaps with a diamond: only the two picture pairs, no larger than with the row Off.
-        local was = {}
-        for _, o in ipairs(offOverlaps[size]) do if isDiamond(o.a) or isDiamond(o.b) then was[o.a .. "|" .. o.b] = o end end
+        -- Overlaps with a diamond: only the two picture pairs.
         for _, o in ipairs(Plan.Overlaps(r)) do
             if isDiamond(o.a) or isDiamond(o.b) then
-                local w = was[o.a .. "|" .. o.b]
-                check(w ~= nil and (o.a:find("targeting picture") or o.b:find("targeting picture")), "new diamond overlap " .. o.a .. " / " .. o.b .. " at " .. size)
-                check(o.w <= w.w + 1e-9 and o.h <= w.h + 1e-9, "larger overlap " .. o.a .. " / " .. o.b .. " at " .. size)
+                check(o.a:find("targeting picture") or o.b:find("targeting picture"), "new diamond overlap " .. o.a .. " / " .. o.b .. " at " .. size)
             end
         end
-        -- The slim group moved by one amount: every rectangle by the same dy, x unchanged. (0.26.0:
-        -- no target boxes room, your debuffs stand there: row b24Debuffs, built in.)
-        local lift
-        for _, name in ipairs({ "player bar", "pet bar", "target bar", "target of target bar", "cast bar", "pet boxes room" }) do
-            local d = r[name][2] - off[size][name][2]
-            lift = lift or d
-            near(d, lift, name .. " lifted alike")
-            near(r[name][4] - off[size][name][4], lift, name .. " top lifted alike")
-            near(r[name][1], off[size][name][1], name .. " x")
-        end
+        -- The slim group moved by one amount: the same for every rectangle (Plan.SlimLift).
+        local lift = Plan.SlimLift(opts(size))
         if size <= 100 then near(lift, 0, "slim group at " .. size) end
         -- 120%: 9.6 with the 12 high cast bar; 0.26.0: 6 more, the cast bar 18 high with Text at 16
-        -- (row b25Text, built in; Plan.B25.bars.cast.h), so its bottom is 6 lower to start from.
+        -- (Plan.B25.bars.cast.h), so its bottom is 6 lower to start from.
         if size == 120 then near(lift, 9.6 + 6, "slim group at 120%") end
-        -- The pictures rise by the diamonds' lift.
-        local dl = r["inner left diamond"][2] - off[size]["inner left diamond"][2]
-        for _, name in ipairs({ "LB targeting picture", "RB targeting picture" }) do
-            near(r[name][2] - off[size][name][2], dl, name .. " lift")
-        end
+        -- The pictures rise by the diamonds' lift: 1 at 100%, found from the bottoms.
+        local dl = Plan.PanelLift(opts(size))
+        if size <= 100 then near(dl, 0, "diamonds at " .. size) end
+        if size == 120 then near(dl, 9.8, "diamonds at 120%") end
+        -- The diamonds stand at their base plus that lift.
+        local _, by = Plan.Base("inner left diamond")
+        local face = Plan.Face(opts(size))
+        near(r["inner left diamond"][2], Plan.FACE_Y + by + dl - (face.dy + face.button / 2), "the diamond's bottom at " .. size)
     end
     -- The saved offsets are added after the lifts.
     local Plan = plan()
     local o = opts(120)
+    local plain = Plan.Rects(o)
     o.offsets = { ["LB targeting picture"] = { x = 0, y = 3 } }
     o.charOffsets = { ["LB targeting picture"] = { x = 0, y = 3 }, ["target bar"] = { x = 0, y = 4 } }
     local r = Plan.Rects(o)
-    near(r["LB targeting picture"][2] - off[120]["LB targeting picture"][2], 9.8 + 3, "picture: lift then offset")
-    near(r["cast bar"][2] - off[120]["cast bar"][2], 9.6 + 6 + 4, "slim: lift then offset")
+    near(r["LB targeting picture"][2] - plain["LB targeting picture"][2], 3, "picture: offset after the lift")
+    near(r["cast bar"][2] - plain["cast bar"][2], 4, "slim: offset after the lift")
 end)
 
 ---------------------------------------------------------------------------
@@ -5365,25 +5348,19 @@ test("0.22.0 timers: the rectangles follow the slim bars when they rise; the cha
     eq(r["large timer icons room"][2], r["target debuffs"][4])
     eq(r["large timer icons room"][4] - r["large timer icons room"][2], r["target debuffs"][4] - r["target debuffs"][2])
     eq(r.chat[2], 245)
-    -- The slim group's lift (Plan.SlimLift, row b22Panels built in): 0 up to 100%, 15.6 at 120%
-    -- (see the panels test above). Measured against the row set to 0 after the load.
+    -- The slim group's lift (Plan.SlimLift, built in): 0 up to 100%, 15.6 at 120% (see the panels
+    -- test above). The small icons, the chat and the PE button do not rise with it.
+    local hub100 = { Plan.HubSpot(TM.opts(100, 0), 64) }
     for _, size in ipairs({ 100, 110, 120 }) do
         local o = TM.opts(size, 0)
         local now = Plan.Rects(o)
-        local hub = { Plan.HubSpot(o, 64) }
-        PE.db.options.ctrlLayout.b22Panels = 0
-        local was = Plan.Rects(o)
-        local hubWas = { Plan.HubSpot(o, 64) }
-        PE.db.options.ctrlLayout.b22Panels = 1
-        local lift = now["pet bar"][2] - was["pet bar"][2]
-        near(lift, Plan.SlimLift(o), size .. "%: the slim group's lift")
+        local lift = Plan.SlimLift(o)
         if size == 120 then near(lift, 9.6 + 6, "120%") elseif size == 100 then near(lift, 0, "100%") end
-        for _, n in ipairs({ "buff timer bars", "tracked buff icons", "target debuffs", "large timer icons room" }) do
-            near(now[n][2] - was[n][2], lift, size .. "%: " .. n .. " rises with the slim bars")
-        end
-        eq(now["small timer icons"], was["small timer icons"], size .. "%: the small icons moved")
-        eq(now.chat, was.chat, size .. "%: the chat moved with the slim bars")
-        eq(hub, hubWas, size .. "%: the PE button moved")
+        eq(now["small timer icons"][2], 8, size .. "%: the small icons moved")
+        if size == 100 then eq(now.chat[2], 245, size .. "%: the chat moved with the slim bars") end
+        eq({ Plan.HubSpot(o, 64) }, hub100, size .. "%: the PE button moved")
+        -- The slim group stands on the lift: the pet bar's bottom is its row over the player bar.
+        near(now["pet bar"][2] - Plan.SlimRects(o)["pet bar"][2], 0, size .. "%: the same plan")
     end
     -- The chat's bottom over the bars at every size.
     for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
@@ -5765,23 +5742,11 @@ function MC.spot(e)
     return { a.point, a.relativeTo, a.relativePoint, a.offsetX, a.offsetY }
 end
 
--- 0.26.0: the row is built in; its Off half is gone. The plan with the row set to 0 after the load
--- is only the yardstick for "these two are new".
-test("0.22.0 more: the row adds exactly the two pieces; a Spell panel size or nil never places them", function()
-    local On, _, PE = TM.plan()
-    check(PE.Batch.On("b22More"), "the row is not built in")
+-- 0.29.0: the pieces are built in; the plan without them is gone.
+test("0.22.0 more: the plan holds exactly the two pieces; a Spell panel size or nil never places them", function()
+    local On = TM.plan()
     local o = MC.opts()
-    local on = On.Pieces(o)
-    eq(#MC.list(on), 2)
-    PE.db.options.ctrlLayout.b22More = 0
-    local off = On.Pieces(o)
-    PE.db.options.ctrlLayout.b22More = 1
-    eq(#on, #off + 2)
-    local rest = {}
-    for _, p in ipairs(on) do
-        if not (p.system == "CastBar" or (p.system == "UnitFrame" and p.index == "Focus")) then rest[#rest + 1] = p end
-    end
-    eq(rest, off, "the other pieces changed")
+    eq(#MC.list(On.Pieces(o)), 2)
     -- A number or nil (callers that pass a Spell panel size) never places them.
     eq(#MC.list(On.Pieces(nil)), 0)
     eq(#MC.list(On.Pieces(100)), 0)
@@ -5855,21 +5820,27 @@ test("0.22.0 more: Plan.Apply writes the two entries, and leaves them out on a g
     eq(l2, layout())
 end)
 
--- 0.26.0: the row is built in and has no row in the window, so it is never tapped On or Off; the
--- tests of a tap (written at once, put back by Off, in a fight, with Edit Mode open) are gone. What
--- a player still meets: a layout built by an older version with the row Off, and the next login,
--- where the row is On (Batch.Force). R4.upgrade: that layout, built with the row Off; o.moveFocus
+-- 0.26.0: the pieces are built in and have no row in the window, so they are never tapped On or Off;
+-- the tests of a tap (written at once, put back by Off, in a fight, with Edit Mode open) are gone.
+-- What a player still meets: a layout built by an older version without them, and the next login,
+-- which writes them. R4.upgrade: that layout (made today, then given back the preset's cast bar and
+-- focus frame and no record of the pieces, as 0.25.0 left it); o.moveFocus
 -- moves the focus frame in Edit Mode (12 right, 8 up) after it was built. Returns the next login's
 -- c2, PE2, module, and the focus frame's entry as the player left it.
 function R4.upgrade(o)
     o = o or {}
     local c, PE = T.new({ gamepadUI = true, saved = { options = { ctrlLayout = { arrange = 1, arrangeBase = 2 } }, debug = { on = true } },
         setup = function(cl) cl.world.layouts = { layouts = {}, activeLayout = 3 } end })
-    PE.db.options.ctrlLayout.b22More = 0 -- as 0.25.0 saved it, before the layout was built
     PE:SetDebug(true)
     switchOn(c, PE)
-    check(MC.cast(c).isInDefaultPosition, "the cast bar was written with the row Off")
+    -- A layout as 0.25.0 built it: the cast bar and the focus frame the preset's, nothing kept, no record.
+    local m0 = PE:GetModule("ctrlLayout")
     local entry = MC.focus(c)
+    MC.cast(c).isInDefaultPosition = true
+    entry.isInDefaultPosition = true
+    entry.anchorInfo.offsetX, entry.anchorInfo.offsetY = 386, 316
+    m0.opts.b22MoreBefore, m0.opts.b22MoreAlone = nil, nil
+    if type(m0.opts.b22Wrote) == "table" then m0.opts.b22Wrote.more = nil end
     if o.moveFocus then
         entry.anchorInfo.offsetX, entry.anchorInfo.offsetY = 398, 324
         entry.isInDefaultPosition = false
@@ -5885,9 +5856,8 @@ function R4.upgrade(o)
     return c2, PE2, PE2:GetModule("ctrlLayout"), deepCopy(entry)
 end
 
-test("0.22.0 more: a layout built with the row Off gets both pieces at the next login, at their spots", function()
+test("0.22.0 more: a layout built without them gets both pieces at the next login, at their spots", function()
     local c, PE, m = R4.upgrade()
-    eq(PE.Batch.On("b22More"), true)
     eq(MC.spot(MC.cast(c)), { "BOTTOM", "GamepadMainActionBarFrame", "TOP", 0, 20 })
     eq(MC.spot(MC.focus(c)), { "BOTTOMLEFT", "UIParent", "BOTTOM", 240, 416 })
     eq({ MC.cast(c).isInDefaultPosition, MC.focus(c).isInDefaultPosition }, { false, false }, "held as the layout's own")
@@ -5935,7 +5905,7 @@ test("0.22.0 more: the login that adds the pieces in a fight writes them when th
 end)
 
 test("0.22.0 more: a layout built or started over with the row On holds both pieces, and forgets what was left alone", function()
-    local c, PE, m = MC.client({ rows = { b22More = 1 } })
+    local c, PE, m = MC.client()
     eq(MC.spot(MC.cast(c)), { "BOTTOM", "GamepadMainActionBarFrame", "TOP", 0, 20 })
     eq(MC.cast(c).isInDefaultPosition, false, "written when built")
     eq(MC.focus(c).isInDefaultPosition, false)
@@ -5945,15 +5915,6 @@ test("0.22.0 more: a layout built or started over with the row On holds both pie
     tapStartOver(c, PE)
     eq(m.opts.b22MoreAlone, nil, "start over forgets it")
     eq(MC.focus(c).isInDefaultPosition, false)
-end)
-
--- 0.26.0: the row is built in and has no row in the window; its name stays in the list (Batch.lua).
-test("0.22.0 more: the row is a batch row that asks for a reload", function()
-    local _, PE = MC.client()
-    eq(optRow(PE, "b22More"), nil)
-    local row
-    for _, r in ipairs(PE.Batch.ROWS) do if r.key == "b22More" then row = r end end
-    eq({ row.label, row.reload }, { "Arrange: cast bar and focus frame", true })
 end)
 
 ---------------------------------------------------------------------------
@@ -5995,65 +5956,28 @@ function MN.logs(c, pattern)
     return out
 end
 
-test("0.22.0 menu: with Slim bars Off the row changes nothing, nor any rectangle, at every Spell panel size, b22Panels Off and On", function()
-    for _, panels in ipairs({ 0, 1 }) do
-        for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
-            for _, slim in ipairs({ 0, 1 }) do
-                local o = MN.opts(size, { slim = slim })
-                local Off = TM.plan({ b22Menu = 0, b22Panels = panels })
-                local On = TM.plan({ b22Menu = 1, b22Panels = panels })
-                -- Plan.Rects does not hold the unit frames while Slim bars are On; the row changes no rectangle.
-                eq(On.Rects(o), Off.Rects(o), "rectangles, slim " .. slim .. " size " .. size)
-                if slim == 0 then eq(On.Pieces(o), Off.Pieces(o), "pieces, size " .. size .. " panels " .. panels) end
-            end
-        end
+test("0.22.0 menu: with Slim bars On the target frame is 174 higher than with Slim bars Off, and no other piece changes in it, at every size", function()
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        local Plan = TM.plan()
+        local off, on = Plan.Pieces(MN.opts(size, { slim = 0 })), Plan.Pieces(MN.opts(size))
+        local a, b = piece(off, "UnitFrame", "Target"), piece(on, "UnitFrame", "Target")
+        eq(b.anchor.x, a.anchor.x, "x of the target frame, size " .. size)
+        eq(b.anchor.y, a.anchor.y + 174, "y of the target frame, size " .. size)
+        eq({ b.anchor.point, b.anchor.relativeTo, b.anchor.relativePoint }, { a.anchor.point, a.anchor.relativeTo, a.anchor.relativePoint })
+        eq(b.settings, a.settings)
     end
-end)
-
-test("0.22.0 menu: row On with Slim bars On lifts only the target frame, by 174, at every size and with b22Panels Off and On", function()
-    for _, panels in ipairs({ 0, 1 }) do
-        for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
-            local Off = TM.plan({ b22Menu = 0, b22Panels = panels })
-            local o = MN.opts(size)
-            local off = Off.Pieces(o)
-            local On = TM.plan({ b22Menu = 1, b22Panels = panels })
-            local on = On.Pieces(o)
-            eq(#on, #off)
-            for i = 1, #off do
-                local a, b = off[i], on[i]
-                if a.system == "UnitFrame" and a.index == "Target" then
-                    eq(b.anchor.x, a.anchor.x, "x of the target frame, size " .. size)
-                    eq(b.anchor.y, a.anchor.y + 174, "y of the target frame, size " .. size)
-                    eq({ b.anchor.point, b.anchor.relativeTo, b.anchor.relativePoint }, { a.anchor.point, a.anchor.relativeTo, a.anchor.relativePoint })
-                    eq(b.settings, a.settings)
-                else
-                    eq(b, a, "piece " .. i .. " changed at size " .. size)
-                end
-            end
-        end
-    end
-    local Plan = TM.plan({ b22Menu = 1 })
+    local Plan = TM.plan()
     eq(Plan.MENU_LIFT, 174)
     -- 56 becomes 230 at 100%.
     eq(piece(Plan.Pieces(MN.opts(100)), "UnitFrame", "Target").anchor.y, 230)
-    eq(piece(TM.plan({ b22Menu = 0 }).Pieces(MN.opts(100)), "UnitFrame", "Target").anchor.y, 56)
+    eq(piece(Plan.Pieces(MN.opts(100, { slim = 0 })), "UnitFrame", "Target").anchor.y, 56)
     -- A saved Arrange offset of the target frame is not part of the lift (it is not listed with Slim bars On).
     eq(piece(Plan.Pieces(MN.opts(nil)), "UnitFrame", "Player").anchor.y, 56)
 end)
 
 test("0.22.0 menu: a Spell panel size number or nil never lifts the frame", function()
-    local Plan = TM.plan({ b22Menu = 1 })
+    local Plan = TM.plan()
     eq(piece(Plan.Pieces(nil), "UnitFrame", "Target").anchor.y, 56)
-end)
-
-test("0.22.0 menu: with Slim bars Off the row leaves the target frame where it was", function()
-    local c, PE, m = MN.client({ slim = 0 })
-    local before = deepCopy(MN.target(c))
-    choose(c, PE, "b22Menu", 1)
-    eq(MN.target(c), before, "lifted with Slim bars Off")
-    m:CancelReload()
-    choose(c, PE, "b22Menu", 0)
-    eq(MN.target(c), before)
 end)
 
 -- 0.26.0: the row is built in and has no row in the window; the tests of its tap (On writes, Off
@@ -6096,23 +6020,6 @@ test("0.22.0 menu: Slim bars turned Off in a fight leaves the frame unlifted onc
     c:assertClean()
 end)
 
-test("0.22.0 menu: row and Slim bars both turned On in a fight, in either order, lift the frame once the fight ends", function()
-    for _, order in ipairs({ { "slim", "row" }, { "row", "slim" } }) do
-        local c, PE, m = MN.client({ b22Menu = 0, slim = 0 })
-        local y0 = MN.target(c).anchorInfo.offsetY
-        c:enterCombat()
-        for _, what in ipairs(order) do
-            if what == "slim" then choose(c, PE, "slim", 1) else choose(c, PE, "b22Menu", 1) end
-        end
-        eq(MN.target(c).anchorInfo.offsetY, y0, "written in a fight")
-        c:leaveCombat()
-        c:advance(0.1)
-        eq(MN.target(c).anchorInfo.offsetY, y0 + 174, order[1] .. " then " .. order[2])
-        eq(reloadReason(PE), RELOAD)
-        c:assertClean()
-    end
-end)
-
 -- 0.26.0: the row is built in (its Off cannot be reached), so the reviewer's order is today Slim bars
 -- Off and back On in one fight: lifted when it ends, as before the fight.
 test("0.22.0 menu: Slim bars Off and back On in a fight leave the frame lifted once it ends", function()
@@ -6131,15 +6038,6 @@ test("0.22.0 menu: Slim bars Off and back On in a fight leave the frame lifted o
     c:assertClean()
 end)
 
-test("0.22.0 menu: the row is a batch row that asks for a reload", function()
-    local _, PE = MN.client()
-    eq(optRow(PE, "b22Menu"), nil) -- 0.26.0: built in, no row in the window
-    local row
-    for _, r in ipairs(PE.Batch.ROWS) do if r.key == "b22Menu" then row = r end end
-    check(row ~= nil, "no row")
-    eq(row.reload, true)
-end)
-
 ---------------------------------------------------------------------------
 -- 0.22.0 (spec item 9, row b22OwnLayout): a layout for each character, named after it
 ---------------------------------------------------------------------------
@@ -6155,21 +6053,19 @@ local OL = {
     OWN = "Forgot Shards -PE",
 }
 
--- A client logged in with the row as given (o.row, default On), the feature saved as o.on, the
--- character "Forgot Shards" (o.first / o.last; false: none), the Debug log on.
--- 0.26.0: the row is built in (saved On at every load), so o.row = 0 counts only with
--- o.oldRows = true: a login of 0.25.0, with the rows as they were (run.lua, opts.oldRows), used to
--- make the save a player brings to today's version.
+-- A client logged in, the feature saved as o.on, the character "Forgot Shards" (o.first / o.last;
+-- false: none), the Debug log on. (0.29.0: the layout for each character is built in; OL.asShared
+-- gives the save a player brings from 0.25.0, whose character used the shared layout.)
 function OL.client(o)
     o = o or {}
-    local saved = o.saved or { options = { ctrlLayout = { b22OwnLayout = o.row == nil and 1 or o.row, slim = o.slim } } }
+    local saved = o.saved or { options = { ctrlLayout = { slim = o.slim } } }
     saved.debug = saved.debug or { on = true }
     saved.debug.on = true
     if o.on ~= nil then
         saved.enabled = saved.enabled or {}
         saved.enabled.ctrlLayout = o.on
     end
-    local c, PE = T.new({ gamepadUI = true, saved = saved, savedChar = o.char, oldRows = o.oldRows, setup = function(c2)
+    local c, PE = T.new({ gamepadUI = true, saved = saved, savedChar = o.char, setup = function(c2)
         c2.world.layouts = o.layouts or { layouts = o.list or {}, activeLayout = o.active or 3 }
         if o.first == false then c2.world.playerName = nil else c2.world.playerName = o.first or "Forgot" end
         if o.last == false then c2.world.playerSurname = nil else c2.world.playerSurname = o.last or "Shards" end
@@ -6182,10 +6078,8 @@ end
 function OL.relogin(c, o)
     o = o or {}
     local db = rawget(c.env, "PocketEssentialsDB")
-    if o.row ~= nil then db.options.ctrlLayout.b22OwnLayout = o.row end
     if o.on ~= nil then db.enabled.ctrlLayout = o.on end
-    return OL.client({ saved = db, char = charDB(c), layouts = c.world.layouts, first = o.first, last = o.last, setup = o.setup,
-        oldRows = o.oldRows })
+    return OL.client({ saved = db, char = charDB(c), layouts = c.world.layouts, first = o.first, last = o.last, setup = o.setup })
 end
 
 function OL.lines(c)
@@ -6207,6 +6101,21 @@ function OL.find(c, name, layoutType)
         if l.layoutName == name and (layoutType == nil or l.layoutType == layoutType) then return l, i + 3 end
     end
     return nil
+end
+
+-- A save as 0.25.0 left a character that used the shared layout (its row for a layout of each
+-- character was Off): this client's own layout becomes the account's shared "Pocket Essentials",
+-- and what belongs to it moves from this character's record to the account's options.
+function OL.asShared(c, PE)
+    local own = OL.find(c, OL.OWN, 2)
+    check(own ~= nil, "no own layout to make the shared one of")
+    own.layoutName, own.layoutType = NAME, 1
+    local rec = charDB(c).ctrlOwn
+    for _, key in ipairs({ "template", "offsetsWritten", "offsets", "arrangeBase", "b22TimersBefore", "b22MoreBefore",
+        "b22MoreAlone", "b22Wrote", "focusCarried" }) do
+        PE.db.options.ctrlLayout[key] = rec[key]
+    end
+    charDB(c).ctrlOwn = nil
 end
 
 function OL.chatCount(c, text)
@@ -6309,14 +6218,14 @@ test("0.22.0 own layout: switched on, a Character layout named after the charact
 end)
 
 test("0.22.0 own layout: a character on the shared layout gets its own at the next login; the shared one is kept, the layout to go back to too", function()
-    -- 0.26.0: the shared layout of a 0.25.0 save with the row Off; the next login is today's.
-    local c, PE = OL.client({ row = 0, oldRows = true })
+    -- 0.26.0: the shared layout of a 0.25.0 save; the next login is today's.
+    local c, PE = OL.client({})
     switchOn(c, PE)
+    OL.asShared(c, PE)
     check(OL.find(c, NAME, 1) ~= nil, "the 0.25.0 login made no shared layout")
     local shared = deepCopy(OL.find(c, NAME, 1))
     eq(prev(PE).preset, 2)
     local c2, PE2 = OL.relogin(c)
-    eq(PE2.db.options.ctrlLayout.b22OwnLayout, 1, "the built-in row saved On")
     check(PE2:IsModuleEnabled("ctrlLayout"), "not on")
     eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1)
     local own, index = OL.find(c2, OL.OWN, 2)
@@ -6408,13 +6317,6 @@ test("0.22.0 own layout: a layout the game does not keep, or a save that raises,
         local c2, PE2 = OL.relogin(c)
         eq(layoutCalls(c2), 0, how .. ": tried again")
         check(OL.has(OL.status(PE2), OL.NOT_KEPT), how .. ": the tab at the next login")
-        -- Turning the row off and on again lets the next login try once more.
-        choose(c2, PE2, "b22OwnLayout", 0)
-        choose(c2, PE2, "b22OwnLayout", 1)
-        eq(charDB(c2).ctrlOwn.notKept, nil, how)
-        local c3 = OL.relogin(c2, { setup = function(c4) c4.world.characterLayouts = nil end })
-        check(OL.find(c3, OL.OWN, 2) ~= nil, how .. ": not tried once more")
-        eq(c3.world.layouts.activeLayout, select(2, OL.find(c3, OL.OWN, 2)), how)
     end
 end)
 
@@ -6429,12 +6331,12 @@ test("0.22.0 own layout: a dropped layout is never activated; OnLayoutAdded rais
     -- OnLayoutAdded raising in a session with the character's own layout: the same fallback, once.
     -- The shared layout exists already (a character that used it), so going back to it needs
     -- only SetActiveLayout; the shared layout is saved but not active (another one was picked).
-    -- 0.26.0: a 0.25.0 save with the row Off made the shared layout (OL.client, o.oldRows).
-    local c0, PE0 = OL.client({ row = 0, oldRows = true })
+    -- 0.26.0: a 0.25.0 save made the shared layout (OL.asShared).
+    local c0, PE0 = OL.client({})
     switchOn(c0, PE0)
+    OL.asShared(c0, PE0)
     c0.world.layouts.activeLayout = 3
     local db0 = rawget(c0.env, "PocketEssentialsDB")
-    db0.options.ctrlLayout.b22OwnLayout = 1
     local c2, PE2, m2 = OL.client({ saved = db0, layouts = c0.world.layouts, setup = function(c3)
         c3.world.layoutCallFails.OnLayoutAdded = true
     end })
@@ -6474,11 +6376,12 @@ test("0.22.0 own layout: a name that does not read keeps the shared layout and s
 end)
 
 test("0.22.0 own layout: the timers row writes into this character's layout and keeps its copies with it", function()
-    -- 0.26.0: a 0.25.0 save with the row Off made the shared layout (OL.client, o.oldRows).
-    local c, PE, m = OL.client({ row = 0, slim = 1, oldRows = true })
+    -- 0.26.0: a 0.25.0 save made the shared layout, with the game's timers not placed (OL.asShared).
+    local c, PE, m = OL.client({ saved = { options = { ctrlLayout = { slim = 1, b22Timers = 0 } } } })
     switchOn(c, PE)
+    OL.asShared(c, PE)
     local shared = deepCopy(OL.find(c, NAME, 1))
-    local c2, PE2, m2 = OL.relogin(c, { row = 1 })
+    local c2, PE2, m2 = OL.relogin(c)
     m2:CancelReload()
     local own = OL.find(c2, OL.OWN, 2)
     local before = {}
@@ -6500,20 +6403,10 @@ test("0.22.0 own layout: the timers row writes into this character's layout and 
     eq(OL.find(c2, NAME, 1), shared)
 end)
 
-test("0.22.0 own layout: the row changed, and a login, in a fight wait for its end", function()
-    local c, PE = OL.client({ row = 0 })
+test("0.22.0 own layout: a login in a fight waits for its end", function()
+    local c, PE = OL.client({})
     switchOn(c, PE)
-    local m = PE:GetModule("ctrlLayout")
-    m:CancelReload()
-    local calls = layoutCalls(c)
-    c:enterCombat()
-    choose(c, PE, "b22OwnLayout", 1)
-    eq(reloadReason(PE), nil, "asked in the fight")
-    c:leaveCombat()
-    c:advance(0.1)
-    eq(reloadReason(PE), RELOAD, "the reload not asked for after the fight")
-    eq(layoutCalls(c), calls, "a layout call before the reload")
-    check(OL.logged(c, "a layout for each character is now on; it counts from the next reload"), table.concat(OL.lines(c), "\n"))
+    OL.asShared(c, PE)
     -- The next login in a fight: nothing until it ends.
     local c2 = OL.relogin(c, { setup = function(c3) c3.world.inCombat = true end })
     eq(layoutCalls(c2), 0, "a layout call in the fight")
@@ -6550,15 +6443,17 @@ function IS.lines(c, pat)
 end
 
 -- 0.26.0: the rows are built in, so "Turn all on / off" and a batch row tapped are gone. What
--- still brings a layout out of step: a save of 0.25.0 with the rows Off (OL.client, o.oldRows), a
--- change of Slim bars (the target frame's lift, b22Menu, follows it) or of a kept row.
+-- still brings a layout out of step: a layout of 0.25.0 (made today, then given back its old look
+-- here), a change of Slim bars (the target frame's lift follows it) or of a kept row.
 test("0.22.0 in step: a 0.25.0 layout with the rows Off is brought in step at today's first login, once, and the chat says so", function()
-    local c, PE = OL.client({ slim = 1, oldRows = true })
+    local c, PE = OL.client({ slim = 1 })
     switchOn(c, PE)
     local own = OL.find(c, OL.OWN, 2)
     check(own ~= nil, "the 0.25.0 login made no own layout")
+    -- As 0.25.0 left it: the target frame not lifted, no record of what the switches wrote.
+    TM.entry(own, SYS.UnitFrame, 2).anchorInfo.offsetY = 56
+    charDB(c).ctrlOwn.b22Wrote = nil
     eq(IS.target(own), 56, "0.25.0 with the rows Off: the target frame not lifted")
-    eq(charDB(c).ctrlOwn.b22Wrote, nil, "a record with every row Off")
     local c2, PE2 = OL.relogin(c)
     eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
     eq(c2.world.layouts.activeLayout, select(2, OL.find(c2, OL.OWN, 2)), "the own layout is not active")
@@ -6586,9 +6481,9 @@ end)
 
 test("0.22.0 in step: a 0.25.0 save with Controller layout Off is written once it is switched On again, and the log says planned until then", function()
     -- The game's timers placed (b22Timers, a kept row, On in that save).
-    local c, PE = OL.client({ saved = { options = { ctrlLayout = { slim = 1, b22Timers = 1 } } }, oldRows = true })
+    local c, PE = OL.client({ saved = { options = { ctrlLayout = { slim = 1, b22Timers = 1 } } } })
     switchOn(c, PE)
-    local c2, PE2 = OL.relogin(c, { oldRows = true })
+    local c2, PE2 = OL.relogin(c)
     switchOff(c2, PE2)
     local c3, PE3 = OL.relogin(c2)
     eq(layoutCalls(c3), 0, "a layout call while Controller layout is off")
@@ -6754,11 +6649,13 @@ test("0.22.0 PE button: with Controller layout Off its own move is left as it is
     local c, PE = T.new({ gamepadUI = true, saved = { options = { ctrlLayout = { slim = 1 } }, ui = ui, debug = { on = true } } })
     PE:SetDebug(true)
     check(not PE:IsModuleEnabled("ctrlLayout"), "the layout is on")
-    PE.Batch.SetAll(true)
+    PE.db.options.ctrlLayout.b22Timers = 1
+    PE.Batch.Changed("b22Timers")
     c:advance(0.2)
     eq(PE.db.ui.moved.hub, { x = 168, y = -520 }, "cleared while the layout is off")
     eq(PE.db.options.ctrlLayout.b22HubCleared, nil)
-    PE.Batch.SetAll(false)
+    PE.db.options.ctrlLayout.b22Timers = 0
+    PE.Batch.Changed("b22Timers")
     c:advance(0.2)
     eq(PE.db.ui.moved.hub, { x = 168, y = -520 })
     for _, line in ipairs(TM.lines(c)) do
@@ -6785,7 +6682,7 @@ end)
 
 test("0.22.0 panels: at 110% and 120% the slim bars, the pictures and the timers rise with the diamonds as the real placers ask", function()
     for _, size in ipairs({ 110, 120 }) do
-        local saved = { options = { ctrlLayout = { slim = 1, panelSize = size, b22Panels = 1 } }, debug = { on = true } }
+        local saved = { options = { ctrlLayout = { slim = 1, panelSize = size } }, debug = { on = true } }
         local c, PE = layoutClient({}, 3, { saved = saved })
         switchOn(c, PE)
         local c2, PE2 = OL.client({ saved = rawget(c.env, "PocketEssentialsDB"), layouts = c.world.layouts, char = charDB(c) })
@@ -6800,11 +6697,6 @@ test("0.22.0 panels: at 110% and 120% the slim bars, the pictures and the timers
         check(#placed > 0 and placed[#placed]:find(string.format("y %.1f", cast[2]), 1, true) ~= nil,
             size .. ": the real cast bar: " .. tostring(placed[#placed]))
     end
-    -- The row asks for a reload.
-    local _, PE = layoutClient({}, 3)
-    local row
-    for _, r in ipairs(PE.Batch.ROWS) do if r.key == "b22Panels" then row = r end end
-    eq({ row.label, row.reload }, { "Large spell panels, whole", true })
 end)
 
 -- 0.26.0: the row b22Panels is built in; what turns its lift on is the Spell panel size.
@@ -6871,7 +6763,6 @@ end
 -- wheel cut) are gone.
 test("wheels: row On, all four bars at 100, x -170 and 170, at every panel size and after an Arrange move of the inner diamonds", function()
     local Plan = WH.plan(true)
-    eq(Plan.WheelsOn(), true)
     eq(Plan.WHEELS, { x = 170, y = 100 })
     for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
         for _, v in ipairs({ size, { panelSize = size }, WH.moved(size) }) do
@@ -6976,14 +6867,9 @@ function T23.plan(rows)
     return PE.LayoutPlan, c, PE
 end
 
--- Every 0.22.0 and 0.23.0 row On, with the timers row as given (1 or 0).
+-- The timers row as given (1 or 0); every other 0.22.0 and 0.23.0 switch is built in.
 function T23.allRows(timers, extra)
-    local rows = {}
-    for _, list in ipairs({ "ROWS", "ROWS23" }) do
-        local _, _, PE0 = T23.plan({})
-        for _, r in ipairs(PE0.Batch[list]) do rows[r.key] = 1 end
-    end
-    rows.b22Timers = timers
+    local rows = { b22Timers = timers }
     for k, v in pairs(extra or {}) do rows[k] = v end
     return T23.plan(rows)
 end
@@ -7101,16 +6987,16 @@ end)
 
 test("timers 0.23: every 0.22 and 0.23 row on, nothing overlaps", function()
     local On = T23.allRows(1)
-    local Off = T23.allRows(0, { b23Rest = 0 }) -- the zzz Off too, so an overlap it makes fails below
-    eq(On.WheelsOn(), true, "the wheels row is not On")
+    local Off = On -- without the zzz's room (resting mark) below: an overlap it makes fails
     local W = TM.HALF
     for _, size in ipairs({ 100, 120 }) do
         for _, side in ipairs({ 0, 1 }) do
             local what = size .. "% side " .. side
             local o = TM.opts(size, side)
             local r = On.Rects(o)
-            local was = {}
-            for _, x in ipairs(Off.Overlaps(Off.Rects(o))) do was[x.a .. "|" .. x.b] = true; was[x.b .. "|" .. x.a] = true end
+            local was, without = {}, {}
+            for name, q in pairs(r) do if name ~= "resting mark" then without[name] = q end end
+            for _, x in ipairs(Off.Overlaps(without)) do was[x.a .. "|" .. x.b] = true; was[x.b .. "|" .. x.a] = true end
             for _, x in ipairs(On.Overlaps(r)) do
                 check(was[x.a .. "|" .. x.b], what .. ": " .. x.a .. " overlaps " .. x.b .. " (" .. x.w .. " by " .. x.h .. ")")
             end
@@ -7236,18 +7122,12 @@ M24.LEFT = { "pvp mark", "pet happiness", "druid mana", "resting mark" }
 M24.RIGHT = { "combo points", "quest boss mark", "raid marker", "target pvp mark", "target debuffs" }
 M24.SLIM_23 = { "cast bar", "pet bar", "pet boxes room", "player bar", "target bar", "target boxes room", "target of target bar" }
 
--- Every row of a list (ROWS, ROWS23, ROWS24) set to `value` in the saved options, as Batch.On reads them.
-function M24.set(PE, list, value)
-    for _, r in ipairs(PE.Batch[list]) do PE.db.options.ctrlLayout[r.key] = value end
-    M24.sync(PE)
-end
-
--- Text at 16 and Marks at 16 are reload rows (read once at the login). A test that flips them in
--- the saved options stands in for the next login: the plan's two latches follow the saved rows.
-function M24.sync(PE)
-    local Plan = PE.LayoutPlan
-    Plan.textAtLogin = PE.Batch.On("b25Text") == true
-    Plan.marksAtLogin = PE.Batch.On("b25Marks") == true
+-- The rectangles of r without the marks (the ones Plan.OPTIONAL_SLIM names), as a plan without the
+-- marks would list them: the yardstick for "a mark makes no new overlap".
+function M24.without(r, Plan)
+    local out = {}
+    for name, q in pairs(r) do if not Plan.OPTIONAL_SLIM[name] then out[name] = q end end
+    return out
 end
 
 -- One key per overlapping pair: the two names joined with " + ".
@@ -7277,16 +7157,9 @@ function M24.names(r)
     return out
 end
 
--- A client with every 0.22.0 and 0.23.0 row On (Slim bars On in the options handed to the plan)
--- and every 0.24.0 row set to `rows24`.
-function M24.client(rows24)
-    local rows = {}
-    local _, _, PE0 = T23.plan({})
-    for _, list in ipairs({ "ROWS", "ROWS23" }) do
-        for _, r in ipairs(PE0.Batch[list]) do rows[r.key] = 1 end
-    end
-    for _, r in ipairs(PE0.Batch.ROWS24) do rows[r.key] = rows24 end
-    return T23.plan(rows)
+-- A client with the plan of today (every mark built in; Slim bars On in the options handed to the plan).
+function M24.client()
+    return T23.plan({})
 end
 
 -- 0.26.0: "rows Off, Plan.SlimRects and Plan.Rects are 0.23.0's" is gone: the 0.24.0 marks' rows
@@ -7322,7 +7195,6 @@ test("marks 0.24: each mark's rectangle at its spot", function()
           { h = 3 }, { thin = 2, thick = 3 }, { w = 160, h = 45 } })
     eq(M24.names(Plan.OPTIONAL_SLIM), { "combo gems", "combo points", "druid mana", "kind mark", "pet happiness", "pvp mark",
         "quest boss mark", "raid marker", "resting mark", "target debuffs", "target pvp mark" }) -- 0.25.0: the gems and the dragon
-    eq(Plan.MarkOn("b24Combo"), true)
     -- Each side's marks move with its bar.
     local left, right = {}, {}
     for _, n in ipairs(Plan.ARRANGE_BY["player bar"].rects) do left[n] = true end
@@ -7333,17 +7205,15 @@ test("marks 0.24: each mark's rectangle at its spot", function()
 end)
 
 test("marks 0.24: every row on, nothing new overlaps", function()
-    local Plan, c, PE = M24.client(1)
+    local Plan, c, PE = M24.client()
     local checked = 0
     for _, size in ipairs(T23.SIZES) do
         for _, side in ipairs({ 0, 1 }) do
             for _, look in ipairs({ 0, 1 }) do
                 local what = size .. "% side " .. side .. " look " .. look
                 local o = TM.opts(size, side, { mapLook = look })
-                M24.set(PE, "ROWS24", 1)
                 local on = Plan.Rects(o)
-                M24.set(PE, "ROWS24", 0)
-                local off = Plan.Rects(o)
+                local off = M24.without(on, Plan)
                 eq(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan)), {}, what .. ": new overlaps")
                 for name, q in pairs(on) do
                     if not off[name] then
@@ -7364,7 +7234,7 @@ test("marks 0.24: every row on, nothing new overlaps", function()
     end
     -- 0.26.0: six new per case (pvp mark, pet happiness, druid mana, quest boss mark, raid marker,
     -- target pvp mark): the combo gems, kind mark and target debuffs stay with Marks at 16 and Your
-    -- debuffs bigger (b25Marks, b25Debuffs: built in) when the 0.24.0 rows are set Off. (Until 0.25.0: 8.)
+    -- debuffs bigger (built in) stand apart from the 0.24.0 ones. (Until 0.25.0: 8.)
     check(checked >= 20 * 6, "too few new rectangles checked: " .. checked)
     c:assertClean()
 end)
@@ -7462,16 +7332,9 @@ test("marks 0.24: with the timers on the right, the debuffs keep one row", funct
     c:assertClean()
 end)
 
-test("marks 0.24: the zzz's room is there with either b23Rest or b24States On", function()
-    local Plan, c, PE = T23.plan({})
-    for _, case in ipairs({ { 0, 0, false }, { 1, 0, true }, { 0, 1, true }, { 1, 1, true } }) do
-        PE.db.options.ctrlLayout.b23Rest, PE.db.options.ctrlLayout.b24States = case[1], case[2]
-        local q = Plan.SlimRects()["resting mark"]
-        local what = "b23Rest " .. case[1] .. " b24States " .. case[2]
-        if case[3] then eq(q, M24.SPOTS["resting mark"], what) else eq(q, nil, what) end
-        -- The zzz itself still follows b23Rest alone.
-        eq(Plan.RestOn(), case[1] == 1, what .. ": RestOn")
-    end
+test("marks 0.24: the zzz's room is always there (the zzz and the in-combat swords share it)", function()
+    local Plan, c = T23.plan({})
+    eq(Plan.SlimRects()["resting mark"], M24.SPOTS["resting mark"])
     c:assertClean()
 end)
 
@@ -7492,7 +7355,6 @@ BH.off = function(c) c.world.noCooldownFrames = true end
 test("bars high: row On, the four bars at A1, scale 1, the bottom anchor unchanged, placed through Put", function()
     local c, PE = layoutClient({}, 3, { saved = BH.saved(true), setup = BH.off })
     local Plan = PE.LayoutPlan
-    eq(Plan.BarsHighOn(), true)
     local full = Plan.FullBarSpots()
     for k, want in pairs(BH.A1) do eq(full[k], want, k) end
     eq(full.bottom, Plan.BarSpots().bottom, "the bottom anchor")
@@ -7648,15 +7510,10 @@ end)
 ---------------------------------------------------------------------------
 local B25 = { LEFT = -1365.33 / 2, TOP = 768 }
 
--- A client with every 0.22.0, 0.23.0 and 0.24.0 row On and every 0.25.0 row set to `rows25`.
-function B25.client(rows25)
-    local rows = {}
-    local _, _, PE0 = T23.plan({})
-    for _, list in ipairs({ "ROWS", "ROWS23", "ROWS24" }) do
-        for _, r in ipairs(PE0.Batch[list]) do rows[r.key] = 1 end
-    end
-    for _, r in ipairs(PE0.Batch.ROWS25) do rows[r.key] = rows25 end
-    return T23.plan(rows)
+-- A client with the plan of today: every switch built in, and the kept rows (b25Party, b25Quests,
+-- b22Timers) as `rows` gives them. (0.29.0: the numbers of the other rows' Off are gone.)
+function B25.client(rows)
+    return T23.plan(type(rows) == "table" and rows or {})
 end
 
 function B25.nearRect(got, want, what)
@@ -7672,7 +7529,7 @@ function B25.warnedPairs(rects, Plan)
 end
 
 test("0.25 spots: each new rectangle at its spot", function()
-    local Plan, c, PE = T23.plan({ b24PvP = 1, b24Marks = 1, b24Combo = 1 })
+    local Plan, c, PE = T23.plan({})
     local B = Plan.B25
     eq(B.bars, { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 }, small = { w = 136, h = 22, gap = 3 } })
     eq(B.text, { bar = 16, small = 16, cast = 16, rest = 16, count = 16 })
@@ -7686,24 +7543,21 @@ test("0.25 spots: each new rectangle at its spot", function()
     eq(B.map, { min = 50, max = 200, step = 10, squareOver = 4 })
     eq(B.questTimer, { w = 150, h = 24 })
     eq(B.tooltipDown, 6)
-    M24.set(PE, "ROWS25", 1)
-    PE.db.options.ctrlLayout.b25Text = 0
-    M24.sync(PE)
     eq(Plan.B25On("b25Party"), true)
-    eq(Plan.B25On("b25Text"), false)
+    PE.db.options.ctrlLayout.b25Quests = 1
     local party = Plan.Rects({ slim = 1, hints = 1, group = "party" })
-    -- Combo gems: 4 x 18 + 16 = 88 wide, 3 over the target bar's top (153), from its left end.
-    eq(party["combo gems"], { 236, 156, 324, 172 })
+    -- Combo gems: 4 x 18 + 16 = 88 wide, 3 over the target bar's top (159, Text at 16), from its left end.
+    eq(party["combo gems"], { 236, 162, 324, 178 })
     eq(party["combo points"], nil, "the gems take the combo points' place")
-    -- The dragon: its right edge 3 left of the target bar, centred on the bar (139).
-    eq(party["kind mark"], { 213, 131, 233, 147 })
-    -- Your debuffs: 6 x 40 + 5 x 2 = 250 by 40, 4 over the combo strip's top (172).
-    eq(party["target debuffs"], { 236, 176, 486, 216 })
+    -- The dragon: its right edge 3 left of the target bar, centred on the bar (142).
+    eq(party["kind mark"], { 213, 134, 233, 150 })
+    -- Your debuffs: 6 x 40 + 5 x 2 = 250 by 40, 3 over the target of target bar's top (184).
+    eq(party["target debuffs"], { 236, 187, 486, 227 })
     -- The target's PvP mark: 3 right of the quest boss mark (521 to 538), centred on the bar.
-    eq(party["quest boss mark"], { 521, 130.5, 538, 147.5 })
-    eq(party["target pvp mark"], { 541, 131, 557, 147 })
+    eq(party["quest boss mark"], { 521, 133.5, 538, 150.5 })
+    eq(party["target pvp mark"], { 541, 134, 557, 150 })
     -- Yours: 16 now, where the 15 was.
-    eq(party["pvp mark"], { -202, 131, -186, 147 })
+    eq(party["pvp mark"], { -202, 134, -186, 150 })
     -- The four teammate boxes: 17 from the left edge, 70 apart, 37 up, 66 by 62.
     for i = 1, 4 do
         local l = B25.LEFT + 17 + (i - 1) * 70
@@ -7723,28 +7577,19 @@ test("0.25 spots: each new rectangle at its spot", function()
     -- Alone: neither.
     local alone = Plan.Rects({ slim = 1, hints = 1 })
     eq({ alone["teammate 1"], alone["raid corner"] }, {}, "alone")
-    -- Each row alone brings its own.
-    for row, names in pairs({ b25Party = { "teammate 1" }, b25Raid = { "raid corner" }, b25Quests = { "quest timer" },
-        b25Debuffs = { "target debuffs" }, b25Marks = { "combo gems", "kind mark" } }) do
-        M24.set(PE, "ROWS25", 0)
-        local before = { party = Plan.Rects({ slim = 1, group = "party" }), raid = Plan.Rects({ slim = 1, group = "raid" }) }
+    -- The kept rows bring their own: the teammate boxes and the quest timer.
+    for row, names in pairs({ b25Party = { "teammate 1" }, b25Quests = { "quest timer" } }) do
+        PE.db.options.ctrlLayout[row] = 0
+        local before = Plan.Rects({ slim = 1, group = "party" })
         PE.db.options.ctrlLayout[row] = 1
-        M24.sync(PE)
         for _, name in ipairs(names) do
-            local where = name == "raid corner" and "raid" or "party"
-            local got = Plan.Rects({ slim = 1, group = where })[name]
+            local got = Plan.Rects({ slim = 1, group = "party" })[name]
             check(got ~= nil, row .. ": no " .. name)
-            check(name == "target debuffs" or before[where][name] == nil, row .. ": " .. name .. " with the row Off")
+            check(before[name] == nil, row .. ": " .. name .. " with the row Off")
         end
     end
-    -- Your debuffs keep the combo strip's numbers with Marks at 16 Off, and stand there without
-    -- the 0.24.0 row.
-    M24.set(PE, "ROWS25", 0)
-    PE.db.options.ctrlLayout.b25Debuffs = 1
-    eq(Plan.SlimRects()["target debuffs"], { 236, 176, 486, 216 })
-    eq(Plan.SlimRects()["combo points"], { 183, 135, 231, 143 }, "the 0.24.0 combo points with Marks at 16 Off")
+    eq(Plan.SlimRects()["target debuffs"], { 236, 187, 486, 227 })
     -- Without Slim bars there is no slim mark at all; the corner pieces stay.
-    M24.set(PE, "ROWS25", 1)
     local noSlim = Plan.Rects({ slim = 0, group = "party" })
     eq({ noSlim["combo gems"], noSlim["kind mark"], noSlim["target debuffs"] }, {})
     -- Final review Minor 6: the teammate boxes run on the slim bars, so they are gone too.
@@ -7754,8 +7599,7 @@ test("0.25 spots: each new rectangle at its spot", function()
 end)
 
 test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks above rise with them", function()
-    local Plan, c, PE = T23.plan({ b24PvP = 1, b24Marks = 1, b24Happy = 1, b24Debuffs = 1, b24States = 1, b25Text = 1 })
-    eq(Plan.B25On("b25Text"), true)
+    local Plan, c, PE = T23.plan({})
     local S = Plan.SlimSize()
     eq({ S.x, S.y, S.w, S.h, S.health, S.power }, { 218, 141, 280, 34, 25, 7 })
     eq({ S.cast, S.small, S.boxes, S.tooltip }, { { h = 18, gap = 2 }, { w = 136, h = 22, gap = 3 }, Plan.SLIM.boxes, Plan.SLIM.tooltip })
@@ -7777,8 +7621,6 @@ test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks
     eq(r["resting mark"], { -232, 125, -206, 153 })
     eq(r["druid mana"], { -516, 119, -236, 123 })
     -- With the marks and the debuffs of 0.25.0 too.
-    PE.db.options.ctrlLayout.b25Marks, PE.db.options.ctrlLayout.b25Debuffs = 1, 1
-    M24.sync(PE)
     r = Plan.SlimRects()
     eq(r["combo gems"], { 236, 162, 324, 178 })
     eq(r["kind mark"], { 213, 134, 233, 150 })
@@ -7799,8 +7641,19 @@ test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks
     c:assertClean()
 end)
 
+-- 0.29.0: the rows are built in, so the plan without them is gone. "New" here is a rectangle that
+-- 0.25.0's rows added (B25.NEW): the plan with those left out is the yardstick for "new overlaps".
+B25.NEW = { ["combo gems"] = true, ["kind mark"] = true, ["target debuffs"] = true, ["large timer icons"] = true,
+    ["teammate 1"] = true, ["teammate 2"] = true, ["teammate 3"] = true, ["teammate 4"] = true, ["raid corner"] = true,
+    ["quest timer"] = true }
+function B25.withoutNew(r)
+    local out = {}
+    for name, q in pairs(r) do if not B25.NEW[name] then out[name] = q end end
+    return out
+end
+
 test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap at 110% or 120% is one Arrange reports", function()
-    local Plan, c, PE = B25.client(1)
+    local Plan, c, PE = B25.client({ b25Quests = 1 })
     local checked, bad = 0, {}
     for _, size in ipairs(T23.SIZES) do
         for _, side in ipairs({ 0, 1 }) do
@@ -7810,10 +7663,8 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
                     -- Task 6: the hint box's setting Under (raidHints 1) moves it and the PE button.
                     local o = TM.opts(size, side, { mapLook = look, group = group == "party" and "party" or "raid",
                         raidHints = group == "raid" and 0 or 1 })
-                    M24.set(PE, "ROWS25", 1)
                     local on = Plan.Rects(o)
-                    M24.set(PE, "ROWS25", 0)
-                    local off = Plan.Rects(o)
+                    local off = B25.withoutNew(on)
                     -- At 100% and under nothing new may overlap (the rooms too); at 110% and 120% an
                     -- overlap is allowed only where Arrange's warning names it (not a room).
                     for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
@@ -7836,41 +7687,9 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
             end
         end
     end
-    local lifted = {}
-    -- Final review Important 1: every row On but b25Debuffs, with the 0.24.0 debuffs On: those never
-    -- step aside, so the large icons stand a row higher; nothing may overlap unwarned (the merge of
-    -- the shared room must not hide a real overlap).
-    for _, size in ipairs(T23.SIZES) do
-        for _, side in ipairs({ 0, 1 }) do
-            for _, look in ipairs({ 0, 1 }) do
-                for _, group in ipairs({ "party", "raid" }) do
-                    local what = "0.24.0 debuffs, " .. size .. "% side " .. side .. " look " .. look .. " " .. group
-                    local o = TM.opts(size, side, { mapLook = look, group = group })
-                    M24.set(PE, "ROWS25", 1)
-                    PE.db.options.ctrlLayout.b25Debuffs = 0
-                    check(PE.Batch.On("b24Debuffs"), what .. ": the 0.24.0 row is Off")
-                    local on = Plan.Rects(o)
-                    check(on["large timer icons"] ~= nil, what .. ": the large icons are not listed apart")
-                    M24.set(PE, "ROWS25", 0)
-                    local off = Plan.Rects(o)
-                    for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
-                        if size <= 100 then
-                            bad[#bad + 1] = what .. ": new overlap " .. pair
-                        elseif pair == "focus frame + large timer icons room" then
-                            -- The lifted room's second row reaches the focus frame at 110% and 120%:
-                            -- the parked risk of the mode On (spec "As built", item 3; TESTING 40).
-                            lifted[size] = true
-                        elseif not M24.warned(pair) then
-                            bad[#bad + 1] = what .. ": " .. pair .. ", which Arrange does not warn about"
-                        end
-                    end
-                end
-            end
-        end
-    end
-    -- Task 8: the map's size row at 50% and 200%, both looks. Against the same screen with the row Off
-    -- (the 0.24.0 map): at 50% nothing new overlaps at 100% and under; at 200% the map grows into its
-    -- neighbours, and every new overlap must be one Arrange reports.
+    -- Task 8: the map's size at 50% and 200%, both looks. Against the same screen with the map at the
+    -- look's own size (the 0.24.0 map): at 50% nothing new overlaps at 100% and under; at 200% the map
+    -- grows into its neighbours, and every new overlap must be one Arrange reports.
     for _, mapSize in ipairs({ 50, 200 }) do
         for _, size in ipairs(T23.SIZES) do
             for _, side in ipairs({ 0, 1 }) do
@@ -7878,11 +7697,8 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
                     for _, group in ipairs({ "party", "raid" }) do
                         local what = "map " .. mapSize .. "% " .. size .. "% side " .. side .. " look " .. look .. " " .. group
                         local o = TM.opts(size, side, { mapLook = look, group = group, mapSize = mapSize })
-                        M24.set(PE, "ROWS25", 1)
                         local on = Plan.Rects(o)
-                        PE.db.options.ctrlLayout.b25Map = 0
-                        local off = Plan.Rects(o)
-                        PE.db.options.ctrlLayout.b25Map = 1
+                        local off = Plan.Rects(TM.opts(size, side, { mapLook = look, group = group }))
                         for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
                             if mapSize == 50 and size <= 100 then
                                 bad[#bad + 1] = what .. ": new overlap " .. pair
@@ -7891,29 +7707,6 @@ test("0.25 spots: every row on, nothing new overlaps at 100%, and every overlap 
                             end
                         end
                         check(on.map ~= nil and M24.inside(Plan, on.map), what .. ": the map is off the screen")
-                    end
-                end
-            end
-        end
-    end
-    -- Review fix 2: the 0.24.0 debuffs with each by-side row alone (b25Debuffs Off).
-    for _, row in ipairs({ "b25Timers", "b25Party" }) do
-        for _, size in ipairs(T23.SIZES) do
-            for _, side in ipairs({ 0, 1 }) do
-                for _, look in ipairs({ 0, 1 }) do
-                    local what = row .. " alone with the 0.24.0 debuffs, " .. size .. "% side " .. side .. " look " .. look
-                    local o = TM.opts(size, side, { mapLook = look, group = "party" })
-                    M24.set(PE, "ROWS25", 0)
-                    PE.db.options.ctrlLayout.b24Debuffs = 1
-                    local off = Plan.Rects(o)
-                    PE.db.options.ctrlLayout[row] = 1
-                    local on = Plan.Rects(o)
-                    for _, pair in ipairs(M24.newPairs(M24.pairs(on, Plan), M24.pairs(off, Plan))) do
-                        if size <= 100 then
-                            bad[#bad + 1] = what .. ": new overlap " .. pair
-                        elseif not M24.warned(pair) then
-                            bad[#bad + 1] = what .. ": " .. pair .. ", which Arrange does not warn about"
-                        end
                     end
                 end
             end
@@ -7972,7 +7765,6 @@ end)
 -- debuffs' spot 187 up (3 over the target of target bar's top, 184), not 0.25.0's 176.
 test("0.25 timers: by side with Timers by side, Teammate boxes or Your debuffs bigger alone", function()
     local Plan, c, PE = T23.plan({ b22Timers = 1 })
-    eq(Plan.textAtLogin, true, "Text at 16 read at the login")
     local first
     for _, party in ipairs({ 1, 0 }) do
         PE.db.options.ctrlLayout.b25Party = party
@@ -7998,7 +7790,6 @@ test("0.25 timers: by side with Timers by side, Teammate boxes or Your debuffs b
             first = first or cdm
             eq(cdm.BuffIcon, first.BuffIcon, what .. ": tracked buff icons")
             eq(cdm.BuffBar, first.BuffBar, what .. ": the bars at the wall")
-            eq(Plan.TimersSide(o), 0, what)
             -- What the layout is written with.
             local p = piece(Plan.Pieces(o), "CooldownViewer", "Essential")
             eq(p.anchor.point, "BOTTOMLEFT", what)
@@ -8128,9 +7919,9 @@ end)
 -- (0.26.0: "the 0.24.0 debuffs row writes the large icons one row up and back" is gone: Your
 -- debuffs, bigger is built in, so the 0.24.0 debuffs never show.)
 
--- Final review Minor 5: the debuff mode changed while Edit Mode is open is put back, and the row
--- b25Debuffs stays On (a put-back of a row RememberApplied did not know set it to nil).
-test("0.25 debuffs: a mode change refused in Edit Mode puts the mode back and keeps the row On", function()
+-- Final review Minor 5: the debuff mode changed while Edit Mode is open is put back (a put-back of a
+-- row RememberApplied did not know set it to nil).
+test("0.25 debuffs: a mode change refused in Edit Mode puts the mode back", function()
     local c, PE = B25.timersClient({ b25Debuffs = 1 })
     local mod = PE:GetModule("ctrlLayout")
     local row
@@ -8140,7 +7931,6 @@ test("0.25 debuffs: a mode change refused in Edit Mode puts the mode back and ke
     mod.opts.debuffMode = 1
     PE:Safe("ctrlLayout", row.OnChange, mod, 1)
     c:advance(0.1)
-    eq(mod.opts.b25Debuffs, 1, "the row stays On")
     eq(mod.opts.debuffMode, 0, "the mode is put back")
     eq(#c:callsTo("C_EditMode.SaveLayouts") - saves, 0, "nothing written")
     c.world.editMode = false
@@ -8162,7 +7952,6 @@ test("0.25 debuffs: a mode change refused in Edit Mode puts the mode back and ke
     PE.Batch.Changed("b25Party")
     c:advance(0.1)
     eq(mod.opts.b25Party, 1, "put back to its own value (never nil)")
-    eq(mod.opts.b25Debuffs, 1, "b25Debuffs touched")
     c.world.editMode = false
     eq(#PE.errors, 0)
 end)
@@ -8187,50 +7976,22 @@ end)
 -- Review fix 2: the 0.24.0 debuffs by side, one row at your debuffs' spot.
 -- Final review Important 1: they never step aside, so the large icons stand one row higher, as
 -- with the mode On, and both are listed (Arrange checks them as two pieces).
-test("0.25 timers: by side, the 0.24.0 debuffs stand in one row at the spot and the large icons one row higher", function()
-    local Plan, c, PE = T23.plan({ b22Timers = 1, b24Debuffs = 1 })
-    for _, row in ipairs({ "b25Timers", "b25Party" }) do
-        M24.set(PE, "ROWS25", 0)
-        PE.db.options.ctrlLayout[row] = 1
-        local o = TM.opts(100, 1)
-        eq(Plan.DebuffRows(o), 1, row)
-        eq(Plan.DebuffLift(o), true, row .. ": lifted")
-        eq(Plan.SlimRects(o)["target debuffs"], { 236, 176, 372, 197 }, row .. ": one row of 21 at the spot")
-        local r = Plan.Rects(o)
-        eq(r["target debuffs"], { 236, 176, 372, 197 }, row .. ": listed as themselves")
-        eq(r["large timer icons"], { 236, 220, 486, 260 }, row .. ": one row higher, as the mode On")
-        for _, ov in ipairs(Plan.Overlaps(r)) do
-            local pair = ov.a .. " + " .. ov.b
-            check(not (pair:find("target debuffs", 1, true) and pair:find("large timer icons", 1, true)), row .. ": " .. pair)
-        end
-    end
-    -- With the 0.25.0 debuffs On (Auto) the room is shared again; without the 0.24.0 row nothing lifts.
-    PE.db.options.ctrlLayout.b25Debuffs = 1
-    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "b25Debuffs On, Auto")
+test("0.25 timers: the large icons stand one debuff row higher only with the debuff mode On", function()
+    local Plan, c, PE = T23.plan({ b22Timers = 1 })
+    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "Auto")
     PE.db.options.ctrlLayout.debuffMode = 1
-    eq(Plan.DebuffLift(TM.opts(100, 1)), true, "b25Debuffs On, mode On")
-    PE.db.options.ctrlLayout.debuffMode, PE.db.options.ctrlLayout.b25Debuffs = nil, 0
-    PE.db.options.ctrlLayout.b24Debuffs = 0
-    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "no debuffs row")
-    PE.db.options.ctrlLayout.b24Debuffs = 1
-    M24.set(PE, "ROWS25", 0)
-    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "rows Off: 0.24.0")
-    M24.set(PE, "ROWS25", 0)
-    eq(Plan.DebuffRows(TM.opts(100, 0)), 2, "not by side: two rows")
-    eq(Plan.SlimRects(TM.opts(100, 0))["target debuffs"], { 236, 156, 372, 200 })
+    eq(Plan.DebuffLift(TM.opts(100, 1)), true, "mode On")
+    PE.db.options.ctrlLayout.debuffMode = 2
+    eq(Plan.DebuffLift(TM.opts(100, 1)), false, "mode Off")
     c:assertClean()
 end)
-
 -- Task 4 (brief names): the four pieces at their sides, at 100% and 120%.
 test("timers 0.25: each of the four at its side, at 100% and 120%", function()
     local Plan, c, PE = T23.plan({ b22Timers = 1 })
     for _, size in ipairs({ 100, 120 }) do
         for _, side in ipairs({ 0, 1 }) do
             local what = size .. "% side " .. side
-            M24.set(PE, "ROWS25", 0)
             local o = TM.opts(size, side)
-            local plain = Plan.TimerSpots(o)
-            PE.db.options.ctrlLayout.b25Timers = 1
             local cdm = Plan.TimerSpots(o)
             local e, u = cdm.Essential, cdm.Utility
             eq(e.point, "BOTTOMLEFT", what)
@@ -8240,7 +8001,6 @@ test("timers 0.25: each of the four at its side, at 100% and 120%", function()
             eq(u.y, Plan.B25.timers.utilityBottom, what .. ": small icons y")
             eq(cdm.BuffBar.point, "BOTTOMLEFT", what)
             eq(cdm.BuffBar, Plan.TimerSpots(TM.opts(size, 0)).BuffBar, what .. ": the bars at the wall, whatever the side")
-            eq(cdm.BuffIcon, plain.BuffIcon, what .. ": tracked buff icons as today")
         end
     end
     c:assertClean()
@@ -8530,22 +8290,12 @@ test("raid: in a raid the reminder hides; with the row's setting Under, it sits 
         r = Plan.Rects(mod:View())
         eq(r["raid corner"], nil, what)
         eq(B25.raidLines(c)[3], "raid: out of the raid, the reminder as the Controls reminder row has it", what)
-        -- Back in, then the row Off: everything as 0.24.0.
+        -- Back in.
         c.world.group = "raid"
         c:fire("GROUP_ROSTER_UPDATE")
         c:advance(0.1)
         eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -197 } }, what .. "under again")
-        PE.db.options.ctrlLayout.b25Raid = 0
-        PE.Batch.Changed("b25Raid")
-        c:advance(0.1)
-        eq(c.world.cvars[HINTS], "0", what .. "row Off: the Controls reminder row")
-        eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -5 } }, what .. "row Off: its own spot")
-        eq(row.shown(mod), false, "the setting row hides with the row Off")
-        eq(B25.layoutHolds(c, "GROUP_ROSTER_UPDATE"), false, what .. "row Off: no group event held")
         -- Switched off: the player's own value and spot.
-        PE.db.options.ctrlLayout.b25Raid = 1
-        PE.Batch.Changed("b25Raid")
-        c:advance(0.1)
         switchOff(c, PE)
         eq(c.world.cvars[HINTS], "1", what .. "switched off: the player's value")
         eq(pointsOf(c, legend), { { "TOPLEFT", UI, "TOPLEFT", 5, -5 } }, what .. "switched off: its own spot")
@@ -8663,9 +8413,6 @@ test("map size: the row steps 50 to 200 by 10 and starts at the look's size", fu
         eq(Plan.MapSize({ mapSize = bad, mapLook = 1 }), 100, "unusable " .. tostring(bad))
         eq(Plan.MapSize({ mapSize = bad, mapLook = 0 }), 70, "unusable " .. tostring(bad))
     end
-    -- Off (a test's value now): the size is the look's own, as 0.24.0.
-    PE.db.options.ctrlLayout.b25Map = 0
-    eq(Plan.MapSize({ mapSize = 150 }), nil, "no size while the row is Off")
     c:assertClean()
 end)
 

@@ -1,6 +1,6 @@
 local ADDON_NAME, PE = ...
 
--- Pocket Essentials: an entry in the game's options (row b23Options, 0.23.0, Off by default).
+-- Pocket Essentials: an entry in the game's options (0.23.0, built in at 0.26.0).
 -- Spec: docs/superpowers/specs/2026-11-30-0.23.0-batch.md, item 1.
 --
 -- With the row On (read once at login: the row needs a reload both ways), the game's options
@@ -224,7 +224,5 @@ local function Add()
 end
 
 PE:OnLogin(function()
-    local batch = PE.Batch
-    if type(batch) ~= "table" or batch.On("b23Options") ~= true then return end
     Add()
 end)

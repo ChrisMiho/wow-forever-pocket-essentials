@@ -1159,11 +1159,8 @@ end }
 -- 0.24.0: every mark row of the slim bars On (SlimMarks.lua), a hunter with a pet, a target with
 -- your debuffs and a cast, a fight (part of it with the game's answers hidden), then Controller
 -- layout switched Off: nothing of ours may keep an event or an OnUpdate.
-local MARK_ROWS_24 = { "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower",
-    "b24Totems", "b24States", "b24Debuffs" }
 scenarios[#scenarios + 1] = { name = "7 every 0.24.0 mark row On, Slim bars On, a fight, then Controller layout Off", run = function()
-    local ctrl = { slim = 1, arrange = 1, arrangeBase = 2, b23Rest = 1 }
-    for _, key in ipairs(MARK_ROWS_24) do ctrl[key] = 1 end
+    local ctrl = { slim = 1, arrange = 1, arrangeBase = 2 }
     local c = newClient({ gamepadUI = true, saved = { setup = "skipped", options = { ctrlLayout = ctrl } } })
     setupWorld(c)
     local w = c.world
@@ -1181,7 +1178,6 @@ scenarios[#scenarios + 1] = { name = "7 every 0.24.0 mark row On, Slim bars On, 
     PE:GetModule("ctrlLayout"):CancelReload()
     c:advance(0.1)
     check(PE.SlimBars["Running"](), "Slim bars did not start")
-    for _, key in ipairs(MARK_ROWS_24) do check(PE.Batch.On(key), key .. " is not On") end
     w.units.target = { name = "Ogre", level = 12, health = 300, healthMax = 400, power = 0, powerMax = 0, attackable = true,
         reaction = 2, classification = "elite", raidMarker = 8, questBoss = true,
         auras = { { icon = 132100, id = 701, duration = 15, start = 1000, count = 2 }, { icon = 132101, id = 702, duration = 9 } },
@@ -1305,9 +1301,8 @@ scenarios[#scenarios + 1] = { name = "8 everything on, today's rows, Gamepad UI 
     local PE = c:loadAddon()
     c:assertClean("loading")
     everythingOn(c, PE, qdbDir ~= nil, true)
-    -- Today's rows: Slim bars On and the built-in rows On without being saved.
+    -- Today's rows: Slim bars On without being saved.
     check(PE.SlimBars["Running"](), "Slim bars do not run with today's rows")
-    for key in pairs(PE.Batch.BUILT_IN) do check(PE.Batch.On(key), "the built-in row " .. key .. " is not On") end
     -- 0.28.0, the Screen layout's More rows: the game's aura box was made (Debuffs drawn by the game),
     -- the party boxes hold the range event (Fade teammates out of range) and, once there was a target
     -- (the fight below), its bar has the health curve and the violet (Low-health colour).

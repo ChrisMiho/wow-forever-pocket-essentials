@@ -1504,12 +1504,12 @@ local function DoRefresh()
         local ok
         ok, total = PE:Safe("core", BuildPage, area.viewWidth)
         if not ok or type(total) ~= "number" then total = list.lowest + M.pad end
-        if total <= area.viewHeight + 0.5 or not (PE:UsesTouch() or UI.ArrowsAlways()) then break end
+        if total <= area.viewHeight + 0.5 then break end
     end
     list:End()
     area:SetContentHeight(total)
 
-    if (tab == "help" or page == "key" or (UI.ArrowsAlways() and not PE:UsesTouch()))
+    if (tab == "help" or page == "key" or not PE:UsesTouch())
         and area.upButton:IsShown() then
         -- Little in the errors and key pages can take the controller
         -- highlight, so the scroll bar's tabs do. With "Menu arrows, always"
@@ -1643,7 +1643,7 @@ end
 -- (the Quest Icon Key, in the Quests tab), or the id of a tab that was merged into another
 -- ("errors" and "debug" open Help; "questIcons" and "questArrow" open Quests).
 function PE:OpenSettings(which)
-    -- 0.23.0 (row b23Options): a window opened another way ends the wish of the game options'
+    -- 0.23.0 (the game options' entry): a window opened another way ends the wish of the game options'
     -- button (GameOptions.lua). Nothing is done while no wish is kept.
     if PE.GameOptions then PE.GameOptions.Forget("another window was opened") end
     if not built and not buildFailed then

@@ -858,11 +858,25 @@ local function AttachOptions(mod)
     mod.opts = opts
 end
 
--- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1): the rows that are built in now are saved as On
--- at every load, once the saved options are attached and before any feature reads one (Batch.lua).
-local function ForceBuiltIn()
-    local batch = PE.Batch
-    if type(batch) == "table" and type(batch.Force) == "function" then batch.Force() end
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md, section 7): the batch switches of 0.22.0 to 0.25.0
+-- that were built in at 0.26.0 have no code behind them any more, and one more saved key has no
+-- reader. Their saved values are dropped at every load (a saved table of an older version still
+-- holds them), once the saved options are attached and before any feature reads them.
+-- saved-key drop begins
+local DROPPED_KEYS = {
+    "b22Empty", "b22Arrows", "b22Dpad", "b22Strip", "b22Marks", "b22Menu", "b22More", "b22OwnLayout", "b22Panels", "b22Mount",
+    "b23Options", "b23Wheels", "b23Rest",
+    "b24Questie", "b24Combo", "b24Happy", "b24Aggro", "b24Elite", "b24PvP", "b24Marks", "b24Cast", "b24PetPower", "b24Totems",
+    "b24States", "b24Debuffs", "b24BarsHigh",
+    "b25Raid", "b25Timers", "b25Debuffs", "b25Map", "b25Text", "b25Marks", "b25ChatFight",
+    "b22BarsSide",
+}
+-- saved-key drop ends
+local function DropBatchKeys()
+    local options = PE.db and PE.db.options
+    local saved = type(options) == "table" and options.ctrlLayout
+    if type(saved) ~= "table" then return end
+    for _, key in ipairs(DROPPED_KEYS) do saved[key] = nil end
 end
 
 local function MergeErrors(saved)
@@ -994,7 +1008,7 @@ local function InitDB()
     PE.debugOn = dbg.on
     PE.db = db
     for _, mod in ipairs(PE.moduleList) do AttachOptions(mod) end
-    ForceBuiltIn()
+    DropBatchKeys()
 end
 
 local function EnsureDB()
@@ -1009,7 +1023,7 @@ local function EnsureDB()
         errors = PE.errors, otherErrors = {}, luaWarnings = 0,
     }
     for _, mod in ipairs(PE.moduleList) do pcall(AttachOptions, mod) end
-    pcall(ForceBuiltIn)
+    pcall(DropBatchKeys)
 end
 
 ---------------------------------------------------------------------------
@@ -1218,7 +1232,7 @@ local function RegisterBody(self, def)
 
     if self.db then
         pcall(AttachOptions, def)
-        pcall(ForceBuiltIn)
+        pcall(DropBatchKeys)
     end
     if self.loggedIn then
         -- Registered late (not at file load): catch up.
@@ -1283,8 +1297,8 @@ function PE:GetModuleState(key)
     if not st then return "off" end
     if mod.requiresQuestieDB and self.loggedIn and not self.hasQuestieDB then
         local reason = self.questieDBReason
-        -- 0.24.0 (row b24Questie): the reason also says where to get QuestieDB.
-        if PE:QuestieRowOn() and type(reason) == "string" then reason = reason .. PE.QUESTIE_TEXT.where end
+        -- 0.24.0: the reason also says where to get QuestieDB.
+        if type(reason) == "string" then reason = reason .. PE.QUESTIE_TEXT.where end
         return "blocked", reason
     end
     -- 0.24.0 (row b24StepAside): a screen part waiting for the Gamepad UI. Its switch can still
@@ -1545,19 +1559,13 @@ local function CheckQuestieDB()
     end
 end
 
--- 0.24.0 (row b24Questie): the missing-QuestieDB warning. Used only while the row is On.
+-- 0.24.0: the missing-QuestieDB warning.
 -- The chat lines are the spec's (2026-11-29-questiedb-1.1.7.md part 5); Print adds the name.
 PE.QUESTIE_TEXT = {
     missing = "Pocket Essentials: Quest icons and the Quest arrow need the QuestieDB addon, which is not installed or not switched on. Get QuestieDB from CurseForge or from the Questie team's GitHub.",
     unusable = "Pocket Essentials: Quest icons and the Quest arrow need a newer QuestieDB (or a newer Pocket Essentials). Update whichever is older.",
     where = " Get QuestieDB from CurseForge or from the Questie team's GitHub.",
 }
-
--- True while the row b24Questie is saved On.
-function PE:QuestieRowOn()
-    local batch = self.Batch
-    return batch ~= nil and batch.On("b24Questie") == true
-end
 
 -- "found", "missing" or "unusable", then QuestieDB's version (string or nil) and contract (number or nil).
 -- Unusable is what QuestData.lua:182 decides: RequireContract(4) is missing or not true.
@@ -1579,10 +1587,9 @@ end
 
 local questieLogged, questieWarned = false, false
 
--- Once a login and when the row is turned On: log what was found; warn when Quest icons or the Quest
+-- Once a login: log what was found; warn when Quest icons or the Quest
 -- arrow is saved On and QuestieDB is missing or unusable. At most one warning a session.
 local function QuestieCheck()
-    if not PE:QuestieRowOn() then return end
     local state, version, contract = PE:QuestieDBState()
     if state == "found" then
         if not questieLogged then
@@ -1628,9 +1635,6 @@ local function Login()
     xpcall(DebugSessionFeatures, coreHandler)
 
     xpcall(QuestieCheck, coreHandler)
-    if PE.Batch and PE.Batch.Listen then
-        PE.Batch.Listen("b24Questie", function(on) if on then QuestieCheck() end end)
-    end
 
     local fns = loginFns
     loginFns = {}

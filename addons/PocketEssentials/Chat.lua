@@ -831,7 +831,7 @@ local function ScaledMetrics(withBar)
     -- room counts too, so the window with the bar still fits. 0.24.0: only when
     -- the list scrolls (withBar, DoRefresh's second pass). A touch player's
     -- window fits as in 0.22.0 (its bar was never counted here).
-    if withBar and UI.ArrowsAlways() and not PE:UsesTouch() then width = width + (M.button * 0.75 + M.gap) * s end
+    if withBar and not PE:UsesTouch() then width = width + (M.button * 0.75 + M.gap) * s end
     if width > screenWidth * 0.96 then s = s * screenWidth * 0.96 / width end
     S = S or {}
     S.scale = s
@@ -1024,7 +1024,7 @@ end
 
 local Refresh
 
--- The row "Mount square, live" (b22Mount): while it is On, the Quick slots line
+-- "Mount square, live" (0.22.0, built in at 0.26.0): while the Quick slots line
 -- is On and the window is open, the square is drawn again when a fight starts
 -- or ends, when the player mounts or gets off, and when the game says whether
 -- a mount can be used here has changed (going indoors or outdoors). The events
@@ -1348,8 +1348,8 @@ local function DoRefresh()
     end
 
     -- 0.24.0: measured without the arrows bar's room first; when the list scrolls and the
-    -- bar will show (controller player, row b22Arrows On), measured again with it, and that
-    -- pass's answer is used. A touch player's window and the row Off are measured once, as 0.23.0.
+    -- bar will show (controller player), measured again with it, and that
+    -- pass's answer is used. A touch player's window is measured once, as 0.23.0.
     local gap, b, contentWidth, lineHeight, head, contentHeight, quick, chrome, maxHeight, scroll
     for pass = 1, 2 do
         gap, b = S.gap, S.border
@@ -1372,7 +1372,7 @@ local function DoRefresh()
         if type(screenHeight) ~= "number" or screenHeight < 100 then screenHeight = 768 end
         maxHeight = screenHeight * 0.92
         scroll = chrome + contentHeight > maxHeight
-        if pass == 1 and scroll and UI.ArrowsAlways() and not PE:UsesTouch() then
+        if pass == 1 and scroll and not PE:UsesTouch() then
             ScaledMetrics(true)
             UpdateFonts()
         else
@@ -1380,7 +1380,7 @@ local function DoRefresh()
         end
     end
     -- The scroll bar follows the window's own scale, like its chips.
-    local barWidth = (scroll and (PE:UsesTouch() or UI.ArrowsAlways())) and (S.button * 0.75 + S.gap) or 0
+    local barWidth = scroll and (S.button * 0.75 + S.gap) or 0
     local viewHeight = scroll and max(maxHeight - chrome, S.button) or contentHeight
 
     LayoutChrome(2 * S.pad + contentWidth + barWidth, chrome + viewHeight)
@@ -1532,8 +1532,8 @@ local function TargetClicked(btn)
             else
                 mod:Print("Chat is set to " .. name .. ". Press A to type.")
             end
-        elseif PE.Batch and PE.Batch.On("b25ChatFight") and PE:GamepadUI() and PE:InCombat() then
-            -- 0.25.0 (row b25ChatFight): bindings cannot change in a fight, so A is
+        elseif PE:GamepadUI() and PE:InCombat() then
+            -- 0.25.0: bindings cannot change in a fight, so A is
             -- lent when it ends. Two picks in one fight share the key: the last one wins.
             -- 0.28.0, row "Chat fight notice": our prompt says so on screen (our own frame,
             -- fine in a fight), and at the fight's end A is lent only for a pick at most
@@ -1554,12 +1554,10 @@ local function TargetClicked(btn)
                     if PE.debugOn then PE:Debug("chat", "fight over, the Chat picker is off, A not lent") end
                     return
                 end
-                -- The row and the Gamepad UI asked again: either may have gone off in the fight.
-                local rows = PE.Batch
-                local still = rows and rows.On("b25ChatFight") and PE:GamepadUI()
-                if not still then
+                -- The Gamepad UI asked again: it may have gone off in the fight.
+                if not PE:GamepadUI() then
                     if notice then PromptHide("fight over") end
-                    if PE.debugOn then PE:Debug("chat", "fight over, the row or the Gamepad UI is off, A not lent") end
+                    if PE.debugOn then PE:Debug("chat", "fight over, the Gamepad UI is off, A not lent") end
                     return
                 end
                 local util = ChatFrameUtil
@@ -1667,8 +1665,7 @@ local function LiveRedraw(fight)
 end
 
 local function LiveWanted()
-    local batch = PE.Batch
-    return built and panel:IsShown() and QuickOn() and type(batch) == "table" and batch.On("b22Mount")
+    return built and panel:IsShown() and QuickOn()
 end
 
 -- Registers or drops the events to match: called when the window opens or
@@ -1683,11 +1680,6 @@ local function LiveSync()
     else
         for _, event in ipairs(LIVE_EVENTS) do mod:UnregisterEvent(event) end
     end
-end
-
-local batchRows = PE.Batch
-if type(batchRows) == "table" and type(batchRows.Listen) == "function" then
-    batchRows.Listen("b22Mount", function() LiveSync() end)
 end
 
 local function Build()

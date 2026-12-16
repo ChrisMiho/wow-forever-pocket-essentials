@@ -882,24 +882,15 @@ test("mount square live: the log line carries one of the four words", function()
     })
 end)
 
-test("mount square live: events are registered only while the window is open and the row is On", function()
+test("mount square live: events are registered only while the window is open and the Quick slots line is On", function()
     local c, PE = liveClient(true, HORSE())
     eq(listening(c), 0)
     tapHub(c, PE)
-    eq(listening(c), 2)
-    PE:GetModule("chat").opts.quickSlots = 0
-    PE.Batch.Changed("b22Mount")
-    eq(listening(c), 0)
-    PE:GetModule("chat").opts.quickSlots = 1
-    PE.Batch.Changed("b22Mount")
     eq(listening(c), 2)
     panelOf(c):Hide()
     eq(listening(c), 0)
     tapHub(c, PE)
     eq(listening(c), 2)
-    PE.db.options.ctrlLayout.b22Mount = 0
-    PE.Batch.Changed("b22Mount")
-    eq(listening(c), 0)
     c:assertClean("registration")
 end)
 

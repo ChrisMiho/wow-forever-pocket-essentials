@@ -77,28 +77,45 @@ end
 -- A1: built in
 ---------------------------------------------------------------------------
 
-test("built in: 33 keys, every batch row but the four kept as settings", function()
-    local _, PE = T.new({})
-    local B = PE.Batch
-    local n = 0
-    for _ in pairs(B.BUILT_IN) do n = n + 1 end
-    eq(n, 33)
-    for _, key in ipairs(BUILT_IN) do eq(B.BUILT_IN[key], true, key) end
-    for _, key in ipairs(KEPT) do eq(B.BUILT_IN[key], nil, key) end
-    local rows = 0
-    for _, list in ipairs({ B.ROWS, B.ROWS23, B.ROWS24, B.ROWS25 }) do rows = rows + #list end
-    eq(rows, 37)
+-- 0.29.0 (docs/superpowers/specs/2026-12-16-0.29.0-after-test-42.md, section 7): the 33 built-in
+-- switches have no code behind them. Their saved values (and the buff timer bars' side, which nothing
+-- reads) are dropped at every load; the four kept settings stay as saved.
+
+local function addonLines(name)
+    local out = {}
+    for line in io.lines(T.addonDir .. "/" .. name) do out[#out + 1] = line end
+    return out
+end
+
+test("built in: no code of the addon names a forced-On switch outside the one-time saved-key drop", function()
+    local found = {}
+    local handle = assert(io.popen('ls "' .. T.addonDir .. '"/*.lua'))
+    local files = {}
+    for path in handle:lines() do files[#files + 1] = path:match("([^/]+)$") end
+    handle:close()
+    check(#files > 20, "the addon files were not listed")
+    for _, name in ipairs(files) do
+        local inDrop = false
+        for n, line in ipairs(addonLines(name)) do
+            if line:find("saved-key drop begins", 1, true) then inDrop = true end
+            if not inDrop and not line:match("^%s*%-%-") then
+                local code = line:gsub("%-%-.*$", "")
+                for _, key in ipairs(BUILT_IN) do
+                    if code:find("%f[%w_]" .. key .. "%f[^%w_]") then found[#found + 1] = name .. ":" .. n .. " " .. key end
+                end
+            end
+            if line:find("saved-key drop ends", 1, true) then inDrop = false end
+        end
+    end
+    eq(found, {})
 end)
 
-test("built in: a save with every batch key 0 comes up with the 33 built-in keys 1 and the four kept ones unchanged", function()
-    local saved = { options = { ctrlLayout = { slim = 0 } } }
+test("built in: a save with every batch key 0 comes up without the 33 dropped keys and the four kept ones unchanged", function()
+    local saved = { options = { ctrlLayout = { slim = 0, b22BarsSide = 1 } } }
     for _, key in ipairs(BUILT_IN) do saved.options.ctrlLayout[key] = 0 end
     for _, key in ipairs(KEPT) do saved.options.ctrlLayout[key] = 0 end
     local c, PE = T.new({ saved = saved })
-    for _, key in ipairs(BUILT_IN) do
-        eq(opts(PE)[key], 1, key)
-        eq(PE.Batch.On(key), true, key)
-    end
+    for _, key in ipairs(BUILT_IN) do eq(opts(PE)[key], nil, key) end
     for _, key in ipairs(KEPT) do
         eq(opts(PE)[key], 0, key)
         eq(PE.Batch.On(key), false, key)
@@ -108,11 +125,19 @@ test("built in: a save with every batch key 0 comes up with the 33 built-in keys
     c:assertClean()
 end)
 
-test("built in: the reload rows read at login are On for a save that had them Off", function()
-    local saved = { options = { ctrlLayout = { b23Wheels = 0, b24BarsHigh = 0, b25Text = 0, b25Marks = 0 } } }
+test("dead keys: the buff timer bars' side is nil after the load when it was saved", function()
+    local _, PE = T.new({ saved = { options = { ctrlLayout = { b22BarsSide = 1 } } } })
+    eq(opts(PE).b22BarsSide, nil)
+    local _, PE2 = T.new({})
+    eq(opts(PE2).b22BarsSide, nil, "a new player never gets it")
+end)
+
+test("dead keys: a key that code still reads is kept at load (the hint box's saved value, the old file's layout, the PE button's move)", function()
+    local saved = { options = { ctrlLayout = { hintsWas = "1", prev = false, b22HubCleared = 1 } } }
     local _, PE = T.new({ saved = saved })
-    local Plan = PE.LayoutPlan
-    eq({ Plan.wheelsAtLogin, Plan.barsHighAtLogin, Plan.textAtLogin, Plan.marksAtLogin }, { true, true, true, true })
+    eq(opts(PE).hintsWas, "1")
+    eq(opts(PE).b22HubCleared, 1)
+    eq(opts(PE).prev, false)
 end)
 
 test("built in: a kept row saved On or Off stays as saved", function()
@@ -120,30 +145,21 @@ test("built in: a kept row saved On or Off stays as saved", function()
     eq({ opts(PE).b25Party, opts(PE).b25Quests, opts(PE).b22Timers, opts(PE).b24StepAside }, { 0, 1, 0, 0 })
 end)
 
-test("built in: Batch.On still reads the saved value, so a key set to 0 after the load reads Off", function()
-    local _, PE = T.new({})
-    eq(PE.Batch.On("b22Dpad"), true)
-    opts(PE).b22Dpad = 0
-    eq(PE.Batch.On("b22Dpad"), false)
-    PE.Batch.Force()
-    eq(PE.Batch.On("b22Dpad"), true, "Force saves it On again")
-end)
-
 ---------------------------------------------------------------------------
 -- A2: what a new player gets
 ---------------------------------------------------------------------------
 
-test("fresh install: the built-in keys are 1 and the kept settings start as the spec's table says", function()
+test("fresh install: no built-in key is saved and the kept settings start as the spec's table says", function()
     local c, PE = T.new({ firstRun = true })
     local o = opts(PE)
-    for _, key in ipairs(BUILT_IN) do eq(o[key], 1, key) end
+    for _, key in ipairs(BUILT_IN) do eq(o[key], nil, key) end
     eq({ o.b25Party, o.b25Quests, o.b22Timers, o.b24StepAside }, { 1, 0, 1, 0 })
     eq(o.debuffMode, 0, "Your debuffs: Auto")
     eq(o.raidHints, 0, "Controls reminder in a raid: Off")
     eq(o.mapSize, nil, "Map size: none saved, the look's own size")
     eq(o.slim, 1, "Slim bars On")
     eq(PE.LayoutPlan.DEFAULTS.slim, 1)
-    eq(o.b22BarsSide, 0)
+    eq(o.b22BarsSide, nil)
     -- The Map size row shows the look's own size: round 70, square 100.
     local size = row(PE, "mapSize")
     local mod = PE:GetModule("ctrlLayout")
@@ -529,7 +545,7 @@ test("marks: with the layout off or blocked the built-in mark rows say nothing a
     local c, PE = T.new({ saved = file(false) })
     check(PE:GetModuleState("ctrlLayout") ~= "on", "the layout is on")
     eq(debugLines(c, SLIM_OFF), {})
-    PE.Batch.Changed("b24Combo")
+    PE.Batch.Changed("b25Quests")
     eq(debugLines(c, SLIM_OFF), {}, "a line at a change of a row")
     local c2, PE2 = T.new({ saved = file(true) }) -- no Gamepad UI: the layout is blocked
     eq(PE2:GetModuleState("ctrlLayout"), "blocked")
@@ -542,10 +558,10 @@ test("marks: with the layout on and Slim bars Off each mark row says so once at 
         options = { ctrlLayout = { slim = 0 } } }
     local c, PE = layoutClient(saved)
     eq(PE:GetModuleState("ctrlLayout"), "on")
-    eq(#debugLines(c, SLIM_OFF), #PE.SlimMarks.ROWS)
-    eq(#debugLines(c, "b24Combo: " .. SLIM_OFF), 1)
-    PE.Batch.Changed("b24Combo")
-    eq(#debugLines(c, "b24Combo: " .. SLIM_OFF), 1, "said twice")
+    eq(#debugLines(c, SLIM_OFF), 11)
+    eq(#debugLines(c, "combo: " .. SLIM_OFF), 1)
+    PE.Batch.Changed("b25Quests")
+    eq(#debugLines(c, "combo: " .. SLIM_OFF), 1, "said twice")
     -- With Slim bars On: no line.
     local c2, PE2 = layoutClient({ setup = "skipped", debug = { on = true, lines = {}, next = 1 }, enabled = { ctrlLayout = true } })
     eq(debugLines(c2, SLIM_OFF), {})
