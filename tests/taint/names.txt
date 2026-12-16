@@ -502,6 +502,7 @@ CancelGuided	-
 CancelReload	-
 Card	-
 Carry	-
+CarryOnce	-
 CarryOver	-
 Cast	-
 CastBar	-
@@ -640,11 +641,13 @@ CreateTexture	-
 CurrentChoice	-
 CurrentHandler	-
 CurrentTextSize	-
+Custom	-
 CustomAuraContainerTemplate	-
 CutName	-
 D	-
 DEBUG_CAP	-
 DEFAULTS	-
+Dark	-
 DashedBox	-
 Dead	-
 DebuffButton	-
@@ -778,7 +781,6 @@ FindPreset	-
 FindSaved	-
 FinishPass	-
 Fire	-
-First	-
 FirstAura	-
 FirstColumn	-
 FirstLines	-
@@ -1101,6 +1103,7 @@ LeftInputPrompt	-
 LeftShoulderBackground	-
 Legend	-
 LiftStrip	-
+Light	-
 Line	-
 LineHeight	-
 List	-
@@ -1137,7 +1140,6 @@ LowTint	-
 LowerMapFrame	-
 MANA	-
 MARKS	-
-MAX	-
 MESSAGE_MAX	-
 MainButton	-
 MainChatWindow	-
@@ -1717,7 +1719,6 @@ RunSweep	-
 RunTrial	-
 Running	-
 SLIM	-
-STEP	-
 Safe	-
 SafeList	-
 SafeUpdate	-
@@ -2448,6 +2449,7 @@ ctrlLayout	-
 ctrlLayoutPrev	-
 ctrlOwn	-
 ctrlSeenOurs	-
+custom	-
 cvarFailed	-
 cvarPrev	-
 cvarTried	-
@@ -2462,6 +2464,7 @@ dGlow	-
 dIcon	-
 dRange	-
 damage	-
+dark	-
 data	-
 date	-
 db	-
@@ -2492,6 +2495,7 @@ distLabel	-
 distText	-
 divider	-
 done	-
+dotOn	-
 doublewide	-
 downButton	-
 downDim	-
@@ -2684,6 +2688,7 @@ layoutType	-
 layouts	-
 le_game_err_	-
 level	-
+light	-
 limit	-
 line	-
 lines	-
