@@ -442,7 +442,7 @@ test("core: a block of ours is logged with its function, and announced once a se
     check(forbade, "no entry names UseContainerItem")
     eq(forbade.count, 2, "the repeat was counted")
     check(forbade.msg:find("forbade", 1, true), "entry does not say forbade: " .. forbade.msg)
-    check(forbade.msg:find("Chat picker", 1, true), "entry does not list the features on: " .. forbade.msg)
+    check(forbade.msg:find("Quick Menu", 1, true), "entry does not list the features on: " .. forbade.msg)
     -- 0.26.0 (H6): the chat line names no function; the saved entry above keeps it.
     eq(linesWith(c, "The game blocked an action of Pocket Essentials. Details in Settings, Help tab."), 1,
         "the chat line once a session, though two functions were blocked")
@@ -1051,12 +1051,13 @@ local function pageOf(c, top)
 end
 
 -- 0.26.0: the Debug log's switch on the Help page. Catch all errors' card above it has a switch
--- too, so it is the lowest button that reads On or Off.
+-- too, so it is the lowest switch (0.29.0: the chat test rows under it are On / Off choices, not
+-- switches).
 local function debugSwitch(c, top)
     local found, lowest
     local function walk(w)
         local st = c._state(w)
-        local label = st.type == "Button" and w:IsVisible() and T.labelOf(w)
+        local label = st.type == "Button" and w:IsVisible() and w.peSwitchState ~= nil and T.labelOf(w)
         if label == "On" or label == "Off" then
             local _, _, t = c._rect(w)
             if lowest == nil or t < lowest then found, lowest = w, t end

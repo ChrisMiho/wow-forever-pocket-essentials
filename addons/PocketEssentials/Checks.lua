@@ -320,7 +320,8 @@ Checks.Add("error", function()
     return { { text = new .. (new == 1 and " new error" or " new errors") .. " on the Help tab since the last check (" .. now .. " this session)" } }
 end)
 
--- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1 c): the Chat picker's "Chat stuck check" row found the
+-- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1 c): the Quick Menu's stuck check (0.29.0: no row, on
+-- with every piece that opens chat) found the
 -- chat box closed while the game's controller code still holds the chat window (Chat.lua,
 -- PE.Chat.IsStuck). Not visible here: Chat.lua says it in chat itself, with the fix.
 Checks.Add("chatStuck", function()

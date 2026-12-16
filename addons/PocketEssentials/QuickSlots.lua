@@ -1,6 +1,7 @@
 -- Pocket Essentials: quick slots, first slot: the mount.
--- The rules behind the "Quick slots" line at the bottom of the Chat picker's
--- window (Chat.lua draws it): which mount the square stands for, what the
+-- The rules behind the mount square, the Quick Menu's last piece (0.29.0: the
+-- piece "Mount square", called "Quick slots" before; Chat.lua draws it in the PE
+-- button's window): which mount the square stands for, what the
 -- square says, and what a tap does. A tap gets on the chosen mount or gets
 -- off, the way the game's own Mount button in the Collections menu does it
 -- (Blizzard_Collections/Classic/Blizzard_MountCollection.lua:498-511,

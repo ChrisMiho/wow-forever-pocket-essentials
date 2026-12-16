@@ -22,8 +22,8 @@ addons/PocketEssentials/
   QuestArrow.lua  feature: quest arrow
   Bags.lua        feature: bag sorter (key `bags`; called "One big bag" before 0.1.0)
   Vendor.lua      features: sell junk, repair (two switches)
-  QuickSlots.lua  part of Chat picker, row "Quick slots" (Off by default; 0.21.0): the rules of the mount square at the bottom of the Chat picker's window (PE.QuickSlots: which mount, what the square says, the tap). No frame, no event, no timer; Chat.lua draws the square
-  Chat.lua        feature: Chat picker (key `chat`; "Big chat buttons" until 0.8.1)
+  QuickSlots.lua  part of the Quick Menu, piece "Mount square" (row "Quick slots" until 0.29.0; Off by default; 0.21.0): the rules of the mount square in the PE button's window (PE.QuickSlots: which mount, what the square says, the tap). No frame, no event, no timer; Chat.lua draws the square
+  Chat.lua        feature: Quick Menu (key `chat`; "Big chat buttons" until 0.8.1, "Chat picker" until 0.29.0): four pieces, each its own switch (Talk in, Whispers, Quick messages, Mount square), on while one is; and the Chat card (key `chatLook`, no switch): Chat text size, Chat background
   MenuBackground.lua  feature: menu background (key `menuBg`): a dark panel of ours behind the game's pop-up menus
   LootSparkles.lua    feature: loot sparkles (key `sparkles`): keeps the engine setting `outlineModeShowLootEffectWhenDisabled` at 1 (rewritten in 0.28.0 from the game's own source)
   ControllerLayout.lua  feature: Controller layout (key `ctrlLayout`): the plan's numbers (PE.LayoutPlan), the Edit Mode layout, the game's bars, the rows of the Screen layout tab, the snapshot Flag this takes

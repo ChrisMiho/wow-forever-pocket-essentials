@@ -364,6 +364,7 @@ Answer	-
 AnswerGuided	-
 AnyDown	-
 AnyOn	-
+AnyPieceOn	-
 AnyShown	-
 AnyUp	-
 Api	-
@@ -501,6 +502,7 @@ CancelGuided	-
 CancelReload	-
 Card	-
 Carry	-
+CarryOver	-
 Cast	-
 CastBar	-
 CastIconSize	-
@@ -677,6 +679,7 @@ DecodeIdMap	-
 DeepCopy	-
 Def	-
 Default	-
+DefaultOnOnce	-
 Describe	-
 DetailsFor	-
 DielFrame	-
@@ -763,6 +766,7 @@ FightList	-
 FightLook	-
 FightOver	-
 FightSummary	-
+FightSync	-
 Fill	-
 FillCache	-
 FillDebuff	-
@@ -787,6 +791,7 @@ FitName	-
 Fits	-
 Flag	-
 FlushCombatQueue	-
+FlushFocus	-
 FlushQuiet	-
 Fmt	-
 Focus	-
@@ -965,6 +970,7 @@ HideStrip	-
 HideSword	-
 HintsDown	-
 Hold	-
+HoldFocus	-
 Hook	-
 HookAvailable	-
 HookButton	-
@@ -1326,6 +1332,7 @@ OpenPanel	-
 OpenPop	-
 OpenSettings	-
 OpenedOk	-
+OpensChat	-
 Opt	-
 OptionChanged	-
 OptionList	-
@@ -1367,6 +1374,7 @@ PanelLift	-
 PanelSize	-
 ParentOf	-
 Part	-
+PartTop	-
 Party	-
 PartyActive	-
 PartyBack	-
@@ -1387,9 +1395,13 @@ Pet	-
 PetFrame	-
 Picked	-
 Piece	-
+PieceOn	-
 PiecePairs	-
 PieceRect	-
+PieceRow	-
 Pieces	-
+PiecesChanged	-
+PiecesLine	-
 Place	-
 PlaceButtons	-
 PlaceChip	-
@@ -1530,7 +1542,6 @@ QueueNav	-
 QueuePopup	-
 QueueQuestPass	-
 QuickBuild	-
-QuickGet	-
 QuickHeight	-
 QuickHide	-
 QuickOn	-
@@ -1797,6 +1808,7 @@ SetNavFocus	-
 SetOverrideBinding	-
 SetOverrideBindingClick	-
 SetPanelSize	-
+SetPiece	-
 SetPlayStyle	-
 SetQuestBlobInsideAlpha	-
 SetQuestBlobOutsideAlpha	-
@@ -1996,6 +2008,7 @@ SyncButton	-
 SyncConfirm	-
 SyncFrame	-
 SyncIcons	-
+SyncPieces	-
 SyncScale	-
 TEXT_DEBUG_FIRST	-
 TOP_Y	-
@@ -2358,7 +2371,6 @@ c	-
 c28AOnly	-
 c28Fight	-
 c28Quick	-
-c28Stuck	-
 c28Trace	-
 calls	-
 can	-
@@ -2386,6 +2398,7 @@ chat	-
 chatDark	-
 chatDarkWas	-
 chatFrame	-
+chatLook	-
 chatPrompt	-
 chatStuck	-
 chatType	-
@@ -2462,6 +2475,7 @@ debugstack	-
 def	-
 default	-
 defaults	-
+defaultsApplied	-
 del	-
 desc	-
 details	-
@@ -2555,6 +2569,7 @@ fromY	-
 full	-
 fullscreen	-
 g	-
+gained	-
 game	-
 gameDebuffs	-
 gameFixes	-
@@ -2587,6 +2602,7 @@ graphicsSpellDensity	-
 gsub	-
 guard	-
 guardsDown	-
+guideSwitch	-
 guided	-
 h	-
 halves	-
@@ -2726,6 +2742,7 @@ module	-
 moduleList	-
 monster	-
 more	-
+mount	-
 mounted	-
 move	-
 moveNow	-
@@ -2919,6 +2936,8 @@ pvp	-
 pw	-
 px	-
 py	-
+qmTalk	-
+qmWhispers	-
 quality	-
 quest	-
 questArrow	-
@@ -2933,6 +2952,9 @@ questie	-
 questieDBReason	-
 quests	-
 queueAlert	-
+quick	-
+quickSlots	-
+quickmenu	-
 quietErrors	-
 r	-
 r3	-
@@ -3141,6 +3163,7 @@ tabs	-
 tag	-
 take	-
 taken	-
+talk	-
 target	-
 targettarget	-
 tconcat	-
@@ -3238,6 +3261,7 @@ welcome	-
 what	-
 where	-
 whisper	-
+whispers	-
 whole	-
 why	-
 width	-

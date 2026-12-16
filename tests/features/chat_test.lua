@@ -1041,8 +1041,11 @@ test("chat size: nothing is called or saved until a button is tapped", function(
     eq(#sizeCalls(c), 0)
     local saved = rawget(c.env, "PocketEssentialsDB").options.chat
     -- The window size (spec 0.9.0, key scale) is the picker's own setting, not the text size.
-    -- The whisper list is in the character's file (spec 0.15.0 D1).
-    for key in pairs(saved) do eq(key, "scale", "the chat feature saved something besides its window size") end
+    -- The whisper list is in the character's file (spec 0.15.0 D1). 0.29.0: the Quick Menu's
+    -- pieces and its carry-over mark.
+    local own = { scale = true, qmTalk = true, qmWhispers = true, qmCarried = true }
+    for key in pairs(saved) do check(own[key], "the chat feature saved something besides its own settings: " .. key) end
+    eq(rawget(c.env, "PocketEssentialsDB").options.chatLook, {}, "the Chat card saved something")
 end)
 
 -- Spec 3 "Rules": the edit box is never touched; the game's own size list is not written to.
@@ -1277,8 +1280,9 @@ test("chat size: with the feature off nothing is saved and nothing is called unt
     c:click(shownButton(c, "+"))
     local saved = rawget(c.env, "PocketEssentialsDB").options.chat
     for key in pairs(type(saved) == "table" and saved or {}) do
-        -- scale: the picker window's size (spec 0.9.0), not the text size.
-        eq(key, "scale", "the chat feature saved something besides its window size")
+        -- scale: the picker window's size (spec 0.9.0), not the text size; 0.29.0: the
+        -- carry-over mark.
+        check(key == "scale" or key == "qmCarried", "the chat feature saved something besides its own settings: " .. key)
     end
 end)
 
@@ -1296,15 +1300,25 @@ test("chat size: a tap in a fight with the feature off is held and applied when 
     eq(#sizeCalls(c), 10)
 end)
 
+-- The shown buttons of the settings window with that label.
+local function shownCount(c, label)
+    local n = 0
+    walk(c, settingsOf(c), function(w)
+        local st = c._state(w)
+        if st.type == "Button" and w:IsVisible() and T.labelOf(w) == label then n = n + 1 end
+    end)
+    return n
+end
+
 -- Spec 3: "If the function or the main chat window is missing, the row says 'Not available...'".
--- With Chat picker off, so the only - and + would be the text size row's (the
--- picker's window size row has its own; spec 0.9.0).
+-- 0.29.0: the Chat card's other row, Chat background, has its own - and +: one pair is left.
 test("chat size: without the game's function the row says so and has no buttons", function()
     local c, PE = T.new({ setup = function(cc) rawset(cc.env, "FCF_SetChatWindowFontSize", nil) end })
     PE:OpenSettings("chat")
     c:advance(0.2)
     check(hasText(c, "Chat text size: Not available on this version of the game"), table.concat(settingsTexts(c), " | "))
-    check(not settingsButton(c, PE, "+") and not settingsButton(c, PE, "-"), "buttons drawn")
+    eq(shownCount(c, "+"), 1, "buttons drawn")
+    eq(shownCount(c, "-"), 1, "buttons drawn")
 end)
 
 test("chat size: without a main chat window the row says so and has no buttons", function()
@@ -1312,7 +1326,7 @@ test("chat size: without a main chat window the row says so and has no buttons",
     PE:OpenSettings("chat")
     c:advance(0.2)
     check(hasText(c, "Chat text size: Not available on this version of the game"), table.concat(settingsTexts(c), " | "))
-    check(not settingsButton(c, PE, "+"), "buttons drawn")
+    eq(shownCount(c, "+"), 1, "buttons drawn")
 end)
 
 -- Guard: a window that fails does not stop the others.
@@ -1399,7 +1413,7 @@ end)
 
 test("settings: a feature that is off with no always row draws no option rows", function()
     local c, PE = T.new({})
-    local chat = PE:GetModule("chat")
+    local chat = PE:GetModule("chatLook")
     for i = #chat.options, 1, -1 do chat.options[i] = nil end
     PE:OpenSettings("chat")
     c:advance(0.2)
@@ -1542,12 +1556,16 @@ test("chat: move: moving with no prompt showing never shows or hides it", functi
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
--- Spec 2026-11-20-0.9.0-ui-redesign, "Feature names and lines".
-test("chat: the switch is called Chat picker, with its line under it", function()
+-- Spec 2026-11-20-0.9.0-ui-redesign, "Feature names and lines"; 0.29.0 (spec §4): Quick Menu.
+test("chat: the card is called Quick Menu, with its line under it; the Chat card has no switch either", function()
     local c, PE = T.new({})
     local mod = PE:GetModule("chat")
-    eq(mod.label, "Chat picker")
-    eq(mod.desc, "Tap the PE button to pick who to talk to.")
+    eq(mod.label, "Quick Menu")
+    eq(mod.desc, "Tap the PE button. Only the pieces you switch on appear.")
+    eq(mod.noSwitch, true)
+    local look = PE:GetModule("chatLook")
+    eq(look.label, "Chat")
+    eq(look.noSwitch, true)
 end)
 
 ---------------------------------------------------------------------------
@@ -1820,13 +1838,13 @@ end)
 
 test("chat options: Chat text size keeps always and gains help; the window size is a number from 70 to 150", function()
     local c, PE = T.new({})
-    local opts = PE:GetModule("chat").options
-    eq(opts[1].label, "Chat text size")
-    eq(opts[1].always, true)
-    eq(opts[1].help, "All chat windows, even with Chat picker off.")
-    local n = opts[2]
-    eq(n.key, "scale")
-    eq(n.label, "Chat picker size")
+    local look = PE:GetModule("chatLook").options
+    eq(look[1].label, "Chat text size")
+    eq(look[1].always, true)
+    eq(look[1].help, "All chat windows.")
+    local n
+    for _, opt in ipairs(PE:GetModule("chat").options) do if opt.key == "scale" then n = opt end end
+    eq(n.label, "Window size")
     eq(n.number, { min = 70, max = 150, step = 10, default = 100, suffix = "%", unit = "of normal" })
     eq(PE:GetModule("chat").opts.scale, 100)
 end)
@@ -2122,7 +2140,7 @@ end)
 -- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1): the four chat rows on the Chat card, all Off.
 ---------------------------------------------------------------------------
 
-local C28_KEYS = { "c28Trace", "c28Fight", "c28Stuck", "c28AOnly", "c28Quick", "chatDark" }
+
 local TRACE_EVENTS = { "ChatFrame.OnEditBoxShow", "ChatFrame.OnEditBoxHide", "ChatFrame.OnEditBoxFocusGained",
     "ChatFrame.OnEditBoxFocusLost", "ChatFrame.OnEditBoxPreSendText" }
 
@@ -2173,39 +2191,56 @@ local function lineLike(c, pattern)
     return nil
 end
 
-test("chat 0.28.0: the six rows are on the Chat card, Off, experimental, out of the setup guide", function()
+-- 0.29.0 (spec §4, §5): the fight notice on the Quick Menu card, the background on the Chat card,
+-- both experimental and out of the guide; trace and A only on the Help tab; no stuck check row.
+test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup guide", function()
     local c, PE = rows28()
-    local chat = PE.modules.chat
-    local seen = {}
-    for _, opt in ipairs(chat.options) do
-        if type(opt.c28) == "string" then
-            seen[#seen + 1] = opt.c28
-            eq(opt.experimental, true)
-            eq(opt.guide, false)
-            if opt.get then eq(opt.get(chat), 0, opt.c28 .. " is not Off") end
+    local function c28Of(mod)
+        local out = {}
+        for _, opt in ipairs(mod.options) do
+            if type(opt.c28) == "string" then
+                out[#out + 1] = opt.c28
+                eq(opt.experimental, true, opt.c28)
+                eq(opt.guide, false, opt.c28)
+                if opt.get then eq(opt.get(mod), 0, opt.c28 .. " is not Off") end
+            end
         end
+        return out
     end
-    eq(seen, C28_KEYS)
-    check(settingsButton(c, PE, "Off") ~= nil, "no Off button on the Chat tab")
+    eq(c28Of(PE.modules.chat), { "c28Fight" })
+    eq(c28Of(PE.modules.chatLook), { "chatDark" })
+    local help = {}
+    for i, opt in ipairs(PE.Chat.HelpRows) do
+        help[i] = opt.c28
+        eq(opt.experimental, false, opt.c28)
+        eq(opt.get(PE.modules.chat), 0, opt.c28 .. " is not Off")
+    end
+    eq(help, { "c28Trace", "c28AOnly" })
+    PE:OpenSettings("quickmenu")
+    c:advance(0.2)
     local labels = {}
     for _, t in ipairs(settingsTexts(c)) do labels[t] = true end
-    for _, name in ipairs({ "Chat trace", "Chat fight notice", "Chat stuck check", "Chat: A only", "Quick messages", "Chat background" }) do
-        check(labels[name], "no row named " .. name)
-    end
+    check(labels["Chat fight notice"], "no Chat fight notice on the Quick Menu tab")
+    check(not labels["Chat stuck check"], "the stuck check still has a row")
 end)
 
-test("chat 0.28.0: rows Off register nothing", function()
+-- 0.29.0 (spec §5): the stuck check has no row; it is on with every piece that opens chat, so
+-- its one callback (the hide) is the only one.
+test("chat 0.28.0: rows Off register nothing but the stuck check's hide", function()
     local c, PE = rows28()
     PE:SetModuleEnabled("chat", false)
+    eq(callbacks(c), 0, "callbacks left with the Quick Menu off")
     local before, timers = calledNamed(c, "EventRegistry.RegisterCallback"), #c._timers
     PE:SetModuleEnabled("chat", true)
     tapLabel(c, PE, "Say")
     c.env.ChatFrameUtil.OpenChat(nil)
     c:sendChat("hello")
-    eq(calledNamed(c, "EventRegistry.RegisterCallback"), before)
-    eq(callbacks(c), 0)
-    -- Only the existing 12 s give-back timer of the tap (it was given back when chat opened).
-    check(#c._timers <= timers + 1, "Chat made timers: " .. (#c._timers - timers))
+    eq(calledNamed(c, "EventRegistry.RegisterCallback"), before + 1)
+    eq(callbacks(c), 1)
+    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1)
+    -- Only the existing 12 s give-back timer of the tap (it was given back when chat opened),
+    -- and the stuck check's one look after the box closed on the send.
+    check(#c._timers <= timers + 2, "Chat made timers: " .. (#c._timers - timers))
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
@@ -2215,12 +2250,12 @@ test("chat 0.28.0: trace adds and removes callbacks", function()
     for _, ev in ipairs(TRACE_EVENTS) do eq(c:registryCount(ev), 1, ev) end
     PE.modules.chat.opts.c28Trace = 0
     PE.Chat.RowsChanged()
-    eq(callbacks(c), 0)
+    eq(callbacks(c), 1, "the stuck check's hide stays")
     PE.modules.chat.opts.c28Trace = 1
     PE.Chat.RowsChanged()
     eq(callbacks(c), 5)
     PE:SetModuleEnabled("chat", false)
-    eq(callbacks(c), 0, "callbacks left with the Chat picker off")
+    eq(callbacks(c), 0, "callbacks left with the Quick Menu off")
 end)
 
 test("chat 0.28.0: trace lines hold no text or names", function()
@@ -2577,8 +2612,9 @@ end)
 -- 0.28.0 (spec §10): chat background darkness.
 ---------------------------------------------------------------------------
 
+-- 0.29.0: on the Chat card (module chatLook).
 local function darkRow(PE)
-    for _, opt in ipairs(PE.modules.chat.options) do
+    for _, opt in ipairs(PE.modules.chatLook.options) do
         if opt.c28 == "chatDark" then return opt end
     end
 end
@@ -2590,16 +2626,16 @@ local function darkClient(setup)
     end)
 end
 
--- The Chat picker's pending reload reason, or nil.
+-- The Chat card's pending reload reason, or nil.
 local function chatReload(PE)
-    for _, r in ipairs(PE.reloadReasons) do if r.key == "chat" then return r.reason end end
+    for _, r in ipairs(PE.reloadReasons) do if r.key == "chatLook" then return r.reason end end
     return nil
 end
 
 test("chat 0.28.0: chat background Off writes nothing and asks no reload", function()
     local c, PE = darkClient()
     eq(#c:callsTo("SetChatWindowAlpha"), 0)
-    eq(darkRow(PE).stepper(PE.modules.chat).text, "Off")
+    eq(darkRow(PE).stepper(PE.modules.chatLook).text, "Off")
     eq(c.env.ChatFrame1Background:GetAlpha(), 0.25)
     eq(chatReload(PE), nil)
     eq(PE.Chat.BoxShown(), false)
@@ -2609,21 +2645,21 @@ end)
 -- loads it itself and keeps it through its own fades. No texture alpha is set live.
 test("chat 0.28.0: chat background first On is game + 10, saved on every shown window, one reload asked", function()
     local c, PE = darkClient()
-    darkRow(PE).stepper(PE.modules.chat).up()
+    darkRow(PE).stepper(PE.modules.chatLook).up()
     eq(c.chatAlphas[1], 0.35)
     eq(c.chatAlphas[2], 0.35)
     eq(c.chatAlphas[3], 0.35)
     eq(c.chatAlphas[4], nil, "a hidden window was written")
     eq(c.env.ChatFrame1Background:GetAlpha(), 0.25, "a texture alpha was set live")
     eq(c.env.ChatFrame3TopTexture:GetAlpha(), 0.25, "a texture alpha was set live")
-    eq(darkRow(PE).stepper(PE.modules.chat).text, "35%")
+    eq(darkRow(PE).stepper(PE.modules.chatLook).text, "35%")
     eq(chatReload(PE), "Reload to show the new chat background.")
     eq(PE.Chat.BoxShown(), true)
     -- the number row moves every shown window, still one reload request
-    darkRow(PE).stepper(PE.modules.chat).up()
+    darkRow(PE).stepper(PE.modules.chatLook).up()
     eq(c.chatAlphas[2], 0.4)
     local n = 0
-    for _, r in ipairs(PE.reloadReasons) do if r.key == "chat" then n = n + 1 end end
+    for _, r in ipairs(PE.reloadReasons) do if r.key == "chatLook" then n = n + 1 end end
     eq(n, 1)
     check(lineLike(c, "^background 25%% %-> 35%% %(3 windows%), shows after a reload"), table.concat(debugLines(c, "chat"), " / "))
     eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
@@ -2632,16 +2668,16 @@ end)
 test("chat 0.28.0: chat background Off puts back each window's own value and withdraws the reload", function()
     local c, PE = darkClient(function(cl) cl.chatAlphas[2] = 0.5 cl.chatAlphas[3] = 0.1 end)
     local row = darkRow(PE)
-    row.stepper(PE.modules.chat).up() -- window 1's 25% + 10
-    eq(row.stepper(PE.modules.chat).text, "35%")
+    row.stepper(PE.modules.chatLook).up() -- window 1's 25% + 10
+    eq(row.stepper(PE.modules.chatLook).text, "35%")
     eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.35, 0.35, 0.35 })
-    row.stepper(PE.modules.chat).up()
+    row.stepper(PE.modules.chatLook).up()
     -- down to 0 and once more is Off
-    for _ = 1, 8 do row.stepper(PE.modules.chat).down() end
-    eq(row.stepper(PE.modules.chat).text, "0%")
+    for _ = 1, 8 do row.stepper(PE.modules.chatLook).down() end
+    eq(row.stepper(PE.modules.chatLook).text, "0%")
     check(chatReload(PE) ~= nil, "no reload asked at 0%")
-    row.stepper(PE.modules.chat).down()
-    eq(row.stepper(PE.modules.chat).text, "Off")
+    row.stepper(PE.modules.chatLook).down()
+    eq(row.stepper(PE.modules.chatLook).text, "Off")
     eq({ c.chatAlphas[1], c.chatAlphas[2], c.chatAlphas[3] }, { 0.25, 0.5, 0.1 })
     eq(PE.charDB.chatDarkWas, nil)
     eq(PE.modules.chat.opts.chatDarkWas, nil)
@@ -2652,7 +2688,7 @@ end)
 test("chat 0.28.0: chat background waits for the fight", function()
     local c, PE = darkClient()
     c:enterCombat()
-    darkRow(PE).stepper(PE.modules.chat).up()
+    darkRow(PE).stepper(PE.modules.chatLook).up()
     eq(#c:callsTo("SetChatWindowAlpha"), 0)
     eq(chatReload(PE), nil)
     c:leaveCombat()
@@ -2663,7 +2699,7 @@ end)
 
 test("chat 0.28.0: chat background writes no oldAlpha and never calls FCF_SetWindowAlpha", function()
     local c, PE = darkClient()
-    darkRow(PE).stepper(PE.modules.chat).up()
+    darkRow(PE).stepper(PE.modules.chatLook).up()
     eq(rawget(c.chatWindows[1], "oldAlpha"), 0.25)
     eq(#c:callsTo("FCF_SetWindowAlpha"), 0)
 end)
@@ -2671,7 +2707,7 @@ end)
 -- Final review finding 28: the game keeps chat windows per character, so the value before is too.
 test("chat 0.28.0: chat background keeps the value before in this character's saved table", function()
     local c, PE = darkClient(function(cl) cl.chatAlphas[1] = 0.6 end)
-    darkRow(PE).stepper(PE.modules.chat).up()
+    darkRow(PE).stepper(PE.modules.chatLook).up()
     eq(type(PE.charDB.chatDarkWas), "table")
     eq(PE.charDB.chatDarkWas[1], 0.6)
     eq(PE.modules.chat.opts.chatDarkWas, nil, "kept in the account-wide options")
@@ -2680,42 +2716,43 @@ end)
 test("chat 0.28.0: chat background: a value before left in the account-wide options moves to this character", function()
     local c, PE = darkClient(function(cl) cl.chatAlphas[1] = 0.7 end)
     local chat = PE.modules.chat
-    chat.opts.chatDark = 70
+    chat.opts.chatDark = 0
     chat.opts.chatDarkWas = { [1] = 0.2 }
-    PE:SetModuleEnabled("chat", false)
+    darkRow(PE).stepper(PE.modules.chatLook).down() -- 0% and once more is Off
     eq(c.chatAlphas[1], 0.2)
     eq(chat.opts.chatDarkWas, nil)
     eq(PE.charDB.chatDarkWas, nil)
 end)
 
-test("chat 0.28.0: chat background: Chat picker Off puts the values back, On again writes them again", function()
+-- 0.29.0 (spec §1): the row is independent of the Quick Menu: every piece Off and On again
+-- leaves the background as it is.
+test("chat 0.28.0: chat background: the Quick Menu Off and On leaves it alone", function()
     local c, PE = darkClient()
-    darkRow(PE).stepper(PE.modules.chat).up()
+    darkRow(PE).stepper(PE.modules.chatLook).up()
     eq(c.chatAlphas[1], 0.35)
+    local writes = #c:callsTo("SetChatWindowAlpha")
     PE:SetModuleEnabled("chat", false)
-    eq(c.chatAlphas[1], 0.25)
-    eq(c.chatAlphas[2], 0.25)
-    eq(PE.Chat.BoxShown(), false)
-    eq(PE.modules.chat.opts.chatDark, 35, "the percent was forgotten")
+    eq(c.chatAlphas[1], 0.35)
+    eq(PE.Chat.BoxShown(), true)
     PE:SetModuleEnabled("chat", true)
-    eq(c.chatAlphas[1], 0.35, "OnEnable did not write the percent again")
-    eq(c.chatAlphas[3], 0.35)
+    eq(#c:callsTo("SetChatWindowAlpha"), writes, "the Quick Menu wrote the background")
     eq(PE.Chat.BoxShown(), true)
     eq(chatReload(PE), "Reload to show the new chat background.")
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
 test("chat 0.28.0: chat background: a login with the row On and the value already saved asks no reload", function()
-    local c, PE = darkClient(function(cl)
-        for i = 1, 3 do cl.chatAlphas[i] = 0.35 end
-    end)
-    local chat = PE.modules.chat
-    chat.opts.chatDark = 35
-    PE.charDB.chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 }
-    PE:SetModuleEnabled("chat", false)
-    PE:SetModuleEnabled("chat", true)
-    -- Off then On: back to what the game loaded (35%), so nothing is pending.
+    local c, PE = T.new({
+        saved = { options = { chat = { chatDark = 35, qmCarried = 1 } } },
+        savedChar = { chatDarkWas = { [1] = 0.25, [2] = 0.25, [3] = 0.25 } },
+        setup = function(cl)
+            for i = 4, 10 do cl.chatWindows[i]:Hide() end
+            for i = 1, 3 do cl.chatAlphas[i] = 0.35 end
+        end,
+    })
+    eq(#c:callsTo("SetChatWindowAlpha"), 0)
     eq(c.chatAlphas[1], 0.35)
+    eq(PE.Chat.BoxShown(), true)
     eq(chatReload(PE), nil)
 end)
 
@@ -2738,10 +2775,10 @@ test("chat 0.28.0: Chat picker Off in a fight hides the fight notice and lends n
     local f = promptWith(c, "In a fight")
     check(f and f:IsShown(), "no fight prompt")
     PE:SetModuleEnabled("chat", false)
-    check(not f:IsShown(), "the fight prompt stays up with the Chat picker off")
+    check(not f:IsShown(), "the fight prompt stays up with the Quick Menu off")
     c:leaveCombat()
-    eq(c._state(owner).bindings, nil, "A lent with the Chat picker off")
-    check(hasLine(c, "fight over, the Chat picker is off, A not lent"), table.concat(debugLines(c, "chat"), " / "))
+    eq(c._state(owner).bindings, nil, "A lent with the Quick Menu off")
+    check(hasLine(c, "fight over, no chat piece is on, A not lent"), table.concat(debugLines(c, "chat"), " / "))
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
@@ -2810,6 +2847,272 @@ test("chat 0.28.0, Gamepad UI off: A only and the fight notice step aside withou
     eq(c._state(owner).bindings, nil, "A lent after the fight without the Gamepad UI")
     eq(#PE.errors, 0)
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+---------------------------------------------------------------------------
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): the Quick Menu, four independent pieces
+-- in the PE button's window. Each piece is its own switch (a row of the Quick Menu card); the
+-- window opens while at least one is on and draws only those.
+---------------------------------------------------------------------------
+
+local QM_LABELS = { talk = "Talk in", whispers = "Whispers", quick = "Quick messages", mount = "Mount square" }
+
+-- The Quick Menu card's row for a piece.
+local function pieceRow(PE, name)
+    for _, opt in ipairs(PE.modules.chat.options) do
+        if opt.label == QM_LABELS[name] then return opt end
+    end
+    error("no Quick Menu row " .. tostring(QM_LABELS[name]), 2)
+end
+
+-- A tap on a piece's On or Off, the way the settings row saves it (Settings.lua ChooseHandler).
+local function setPiece(c, PE, name, on)
+    pieceRow(PE, name).set(PE.modules.chat, on and 1 or 0)
+    c:advance(0.1)
+end
+
+-- Which events the Quick Menu (module "chat") has registered: its own RegisterEvent and
+-- UnregisterEvent are watched; a switch-off forgets them all, as the core does.
+local function spyEvents(PE)
+    local chat = PE.modules.chat
+    local reg = {}
+    local register, unregister, onDisable = chat.RegisterEvent, chat.UnregisterEvent, chat.OnDisable
+    chat.RegisterEvent = function(self, event, ...) reg[event] = true return register(self, event, ...) end
+    chat.UnregisterEvent = function(self, event, ...) reg[event] = nil return unregister(self, event, ...) end
+    chat.OnDisable = function(self, ...)
+        onDisable(self, ...)
+        for k in pairs(reg) do reg[k] = nil end
+    end
+    return function(event) return PE:IsModuleEnabled("chat") and reg[event] == true end
+end
+
+-- A client with no piece on, then the given pieces switched on through their rows.
+local function qmClient(pieces, o)
+    o = o or {}
+    local c, PE = T.new({ gamepadUI = o.gamepadUI, setup = o.setup })
+    local isReg = spyEvents(PE)
+    for _, name in ipairs(pieces or {}) do setPiece(c, PE, name, true) end
+    return c, PE, isReg
+end
+
+-- The window's visible texts, as a set.
+local function windowShown(c)
+    local out = {}
+    walk(c, panelOf(c), function(w)
+        for _, r in ipairs(c._state(w).regions) do
+            local st = c._state(r)
+            if st.type == "FontString" and r:IsVisible() and st.text and st.text ~= "" then out[st.text] = r end
+        end
+    end)
+    return out
+end
+
+local function chipLabels(c)
+    local out = {}
+    for _, b in ipairs(visibleButtons(c, panelOf(c))) do
+        local l = T.labelOf(b)
+        if l ~= "Settings" and l ~= "Close" then out[#out + 1] = l end
+    end
+    return out
+end
+
+local PIECE_HEAD = { talk = "Talk in", whispers = "Whispers", quick = "Quick messages: to Say", mount = "Mount" }
+
+test("test_each_piece_alone_opens_window_and_draws_only_itself", function()
+    for _, name in ipairs({ "talk", "whispers", "quick", "mount" }) do
+        local c, PE = qmClient({ name })
+        check(PE:IsModuleEnabled("chat"), name .. ": the Quick Menu is not on")
+        tapHub(c, PE)
+        check(panelOf(c) and panelOf(c):IsShown(), name .. ": the window did not open")
+        check(not (settingsOf(c) and settingsOf(c):IsShown()), name .. ": the settings opened")
+        local shown = windowShown(c)
+        for other, head in pairs(PIECE_HEAD) do
+            if other == name then
+                check(shown[head], name .. ": no heading " .. head)
+            else
+                check(not shown[head], name .. ": the heading of " .. other .. " is drawn: " .. head)
+            end
+        end
+        if name == "whispers" then
+            check(shown["No whispers yet."], "whispers: no 'No whispers yet.'")
+        else
+            check(not shown["No whispers yet."], name .. ": 'No whispers yet.' with Whispers off")
+        end
+        local want = ({ talk = { "Say", "Yell" }, whispers = {}, quick = { "Hello", "Bye", "Handheld" }, mount = { "?" } })[name]
+        eq(chipLabels(c), want, name .. ": the chips")
+        -- No gap above the first piece: its heading starts at the top of the list.
+        local _, _, headTop = c._rect(shown[PIECE_HEAD[name]])
+        local _, _, childTop = c._rect(panelOf(c).peNavArea.child)
+        check(math.abs(headTop - childTop) < 0.01, name .. ": the first piece starts " .. (childTop - headTop) .. " below the top")
+        c:assertClean(name)
+    end
+end)
+
+test("test_each_piece_alone: two pieces stack with one gap, in the window's order", function()
+    local c, PE = qmClient({ "quick", "talk" })
+    tapHub(c, PE)
+    local shown = windowShown(c)
+    check(shown["Talk in"] and shown["Quick messages: to Say"], "both headings")
+    check(not shown["Whispers"] and not shown["No whispers yet."], "Whispers drawn while off")
+    local _, _, talkTop = c._rect(shown["Talk in"])
+    local _, _, quickTop = c._rect(shown["Quick messages: to Say"])
+    check(talkTop > quickTop, "Talk in is not above Quick messages")
+    local c2, PE2 = qmClient({ "talk", "whispers", "quick", "mount" })
+    tapHub(c2, PE2)
+    local all = windowShown(c2)
+    local tops = {}
+    for _, head in ipairs({ "Talk in", "Whispers", "Quick messages: to Say", "Mount" }) do
+        check(all[head], "no heading " .. head)
+        local _, _, t = c2._rect(all[head])
+        tops[#tops + 1] = t
+    end
+    for i = 2, #tops do check(tops[i - 1] > tops[i], "the pieces are not in the order Talk in, Whispers, Quick messages, Mount") end
+end)
+
+test("test_no_piece_on_tap_opens_settings", function()
+    local c, PE = qmClient({})
+    check(not PE:IsModuleEnabled("chat"), "the Quick Menu is on with no piece")
+    tapHub(c, PE)
+    check(settingsOf(c) and settingsOf(c):IsShown(), "the tap did not open the settings")
+    check(not (panelOf(c) and panelOf(c):IsShown()), "the window opened with no piece on")
+    PE:CloseSettings()
+    -- On, then Off again: the handler goes with the last piece.
+    setPiece(c, PE, "talk", true)
+    tapHub(c, PE)
+    check(panelOf(c):IsShown(), "Talk in on: the window did not open")
+    tapHub(c, PE)
+    setPiece(c, PE, "talk", false)
+    check(not PE:IsModuleEnabled("chat"), "the Quick Menu stayed on with its last piece off")
+    eq(PE:IsModuleSavedOn("chat"), false)
+    tapHub(c, PE)
+    check(settingsOf(c):IsShown(), "the tap did not open the settings after the last piece went off")
+    check(not panelOf(c):IsShown(), "the window opened with no piece on")
+    c:assertClean()
+end)
+
+test("test_whisper_events_only_with_whispers_piece", function()
+    local c, PE, isReg = qmClient({ "talk" })
+    check(not isReg("CHAT_MSG_WHISPER") and not isReg("CHAT_MSG_WHISPER_INFORM"), "whisper events with Whispers off")
+    c:whisperIn("Ann", "hi")
+    eq(whispers(PE), {}, "a whisper was noted with Whispers off")
+    eq(badge(c, PE), nil)
+    setPiece(c, PE, "whispers", true)
+    check(isReg("CHAT_MSG_WHISPER") and isReg("CHAT_MSG_WHISPER_INFORM"), "no whisper events with Whispers on")
+    c:whisperIn("Bob", "hi")
+    eq(savedList(PE), { { name = "Bob", unanswered = true } })
+    eq(badge(c, PE), "1")
+    setPiece(c, PE, "whispers", false)
+    check(not isReg("CHAT_MSG_WHISPER") and not isReg("CHAT_MSG_WHISPER_INFORM"), "whisper events stay after Whispers off")
+    eq(badge(c, PE), nil, "the badge stays with Whispers off")
+    c:whisperIn("Cy", "hi")
+    eq(#whispers(PE), 1, "a whisper was noted after Whispers went off")
+    c:assertClean()
+end)
+
+test("test_type_key_and_fight_rails_only_with_a_chat_opening_piece", function()
+    local c, PE, isReg = qmClient({ "mount" }, { gamepadUI = true })
+    check(PE:IsModuleEnabled("chat"), "Mount square alone did not switch the Quick Menu on")
+    check(not isReg("PLAYER_REGEN_DISABLED"), "Mount square alone listens for fights")
+    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 0, "Mount square alone watches the chat box")
+    for _, name in ipairs({ "talk", "whispers", "quick" }) do
+        setPiece(c, PE, name, true)
+        check(isReg("PLAYER_REGEN_DISABLED"), name .. ": no fight rail")
+        eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1, name .. ": no stuck check")
+        setPiece(c, PE, name, false)
+        check(not isReg("PLAYER_REGEN_DISABLED"), name .. " off: the fight rail stays")
+        eq(c:registryCount("ChatFrame.OnEditBoxHide"), 0, name .. " off: the stuck check stays")
+    end
+    c:assertClean()
+end)
+
+test("test_quick_message_goes_to_say_with_talk_off", function()
+    local c, PE = qmClient({ "quick" }, { setup = function(cl) cl.world.group = "party" end })
+    tapHub(c, PE)
+    check(windowShown(c)["Quick messages: to Say"], "the heading does not say Say")
+    c:click(buttonLabelled(c, "Hello"))
+    eq(#c.sent, 1)
+    eq(c.sent[1], { text = "Hi everyone!", chatType = "SAY" })
+    -- With Talk in on, the group's channel as before.
+    local c2, PE2 = qmClient({ "talk", "quick" }, { setup = function(cl) cl.world.group = "party" end })
+    tapHub(c2, PE2)
+    c2:click(buttonLabelled(c2, "Hello"))
+    eq(c2.sent[1].chatType, "PARTY")
+end)
+
+-- The saved settings of an older version: enabled.chat is the old Chat picker switch.
+local function carried(enabled, options, debugOn)
+    local saved = { enabled = { chat = enabled }, options = { chat = options } }
+    if debugOn then saved.debug = { on = true } end
+    local c, PE = T.new({ saved = saved })
+    return c, PE, PE.modules.chat.opts
+end
+
+test("test_carry_over", function()
+    -- Chat picker on, Quick messages and Quick slots on: all four kept.
+    local c, PE, o = carried(true, { c28Quick = 1, quickSlots = 1, chatDark = 40 })
+    eq({ o.qmTalk, o.qmWhispers, o.c28Quick, o.quickSlots, o.qmCarried, o.chatDark }, { 1, 1, 1, 1, 1, 40 })
+    check(PE:IsModuleEnabled("chat"), "picker on: the Quick Menu is off")
+    eq(PE.db.enabled.chat, true)
+    -- Chat picker on, nothing else: Talk in and Whispers.
+    c, PE, o = carried(true, {})
+    eq({ o.qmTalk, o.qmWhispers, o.c28Quick == 1, o.quickSlots == 1, o.qmCarried }, { 1, 1, false, false, 1 })
+    tapHub(c, PE)
+    eq(readPicker(c).targets, { "Say", "Yell" })
+    check(windowShown(c)["Whispers"], "the owner's window lost its Whispers")
+    -- Chat picker off, Quick messages and Quick slots on: all four off, both cleared, the
+    -- background Off.
+    c, PE, o = carried(nil, { c28Quick = 1, quickSlots = 1, chatDark = 40 })
+    eq({ o.qmTalk == 1, o.qmWhispers == 1, o.c28Quick == 1, o.quickSlots == 1, o.chatDark, o.qmCarried },
+        { false, false, false, false, nil, 1 })
+    check(not PE:IsModuleEnabled("chat"), "picker off: the Quick Menu is on")
+    eq(PE:IsModuleSavedOn("chat"), false)
+    tapHub(c, PE)
+    check(settingsOf(c):IsShown(), "picker off: the PE button no longer opens the settings")
+    -- Once: a carried table keeps what the player chose since.
+    c, PE, o = carried(false, { qmCarried = 1, c28Quick = 1 })
+    eq(o.c28Quick, 1, "carried again")
+    check(PE:IsModuleEnabled("chat"), "Quick messages alone did not switch the Quick Menu on")
+    eq(PE.db.enabled.chat, true)
+    c, PE, o = carried(true, { qmCarried = 1, qmTalk = 0, qmWhispers = 0 })
+    eq({ o.qmTalk, o.qmWhispers }, { 0, 0 }, "carried again")
+    check(not PE:IsModuleEnabled("chat"), "no piece on, but the Quick Menu is on")
+    eq(PE:IsModuleSavedOn("chat"), false)
+    -- A new player: nothing saved, every piece off.
+    local c3, PE3 = T.new({})
+    local o3 = PE3.modules.chat.opts
+    eq({ o3.qmTalk == 1, o3.qmWhispers == 1, o3.c28Quick == 1, o3.quickSlots == 1, o3.qmCarried }, { false, false, false, false, 1 })
+    check(not PE3:IsModuleEnabled("chat"), "a new player has the Quick Menu on")
+    c3:assertClean()
+end)
+
+test("test_login_line_names_the_pieces", function()
+    local c = carried(true, { c28Quick = 1 }, true)
+    check(lineLike(c, "^quick menu: pieces talk=1 whispers=1 quick=1 mount=0$"), table.concat(debugLines(c, "chat"), " / "))
+end)
+
+test("test_piece_switched_in_a_fight_waits", function()
+    -- From nothing: saved at once, the Quick Menu starts when the fight ends.
+    local c, PE, isReg = qmClient({})
+    c:enterCombat()
+    setPiece(c, PE, "talk", true)
+    eq(PE.modules.chat.opts.qmTalk, 1, "not saved at once")
+    check(not PE:IsModuleEnabled("chat"), "the Quick Menu started in the fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    check(PE:IsModuleEnabled("chat"), "the Quick Menu did not start when the fight ended")
+    -- An open window is drawn again only after the fight.
+    tapHub(c, PE)
+    c:enterCombat()
+    setPiece(c, PE, "quick", true)
+    setPiece(c, PE, "whispers", true)
+    eq(PE.modules.chat.opts.c28Quick, 1)
+    check(not windowShown(c)["Quick messages: to Say"], "the window was drawn again in the fight")
+    check(not isReg("CHAT_MSG_WHISPER"), "whisper events registered in the fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    check(windowShown(c)["Quick messages: to Say"], "the window was not drawn again after the fight")
+    check(isReg("CHAT_MSG_WHISPER"), "no whisper events after the fight")
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

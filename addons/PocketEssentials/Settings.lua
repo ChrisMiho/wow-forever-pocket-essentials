@@ -36,7 +36,10 @@ local TABS = {
     { id = "quests", label = "Quests", features = { "questIcons", "questArrow" }, tweaks = { "questMarks", "xpPreview" } },
     { id = "bags", label = "Bags", features = { "bagWindow", "bags" } },
     { id = "vendors", label = "Vendors", features = { "sellJunk", "repair" } },
-    { id = "chat", label = "Chat", features = { "chat" } },
+    -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): the game's chat on Chat, the PE
+    -- button's window on Quick Menu (module key "chat").
+    { id = "chat", label = "Chat", features = { "chatLook" } },
+    { id = "quickmenu", label = "Quick Menu", features = { "chat" } },
     { id = "controller", label = "Screen layout", features = { "ctrlLayout" } },
     { id = "combat", label = "Combat", features = {},
         tweaks = { "spotTarget", "fadePlates", "noFightTips" } },
@@ -647,13 +650,17 @@ local SWITCH_STATE = { on = "on", off = "off", blocked = "blocked", failed = "fa
 -- then, while it is on, a divider and its option rows (rows marked `always`
 -- show while it is off too). opts = { setup = bool, only = { keys }, how =
 -- text, failedText = text }. Returns the y one gap below the card.
+-- 0.29.0: a feature marked `noSwitch = true` has no switch on its card (the
+-- Quick Menu, on while one of its pieces is; the Chat card); in the setup
+-- guide one with a `guideSwitch` function still gets its switch there.
 function Drawer:FeatureCard(mod, x, y, width, opts)
     opts = opts or {}
     local key = mod.key
     local refresh = self.refresh
     return self:Card(x, y, width, function(ix, iy, iw)
-        local sw = M.button * 2
-        local tw = max(iw - sw - M.gap, 10)
+        local hasSwitch = not mod.noSwitch or (opts.setup and type(mod.guideSwitch) == "function")
+        local sw = hasSwitch and M.button * 2 or 0
+        local tw = hasSwitch and max(iw - sw - M.gap, 10) or iw
         local ty = iy
         local title = Escape(mod.label or key)
         if mod.experimental then title = title .. "   |cffff9a33Experimental|r" end
@@ -670,19 +677,21 @@ function Drawer:FeatureCard(mod, x, y, width, opts)
         -- sparkles: the restart line).
         ty = self:Status(mod, ix, ty, tw, opts.failedText or TEXT_FAILED,
             NO_STATUS_LINES[key] or (state ~= "on" and not mod.statusWhenOff))
-        local headerHeight = max(M.button, ty - iy)
-        local look = SWITCH_STATE[state] or "off"
-        -- 0.24.0 (step aside): the switch shows what is saved; the line above says it waits.
-        if state == "aside" then look = PE:IsModuleSavedOn(key) and "on" or "off" end
-        local switch = self:Switch(ix + iw - sw, iy + (headerHeight - M.button) * 0.5, look,
-            PE:Wrap("core", function()
-                if PE:GetModuleState(key) == "blocked" then return end
-                PE:SetModuleEnabled(key, not PE:IsModuleSavedOn(key))
-                refresh()
-            end))
-        switch.peKey = key
-        -- When the controller lands on the switch, bring the whole header into view.
-        switch.peScrollTop, switch.peScrollBottom = iy, iy + headerHeight
+        local headerHeight = hasSwitch and max(M.button, ty - iy) or (ty - iy)
+        if hasSwitch then
+            local look = SWITCH_STATE[state] or "off"
+            -- 0.24.0 (step aside): the switch shows what is saved; the line above says it waits.
+            if state == "aside" then look = PE:IsModuleSavedOn(key) and "on" or "off" end
+            local switch = self:Switch(ix + iw - sw, iy + (headerHeight - M.button) * 0.5, look,
+                PE:Wrap("core", function()
+                    if PE:GetModuleState(key) == "blocked" then return end
+                    PE:SetModuleEnabled(key, not PE:IsModuleSavedOn(key))
+                    refresh()
+                end))
+            switch.peKey = key
+            -- When the controller lands on the switch, bring the whole header into view.
+            switch.peScrollTop, switch.peScrollBottom = iy, iy + headerHeight
+        end
         local y2 = iy + headerHeight + M.gap
         local rows = self:OptionList(mod, opts)
         local hasOptions = type(mod.options) == "table" and #mod.options > 0
@@ -690,7 +699,7 @@ function Drawer:FeatureCard(mod, x, y, width, opts)
             self:Divider(ix, y2 - M.gap * 0.5, iw)
             y2 = y2 + M.gap * 0.5
             y2 = self:Options(mod, ix, y2, iw, opts)
-        elseif hasOptions and state ~= "on" and state ~= "aside" and not opts.setup
+        elseif hasOptions and hasSwitch and state ~= "on" and state ~= "aside" and not opts.setup
                 and not (state == "blocked" and type(mod.blocked) == "function") then
             y2 = y2 + self:Text("small", TEXT_SWITCH_ON_FIRST, ix, y2, iw, COLOR.dim) + M.gap
         end
@@ -989,6 +998,16 @@ local function DebugCard(y, width)
         -- case reloading needs a real button press.
         yy = list:ActionRow("Save the log (reloads)", "Save", function() PE:ReloadNow() end, ix, yy, iw)
         yy = list:ActionRow("Empty the log", "Empty", PE:Wrap("core", function() PE:ClearDebug() end), ix, yy, iw)
+        -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §5): the chat test rows, saved with the
+        -- Quick Menu (Chat.lua, PE.Chat.HelpRows) and drawn here whatever its pieces are.
+        local chat = PE:GetModule("chat")
+        local helpRows = PE.Chat and PE.Chat.HelpRows
+        if chat and type(helpRows) == "table" then
+            for _, opt in ipairs(helpRows) do
+                local ok, nextY = PE:Safe("chat", list.OptionRow, list, chat, opt, ix, yy, iw)
+                if ok and type(nextY) == "number" then yy = nextY end
+            end
+        end
         -- A test build only: every setting forgotten, for a fresh-install test. Two taps.
         if PE.TEST_BUILD == true and type(PE.StartAsNew) == "function" then
             local armed = ResetArmed()

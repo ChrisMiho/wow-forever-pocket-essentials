@@ -27,6 +27,9 @@ local N = #ALL_SCREENS
 local AT = { welcome = 1, questIcons = 2, questArrow = 3, bags = 4, vendors = 5, chat = 6, controller = 7, layout = 8, finish = 9 }
 -- The screen each feature's switch is on (Quest icons off).
 local SCREEN_OF = { questIcons = 2, questArrow = 3, bagWindow = 4, bags = 4, sellJunk = 5, repair = 5, menuBg = 5, sparkles = 5, chat = 6, ctrlLayout = 7 }
+-- 0.29.0: cards with no switch in the guide (the Chat card, on the PE button and chat screen):
+-- nothing to switch, so the tests that tap a feature's switch leave them out.
+local NO_SWITCH = { chatLook = 6 }
 -- Features the guide has no screen for (their switch is only in the settings window).
 local NOT_IN_GUIDE = { errors = "Catch all errors: the guide has no error screen (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)",
     questMarks = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
@@ -39,7 +42,7 @@ local NOT_IN_GUIDE = { errors = "Catch all errors: the guide has no error screen
     xpPreview = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only" }
 -- The settings tab of each feature.
 local TAB_OF = { questIcons = "questIcons", questArrow = "questArrow", bagWindow = "bags", bags = "bags",
-    sellJunk = "vendors", repair = "vendors", chat = "chat", menuBg = "gameFixes", sparkles = "gameFixes", errors = "errors", ctrlLayout = "controller",
+    sellJunk = "vendors", repair = "vendors", chat = "quickmenu", chatLook = "chat", menuBg = "gameFixes", sparkles = "gameFixes", errors = "errors", ctrlLayout = "controller",
     questMarks = "quests", spotTarget = "combat", fadePlates = "combat", quietErrors = "gameFixes", smallStun = "gameFixes", noFightTips = "combat",
     queueAlert = "gameFixes", xpPreview = "quests" }
 -- Quest icons' rows in the guide: three on its own screen, three on the details screen.
@@ -473,8 +476,9 @@ test("setup: every feature of this build has a switch on some screen, and the ol
         if i < N then goTo(c, 2) end
     end
     for _, mod in ipairs(PE.moduleList) do
-        if not NOT_IN_GUIDE[mod.key] then eq(seen[mod.key], 1, "switches for " .. mod.key) end
+        if not NOT_IN_GUIDE[mod.key] and not NO_SWITCH[mod.key] then eq(seen[mod.key], 1, "switches for " .. mod.key) end
     end
+    eq(seen.chatLook, nil, "the Chat card has a switch")
     local joined = table.concat(all, "\n")
     for _, part in ipairs({ "Bag icons", "Sort stick", "Bag sorter", "Chat from round button", "Move the round button",
         "bottom row", "Pocket Essentials - Setup guide" }) do
@@ -509,7 +513,8 @@ test("setup: Round button and chat says once that the PE button is always on scr
     goTo(c, AT.chat)
     check(hasText(c, "The PE button is always on screen."), "the screen line is not just \"The PE button is always on screen.\"")
     check(not textWith(c, "With Chat picker on"), "the screen still explains the tap")
-    check(hasText(c, "Tap the PE button to pick who to talk to."), "the chat card lost its description")
+    check(hasText(c, "Tap the PE button. Only the pieces you switch on appear."), "the Quick Menu card lost its description")
+    check(hasText(c, "The game's own chat windows."), "no Chat card")
     check(not textWith(c, "How: "), "the chat screen still has a How: line")
     for _ = AT.chat, AT.vendors + 1, -1 do c:click(button(c, "Back")); c:advance(0.1) end
     eq(screenId(PE), "vendors")
@@ -645,16 +650,16 @@ test("setup: the finish screen lists what is on and what is off, then the Tap, H
     check(off, "no Off line with everything off")
     -- 0.15.0 (B5): only the features the guide shows, in the order of its screens.
     for _, mod in ipairs(PE.moduleList) do
-        if not NOT_IN_GUIDE[mod.key] then check(off:find(mod.label, 1, true), "Off does not name " .. mod.label) end
+        if not NOT_IN_GUIDE[mod.key] and not NO_SWITCH[mod.key] then check(off:find(mod.label, 1, true), "Off does not name " .. mod.label) end
     end
     check(not off:find("Catch all errors", 1, true), "Off names Catch all errors, which the guide does not show")
 
     PE:SetModuleEnabled("sellJunk", true)
     PE:SetModuleEnabled("chat", true)
     c:advance(0.1)
-    check(hasText(c, "|cff59eb73On: |rAuto sell junk, Chat picker"), "the On line is wrong: " .. tostring(textWith(c, "On: |r")))
+    check(hasText(c, "|cff59eb73On: |rAuto sell junk, Quick Menu"), "the On line is wrong: " .. tostring(textWith(c, "On: |r")))
     eq(textWith(c, "Off: |r"), "|cff9e9ea3Off: |rQuest icons, Quest arrow, Bigger bag, Bag sorting, Auto repair, Menu background, Loot sparkles, Screen layout")
-    for _, t in ipairs({ "Tap", "Hold", "Move on screen", "Opens the settings, or the Chat picker when that is on.",
+    for _, t in ipairs({ "Tap", "Hold", "Move on screen", "Opens the Quick Menu, or the settings while it has no piece on.",
         "Always opens the settings.", "Settings, General tab." }) do
         check(hasText(c, t), "the tiles have no \"" .. t .. "\"")
     end
@@ -1757,7 +1762,7 @@ end
 local function modsWithOptions(PE)
     local out = {}
     for _, mod in ipairs(PE.moduleList) do
-        if type(mod.options) == "table" and #mod.options > 0 and not NOT_IN_GUIDE[mod.key] then out[#out + 1] = mod end
+        if type(mod.options) == "table" and #mod.options > 0 and not NOT_IN_GUIDE[mod.key] and not NO_SWITCH[mod.key] then out[#out + 1] = mod end
     end
     return out
 end
@@ -1927,7 +1932,7 @@ end
 test("options: the test's own reading of the screen list matches the features", function()
     local c, PE = newClient()
     for _, mod in ipairs(PE.moduleList) do
-        check(SCREEN_OF[mod.key] or NOT_IN_GUIDE[mod.key], "no screen known for " .. mod.key)
+        check(SCREEN_OF[mod.key] or NOT_IN_GUIDE[mod.key] or NO_SWITCH[mod.key], "no screen known for " .. mod.key)
         check(TAB_OF[mod.key], "no settings tab known for " .. mod.key)
     end
     check(#modsWithOptions(PE) >= 4, "fewer than four features have options (the test's premise)")
@@ -1975,26 +1980,32 @@ test("options: off, a card shows only its rows marked always; switched on, its r
             c:click(button(c, "Close"))
         end
     end
-    check(sawAlways, "no option row is marked always (the test's premise: Chat text size)")
+    check(sawAlways, "no option row is marked always (the test's premise: the Quick Menu's pieces)")
 end)
 
+-- 0.29.0: on the Quick Menu, whose pieces (always rows) are in the settings only, so the always
+-- row checked in the guide is a stand-in added for the test.
 test("options: a feature with both kinds of row shows only the always rows while it is off, in both windows", function()
     local c, PE = newClient()
     local mod = PE:GetModule("chat")
+    local always = { key = "testAlways", label = "Even while off", always = true,
+        choices = { { value = 1, label = "One" }, { value = 2, label = "Two" } } }
     local extra = { key = "testChoice", label = "Only while on", choices = { { value = 1, label = "First" }, { value = 2, label = "Second" } } }
-    mod.options[#mod.options + 1] = extra
+    -- At the top of the card, so both stay in view in the guide.
+    table.insert(mod.options, 1, extra)
+    table.insert(mod.options, 1, always)
     goToFeature(c, PE, "chat")
-    checkOption(c, guide(c), mod, mod.options[1], true, "guide, chat off", PE)
+    checkOption(c, guide(c), mod, always, true, "guide, chat off", PE)
     checkOption(c, guide(c), mod, extra, false, "guide, chat off", PE)
-    PE:OpenSettings("chat")
+    PE:OpenSettings("quickmenu")
     c:advance(0.2)
-    checkOption(c, settingsPanel(c), mod, mod.options[1], true, "settings, chat off", PE)
+    checkOption(c, settingsPanel(c), mod, always, true, "settings, chat off", PE)
     checkOption(c, settingsPanel(c), mod, extra, false, "settings, chat off", PE)
     c:click(goToFeature(c, PE, "chat"))
     c:advance(0.1)
-    checkOption(c, guide(c), mod, mod.options[1], true, "guide, chat on", PE)
+    checkOption(c, guide(c), mod, always, true, "guide, chat on", PE)
     checkOption(c, guide(c), mod, extra, true, "guide, chat on", PE)
-    PE:OpenSettings("chat")
+    PE:OpenSettings("quickmenu")
     c:advance(0.2)
     checkOption(c, settingsPanel(c), mod, extra, true, "settings, chat on", PE)
     c:assertClean("always rows")
@@ -2276,7 +2287,7 @@ test("options: paging is decided again after every switch and option press, at e
         PE:SetUISetting("size", size)
         c:advance(0.2)
         for _, mod in ipairs(PE.moduleList) do
-            if canBeOn(PE, mod.key) and not NOT_IN_GUIDE[mod.key] then
+            if canBeOn(PE, mod.key) and not NOT_IN_GUIDE[mod.key] and not NO_SWITCH[mod.key] then
                 local key = mod.key
                 goToFeature(c, PE, key)
                 local off = invariant(size .. ", " .. key .. " off")
@@ -2516,6 +2527,33 @@ test("setup 0.24: the Quest icons page always says whether QuestieDB was found",
     check(not hasText(c, OLD), "row On: the old line stays")
     c = page(true, false)
     check(hasText(c, LOST), "row On, missing")
+end)
+
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): the "PE button and chat" screen's Yes is
+-- the Quick Menu with Talk in, Whispers and Quick messages; Mount square stays off.
+test("setup: PE button and chat: Yes switches on Talk in, Whispers and Quick messages, not Mount square", function()
+    local c, PE = T.new({})
+    open(c, PE)
+    goTo(c, AT.chat)
+    check(textWith(c, "Quick Menu"), "the screen does not say Quick Menu")
+    for _, piece in ipairs({ "Talk in", "Whispers", "Quick messages" }) do
+        check(textWith(c, piece), "the screen does not name " .. piece)
+    end
+    local sw = switch(c, "chat")
+    eq(T.labelOf(sw), "Off")
+    c:click(sw)
+    c:advance(0.1)
+    local o = PE.modules.chat.opts
+    eq({ o.qmTalk, o.qmWhispers, o.c28Quick }, { 1, 1, 1 })
+    check(o.quickSlots ~= 1, "Mount square switched on")
+    check(PE:IsModuleEnabled("chat"), "the Quick Menu is not on")
+    eq(T.labelOf(switch(c, "chat")), "On")
+    -- No: every piece off again.
+    c:click(switch(c, "chat"))
+    c:advance(0.1)
+    eq({ o.qmTalk == 1, o.qmWhispers == 1, o.c28Quick == 1, o.quickSlots == 1 }, { false, false, false, false })
+    check(not PE:IsModuleEnabled("chat"), "the Quick Menu stayed on")
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

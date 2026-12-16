@@ -193,7 +193,7 @@ local function guideOf(c) return rawget(c.env, "PocketEssentialsSetupPanel") end
 local function guideShown(c) return guideOf(c) ~= nil and guideOf(c):IsShown() end
 
 -- The settings window's pages (0.9.0): one per tab, and the Quest Icon Key.
-local PAGES = { "questIcons", "questArrow", "bags", "vendors", "chat", "controller", "combat", "gameFixes", "general", "errors", "debug", "key" }
+local PAGES = { "questIcons", "questArrow", "bags", "vendors", "chat", "quickmenu", "controller", "combat", "gameFixes", "general", "errors", "debug", "key" }
 
 local function openPage(c, PE, page)
     PE:OpenSettings(page)
@@ -540,16 +540,34 @@ end
 -- (opts.chatDark, a percent); "Chat: A only" is left Off, it changes what a tap in the picker does.
 -- Screen layout, More settings: saved 1 in its options (gameDebuffs needs the Slim bars, so it
 -- runs in scenario 8; lowTint and rangeFade run where the slim bars and party boxes do).
-local CHAT_ROWS_28 = { "c28Trace", "c28Fight", "c28Stuck", "c28Quick" }
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): Talk in, Whispers and Quick messages are
+-- Quick Menu pieces, saved the same way; the stuck check has no row (it runs with them); Chat
+-- background is on the Chat card and is set through its row, which writes at once.
+local CHAT_ROWS_28 = { "qmTalk", "qmWhispers", "c28Trace", "c28Fight", "c28Quick" }
 local LAYOUT_ROWS_28 = { "gameDebuffs", "lowTint", "rangeFade" }
 local CHAT_BOX_EVENTS = { "ChatFrame.OnEditBoxShow", "ChatFrame.OnEditBoxHide", "ChatFrame.OnEditBoxFocusGained",
     "ChatFrame.OnEditBoxFocusLost", "ChatFrame.OnEditBoxPreSendText" }
 local CHAT_DARK = 40
 
+-- Steps the Chat card's "Chat background" row to want ("40%" or "Off"), as taps on it would.
+local function darkTo(PE, want)
+    local look = PE:GetModule("chatLook")
+    local row
+    for _, opt in ipairs(look.options) do if opt.c28 == "chatDark" then row = opt end end
+    check(row, "no Chat background row on the Chat card")
+    for _ = 1, 40 do
+        local box = row.stepper(look)
+        if box.text == want then return end
+        local now, goal = tonumber((box.text or ""):match("%d+")), tonumber(want:match("%d+"))
+        if goal and (now == nil or now < goal) then box.up() else box.down() end
+    end
+    error("the chat background did not reach " .. want)
+end
+
 local function rows28On(PE)
     local chatOpts = PE:GetModule("chat").opts
     for _, key in ipairs(CHAT_ROWS_28) do chatOpts[key] = 1 end
-    chatOpts.chatDark = CHAT_DARK
+    darkTo(PE, CHAT_DARK .. "%")
     local layoutOpts = PE.db.options.ctrlLayout
     for _, key in ipairs(LAYOUT_ROWS_28) do layoutOpts[key] = 1 end
 end
@@ -1053,11 +1071,15 @@ scenarios[#scenarios + 1] = { name = "4 everything off again", needsQDB = true, 
             if os.getenv("SMOKE_VERBOSE") then print("  event kept while off: " .. rec.addonFile .. " " .. event) end
         end
     end
-    -- 0.28.0: the chat box callbacks are gone and the chat windows' darkness is back (the rows
-    -- themselves stay saved On: only the features went Off).
+    -- 0.28.0: the chat box callbacks are gone (the rows themselves stay saved On: only the features
+    -- went Off). 0.29.0: the chat background does not depend on the Quick Menu; its own row Off
+    -- puts the windows' darkness back.
     check(chatBoxCallbacks(c) == 0, "with everything off, " .. chatBoxCallbacks(c) .. " chat box callbacks of ours are held")
+    check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - CHAT_DARK / 100) < 0.001,
+        "the Quick Menu Off changed the chat background: " .. tostring(c.chatAlphas[1]))
+    darkTo(PE, "Off")
     check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - 0.25) < 0.001,
-        "with Chat picker Off, the first chat window was not put back to 25%: " .. tostring(c.chatAlphas[1]))
+        "with Chat background Off, the first chat window was not put back to 25%: " .. tostring(c.chatAlphas[1]))
     local updates = c.stats.addonOnUpdate
     c:advance(5)
     check(c.stats.addonOnUpdate == updates, (c.stats.addonOnUpdate - updates) .. " OnUpdate calls of ours with everything off")
@@ -1422,10 +1444,11 @@ scenarios[#scenarios + 1] = { name = "9 every 0.28.0 switch and row On, then all
     check(#c.errorsShown == errors, "Quiet red errors On, but \"Out of range\" showed")
     c:assertClean("everything of 0.28.0 On, in a fight")
 
-    -- All Off, still in the fight: the switches, the Chat picker, and the Screen layout's three rows
-    -- (as their rows' OnChange does: ControllerLayout.lua OPTIONS).
+    -- All Off, still in the fight: the switches, the Quick Menu, Chat background, and the Screen
+    -- layout's three rows (as their rows' OnChange does: ControllerLayout.lua OPTIONS).
     for _, key in ipairs(MODULES_28) do PE:SetModuleEnabled(key, false) end
     PE:SetModuleEnabled("chat", false)
+    darkTo(PE, "Off")
     local layoutOpts = PE.db.options.ctrlLayout
     for _, key in ipairs(LAYOUT_ROWS_28) do layoutOpts[key] = 0 end
     PE.SlimMarks["GameDebuffs"]()

@@ -631,12 +631,13 @@ test("layout: registered, off, with its defaults, a Controller tab and no work w
     eq(mod.defaults.prev, false)
     eq(mod.defaults.prevs, nil, "0.11.1's entries by name are only read")
     eq(mod:status(), "Needs a reload to switch on or off. Off brings back your own layout.")
-    -- 0.26.0: eight tabs; the tab keeps its id and reads "Screen layout".
-    eq(PE.SETTINGS_TABS[5].id, "controller")
-    eq(PE.SETTINGS_TABS[5].label, "Screen layout")
-    eq(PE.SETTINGS_TABS[5].features, { "ctrlLayout" })
-    eq(PE.SETTINGS_TABS[6].id, "combat")  -- 0.28.0: Combat sits after Screen layout
-    eq(PE.SETTINGS_TABS[7].id, "gameFixes")
+    -- 0.26.0: eight tabs; the tab keeps its id and reads "Screen layout". 0.29.0: Quick Menu
+    -- comes before it.
+    eq(PE.SETTINGS_TABS[6].id, "controller")
+    eq(PE.SETTINGS_TABS[6].label, "Screen layout")
+    eq(PE.SETTINGS_TABS[6].features, { "ctrlLayout" })
+    eq(PE.SETTINGS_TABS[7].id, "combat")  -- 0.28.0: Combat sits after Screen layout
+    eq(PE.SETTINGS_TABS[8].id, "gameFixes")
     c:assertClean()
 end)
 
@@ -3662,7 +3663,7 @@ test("0.28.0: Chat background On keeps the chat's box shown under the layout; Of
     switchOn(c, PE)
     local bg, top = c.env.ChatFrame1Background, c.env.ChatFrame2TopTexture
     eq(bg:IsShown(), false, "the box shows with the row Off")
-    local chat = PE.modules.chat
+    local chat = PE.modules.chatLook -- 0.29.0: the row is on the Chat card
     local row
     for _, opt in ipairs(chat.options) do if opt.c28 == "chatDark" then row = opt end end
     row.stepper(chat).up()
@@ -3681,13 +3682,13 @@ test("0.28.0: Chat background On keeps the chat's box shown under the layout; Of
     eq(row.stepper(chat).text, "Off")
     c:advance(0.1)
     eq(bg:IsShown(), false, "the box shows after Chat background Off")
-    -- On, then the Chat picker Off: the layout hides it too.
+    -- On, then the Quick Menu Off: 0.29.0 (spec §1), the row does not depend on it, the box stays.
     row.stepper(chat).up()
     c:advance(0.1)
     eq(bg:IsShown(), true)
     PE:SetModuleEnabled("chat", false)
     c:advance(0.1)
-    eq(bg:IsShown(), false, "the box shows with the Chat picker Off")
+    eq(bg:IsShown(), true, "the box went with the Quick Menu Off")
     -- The layout Off shows it as found.
     switchOff(c, PE)
     eq(bg:IsShown(), true)
@@ -3700,7 +3701,7 @@ test("0.28.0: Chat background changed in a fight shows or hides the box only aft
     local c, PE = layoutClient({}, 3)
     PE:SetModuleEnabled("chat", true)
     switchOn(c, PE)
-    local chat = PE.modules.chat
+    local chat = PE.modules.chatLook -- 0.29.0: the row is on the Chat card
     local row
     for _, opt in ipairs(chat.options) do if opt.c28 == "chatDark" then row = opt end end
     c:enterCombat()

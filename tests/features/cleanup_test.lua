@@ -431,7 +431,7 @@ end)
 -- C5: eight tabs; C4 (the tab only): Help
 ---------------------------------------------------------------------------
 
-test("tabs: nine (0.28.0 added Combat), in the spec's order, and Quests opens first", function()
+test("tabs: ten (0.28.0 added Combat, 0.29.0 Quick Menu), in the spec's order, and Quests opens first", function()
     local c, PE = T.new({})
     local got = {}
     for i, t in ipairs(PE.SETTINGS_TABS) do got[i] = t.id .. "=" .. t.label .. "=" .. table.concat(t.features or {}, ",") end
@@ -439,7 +439,8 @@ test("tabs: nine (0.28.0 added Combat), in the spec's order, and Quests opens fi
         "quests=Quests=questIcons,questArrow",
         "bags=Bags=bagWindow,bags",
         "vendors=Vendors=sellJunk,repair",
-        "chat=Chat=chat",
+        "chat=Chat=chatLook",
+        "quickmenu=Quick Menu=chat",
         "controller=Screen layout=ctrlLayout",
         "combat=Combat=",
         "gameFixes=Game fixes=menuBg,sparkles",

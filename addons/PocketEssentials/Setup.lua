@@ -58,8 +58,8 @@ local COLOR = {
 }
 
 -- The "How:" line of a feature's card in the guide. Only where the card's
--- own one-line description does not already say it (0.9.1: none for Chat
--- picker, Menu background or Loot sparkles).
+-- own one-line description does not already say it (0.9.1: none for the Chat
+-- picker, now the Quick Menu, Menu background or Loot sparkles).
 local HOW = {
     questIcons = "Tap an icon on the map to see what it is for.",
     questArrow = "Focus a quest in your quest log, and the arrow points to it.",
@@ -96,9 +96,13 @@ local SCREENS = {
     { id = "bags", title = "Bags", cards = { { key = "bagWindow" }, { key = "bags" } } },
     { id = "vendors", title = "Vendors and game fixes",
       cards = { { key = "sellJunk" }, { key = "repair" }, { key = "menuBg" }, { key = "sparkles" } } },
+    -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): the Quick Menu's card (its switch here
+    -- is the guide's Yes: Talk in, Whispers and Quick messages), then the Chat card (no switch).
     { id = "chat", title = "PE button and chat", draw = "RoundButton",
-      lines = { "The PE button is always on screen." },
-      cards = { { key = "chat" } } },
+      lines = { "The PE button is always on screen.",
+                "Quick Menu: tap the PE button for Talk in, Whispers and Quick messages. "
+                    .. "Mount square is in the settings." },
+      cards = { { key = "chat" }, { key = "chatLook" } } },
     { id = "controller", title = "Screen layout",
       lines = { "Made for playing with a controller. Needs the game's Gamepad UI.",
                 "Its settings: Settings, Screen layout tab." },
@@ -217,7 +221,13 @@ local function OnSwitch(key)
     end
     local on = not PE:IsModuleSavedOn(key)
     Debug("switch tapped: " .. tostring(key) .. " -> " .. (on and "on" or "off"))
-    PE:SetModuleEnabled(key, on)
+    -- 0.29.0: a feature with its own meaning for the guide's switch (the Quick Menu's pieces).
+    local mod = PE:GetModule(key)
+    if mod and type(mod.guideSwitch) == "function" then
+        PE:Safe(key, mod.guideSwitch, mod, on)
+    else
+        PE:SetModuleEnabled(key, on)
+    end
     QueueDraw()
 end
 
@@ -549,7 +559,7 @@ end
 
 -- Three tiles of the same size: Tap, Hold, Move on screen.
 local TILES = {
-    { title = "Tap", text = "Opens the settings, or the Chat picker when that is on.", picture = "hub" },
+    { title = "Tap", text = "Opens the Quick Menu, or the settings while it has no piece on.", picture = "hub" },
     { title = "Hold", text = "Always opens the settings.", picture = "hold" },
     { title = "Move on screen", text = "Settings, General tab.", picture = "move" },
 }
@@ -596,7 +606,8 @@ function DRAW.Finish(y, width)
     for _, screen in ipairs(SCREENS) do
         for _, card in ipairs(screen.cards or {}) do
             local mod = not seen[card.key] and PE:GetModule(card.key)
-            if mod then
+            -- 0.29.0: a card with no switch here (the Chat card) is neither on nor off.
+            if mod and (not mod.noSwitch or type(mod.guideSwitch) == "function") then
                 seen[card.key] = true
                 local into = PE:IsModuleEnabled(mod.key) and on or off
                 into[#into + 1] = Escape(mod.label)

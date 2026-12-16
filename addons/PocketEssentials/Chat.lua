@@ -1,17 +1,22 @@
--- Pocket Essentials: chat from round button (module "chat").
--- While this is on, a tap on the round button opens a window of large
--- buttons: one for every place the character can talk right now, and one for
--- each person who whispered recently. A tap on a button closes the window and
--- opens the game's own chat box already pointed at that target. The player
--- then brings up the keyboard (three-finger tap) and types.
+-- Pocket Essentials: the Quick Menu (module "chat", called "Chat picker" before 0.29.0) and the
+-- Chat card (module "chatLook").
+-- A tap on the PE button opens a window of large buttons made of the Quick Menu's pieces that are
+-- on (0.29.0, spec 2026-12-16-0.29.0-after-test-42.md §4), each its own switch:
+--   Talk in         one button for every place the character can talk right now
+--   Whispers        one for each person who whispered recently
+--   Quick messages  Hello / Bye / Handheld, sent with one tap
+--   Mount square    one square, the mount (its rules are in QuickSlots.lua; this file only
+--                   draws the square and passes on the tap)
+-- A tap on a Talk in or Whispers button closes the window and opens the game's own chat box
+-- already pointed at that target. The player then brings up the keyboard (three-finger tap) and
+-- types. With no piece on, the tap opens the settings.
 --
 -- Nothing here hooks, filters or replaces the chat frames. The only game
 -- events used are the two character-whisper events, and only while the
--- feature is on. (Battle.net whispers are not tracked in this version.)
+-- Whispers piece is on. (Battle.net whispers are not tracked in this version.)
 --
--- Since 0.21.0 the window can end with a "Quick slots" line holding one
--- square, the mount (row "Quick slots", Off by default). Its rules are in
--- QuickSlots.lua; this file only draws the square and passes on the tap.
+-- The Chat card holds what concerns the game's own chat windows: Chat text size and Chat
+-- background. It has no switch and works whatever the Quick Menu's pieces are.
 local ADDON_NAME, PE = ...
 
 local type, tostring, pcall, select, pairs = type, tostring, pcall, select, pairs
@@ -20,10 +25,51 @@ local tinsert, tremove = table.insert, table.remove
 local issecretvalue = issecretvalue -- nil on clients without secret values
 
 local PANEL_NAME = "PocketEssentialsChatPanel"
-local PANEL_TITLE = "Chat"
+local PANEL_TITLE = "Quick Menu"
 local MAX_WHISPERS = 6 -- whisperers remembered, and name buttons in the window
 
-local mod -- set at the bottom of the file
+local mod -- the Quick Menu, set at the bottom of the file
+local look -- the Chat card (module chatLook), set at the bottom of the file
+
+---------------------------------------------------------------------------
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): the Quick Menu's four pieces. Each is its
+-- own switch, saved in this module's options as 1 for On (nothing saved means Off):
+--   talk      qmTalk      the channel list ("Talk in")
+--   whispers  qmWhispers  the recent whisperers
+--   quick     c28Quick    Hello / Bye / Handheld (the 0.28.0 row's saved value, kept)
+--   mount     quickSlots  the mount square (the 0.21.0 row's saved value, kept)
+-- The module is on exactly while at least one piece is: a piece's switch updates the core's
+-- saved switch (PiecesChanged below), and the card has no master switch of its own.
+---------------------------------------------------------------------------
+
+local PIECE_KEYS = { talk = "qmTalk", whispers = "qmWhispers", quick = "c28Quick", mount = "quickSlots" }
+local PIECE_ORDER = { "talk", "whispers", "quick", "mount" }
+
+PE.Chat = PE.Chat or {}
+local Chat = PE.Chat
+
+-- name: "talk", "whispers", "quick" or "mount". The saved switch, read on every call.
+function Chat.PieceOn(name)
+    local key = PIECE_KEYS[name]
+    return key ~= nil and mod ~= nil and type(mod.opts) == "table" and mod.opts[key] == 1
+end
+
+function Chat.AnyPieceOn()
+    for _, name in ipairs(PIECE_ORDER) do
+        if Chat.PieceOn(name) then return true end
+    end
+    return false
+end
+
+-- The pieces that open the game's chat box or send into it: only they need the A button's
+-- lending, the fight rails and the stuck check (Mount square alone needs none of them).
+local function OpensChat()
+    return Chat.PieceOn("talk") or Chat.PieceOn("whispers") or Chat.PieceOn("quick")
+end
+
+-- True from the start of the Quick Menu's OnEnable to the start of its OnDisable: what may be
+-- registered is registered only then.
+local running = false
 
 ---------------------------------------------------------------------------
 -- Secret values and the chat lockdown.
@@ -123,7 +169,8 @@ end
 local function UpdateBadge()
     local hub = PE.Hub
     if not (hub and hub.SetBadge) then return end
-    local count = CountUnanswered(List())
+    -- 0.29.0: the count belongs to the Whispers piece; without it, no badge.
+    local count = Chat.PieceOn("whispers") and CountUnanswered(List()) or 0
     hub:SetBadge(count > 0 and tostring(count) or nil)
 end
 
@@ -432,11 +479,14 @@ end
 --                                  the box closes (Core.lua PE:OnBlockedAction)
 --   Chat fight notice (c28Fight)   a pick in a fight shows our prompt; A is lent at the fight's
 --                                  end only if the pick is at most 30 s old and the box is closed
---   Chat stuck check (c28Stuck)    1 s after the box closes, one look: does the game's controller
---                                  code still hold the chat window? Then the picker offers
---                                  Fix chat (reload). It never reloads by itself.
+--   Chat stuck check               1 s after the box closes, one look: does the game's controller
+--                                  code still hold the chat window? Then the window offers
+--                                  Fix chat (reload). It never reloads by itself. 0.29.0 (spec
+--                                  §5): no row; on while a piece that opens chat is on.
 --   Chat: A only (c28AOnly)        a test switch: the tap lends A but sets no chat type
--- Nothing registers while its row or the Chat picker is Off. The EventRegistry callbacks
+-- 0.29.0: Chat trace and Chat: A only are on the Help tab (Chat.HelpRows below), the fight notice
+-- on the Quick Menu card. Nothing registers while its row, or every piece that opens chat
+-- (Talk in, Whispers, Quick messages), is Off. The EventRegistry callbacks
 -- (ChatFrameEditBox.lua:389, 394, 407, 415, 558; dispatched by secureexecuterange,
 -- CallbackRegistry.lua:204-213) only read: no Show, Hide, focus or binding in them. Every
 -- read of a Blizzard table is guarded and reads "?" when it fails. Lines never hold chat text
@@ -614,7 +664,7 @@ local function Look(box)
         if not C28.told then
             C28.told = true
             PE:RunOutOfCombat("chat:stuck", function()
-                mod:Print("Chat looks stuck. Open the Chat picker and tap Fix chat (reload).")
+                mod:Print("Chat looks stuck. Tap the PE button, then Fix chat (reload).")
             end)
         end
     else
@@ -672,11 +722,11 @@ local function OnHide(box)
             PE:Debug("chat", "box hidden: held " .. YesNo(Held(FrameOf(box))) .. ", A=" .. PadAction())
         end
     end
-    if RowOn("c28Stuck") and PE:GamepadUI() then
+    if running and OpensChat() and PE:GamepadUI() then
         C28.lookSerial = C28.lookSerial + 1
         local serial = C28.lookSerial
         mod:After(STUCK_LOOK, function()
-            if serial == C28.lookSerial and RowOn("c28Stuck") then Look(box) end
+            if serial == C28.lookSerial and running and OpensChat() then Look(box) end
         end)
     end
 end
@@ -706,12 +756,13 @@ local C28_ACTIONS = {
     ["ChatFrame.OnEditBoxPreSendText"] = OnPreSend,
 }
 
--- Puts our callbacks on the EventRegistry or takes them off, as the rows and the Chat picker say:
--- all five while the trace is On, only the hide while just the stuck check is. on: the Chat
--- picker's state (OnEnable / OnDisable pass it; nil asks the module).
+-- Puts our callbacks on the EventRegistry or takes them off, as the rows and the pieces say: all
+-- five while the trace is On, only the hide for the stuck check otherwise. Both only while a piece
+-- that opens chat is on. on: the Quick Menu's state (OnEnable / OnDisable pass it; nil asks).
 function C28.Sync(on)
-    if on == nil then on = mod ~= nil and mod:IsEnabled() end
-    local trace, stuck = on and RowOn("c28Trace"), on and RowOn("c28Stuck")
+    if on == nil then on = running end
+    on = on and OpensChat()
+    local trace, stuck = on and RowOn("c28Trace"), on
     local reg = EventRegistry
     local usable = type(reg) == "table" and type(reg.RegisterCallback) == "function"
         and type(reg.UnregisterCallback) == "function"
@@ -737,7 +788,7 @@ function C28.Sync(on)
         end
     end
     if not trace then C28.watchUntil = nil end
-    if not (on and RowOn("c28Stuck")) then C28.lookSerial = C28.lookSerial + 1 end
+    if not on then C28.lookSerial = C28.lookSerial + 1 end
     if changed and PE.debugOn then
         local n = 0
         for _ in pairs(C28.registered) do n = n + 1 end
@@ -757,7 +808,6 @@ PE:OnBlockedAction(function(namesUs)
 end)
 
 -- Read only, for Checks.lua: is chat stuck, and why.
-PE.Chat = PE.Chat or {}
 function PE.Chat.IsStuck()
     return C28.stuck == true, C28.reason
 end
@@ -816,9 +866,10 @@ end
 
 ---------------------------------------------------------------------------
 -- The window
--- As big as its content and centred: a "Talk in" heading and the targets,
--- then a "Whispers" heading and the names, in three columns of chips. Every
--- size in it is the shared size times the "Chat picker size"
+-- As big as its content and centred: the pieces that are on, in this order and with
+-- no gap or heading for one that is off: a "Talk in" heading and the targets, a
+-- "Whispers" heading and the names, the quick messages, the mount square, in three
+-- columns of chips. Every size in it is the shared size times the "Window size"
 -- setting (opts.scale, 70 to 150 per cent), except the border. So the window
 -- lays out its own title bar and has its own three fonts, set again only when
 -- it opens or redraws and a size has changed.
@@ -1036,8 +1087,8 @@ local function TargetButton(index)
 end
 
 ---------------------------------------------------------------------------
--- The "Quick slots" line: a heading and one square, the mount, under the
--- whisper names. Drawn only while the row "Quick slots" is On. The square is
+-- The mount square's line: a heading and one square, the mount, the last piece.
+-- Drawn only while the piece "Mount square" is On. The square is
 -- a button of our own from the window's button maker with a picture of our
 -- own on it; QuickSlots.lua says what it shows (QS:Line) and does the tap
 -- (QS:Tap). The game is asked when the window is drawn and on a tap, never
@@ -1045,7 +1096,7 @@ end
 ---------------------------------------------------------------------------
 
 local function QuickOn()
-    return PE.QuickSlots ~= nil and type(mod.opts) == "table" and mod.opts.quickSlots == 1
+    return PE.QuickSlots ~= nil and Chat.PieceOn("mount")
 end
 
 -- What the square should show right now, or nil when the line is not drawn.
@@ -1059,7 +1110,7 @@ end
 
 local Refresh
 
--- "Mount square, live" (0.22.0, built in at 0.26.0): while the Quick slots line
+-- "Mount square, live" (0.22.0, built in at 0.26.0): while the mount square
 -- is On and the window is open, the square is drawn again when a fight starts
 -- or ends, when the player mounts or gets off, and when the game says whether
 -- a mount can be used here has changed (going indoors or outdoors). The events
@@ -1113,15 +1164,15 @@ local function QuickHide()
     slotButton:Hide()
 end
 
--- The height the line adds to the window's content.
+-- The height of the line (the gap before it is the caller's).
 local function QuickHeight(head)
-    return S.gap * 1.5 + head + S.button * SLOT_SIZE
+    return head + S.button * SLOT_SIZE
 end
 
 -- Draws the line with its heading's top at y. Returns the y under the square.
 local function PlaceQuick(state, y, head, contentWidth)
     QuickBuild()
-    PlaceText(quickText, "Quick slots", y, contentWidth, COLOR_HEAD)
+    PlaceText(quickText, "Mount", y, contentWidth, COLOR_HEAD)
     local top = y + head
     local side = S.button * SLOT_SIZE
     local btn = slotButton
@@ -1174,7 +1225,7 @@ function FlagLine.On()
 end
 
 function FlagLine.Height()
-    return S.gap * 1.5 + S.button
+    return S.button
 end
 
 function FlagLine.Tapped()
@@ -1198,18 +1249,18 @@ function FlagLine.Away()
     if FlagLine.button then FlagLine.button:Hide() end
 end
 
--- 0.28.0, row "Chat stuck check": once the stuck look found chat stuck, the window opens with
--- one chip, Fix chat (reload), above "Talk in". A tap reloads (the only fix: what a reload
+-- 0.28.0, the stuck check: once the stuck look found chat stuck, the window opens with
+-- one chip, Fix chat (reload), above the pieces. A tap reloads (the only fix: what a reload
 -- restores is Blizzard's own state, which addon code must not write). Made the first time it is
 -- drawn.
 local FixLine = { button = nil }
 
 function FixLine.On()
-    return C28.stuck == true and C28.RowOn("c28Stuck")
+    return C28.stuck == true and OpensChat()
 end
 
 function FixLine.Height()
-    return S.button + S.gap * 1.5
+    return S.button
 end
 
 function FixLine.Tapped()
@@ -1217,7 +1268,7 @@ function FixLine.Tapped()
     ReloadUI()
 end
 
--- Draws the chip with its top at y. Returns the y under it, with the gap.
+-- Draws the chip with its top at y. Returns the y under it.
 function FixLine.Place(y)
     if not FixLine.button then
         local btn = UI:CreateButton(area.child, "Fix chat (reload)")
@@ -1226,7 +1277,7 @@ function FixLine.Place(y)
         FixLine.button = btn
     end
     PlaceChip(FixLine.button, "Fix chat (reload)", 1, y, "warn")
-    return y + FixLine.Height()
+    return y + S.button
 end
 
 function FixLine.Away()
@@ -1241,8 +1292,8 @@ local function GridHeight(n)
 end
 
 ---------------------------------------------------------------------------
--- 0.28.0, row "Quick messages" (c28Quick, spec §3): three chips under "Talk in", Hello, Bye and
--- Handheld. A tap sends one fixed line to the instance group, raid or party, else Say, inside
+-- 0.28.0, row "Quick messages" (c28Quick, spec §3), a Quick Menu piece since 0.29.0: three chips,
+-- Hello, Bye and Handheld. A tap sends one fixed line, inside
 -- the tap itself (Say needs a real button press, so nothing here is put off to a timer). It
 -- never touches the chat box or the A key. Refused in a fight and while the game blocks addon
 -- chat; a line can go once every 10 s and any two lines need 3 s between them. No events, no
@@ -1267,9 +1318,11 @@ function QM.On()
     return C28.RowOn("c28Quick")
 end
 
--- Where a line goes now: the instance group first, then raid, party, else Say
--- (the order of Forever's own radial, GamepadRadial.lua:1038-1054).
+-- Where a line goes now. With Talk in on: the instance group first, then raid, party, else Say
+-- (the order of Forever's own radial, GamepadRadial.lua:1038-1054). 0.29.0 (spec §4): with Talk
+-- in off, always Say.
 function QM.Channel()
+    if not Chat.PieceOn("talk") then return "SAY" end
     local inst = LE_PARTY_CATEGORY_INSTANCE
     if inst ~= nil and type(IsInGroup) == "function" and IsInGroup(inst) then
         return (type(IsInRaid) == "function" and IsInRaid(inst)) and "RAID" or "INSTANCE_CHAT"
@@ -1293,7 +1346,7 @@ function QM.Blocked()
 end
 
 function QM.Height(head)
-    return head + S.button + S.gap * 1.5
+    return head + S.button
 end
 
 function QM.Tapped(btn)
@@ -1367,8 +1420,10 @@ local function DoRefresh()
     UpdateFonts()
     for i = #navList, 1, -1 do navList[i] = nil end
 
-    local targets = GatherTargets()
-    local list = List()
+    -- 0.29.0: only the pieces that are on are asked about and drawn.
+    local talk, whisper, quickLines = Chat.PieceOn("talk"), Chat.PieceOn("whispers"), QM.On()
+    local targets = talk and GatherTargets() or {}
+    local list = whisper and List() or nil
     local shown = {}
     if list then
         for i = 1, #list do
@@ -1379,26 +1434,30 @@ local function DoRefresh()
     local marked = CountUnanswered(list)
     if PE.debugOn then
         PE:Debug("chat", "picker drawn: " .. #targets .. " targets, " .. #shown .. " whisper entries, " .. marked .. " marked"
-            .. ", quick messages " .. (QM.On() and ("to " .. QM.Channel()) or "off"))
+            .. ", quick messages " .. (quickLines and ("to " .. QM.Channel()) or "off"))
     end
 
     -- 0.24.0: measured without the arrows bar's room first; when the list scrolls and the
     -- bar will show (controller player), measured again with it, and that
     -- pass's answer is used. A touch player's window is measured once, as 0.23.0.
+    -- 0.29.0: each part drawn adds its height, and one gap before it unless it is the first.
     local gap, b, contentWidth, lineHeight, head, contentHeight, quick, chrome, maxHeight, scroll
     for pass = 1, 2 do
         gap, b = S.gap, S.border
         contentWidth = COLS * S.button * CHIP_WIDTH + (COLS - 1) * gap
         lineHeight = S.smallFontSize * 1.15
         head = lineHeight + gap * 0.4
-        contentHeight = head + GridHeight(#targets) + gap * 1.5 + head
-            + (#shown > 0 and GridHeight(#shown + 1) or lineHeight)
         quick = QuickState(Live.fight)
         Live.last = quick
-        if quick then contentHeight = contentHeight + QuickHeight(head) end
-        if QM.On() then contentHeight = contentHeight + QM.Height(head) end
-        if FlagLine.On() then contentHeight = contentHeight + FlagLine.Height() end
-        if FixLine.On() then contentHeight = contentHeight + FixLine.Height() end
+        local parts = {}
+        if FixLine.On() then parts[#parts + 1] = FixLine.Height() end
+        if talk then parts[#parts + 1] = head + GridHeight(#targets) end
+        if whisper then parts[#parts + 1] = head + (#shown > 0 and GridHeight(#shown + 1) or lineHeight) end
+        if quickLines then parts[#parts + 1] = QM.Height(head) end
+        if quick then parts[#parts + 1] = QuickHeight(head) end
+        if FlagLine.On() then parts[#parts + 1] = FlagLine.Height() end
+        contentHeight = 0
+        for i, h in ipairs(parts) do contentHeight = contentHeight + h + (i > 1 and gap * 1.5 or 0) end
 
         -- As tall as the content. Only if that is taller than the screen allows
         -- does the list scroll, with its bar beside the chips.
@@ -1423,60 +1482,80 @@ local function DoRefresh()
     area:SetPoint("TOPLEFT", panel.content, "TOPLEFT", 0, 0)
     area:Layout(contentWidth + barWidth, viewHeight, not scroll, S)
 
-    local y = 0
+    -- The top of the next part: the first starts at the top of the list, each later one a gap
+    -- under the one before.
+    local y, drawn = 0, false
+    local function PartTop()
+        local top = drawn and (y + gap * 1.5) or y
+        drawn = true
+        return top
+    end
+
     if FixLine.On() then
-        y = FixLine.Place(y)
+        y = FixLine.Place(PartTop())
     else
         FixLine.Away()
     end
-    PlaceText(talkText, "Talk in", y, contentWidth, COLOR_HEAD)
-    y = y + head
-    for i = 1, #targets do
-        local btn = TargetButton(i)
-        PlaceChip(btn, targets[i].label, i, y)
-        btn.peChatTarget, btn.peChatEntry = targets[i], nil
-    end
-    y = y + GridHeight(#targets) + gap * 1.5
-    local used = #targets
 
-    if QM.On() then
-        y = QM.Place(y, head, contentWidth) + gap * 1.5
-    else
-        QM.Away()
-    end
-
-    PlaceText(whispersText, "Whispers", y, contentWidth, COLOR_HEAD)
-    y = y + head
-
-    if #shown == 0 then
-        PlaceText(emptyText, "No whispers yet.", y, contentWidth, COLOR_DIM)
-        clearButton:Hide()
-        y = y + lineHeight
-    else
-        emptyText:Hide()
-        for i = 1, #shown do
-            local entry = shown[i]
-            local btn = TargetButton(used + i)
-            PlaceChip(btn, Escape(entry.name), i, y, entry.unanswered and "warn" or "normal")
-            btn.peChatTarget, btn.peChatEntry = nil, entry
-            if entry.unanswered then SetDot(btn, true) end
+    local used = 0
+    if talk then
+        y = PartTop()
+        PlaceText(talkText, "Talk in", y, contentWidth, COLOR_HEAD)
+        y = y + head
+        for i = 1, #targets do
+            local btn = TargetButton(i)
+            PlaceChip(btn, targets[i].label, i, y)
+            btn.peChatTarget, btn.peChatEntry = targets[i], nil
         end
-        -- Always the last chip, so it is always in the same place. Dimmed
-        -- (still tappable) while nothing is marked.
-        PlaceChip(clearButton, "Clear marks", #shown + 1, y, marked > 0 and "off" or "disabled")
-        y = y + GridHeight(#shown + 1)
-        used = used + #shown
+        y = y + GridHeight(#targets)
+        used = #targets
+    else
+        talkText:Hide()
+    end
+
+    if whisper then
+        y = PartTop()
+        PlaceText(whispersText, "Whispers", y, contentWidth, COLOR_HEAD)
+        y = y + head
+        if #shown == 0 then
+            PlaceText(emptyText, "No whispers yet.", y, contentWidth, COLOR_DIM)
+            clearButton:Hide()
+            y = y + lineHeight
+        else
+            emptyText:Hide()
+            for i = 1, #shown do
+                local entry = shown[i]
+                local btn = TargetButton(used + i)
+                PlaceChip(btn, Escape(entry.name), i, y, entry.unanswered and "warn" or "normal")
+                btn.peChatTarget, btn.peChatEntry = nil, entry
+                if entry.unanswered then SetDot(btn, true) end
+            end
+            -- Always the last chip, so it is always in the same place. Dimmed
+            -- (still tappable) while nothing is marked.
+            PlaceChip(clearButton, "Clear marks", #shown + 1, y, marked > 0 and "off" or "disabled")
+            y = y + GridHeight(#shown + 1)
+            used = used + #shown
+        end
+    else
+        whispersText:Hide()
+        emptyText:Hide()
+        clearButton:Hide()
     end
 
     for i = used + 1, #targetButtons do targetButtons[i]:Hide() end
 
+    if quickLines then
+        y = QM.Place(PartTop(), head, contentWidth)
+    else
+        QM.Away()
+    end
     if quick then
-        y = PlaceQuick(quick, y + gap * 1.5, head, contentWidth)
+        y = PlaceQuick(quick, PartTop(), head, contentWidth)
     else
         QuickHide()
     end
     if FlagLine.On() then
-        y = FlagLine.Place(y + gap * 1.5)
+        y = FlagLine.Place(PartTop())
     else
         FlagLine.Away()
     end
@@ -1583,10 +1662,11 @@ local function TargetClicked(btn)
             if notice then mod:Safe(PromptShow, name, "In a fight", "A will open chat when it ends") end
             if PE.debugOn then PE:Debug("chat", "in a fight, A waits") end
             PE:RunOutOfCombat("chat:lendA", function()
-                -- The Chat picker switched Off in the fight: nothing is lent (final review finding 11).
-                if not mod:IsEnabled() then
-                    PromptHide("fight over, Chat picker off")
-                    if PE.debugOn then PE:Debug("chat", "fight over, the Chat picker is off, A not lent") end
+                -- Every piece that opens chat switched Off in the fight: nothing is lent (final review
+                -- finding 11).
+                if not (mod:IsEnabled() and OpensChat()) then
+                    PromptHide("fight over, no chat piece on")
+                    if PE.debugOn then PE:Debug("chat", "fight over, no chat piece is on, A not lent") end
                     return
                 end
                 -- The Gamepad UI asked again: it may have gone off in the fight.
@@ -1672,10 +1752,10 @@ end
 --   game's own Mount list redraws on it (Blizzard_Collections/Classic/
 --   Blizzard_MountCollection.lua:22 and :222). It also covers going indoors
 --   and outdoors, which is when a mount stops or starts being usable.
--- PLAYER_REGEN_DISABLED is already listened to for the whole session by the
--- "press A to type" prompt (OnEnable below); its handler calls LiveRedraw too,
--- which does nothing unless Live.registered. It arrives before the game's
--- combat lock is on, so that call says "in a fight" itself.
+-- PLAYER_REGEN_DISABLED is listened to while a piece that opens chat is on (the
+-- "press A to type" prompt) or while the live square is (FightSync below); its
+-- handler calls LiveRedraw too, which does nothing unless Live.registered. It
+-- arrives before the game's combat lock is on, so that call says "in a fight" itself.
 ---------------------------------------------------------------------------
 
 local LIVE_EVENTS = { "PLAYER_REGEN_ENABLED", "PLAYER_MOUNT_DISPLAY_CHANGED", "MOUNT_JOURNAL_USABILITY_CHANGED" }
@@ -1700,11 +1780,26 @@ local function LiveRedraw(fight)
 end
 
 local function LiveWanted()
-    return built and panel:IsShown() and QuickOn()
+    return running and built and panel:IsShown() and QuickOn()
+end
+
+-- A fight starts: the A button is given back and the live square says "in a fight".
+local function OnFightStart()
+    TypeKeyDisarm("fight started")
+    LiveRedraw(true)
+end
+
+-- 0.29.0: PLAYER_REGEN_DISABLED only while a piece that opens chat is on, or the live square is.
+local function FightSync()
+    if running and (OpensChat() or Live.registered) then
+        mod:RegisterEvent("PLAYER_REGEN_DISABLED", OnFightStart)
+    else
+        mod:UnregisterEvent("PLAYER_REGEN_DISABLED")
+    end
 end
 
 -- Registers or drops the events to match: called when the window opens or
--- closes, and when the Quick slots row changes.
+-- closes, and when the pieces change.
 local function LiveSync()
     local want = LiveWanted() and true or false
     if want == Live.registered then return end
@@ -1715,6 +1810,7 @@ local function LiveSync()
     else
         for _, event in ipairs(LIVE_EVENTS) do mod:UnregisterEvent(event) end
     end
+    FightSync()
 end
 
 local function Build()
@@ -1790,7 +1886,7 @@ local function OpenPanel()
     Refresh()
 end
 
--- What a tap on the round button does while this feature is on.
+-- What a tap on the round button does while a piece is on.
 local function TogglePanel()
     if built and panel:IsShown() then
         if PE.debugOn then PE:Debug("chat", "picker closed by the round button") end
@@ -1811,8 +1907,8 @@ end
 -- The settings row is a number control: -, the size the game is using, +.
 -- The steps are the game's own list, read when the row is drawn or tapped,
 -- then two larger sizes. Nothing is saved here: the game keeps the size, and
--- nothing is changed until one of the two buttons is tapped. The row is
--- drawn whether Chat picker is on or off.
+-- nothing is changed until one of the two buttons is tapped. The row is on the
+-- Chat card (module chatLook), which has no switch.
 ---------------------------------------------------------------------------
 
 -- Our copy of the game's list (CHAT_FONT_HEIGHTS, FloatingChatFrame.lua:33),
@@ -1990,33 +2086,106 @@ local function TextSizeStepper()
 end
 
 ---------------------------------------------------------------------------
--- The two "Quick slots" rows.
--- "Quick slots" Off / On is saved as opts.quickSlots (1 for On; nothing is
--- saved until the row is tapped, and nothing saved means Off). It is drawn
--- with Chat picker off too, where it says what it needs: the square lives in
--- the Chat picker's window, so with Chat picker off there is no window to
--- hold it and nothing is built. "Mount" steps through the mounts this
--- character owns (QuickSlots.lua keeps the choice in the character's own
--- saved file).
+-- The Quick Menu's pieces at work (0.29.0, spec §4).
 ---------------------------------------------------------------------------
+
+-- With the Quick Menu running: each piece's events, the badge, the fight rails and the stuck
+-- check, to match the pieces that are on. on: true from OnEnable (where IsEnabled is still false).
+local function SyncPieces(on)
+    if not running then return end
+    if Chat.PieceOn("whispers") then
+        CleanList()
+        mod:RegisterEvent("CHAT_MSG_WHISPER", OnWhisper)
+        mod:RegisterEvent("CHAT_MSG_WHISPER_INFORM", OnWhisper)
+    else
+        mod:UnregisterEvent("CHAT_MSG_WHISPER")
+        mod:UnregisterEvent("CHAT_MSG_WHISPER_INFORM")
+    end
+    UpdateBadge()
+    FightSync()
+    C28.Sync(on)
+    if not OpensChat() then
+        -- Our own frame: fine in a fight. The A button is given back out of a fight only.
+        PromptHide("no chat piece on")
+        if typeKeyArmed then
+            PE:RunOutOfCombat("chat:typekey", function() TypeKeyDisarm("no chat piece on") end)
+        end
+    end
+    LiveSync()
+end
+
+-- After a piece's switch was saved: the core's saved switch follows the pieces (the module is
+-- on exactly while one is), then the parts and an open window follow. Waits for a fight to end;
+-- the saved value is kept at once.
+local function PiecesChanged()
+    PE:RunOutOfCombat("chat:pieces", function()
+        local want = Chat.AnyPieceOn()
+        if want ~= PE:IsModuleSavedOn("chat") or want ~= mod:IsEnabled() then
+            PE:SetModuleEnabled("chat", want) -- OnEnable / OnDisable do the rest
+        else
+            SyncPieces()
+        end
+        Refresh()
+        PE:RefreshSettings()
+    end)
+end
+
+-- The one way a piece is switched: the settings rows and the setup guide.
+function Chat.SetPiece(name, on)
+    local key = PIECE_KEYS[name]
+    if not (key and mod and type(mod.opts) == "table") then return end
+    mod.opts[key] = on and 1 or 0
+    if PE.debugOn then PE:Debug("chat", "quick menu: " .. name .. " " .. (on and "on" or "off")) end
+    PiecesChanged()
+end
 
 local OFF_ON = { { value = 0, label = "Off" }, { value = 1, label = "On" } }
 
-local function QuickGet(self)
-    return (type(self.opts) == "table" and self.opts.quickSlots == 1) and 1 or 0
+-- A piece's row: Off / On.
+local function PieceRow(name, label, help, extra)
+    local row = {
+        label = label, help = help, choices = OFF_ON, always = true, guide = false,
+        get = function() return Chat.PieceOn(name) and 1 or 0 end,
+        set = function(_, value) Chat.SetPiece(name, value == 1) end,
+    }
+    for k, v in pairs(extra or {}) do row[k] = v end
+    return row
 end
 
-local function QuickSet(self, value)
-    self.opts.quickSlots = (value == 1) and 1 or 0
-    if PE.debugOn then PE:Debug("chat", "quick slots: " .. (value == 1 and "on" or "off")) end
-    LiveSync()
-    Refresh()
+-- 0.29.0 carry-over, once (opts.qmCarried): the Chat picker's switch (PE.db.enabled.chat)
+-- becomes Talk in and Whispers; Quick messages and Mount square keep their saved state, so the
+-- window looks as it did. With the Chat picker off nothing of its window could be seen: every
+-- piece starts Off, a saved On for Quick messages or Mount square is cleared (else the PE button
+-- would start opening a window where it opened the settings), and a leftover chat background
+-- (live only with the picker on) is set Off. A new player (nothing saved) gets every piece Off
+-- the same way. Run at load by both modules' OnLoad, whichever comes first, before any feature
+-- starts.
+local function CarryOver()
+    local opts, db = mod and mod.opts, PE.db
+    if type(opts) ~= "table" or type(db) ~= "table" or type(db.enabled) ~= "table" then return end
+    if opts.qmCarried == 1 then return end
+    opts.qmCarried = 1
+    opts.c28Stuck = nil -- its row is gone: the check runs with every piece that opens chat
+    local picker = db.enabled.chat == true
+    if picker then
+        opts.qmTalk, opts.qmWhispers = 1, 1
+    else
+        opts.c28Quick, opts.quickSlots, opts.chatDark = nil, nil, nil
+    end
+    if PE.debugOn then PE:Debug("chat", "quick menu: carried over, the Chat picker was " .. (picker and "on" or "off")) end
 end
 
-local function QuickValue(self)
-    if not self:IsEnabled() then return "Needs Chat picker" end
-    return nil
+-- The login line: which pieces are on.
+local function PiecesLine()
+    local out = {}
+    for i, name in ipairs(PIECE_ORDER) do out[i] = name .. "=" .. (Chat.PieceOn(name) and 1 or 0) end
+    return "quick menu: pieces " .. table.concat(out, " ")
 end
+
+---------------------------------------------------------------------------
+-- The Mount row. "Mount" steps through the mounts this character owns
+-- (QuickSlots.lua keeps the choice in the character's own saved file).
+---------------------------------------------------------------------------
 
 -- The text after "Mount": nothing, the control shows the choice.
 local function MountValue()
@@ -2032,8 +2201,8 @@ end
 local function MountStepper()
     local QS = PE.QuickSlots
     if not QS then return nil end
-    -- With Quick slots Off the journal is not read: the row only says how to start.
-    if QuickGet(mod) ~= 1 then return { text = "Turn Quick slots on", downDim = true, upDim = true } end
+    -- With Mount square Off the journal is not read: the row only says how to start.
+    if not Chat.PieceOn("mount") then return { text = "Turn Mount square on", downDim = true, upDim = true } end
     local label, note = QS:MountLabel()
     if note == nil then return { text = label, downDim = true, upDim = true } end
     return {
@@ -2056,6 +2225,9 @@ end
 -- opts.chatDark: nil is Off, else the percent (account-wide). PE.charDB.chatDarkWas: the value
 -- each of this character's windows had before the first switch-on, written back when it goes
 -- Off (the game keeps chat windows per character). Out of a fight only. Nothing ticks.
+-- 0.29.0 (spec §1, §4): the row is on the Chat card (module chatLook) and works whatever the
+-- Quick Menu's pieces are; its saved value stays in the Quick Menu's options (opts.chatDark in
+-- PE.db.options.chat), and its login path is the Chat card's OnLoad.
 local Dark = { MIN = 0, MAX = 100, STEP = 5, RELOAD = "Reload to show the new chat background." }
 
 local function Percent(alpha)
@@ -2094,9 +2266,8 @@ function Dark.Was(make)
     return type(was) == "table" and was or nil
 end
 
--- Dark.live: the Chat picker is on (set first thing in OnEnable, where mod:IsEnabled() is still
--- false, and cleared in OnDisable).
--- Whether the row is On: the Chat picker on and a percent saved. Read by the Screen layout.
+-- Dark.live: the Chat card's login path ran (its OnLoad, before the features start).
+-- Whether the row is On: a percent saved. Read by the Screen layout.
 function Dark.On()
     return Dark.live == true and mod ~= nil and type(mod.opts) == "table" and type(mod.opts.chatDark) == "number"
 end
@@ -2123,11 +2294,11 @@ function Dark.AskReload()
     for _, w in ipairs(Dark.Windows()) do
         local at = loaded[w.id]
         if type(at) ~= "number" or abs(at - w.alpha) > 0.001 then
-            mod:RequestReload(Dark.RELOAD)
+            look:RequestReload(Dark.RELOAD)
             return
         end
     end
-    mod:CancelReload()
+    look:CancelReload()
 end
 
 -- Puts the saved values to the percent, or back to what they were when it is Off. Waits for
@@ -2211,21 +2382,14 @@ local function DarkStepper(self)
     }
 end
 
--- 0.28.0 (spec §1): the chat rows on this card, Off / On, Off until tried on the device. Each is
--- saved as opts[key] = 1 for On (nothing saved means Off). They show while the Chat picker is
--- on. More rows of the round are added to this list (each one row of the card).
-local C28_ROWS = {
-    { key = "c28Trace", label = "Chat trace", help = "Each chat box step in the Debug log." },
-    { key = "c28Fight", label = "Chat fight notice", help = "A pick in a fight: a notice, and A when it ends." },
-    { key = "c28Stuck", label = "Chat stuck check", help = "Spots a stuck chat and offers Fix chat (reload)." },
-    { key = "c28AOnly", label = "Chat: A only", help = "Test: A opens chat, X picks the channel." },
-    { key = "c28Quick", label = "Quick messages", help = "Three one-tap lines in the Chat picker's window." },
-}
-
+-- 0.28.0 (spec §1): the chat test rows, Off / On. Each is saved as opts[key] = 1 for On (nothing
+-- saved means Off). 0.29.0 (spec §5): the fight notice is a row of the Quick Menu card (still
+-- experimental); Chat trace and Chat: A only are on the Help tab's "Report a problem" card
+-- (Chat.HelpRows, drawn by Settings.lua); the stuck check has no row any more.
 local function C28Row(row)
     return {
         c28 = row.key, label = row.label, help = row.help, choices = OFF_ON,
-        experimental = true, guide = false,
+        experimental = row.experimental ~= false, guide = false,
         get = function(self) return (type(self.opts) == "table" and self.opts[row.key] == 1) and 1 or 0 end,
         set = function(self, value)
             self.opts[row.key] = (value == 1) and 1 or 0
@@ -2236,87 +2400,139 @@ local function C28Row(row)
     }
 end
 
+-- Drawn on the Help tab with the Quick Menu module (its options hold the values).
+Chat.HelpRows = {
+    C28Row({ key = "c28Trace", label = "Chat trace", help = "Each chat box step in the Debug log.", experimental = false }),
+    C28Row({ key = "c28AOnly", label = "Chat: A only", experimental = false,
+        help = "Only the A button opens typing after you pick a channel. For finding chat problems." }),
+}
+
 ---------------------------------------------------------------------------
--- The module
+-- The modules
 ---------------------------------------------------------------------------
 
 mod = PE:RegisterModule({
     key = "chat",
-    label = "Chat picker",
-    desc = "Tap the PE button to pick who to talk to.",
+    label = "Quick Menu",
+    desc = "Tap the PE button. Only the pieces you switch on appear.",
     order = 60,
+    -- 0.29.0: no master switch: the module is on exactly while a piece is (Settings.lua draws no
+    -- switch on its card). The setup guide keeps one: guideSwitch below.
+    noSwitch = true,
     defaults = { scale = SCALE_DEFAULT },
 
+    -- The four pieces in window order, then the rows that matter while the window can open. The
+    -- pieces show with every piece off; the rest only while the Quick Menu is on.
     options = {
-        { label = "Chat text size", value = TextSizeValue, stepper = TextSizeStepper, always = true,
-          help = "All chat windows, even with Chat picker off." },
-        { key = "scale", label = "Chat picker size",
-          number = { min = SCALE_MIN, max = SCALE_MAX, step = 10, default = SCALE_DEFAULT, suffix = "%", unit = "of normal" } },
-        -- guide = false: the setup guide leaves these two out (its Chat screen is full, and
-        -- this part is new and untried); they are in the settings only.
-        { label = "Quick slots", value = QuickValue, choices = OFF_ON, get = QuickGet, set = QuickSet, always = true,
-          guide = false, help = "A mount square in the Chat picker's window." },
+        PieceRow("talk", "Talk in", "The places you can talk in now."),
+        PieceRow("whispers", "Whispers", "Who whispered you lately."),
+        PieceRow("quick", "Quick messages", "Hello, Bye and Handheld, one tap each."),
+        PieceRow("mount", "Mount square", "A square that gets you on your mount.", { experimental = true }),
         { label = "Mount", value = MountValue, stepper = MountStepper, guide = false,
           help = "The mount the square uses." },
+        { key = "scale", label = "Window size",
+          number = { min = SCALE_MIN, max = SCALE_MAX, step = 10, default = SCALE_DEFAULT, suffix = "%", unit = "of normal" } },
+        C28Row({ key = "c28Fight", label = "Chat fight notice", help = "A pick in a fight: a notice, and A when it ends." }),
     },
+
+    -- The setup guide's switch on this card (Setup.lua): Yes is Talk in, Whispers and Quick
+    -- messages; No is every piece off. Mount square is in the settings only.
+    guideSwitch = function(self, on)
+        if type(self.opts) ~= "table" then return end
+        for _, name in ipairs(PIECE_ORDER) do
+            if on then
+                if name ~= "mount" then self.opts[PIECE_KEYS[name]] = 1 end
+            else
+                self.opts[PIECE_KEYS[name]] = 0
+            end
+        end
+        if PE.debugOn then PE:Debug("chat", "quick menu: setup guide " .. (on and "yes" or "no")) end
+        PiecesChanged()
+    end,
 
     -- Before 0.15.0 the whisper list was in the account-wide file
     -- (opts.whispers). It is dropped there, on or off, so names leave that
     -- file; each character starts with an empty list once.
+    -- 0.29.0: the carry-over, then the core's saved switch is made to match the pieces (a saved
+    -- table from another version, or a reload in a fight, may differ), before any feature starts.
     OnLoad = function(self)
         if type(self.opts) == "table" then self.opts.whispers = nil end
+        CarryOver()
+        local enabled = PE.db and PE.db.enabled
+        local any = Chat.AnyPieceOn()
+        if type(enabled) == "table" and (enabled.chat == true) ~= any then enabled.chat = any end
+        if PE.debugOn then PE:Debug("chat", PiecesLine()) end
     end,
 
     OnEnable = function(self)
-        CleanList()
-        self:RegisterEvent("CHAT_MSG_WHISPER", OnWhisper)
-        self:RegisterEvent("CHAT_MSG_WHISPER_INFORM", OnWhisper)
-        self:RegisterEvent("PLAYER_REGEN_DISABLED", function()
-            TypeKeyDisarm("fight started")
-            LiveRedraw(true)
-        end)
-        C28.Sync(true)
-        Dark.live = true
-        Dark.Sync()
-        Dark.TellLayout()
+        running = true
+        -- Switched on as a whole (the core's switch, not a piece): the Chat picker's two pieces.
+        if not Chat.AnyPieceOn() then
+            self.opts.qmTalk, self.opts.qmWhispers = 1, 1
+            if PE.debugOn then PE:Debug("chat", "quick menu: switched on with no piece, Talk in and Whispers on") end
+        end
+        SyncPieces(true)
         hubClick = hubClick or self:Wrap(TogglePanel)
         local hub = PE.Hub
         if hub and hub.SetClickHandler then hub:SetClickHandler(hubClick) end
-        UpdateBadge()
         HookSettings()
     end,
 
     -- Also runs after a half-finished OnEnable.
     OnDisable = function(self)
+        running = false
         local hub = PE.Hub
         if hub then
             if hub.SetClickHandler then hub:SetClickHandler(nil) end
             if hub.SetBadge then hub:SetBadge(nil) end
         end
         if built and panel then panel:Hide() end
-        -- Final review finding 11: the fight notice goes with the picker (our own frame, fine in a fight).
+        Live.registered = false -- the core drops every event of the module after this
+        -- Final review finding 11: the fight notice goes with the window (our own frame, fine in a fight).
         PromptHide("switched off")
         C28.Sync(false)
-        Dark.live = false
-        Dark.Sync(true)
-        Dark.TellLayout()
         if typeKeyArmed then
             PE:RunOutOfCombat("chat:typekey", function() TypeKeyDisarm("switched off") end)
+        end
+        -- Switched off as a whole (the core's switch, not the last piece): every piece goes with
+        -- it, so the saved switch and the pieces agree at the next login. A step aside or a failed
+        -- start keeps the saved switch On and the pieces as they are.
+        local enabled = PE.db and PE.db.enabled
+        if type(enabled) == "table" and enabled.chat ~= true and type(self.opts) == "table" then
+            for _, name in ipairs(PIECE_ORDER) do self.opts[PIECE_KEYS[name]] = 0 end
         end
     end,
 })
 
-for _, row in ipairs(C28_ROWS) do mod.options[#mod.options + 1] = C28Row(row) end
-mod.options[#mod.options + 1] = {
-    c28 = "chatDark", label = "Chat background", stepper = DarkStepper, experimental = true, guide = false,
-    help = "How dark the chat windows' background is, after a reload. Off puts yours back.",
-}
+-- 0.29.0 (spec §1, §4): the Chat card. What concerns the game's own chat windows, whatever the
+-- Quick Menu's pieces are. No switch: the module is never switched on; its rows are drawn as
+-- `always` rows, and its login path is OnLoad (the carry-over first, so a background the Chat
+-- picker kept from showing is Off before it is written).
+look = PE:RegisterModule({
+    key = "chatLook",
+    label = "Chat",
+    desc = "The game's own chat windows.",
+    order = 59,
+    noSwitch = true,
+    options = {
+        { label = "Chat text size", value = TextSizeValue, stepper = TextSizeStepper, always = true,
+          help = "All chat windows." },
+        { c28 = "chatDark", label = "Chat background", stepper = DarkStepper, experimental = true, guide = false,
+          always = true, help = "How dark the chat windows' background is, after a reload. Off puts yours back." },
+    },
+    OnLoad = function()
+        CarryOver()
+        Dark.live = true
+        Dark.Sync()
+        Dark.TellLayout()
+    end,
+})
 
 -- "Move on screen": the prompt's backdrop can be nudged from its usual spot.
 if PE.Move and PE.Move.Register then
     PE.Move:Register({
         key = PROMPT_KEY, label = "\"Press A to type\"", order = 20,
-        available = function() return mod ~= nil and mod:IsEnabled() end,
+        available = function() return running and OpensChat() end,
         apply = function() PromptLayout() end,      -- does nothing until the prompt is built
         outline = function(box)
             -- Works before the prompt was ever shown: it is built hidden and, while

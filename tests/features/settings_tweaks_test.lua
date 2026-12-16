@@ -62,7 +62,7 @@ test("tabs in order: Combat sits after Screen layout and before Game fixes", fun
     local c, PE = T.new({})
     local labels = {}
     for i, t in ipairs(PE.SETTINGS_TABS) do labels[i] = t.label end
-    eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Screen layout", "Combat", "Game fixes", "General", "Help" })
+    eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "General", "Help" })
     eq(tabById(PE, "combat").features, {})
     eq(tabById(PE, "combat").tweaks, { "spotTarget", "fadePlates", "noFightTips" })
     eq(tabById(PE, "quests").tweaks, { "questMarks", "xpPreview" })
@@ -215,6 +215,120 @@ test("test_combat_tab_lists_each_row_once", function()
         check(not seen[key], key .. " is listed twice")
         seen[key] = true
     end
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4, §5): the Quick Menu tab after Chat, the
+-- Chat tab keeps the game's chat, the chat test rows on the Help tab.
+---------------------------------------------------------------------------
+
+-- The tab buttons of the settings window, by id.
+local function tabButtons(c)
+    local out = {}
+    walkAll(c, settingsPanel(c), function(w) if w.peTabId then out[w.peTabId] = w end end)
+    return out
+end
+
+test("test_ten_tabs_fit_at_720p", function()
+    local c0, PE0 = T.new({})
+    local labels = {}
+    for i, t in ipairs(PE0.SETTINGS_TABS) do labels[i] = t.label end
+    eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "General", "Help" })
+    eq(tabById(PE0, "chat").features, { "chatLook" })
+    eq(tabById(PE0, "quickmenu").features, { "chat" })
+    c0:assertClean()
+    -- The stand-in's screen is 1280 by 720. At every button size each tab lies inside the window's
+    -- content, and stays tall enough for its label with room round it.
+    for _, size in ipairs({ "small", "medium", "large" }) do
+        local c, PE = T.new({})
+        PE:SetUISetting("size", size)
+        PE:OpenSettings()
+        c:advance(0.2)
+        local M = PE.UI:Metrics()
+        local _, _, contentTop, contentBottom = c._rect(settingsPanel(c).content)
+        local buttons = tabButtons(c)
+        for _, t in ipairs(PE.SETTINGS_TABS) do
+            local b = buttons[t.id]
+            check(b and b:IsVisible(), size .. ": no tab " .. t.id)
+            local _, _, top, bottom = c._rect(b)
+            check(top <= contentTop + 0.01 and bottom >= contentBottom - 0.01, size .. ": tab " .. t.id .. " is outside the window")
+            check(top - bottom >= M.fontSize * 1.5, size .. ": tab " .. t.id .. " is " .. (top - bottom) .. " high, too low for its label")
+        end
+        c:assertClean(size)
+    end
+end)
+
+test("test_chat_tab_rows", function()
+    local c, PE = T.new({})
+    PE:OpenSettings("chat")
+    c:advance(0.2)
+    check(hasText(c, "Chat text size"), "no Chat text size on the Chat tab")
+    check(hasText(c, "Chat background"), "no Chat background on the Chat tab")
+    eq(#shownSwitches(c), 0, "the Chat tab has a switch")
+    for _, label in ipairs({ "Talk in", "Whispers", "Quick messages", "Mount square", "Window size", "Chat trace", "Chat: A only" }) do
+        check(not hasText(c, label), "the Chat tab shows " .. label)
+    end
+    PE:OpenSettings("quickmenu")
+    c:advance(0.2)
+    check(hasText(c, "Quick Menu"), "no Quick Menu card")
+    check(hasText(c, "Tap the PE button. Only the pieces you switch on appear."), "no Quick Menu description")
+    eq(#shownSwitches(c), 0, "the Quick Menu card has a master switch")
+    -- With every piece off: the four pieces only.
+    check(hasText(c, "Talk in") and hasText(c, "Mount square"), "a piece's row is missing with every piece off")
+    check(not hasText(c, "Window size"), "Window size shows with every piece off")
+    -- A piece on: the rows for the window too, in order.
+    PE.Chat.SetPiece("talk", true)
+    c:advance(0.2)
+    PE:OpenSettings("quickmenu")
+    c:advance(0.2)
+    local order = {}
+    for i, t in ipairs(shownTexts(c)) do order[t] = order[t] or i end
+    local last = 0
+    for _, label in ipairs({ "Talk in", "Whispers", "Quick messages", "Mount square", "Mount", "Window size" }) do
+        local at
+        for t, i in pairs(order) do if t == label or t:sub(1, #label + 1) == label .. ":" then at = (at and math.min(at, i)) or i end end
+        check(at, "the Quick Menu tab has no row " .. label)
+        check(at > last, label .. " is out of order")
+        last = at
+    end
+    check(not hasText(c, "Chat text size") and not hasText(c, "Chat background"), "the game's chat rows are on the Quick Menu tab")
+    check(not hasText(c, "Chat stuck check"), "the stuck check still has a row")
+    c:assertClean()
+end)
+
+test("test_help_has_trace_and_a_only", function()
+    local c, PE = T.new({})
+    PE:OpenSettings("help")
+    c:advance(0.2)
+    check(hasText(c, "Report a problem"), "no Report a problem card")
+    check(hasText(c, "Chat trace"), "no Chat trace row on the Help tab")
+    check(hasText(c, "Chat: A only"), "no Chat: A only row on the Help tab")
+    check(hasText(c, "Only the A button opens typing after you pick a channel. For finding chat problems."),
+        "the A only row's help line is wrong")
+    check(not hasText(c, "Test:"), "a help line still starts with Test:")
+    -- On saves the row, from the Help tab, with no Quick Menu piece on.
+    -- The On button on the Chat trace row: the one nearest the row's name, top to top.
+    local label
+    walkAll(c, settingsPanel(c), function(w)
+        for _, r in ipairs(c._state(w).regions) do
+            local st = c._state(r)
+            if st.type == "FontString" and st.text == "Chat trace" and r:IsVisible() then label = r end
+        end
+    end)
+    local _, _, labelTop = c._rect(label)
+    local found, best
+    walkAll(c, settingsPanel(c), function(w)
+        if w.GetLabel and w:IsVisible() and w:GetLabel() == "On" then
+            local _, _, top = c._rect(w)
+            local d = math.abs(top - labelTop)
+            if not best or d < best then found, best = w, d end
+        end
+    end)
+    check(found, "no On button on the Help tab")
+    c:click(found)
+    c:advance(0.2)
+    eq(PE.db.options.chat.c28Trace, 1, "the first On is not Chat trace")
     c:assertClean()
 end)
 
