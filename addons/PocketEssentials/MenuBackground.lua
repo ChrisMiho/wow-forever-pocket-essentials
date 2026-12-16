@@ -275,20 +275,26 @@ local function AnchorText(menu)
     if not ok or not Plain(n) then return "unread" end
     local parts = {}
     for i = 1, math.min(n, MAX_ANCHORS) do
-        local ok2, point, _, _, x, y = pcall(menu.GetPoint, menu, i)
+        local ok2, point, rel, _, x, y = pcall(menu.GetPoint, menu, i)
         if not ok2 then return n .. ": unread" end
-        parts[#parts + 1] = PE.Plain(point) .. " " .. Whole(x) .. "," .. Whole(y)
+        local name = ""
+        if type(rel) == "table" and type(rel.GetName) == "function" then
+            local ok3, v = pcall(rel.GetName, rel)
+            if ok3 and type(v) == "string" then name = " of " .. v end
+        end
+        parts[#parts + 1] = PE.Plain(point) .. name .. " " .. Whole(x) .. "," .. Whole(y)
     end
     return n .. ": " .. table.concat(parts, "; ")
 end
 
--- Whether the menu has a background of its own, for the log. The style the game sets draws it as
--- the first texture attached to the menu (Compositor.lua attachments); read as plain fields.
+-- Whether the menu has a first attached texture and whether it is shown, for the log. The style the
+-- game sets may draw its background as that texture (Compositor.lua attachments); not confirmed, so
+-- the line says only what it reads.
 local function OwnBackgroundText(menu)
     local list = rawget(menu, "attachments")
-    if type(list) ~= "table" then return "own background unknown" end
+    if type(list) ~= "table" then return "first attachment unknown" end
     local first = list[1]
-    return "own background " .. YesNo(first ~= nil) .. ", shown " .. YesNo(ShownFrame(first))
+    return "first attachment " .. YesNo(first ~= nil) .. ", shown " .. YesNo(ShownFrame(first))
 end
 
 -- One look on the next frame: the game positions the menu after it shows it.
@@ -300,11 +306,17 @@ local function Remeasure(menu, panel, first)
         Say("re-measured: " .. text)
     end
     if PE.debugOn and shownCount <= MAX_LINES then
-        local _, _, mw, mh = RectOf(menu)
-        if mw and (mw <= 0 or mh <= 0) then
-            Say("collapsed " .. Whole(mw) .. " x " .. Whole(mh))
-        elseif mw then
-            Say("healthy")
+        local ml, mb, mw, mh = RectOf(menu)
+        if not ml then
+            Say("menu size unread")
+        else
+            -- Healthy: the menu's own rectangle holds the items, give or take 1 unit.
+            local il, ib, iw, ih = ItemsRect(menu)
+            local holds = mw > 0 and mh > 0
+            if holds and il then
+                holds = il >= ml - 1 and ib >= mb - 1 and il + iw <= ml + mw + 1 and ib + ih <= mb + mh + 1
+            end
+            if holds then Say("healthy") else Say("collapsed " .. Whole(mw) .. " x " .. Whole(mh)) end
         end
         Say("anchors " .. AnchorText(menu))
         Say(OwnBackgroundText(menu))

@@ -167,6 +167,7 @@ GetLeft	addons/PocketEssentials/Setup.lua	engine	widget method on UIParent and o
 GetLeft	addons/PocketEssentials/SlimBars.lua	engine	widget method on the game's four unit frames (no Lua GetLeft on them); read only, out of a fight
 GetManager	addons/PocketEssentials/MenuBackground.lua	clean	Blizzard_Menu/Menu.lua:2712 returns the file-local menuManagerProxy; no write
 GetMapID	addons/PocketEssentials/QuestIcons.lua	clean	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:77 returns self.mapID or MapUtil.GetDisplayableMapForPlayer() (MapUtil.lua:75, C_Map reads only); no write
+GetName	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the frame a menu is anchored to (a plain Frame or UIParent; BaseAPIMixin.lua:15 is the API documentation's own); read only, in pcall, for the debug log
 GetName	probe/PocketProbe/Core.lua	engine	Frame widget method on whichever window the controller code reports as focused; the one frame mixin in the source with a Lua GetName (CommunitiesSettingsDialogMixin, Blizzard_Communities/CommunitiesSettings.lua:147) only returns self.NameEdit:GetText()
 GetName	probe/PocketProbe/Trials.lua	engine	Frame widget method, called by name through Ask on the target frame's aura container and its parents (none has a Lua GetName); read only
 GetNumPoints	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags and the bag's item buttons and bag pictures (read only)
