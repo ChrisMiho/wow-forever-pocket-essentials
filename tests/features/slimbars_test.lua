@@ -1780,4 +1780,144 @@ test("tint 0.28: C_CurveUtil missing: no curve, no texture, one log line, no err
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.0 (spec §8, row classColour): a friendly player's health fill in the class colour
+---------------------------------------------------------------------------
+
+local MAGE = { 0.25, 0.78, 0.92, 1 }
+
+local function classClient(on, extra)
+    local o = { saved = { options = { ctrlLayout = { classColour = on == false and 0 or 1,
+            lowTint = extra and extra.lowTint or 0, b25Party = 0 } } },
+        setup = function(c)
+            c.world.class = "MAGE"
+            if extra and extra.setup then extra.setup(c) end
+        end }
+    return started(o)
+end
+
+local function friendlyMage()
+    return kobold({ name = "Ann", attackable = false, player = true, class = "MAGE", health = 90, healthMax = 100 })
+end
+
+local function fill(c, Slim, key) return st(c, bar(Slim, key).health).barColor end
+
+test("class colours 0.30: a friendly player's target and your own bar are in the class colour", function()
+    local c, PE, Slim = classClient()
+    eq(fill(c, Slim, "player"), MAGE, "your own bar")
+    setTarget(c, friendlyMage())
+    eq(fill(c, Slim, "target"), MAGE, "a friendly mage")
+    setTarget(c, kobold({ name = "Rex", attackable = false, player = true, class = "WARRIOR" }))
+    eq(fill(c, Slim, "target"), { 0.78, 0.61, 0.43, 1 }, "a friendly warrior")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: an NPC, a pet and an enemy player keep today's colours", function()
+    local c, PE, Slim = classClient()
+    setTarget(c, kobold({ name = "Guard", attackable = false, class = "MAGE" }))
+    eq(fill(c, Slim, "target"), GREEN, "a friendly NPC")
+    setTarget(c, kobold({ name = "Raider", attackable = true, player = true, class = "MAGE" }))
+    eq(fill(c, Slim, "target"), RED, "an enemy player")
+    c.world.units.pet = { name = "Rex", level = 5, health = 10, healthMax = 10, power = 0, powerMax = 0, class = "MAGE" }
+    c:fire("UNIT_PET", "player")
+    eq(fill(c, Slim, "pet"), GREEN, "a pet")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: a hidden class or hidden player answer keeps today's colour and no hidden key is looked up", function()
+    local c, PE, Slim = classClient()
+    c.world.unitAnswerHidden.UnitClassBase = true
+    setTarget(c, friendlyMage())
+    eq(fill(c, Slim, "target"), GREEN, "hidden class")
+    c.world.unitAnswerHidden.UnitClassBase = nil
+    c.world.unitAnswerHidden.UnitIsPlayer = true
+    setTarget(c, friendlyMage())
+    eq(fill(c, Slim, "target"), GREEN, "hidden player answer")
+    c.world.unitAnswerHidden.UnitIsPlayer = nil
+    c.world.units.target.class = "NOSUCHCLASS"
+    c:fire("PLAYER_TARGET_CHANGED")
+    eq(fill(c, Slim, "target"), GREEN, "a class the game does not list")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: dead and offline players and the target's states keep today's colour", function()
+    local c, PE, Slim = classClient()
+    setTarget(c, friendlyMage())
+    eq(fill(c, Slim, "target"), MAGE)
+    setTarget(c, kobold({ name = "Ann", attackable = false, player = true, class = "MAGE", health = 0, dead = true }))
+    check(fill(c, Slim, "target")[1] ~= MAGE[1], "dead: the class colour was used")
+    setTarget(c, kobold({ name = "Ann", attackable = false, player = true, class = "MAGE", offline = true }))
+    check(fill(c, Slim, "target")[1] ~= MAGE[1], "offline: the class colour was used")
+    local c2, _, Slim2 = classClient(false)
+    setTarget(c2, kobold({ name = "Ann", attackable = false, player = true, class = "MAGE", offline = true }))
+    eq(fill(c, Slim, "target"), fill(c2, Slim2, "target"), "offline is not today's colour")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: the marks' colours (a tapped, neutral or offline-grey target) win over the class colour", function()
+    local c, PE, Slim = classClient()
+    setTarget(c, kobold({ name = "Raider", attackable = true, player = true, class = "MAGE", tapped = true }))
+    eq(fill(c, Slim, "target"), GREY, "tapped")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: under 20% the violet tint still shows over the class colour", function()
+    local c, PE, Slim = classClient(true, { lowTint = 1 })
+    setTarget(c, kobold({ name = "Ann", attackable = false, player = true, class = "MAGE", health = 10, healthMax = 100 }))
+    eq(fill(c, Slim, "target"), MAGE)
+    local region = Slim.view.tint.tex or Slim.view.tint.fallback
+    check(region ~= nil, "no tint region")
+    eq(st(c, region).alpha, 1, "the tint is on")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: Off is today's colours everywhere, with no extra game call", function()
+    local c, PE, Slim = classClient(false)
+    eq(fill(c, Slim, "player"), GREEN)
+    setTarget(c, friendlyMage())
+    eq(fill(c, Slim, "target"), GREEN)
+    for _, call in ipairs(c:callsTo("UnitClassBase")) do
+        eq(call.args[1], "player", "UnitClassBase asked about a bar's unit with the row Off")
+    end
+    eq(#c:callsTo("UnitIsConnected"), 0, "UnitIsConnected called with the row Off")
+    c:assertClean()
+end)
+
+test("class colours 0.30: the row turned On or Off changes the shown bars at once", function()
+    local c, PE, Slim = classClient(false)
+    setTarget(c, friendlyMage())
+    eq(fill(c, Slim, "target"), GREEN)
+    PE.db.options.ctrlLayout.classColour = 1
+    Slim.ClassColour()
+    eq(fill(c, Slim, "target"), MAGE)
+    eq(fill(c, Slim, "player"), MAGE)
+    PE.db.options.ctrlLayout.classColour = 0
+    Slim.ClassColour()
+    eq(fill(c, Slim, "target"), GREEN)
+    eq(fill(c, Slim, "player"), GREEN)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: the row is in More settings after the teammates' fade, Off by default, and says it needs Slim bars", function()
+    local c, PE = T.new({})
+    local list = PE:GetModule("ctrlLayout").options
+    local at
+    for i, o in ipairs(list) do if o.key == "classColour" then at = i end end
+    check(at ~= nil, "no Class colours row")
+    eq(list[at - 1].key, "rangeFade")
+    eq(list[at].label, "Class colours")
+    eq(list[at].help, "Colours friendly players' health by class on your bars and team boxes.")
+    eq(list[at].experimental, true)
+    eq(list[at].guide, false)
+    eq(PE.LayoutPlan.DEFAULTS.classColour, 0)
+    eq(PE:GetModule("ctrlLayout").opts.classColour, 0)
+end)
+
 return { known = KNOWN_FAILURES }

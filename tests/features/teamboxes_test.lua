@@ -789,4 +789,63 @@ test("range 0.28: the row Off again unregisters the event and restores alpha 1",
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.0 (spec §8, row classColour): a friendly player's box fill in the class colour
+---------------------------------------------------------------------------
+
+local MAGE = { 0.25, 0.78, 0.92 }
+
+local function classClient(on)
+    local c, PE, Slim, Team = started({ mates = {
+            mate("Ana", { player = true, class = "MAGE" }),
+            mate("Bo", { class = "MAGE" }),                                  -- not a player
+            mate("Cy", { player = true, class = "WARRIOR", offline = true }),
+            mate("Di", { player = true, class = "PRIEST", dead = true, health = 0 }) },
+        rows = { b25Party = 1, classColour = on == false and 0 or 1 } })
+    return c, PE, Slim, Team
+end
+
+local function boxFill(c, Team, i) return c._state(Team.view.boxes[i].health).barColor end
+
+test("class colours 0.30: a player teammate is in the class colour, the others keep green or grey", function()
+    local c, PE, Slim, Team = classClient()
+    local f = boxFill(c, Team, 1)
+    near(f[1], MAGE[1]); near(f[2], MAGE[2]); near(f[3], MAGE[3])
+    eq(boxFill(c, Team, 2), GREEN, "a teammate who is not a player (a bot, a follower)")
+    eq(boxFill(c, Team, 3), GREY, "offline wins")
+    eq(boxFill(c, Team, 4), GREY, "dead wins")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: a hidden class keeps green and no hidden value is used as a key", function()
+    local c, PE, Slim, Team = classClient()
+    c.world.unitAnswerHidden.UnitClassBase = true
+    c:fire("UNIT_CONNECTION", "party1")
+    eq(boxFill(c, Team, 1), GREEN)
+    c.world.unitAnswerHidden.UnitClassBase = nil
+    c.world.unitAnswerHidden.UnitIsPlayer = true
+    c:fire("UNIT_CONNECTION", "party1")
+    eq(boxFill(c, Team, 1), GREEN)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("class colours 0.30: Off is green and makes no class call; turning it On and Off moves the boxes at once", function()
+    local c, PE, Slim, Team = classClient(false)
+    eq(boxFill(c, Team, 1), GREEN)
+    for _, call in ipairs(c:callsTo("UnitClassBase")) do
+        check(call.args[1] == "player", "UnitClassBase asked about " .. tostring(call.args[1]) .. " with the row Off")
+    end
+    PE.db.options.ctrlLayout.classColour = 1
+    Slim.ClassColour()
+    local f = boxFill(c, Team, 1)
+    near(f[1], MAGE[1])
+    PE.db.options.ctrlLayout.classColour = 0
+    Slim.ClassColour()
+    eq(boxFill(c, Team, 1), GREEN)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

@@ -274,6 +274,7 @@ frame	PlayerBottomManagedFrameContainer	Blizzard_UnitFrame/Mainline/PlayerFrame.
 frame	PlayerFrame	Blizzard_UnitFrame/Mainline/PlayerFrame.xml used
 frame	QuestFrame	Blizzard_UIPanels_Game/Mainline/QuestFrame.xml used
 frame	QueueStatusButton	Blizzard_QueueStatusFrame/Mainline/QueueStatusFrame.xml used
+frame	RAID_CLASS_COLORS	Blizzard_SharedXML/ClassColors.lua used
 frame	SMART_NAV_INPUT_DIRECTION	Blizzard_AchievementUI/Mainline/Blizzard_AchievementUI.lua used
 frame	SOUNDKIT	Blizzard_SharedXML/Mainline/SoundKitConstants.lua used
 frame	STANDARD_TEXT_FONT	Blizzard_Fonts_Shared/Shared/GameFonts.xml used
@@ -332,6 +333,7 @@ global	GetCorpseRecoveryDelay	Blizzard_APIDocumentationGenerated/PlayerScriptDoc
 global	GetCurrentKeyBoardFocus	Blizzard_Game/Mainline/EventImplementation.lua used
 global	GetCursorPosition	Blizzard_APIDocumentationGenerated/InputDocumentation.lua documented
 global	GetDuelerInfo	Blizzard_StaticPopup_Game/GameDialogDefs.lua used
+global	GetFontInfo	Blizzard_APIDocumentationGenerated/FontDocumentation.lua documented
 global	GetGameTime	Blizzard_APIDocumentationGenerated/SystemTimeDocumentation.lua documented
 global	GetMaxBattlefieldID	Blizzard_FrameXMLUtil/PVPUtil.lua used
 global	GetMinimapZoneText	Blizzard_APIDocumentationGenerated/ZoneScriptDocumentation.lua documented

@@ -574,6 +574,9 @@ ChooseHandler	-
 ChosenTabButton	-
 CircleMask	-
 Class	-
+ClassColour	-
+ClassColourOf	-
+ClassRowOn	-
 Classes	-
 ClassesOf	-
 CleanDone	-
@@ -918,6 +921,7 @@ GetCooldownViewerCategorySet	-
 GetCurrentKeyBoardFocus	-
 GetCurrentStyle	-
 GetEffectiveAlpha	-
+GetFontInfo	-
 GetFramerate	-
 GetFriendGameAccountInfo	-
 GetFriendInfoByIndex	-
@@ -1158,6 +1162,8 @@ KnownByName	-
 LabelText	-
 Large	-
 LargeAboveTarget	-
+Larger	-
+Largest	-
 LastRowStart	-
 LayName	-
 LayStrips	-
@@ -1229,6 +1235,7 @@ MARKER	-
 MARKS	-
 MESSAGE_MAX	-
 MailFrame	-
+MailTextFontNormal	-
 MainButton	-
 MainChatWindow	-
 MainHand	-
@@ -1542,6 +1549,7 @@ PlaceTotemGuard	-
 Placed	-
 Placement	-
 Plain	-
+PlainColourPart	-
 PlainMoney	-
 PlainName	-
 PlainNumber	-
@@ -1639,6 +1647,8 @@ QuestCall	-
 QuestDetails	-
 QuestDots	-
 QuestFlagsPVP	-
+QuestFont	-
+QuestFontNormalSmall	-
 QuestGetAutoAccept	-
 QuestID	-
 QuestPass	-
@@ -1687,9 +1697,11 @@ ReadActive	-
 ReadAggro	-
 ReadAllDim	-
 ReadApi	-
+ReadAsk	-
 ReadBox	-
 ReadCVar	-
 ReadCastLook	-
+ReadChosen	-
 ReadCombo	-
 ReadDead	-
 ReadDebuffs	-
@@ -1698,6 +1710,7 @@ ReadDruidMana	-
 ReadElite	-
 ReadEnums	-
 ReadForm	-
+ReadFromTable	-
 ReadGems	-
 ReadGrid	-
 ReadHappiness	-
@@ -1707,18 +1720,26 @@ ReadLevelColour	-
 ReadMarker	-
 ReadMarks	-
 ReadName	-
+ReadObject	-
+ReadOpts	-
 ReadOurs	-
 ReadPetPower	-
 ReadPixels	-
 ReadPoints	-
 ReadPosition	-
 ReadPvp	-
+ReadSecret	-
+ReadSet	-
 ReadSetting	-
 ReadState	-
+ReadStep	-
+ReadStepIndex	-
 ReadTags	-
 ReadTargetState	-
 ReadTimers	-
 ReadTotems	-
+ReadUserScaled	-
+ReadValid	-
 Ready	-
 ReadyForTurnIn	-
 ReadyXP	-
@@ -2259,6 +2280,7 @@ UnfadeMain	-
 UnitCanAttack	-
 UnitCastingInfo	-
 UnitChannelInfo	-
+UnitClassBase	-
 UnitFrame	-
 UnitHealth	-
 UnitHealthMax	-
@@ -2266,6 +2288,7 @@ UnitHealthPercent	-
 UnitInRange	-
 UnitIsConnected	-
 UnitIsDeadOrGhost	-
+UnitIsPlayer	-
 UnitIsRelatedToActiveQuest	-
 UnitIsTapDenied	-
 UnitLevel	-
@@ -2572,6 +2595,7 @@ child	-
 choices	-
 choose	-
 circleBar	-
+classColour	-
 clean	-
 clear	-
 cleared	-
@@ -3163,6 +3187,8 @@ rawget	-
 rawset	-
 reached	-
 read	-
+readText	-
+readTextWas	-
 readable	-
 ready	-
 real	-

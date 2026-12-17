@@ -179,6 +179,9 @@ Plan.DEFAULTS = {
     -- teammate's box fades to half when out of range (TeamBoxes.lua): 0 Off, 1 On.
     lowTint = 0,
     rangeFade = 0,
+    -- 0.30.0 (spec §8): a friendly player's health fill in the class colour on the slim bars and the
+    -- teammate boxes (SlimBars.lua, TeamBoxes.lua): 0 Off, 1 On.
+    classColour = 0,
     -- 0.25.0 (raid frames): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
     -- (Plan.RaidHints).
     raidHints = 0,
@@ -6292,6 +6295,12 @@ do
             local team = PE.TeamBoxes
             if type(team) == "table" and type(team["RangeFade"]) == "function" then team["RangeFade"]() end
         end }
+    -- 0.30.0 (spec §8): the health fill of friendly players in their class colour, on our own bars and
+    -- boxes only. Changes no Edit Mode piece: the bars read their colour again at once.
+    OPTIONS[#OPTIONS + 1] = { key = "classColour", label = "Class colours", shown = More,
+        help = "Colours friendly players' health by class on your bars and team boxes.",
+        choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
+        OnChange = function() Snap.SlimCall("ClassColour") end }
     OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("ranged") }
     OPTIONS[#OPTIONS + 1] = { key = "mainHand", label = "Main hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("mainHand") }
     OPTIONS[#OPTIONS + 1] = { key = "offHand", label = "Off hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("offHand") }

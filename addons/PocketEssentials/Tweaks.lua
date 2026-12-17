@@ -196,3 +196,204 @@ PE:RegisterModule({
         tipsOn = false
     end,
 })
+
+---------------------------------------------------------------------------
+-- Reading text size (0.30.0; spec docs/superpowers/specs/2026-12-17-0.30.0-automation-and-backlog.md
+-- section 7)
+---------------------------------------------------------------------------
+
+-- Quest text, the gossip greeting and every book page use QuestFont (FontStyles.xml:46,
+-- GossipFrameShared.xml:22, ItemTextFrame.lua:18-31); quest objectives use QuestFontNormalSmall; mail
+-- uses MailTextFontNormal (MailFrame.xml:1017). The game's own text-size setting only scales fonts it
+-- marks canBeUserScaled (TextSizeManager.lua:24-27), so such a font is left to it. A reload gives the
+-- game's own fonts back, so the size is set again at each login. These three font objects are the
+-- only ones ever written; the worst case is that other frames built on QuestFont look bigger (no
+-- protected frame is involved).
+-- A switch-less module: the row is its own control. Nothing is registered or hooked; the fonts are
+-- written when the player steps the row and once at login, out of a fight only.
+
+local READ_FONTS = { "QuestFont", "QuestFontNormalSmall", "MailTextFontNormal" }
+local READ_STEPS = {
+    { size = 100, label = "Normal" }, { size = 115, label = "Large" },
+    { size = 130, label = "Larger" }, { size = 150, label = "Largest" },
+}
+local READ_KEY = "readText"
+
+local floor = math.floor
+local readWas = {}      -- font name -> { file, size, flags }: the game's own font, read before our first change this session
+local readApplied = 100 -- the size last written to the fonts this session
+
+local function ReadSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v) == true
+end
+
+-- A { file, size, flags } that is safe to give back to SetFont: a plain string file, a plain positive
+-- number size and plain flags (a string or nothing). nil otherwise.
+local function ReadValid(file, size, flags)
+    if ReadSecret(file) or ReadSecret(size) or ReadSecret(flags) then return nil end
+    if type(file) ~= "string" or file == "" then return nil end
+    if type(size) ~= "number" or size ~= size or size <= 0 or size == math.huge then return nil end
+    if flags ~= nil and type(flags) ~= "string" then return nil end
+    return { file, size, flags }
+end
+
+local function ReadFromTable(t)
+    if type(t) ~= "table" or ReadSecret(t) then return nil end
+    return ReadValid(t[1], t[2], t[3])
+end
+
+local function ReadOpts()
+    local db = PE.db
+    local o = type(db) == "table" and type(db.options) == "table" and db.options[READ_KEY] or nil
+    return type(o) == "table" and o or nil
+end
+
+-- The chosen size: one of the four, else 100 (a hand-edited or old saved value counts as Normal).
+local function ReadChosen()
+    local o = ReadOpts()
+    local size = o and o.size
+    for _, step in ipairs(READ_STEPS) do
+        if size == step.size then return size end
+    end
+    return 100
+end
+
+local function ReadStepIndex(size)
+    for i, step in ipairs(READ_STEPS) do
+        if step.size == size then return i end
+    end
+    return 1
+end
+
+-- The game's font object by name, or nil (missing, or without the two methods).
+local function ReadObject(name)
+    local ok, obj = pcall(function() return _G[name] end)
+    if ok and type(obj) == "table" and not ReadSecret(obj)
+            and type(obj.GetFont) == "function" and type(obj.SetFont) == "function" then
+        return obj
+    end
+end
+
+-- True when the game's own text-size setting scales this font (it is then left alone), or when that
+-- cannot be told: the call is missing or fails, which is read as "leave it to the game" only when the
+-- answer is a plain true. A missing GetFontInfo reads as not scaled.
+local function ReadUserScaled(obj)
+    if type(GetFontInfo) ~= "function" then return false end
+    local ok, info = pcall(GetFontInfo, obj)
+    if not ok or type(info) ~= "table" or ReadSecret(info) then return false end
+    local scaled = info.canBeUserScaled
+    return not ReadSecret(scaled) and scaled == true
+end
+
+local function ReadSet(obj, name, file, size, flags)
+    local ok, err = pcall(obj.SetFont, obj, file, size, flags)
+    if not ok then Note(READ_KEY, name .. " not set: " .. tostring(err)) end
+    return ok
+end
+
+local function ReadApply()
+    local o = ReadOpts()
+    local want = ReadChosen()
+    -- Normal with nothing of ours to put back: no game call at all (the common case at login).
+    if want == 100 and readApplied == 100 and next(readWas) == nil
+            and not (o and type(o.readTextWas) == "table") then
+        return
+    end
+    local factor = want / 100
+    local saved = o and o.readTextWas
+    for _, name in ipairs(READ_FONTS) do
+        local obj = ReadObject(name)
+        if not obj then
+            Note(READ_KEY, name .. " skipped: not on this client")
+        elseif ReadUserScaled(obj) then
+            Note(READ_KEY, name .. " skipped: the game's own text size scales it")
+        elseif want == 100 then
+            -- Back to the game's own: the original read this session, else (a later session)
+            -- the saved one, and only if the font is not already that.
+            local was = readWas[name]
+            local fromSaved = false
+            if not was and type(saved) == "table" and not ReadSecret(saved) then
+                was = ReadFromTable(saved[name])
+                fromSaved = true
+            end
+            if was then
+                local okGet, file, size, flags = pcall(obj.GetFont, obj)
+                local now = okGet and ReadValid(file, size, flags) or nil
+                if not fromSaved or not now or now[1] ~= was[1] or now[2] ~= was[2] or now[3] ~= was[3] then
+                    if ReadSet(obj, name, was[1], was[2], was[3]) then
+                        Note(READ_KEY, name .. " " .. (now and now[2] or "?") .. " -> " .. was[2])
+                    end
+                end
+            end
+            readWas[name] = nil
+        else
+            local was = readWas[name]
+            if not was then
+                local okGet, file, size, flags = pcall(obj.GetFont, obj)
+                was = okGet and ReadValid(file, size, flags) or nil
+                if not was then
+                    Note(READ_KEY, name .. " skipped: the game gave no usable font")
+                else
+                    readWas[name] = was
+                    if o then
+                        if type(o.readTextWas) ~= "table" then o.readTextWas = {} end
+                        o.readTextWas[name] = { was[1], was[2], was[3] }
+                    end
+                end
+            end
+            if was then
+                local size = floor(was[2] * factor + 0.5)
+                if size < 1 then size = 1 end
+                if ReadSet(obj, name, was[1], size, was[3]) then
+                    Note(READ_KEY, name .. " " .. was[2] .. " -> " .. size)
+                end
+            end
+        end
+    end
+    if want == 100 and o then o.readTextWas = nil end
+    readApplied = want
+end
+
+-- Out of a fight only; in one the last wish runs once at its end (PE:RunOutOfCombat).
+local function ReadAsk()
+    PE:RunOutOfCombat(READ_KEY, ReadApply)
+end
+
+local function ReadStep(direction)
+    local o = ReadOpts()
+    if not o then return end
+    local i = ReadStepIndex(ReadChosen()) + direction
+    if i < 1 or i > #READ_STEPS then return end
+    o.size = READ_STEPS[i].size
+    ReadAsk()
+end
+
+PE:RegisterModule({
+    key = READ_KEY,
+    label = "Reading text",
+    desc = "",
+    order = 94,
+    noSwitch = true,
+    defaults = { size = 100 },
+    options = {
+        { label = "Reading text size", always = true, guide = false,
+          help = "Quest, mail and book text. Bigger is easier to read on a small screen.",
+          value = function()
+              if ReadChosen() ~= readApplied then return "Waits for the end of the fight" end
+              return nil
+          end,
+          stepper = function()
+              local i = ReadStepIndex(ReadChosen())
+              return {
+                  text = READ_STEPS[i].label,
+                  unit = "reading text size",
+                  down = function() ReadStep(-1) end,
+                  up = function() ReadStep(1) end,
+                  downDim = i <= 1,
+                  upDim = i >= #READ_STEPS,
+              }
+          end },
+    },
+    -- At login the game has just given its own fonts back: write the chosen size again.
+    OnLoad = function() ReadAsk() end,
+})

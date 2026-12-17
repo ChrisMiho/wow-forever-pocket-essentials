@@ -319,6 +319,9 @@ local function ReadApi()
     api.UnitName, api.UnitLevel = UnitName, UnitLevel
     api.UnitHealthPercent = UnitHealthPercent -- 0.28.0 (row lowTint); nil on a client without it
     api.UnitCanAttack, api.UnitIsTapDenied = UnitCanAttack, UnitIsTapDenied
+    -- 0.30.0 (row classColour):
+    api.UnitIsPlayer, api.UnitClassBase = UnitIsPlayer, UnitClassBase
+    api.UnitIsDeadOrGhost, api.UnitIsConnected = UnitIsDeadOrGhost, UnitIsConnected
     api.UnitCastingInfo, api.UnitChannelInfo = UnitCastingInfo, UnitChannelInfo
     api.GetTime = GetTime
     api.IsResting = IsResting
@@ -726,8 +729,55 @@ local function UpdateLevel(bar, level)
     Widget("FontString:SetText (a level)", bar.level, "SetText", level)
 end
 
+---------------------------------------------------------------------------
+-- 0.30.0 (spec docs/superpowers/specs/2026-12-17-0.30.0-automation-and-backlog.md section 8, row
+-- classColour "Class colours"): the health fill of a friendly player is drawn in the class colour of
+-- RAID_CLASS_COLORS (ClassColors.lua) on our own bars and the teammate boxes (TeamBoxes.lua asks
+-- Slim.ClassColourOf). Only a plain true for UnitIsPlayer, a plain connected and living unit and a
+-- plain class file name that is a key of the game's table count; any hidden or unknown answer keeps
+-- today's colour, and a hidden value is never used as a table key. Off: no game call at all.
+---------------------------------------------------------------------------
+
+local classFill = {} -- class file name -> { r, g, b }: one table each, so a bar's colour check by identity holds
+
+local function ClassRowOn()
+    local db = PE.db
+    local o = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout or nil
+    return type(o) == "table" and o.classColour == 1
+end
+
+local function PlainColourPart(v)
+    return not IsSecret(v) and type(v) == "number" and v == v and v >= 0 and v <= 1
+end
+
+-- The class colour of a friendly player, as { r, g, b }, or nil (the caller keeps today's colour).
+Slim["ClassColourOf"] = function(unit)
+    if not ClassRowOn() then return nil end
+    local ok, isPlayer = Game("UnitIsPlayer", unit)
+    if not ok or IsSecret(isPlayer) or isPlayer ~= true then return nil end
+    local okC, connected = Game("UnitIsConnected", unit)
+    if not okC or IsSecret(connected) or connected ~= true then return nil end
+    local okD, dead = Game("UnitIsDeadOrGhost", unit)
+    if not okD or IsSecret(dead) or dead ~= false then return nil end
+    local okK, token = Game("UnitClassBase", unit)
+    if not okK or IsSecret(token) or type(token) ~= "string" then return nil end
+    local colours = RAID_CLASS_COLORS
+    if type(colours) ~= "table" or IsSecret(colours) then return nil end
+    local entry = colours[token]
+    if type(entry) ~= "table" or IsSecret(entry) then return nil end
+    local r, g, b = entry.r, entry.g, entry.b
+    if not (PlainColourPart(r) and PlainColourPart(g) and PlainColourPart(b)) then return nil end
+    local fill = classFill[token]
+    if not fill or fill[1] ~= r or fill[2] ~= g or fill[3] ~= b then
+        fill = { r, g, b }
+        classFill[token] = fill
+    end
+    return fill
+end
+
 local function UpdateColour(bar)
     local c = COLOUR.friend
+    local friendly = true
     if bar.def.hostile then
         local ok, attack = Game("UnitCanAttack", "player", bar.def.unit)
         if not ok then return end
@@ -737,13 +787,21 @@ local function UpdateColour(bar)
         end
         if attack == true then
             c = COLOUR.enemy
+            friendly = false
             local okTap, tapped = Game("UnitIsTapDenied", bar.def.unit)
             if okTap and not IsSecret(tapped) and tapped == true then c = COLOUR.tapped end
         end
     end
     -- 0.24.0 (elite colours and combat states): a neutral monster's yellow, an offline player's grey.
+    local base = c
     local okColour, picked = MarksCall("Colour", bar.def.unit, c)
     if okColour and not IsSecret(picked) and type(picked) == "table" then c = picked end
+    -- 0.30.0 (row classColour): only the plain friendly colour is replaced; dead, offline and the
+    -- other states above, and the enemy and tapped colours, win.
+    if friendly and c == base then
+        local class = Slim["ClassColourOf"](bar.def.unit)
+        if class then c = class end
+    end
     if bar.colour ~= c then
         bar.colour = c
         if not bar.stopped.health then bar.health:SetStatusBarColor(c[1], c[2], c[3]) end
@@ -837,6 +895,8 @@ end
 local function RefreshPlayer()
     local bar = bars.player
     ShowBar("player", true)
+    -- 0.30.0 (row classColour): your own bar is a friendly player. Row Off: its colour is never touched.
+    if ClassRowOn() then UpdateColour(bar) end
     UpdateHealth(bar)
     UpdatePower(bar, true)
     UpdateName(bar)
@@ -1501,6 +1561,17 @@ Slim["LowTint"] = function()
     if LowRowOn() then Note("low-health tint on") else Note("low-health tint off") end
     if not running or not bar then return end
     if bar.shown then UpdateHealth(bar) else UpdateTint(bar) end
+end
+
+-- 0.30.0 (row classColour): the row changed. The shown bars and the teammate boxes read their colour
+-- again (our own frames only: also in a fight). Nothing while stopped: the next start reads it.
+Slim["ClassColour"] = function()
+    if PE.debugOn then Note("class colours " .. (ClassRowOn() and "on" or "off")) end
+    if not running then return end
+    for _, bar in pairs(bars) do
+        if bar.shown then UpdateColour(bar) end
+    end
+    TeamCall("ClassColour")
 end
 
 -- 0.24.0 (combat states): the in-combat swords came or went (SlimMarks.lua); the zzz reads its

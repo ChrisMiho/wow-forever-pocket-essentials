@@ -284,6 +284,16 @@ end
 
 local function Colour(b)
     local c = b.state and GREY or GREEN
+    -- 0.30.0 (row classColour): a friendly player's class colour, unless the box is grey (dead or
+    -- offline). Slim.ClassColourOf says nothing while the row is Off.
+    if not b.state then
+        local slim = Slim()
+        local fn = type(slim) == "table" and slim["ClassColourOf"] or nil
+        if type(fn) == "function" then
+            local ok, class = PE:Safe(KEY, fn, b.unit)
+            if ok and type(class) == "table" then c = class end
+        end
+    end
     if b.colour ~= c then
         b.colour = c
         b.health:SetStatusBarColor(c[1], c[2], c[3])
@@ -614,6 +624,14 @@ end
 Team["Stop"] = function()
     started = false
     StopNow("stopped")
+end
+
+-- 0.30.0 (row classColour): the row changed. Every box reads its colour again (our own frames only).
+Team["ClassColour"] = function()
+    if not active then return end
+    for _, b in ipairs(boxes) do
+        if b.shown == true then PE:Safe(KEY, Colour, b) end
+    end
 end
 
 -- 0.28.0 (row rangeFade): the row changed. Out of a fight or in one: our own frames only.

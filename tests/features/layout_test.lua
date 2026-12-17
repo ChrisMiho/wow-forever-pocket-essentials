@@ -1466,7 +1466,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
-        "Fade teammates out of range", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
+        "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
     local n = size.number

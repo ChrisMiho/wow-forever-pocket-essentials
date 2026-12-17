@@ -187,6 +187,7 @@ function Client.new(opts)
         global = [[UnitInRange UnitXP UnitXPMax GetQuestLogRewardXP SendChatMessage AuraUtil AuraContainerSortMethod
             AnchorUtil GamepadMode issecurevariable GetCurrentKeyBoardFocus
             AuraContainerSortDirection UIErrorsFrame LE_PARTY_CATEGORY_INSTANCE C_NamePlate C_Secrets C_CurveUtil
+            GetFontInfo RAID_CLASS_COLORS
             GetBattlefieldStatus GetMaxBattlefieldID GetBattlefieldPortExpiration StatusTrackingBarInfo]],
         namespace = [[C_NamePlate.GetNamePlateForUnit C_NamePlate.GetNamePlates C_QuestLog.UnitIsRelatedToActiveQuest
             C_QuestLog.ReadyForTurnIn C_Secrets.ShouldUnitIdentityBeSecret C_ChatInfo.SendChatMessage
@@ -361,6 +362,7 @@ function Client.new(opts)
         -- not exist. The player's name is world.playerName unless a name is given here.
         -- surname (0.20.0): UnitName's second answer, whatever it stands for (see regionalNames).
         units = { player = { level = 10, health = 100, healthMax = 100, power = 50, powerMax = 100, powerToken = "MANA" } },
+        fontUserScaled = {},         -- [font name] = true: GetFontInfo says the game's text-size setting scales it
         unitSecret = false,          -- true: the answers the game may hide in a fight come back as secret
                                      -- values (c:secret; UnitDocumentation.lua: UnitHealth 1526,
                                      -- UnitHealthMax 1472, UnitPower 2732, UnitPowerMax 2801, UnitName 2489,
@@ -1465,6 +1467,14 @@ function Client.new(opts)
     FontObject("GameFontHighlightSmall", 10)
     FontObject("GameFontNormalLarge", 16)
     FontObject("GameFontHighlightLarge", 16)
+    -- 0.30.0 (Tweaks.lua, reading text size): the three the addon changes, and two it must never touch.
+    -- FontStyles.xml:46 (QuestFont inherits SystemFont_Med2), MailFrame.xml:1017. A test lists the
+    -- names in world.fontUserScaled to play the game's own text-size setting taking one.
+    FontObject("QuestFont", 13)
+    FontObject("QuestFontNormalSmall", 11)
+    FontObject("MailTextFontNormal", 14)
+    FontObject("SystemFont_Med2", 13)
+    FontObject("UserScaledFontBody", 14)
 
     -- World map (Blizzard_WorldMap / Blizzard_MapCanvas).
     local worldMap = Blizz("Frame", "WorldMapFrame", UIParent)
@@ -3681,6 +3691,32 @@ function Client.new(opts)
         end
         return w
     end)
+    -- FontDocumentation.lua:26-87: the font's facts, and whether the game's own text-size setting
+    -- scales it. Takes the object or its name; nothing for one that is not there.
+    if snap.global.GetFontInfo then
+        Global("GetFontInfo", function(font)
+            if world.unitCallFails.GetFontInfo then error("GetFontInfo failed", 2) end
+            if type(font) == "string" then font = rawget(env, font) end
+            if not IsWidget(font) or W[font].type ~= "Font" then return nil end
+            local f = FontOf(W[font])
+            local name = W[font].name
+            return { height = f and f[2] or 0, outline = "", fontObject = font,
+                canBeUserScaled = world.fontUserScaled[name] == true }
+        end)
+    end
+    -- ClassColors.lua:1-30: a colour for each class file name; a hidden key is an error, as a hidden
+    -- value used as a table key is in the game.
+    if snap.global.RAID_CLASS_COLORS then
+        local colours = {
+            WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 },
+            HUNTER = { r = 0.67, g = 0.83, b = 0.45 }, PRIEST = { r = 1.00, g = 1.00, b = 1.00 },
+            DRUID = { r = 1.00, g = 0.49, b = 0.04 }, ROGUE = { r = 1.00, g = 0.96, b = 0.41 },
+        }
+        rawset(env, "RAID_CLASS_COLORS", setmetatable(colours, { __index = function(_, k)
+            if world.secrets[k] then error("attempt to use a secret value as a table key", 2) end
+            return nil
+        end }))
+    end
     Global("CreateFont", function(name)
         if type(name) ~= "string" then error("CreateFont(): name expected", 2) end
         local f = CreateWidget("Font", name, nil, {})

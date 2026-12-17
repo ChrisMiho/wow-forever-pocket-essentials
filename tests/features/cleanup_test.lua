@@ -22,7 +22,7 @@ local BUILT_IN = {
 local MAIN = { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
     "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout", "Rebuild the layout",
     "More settings" }
-local MORE = { "Debuffs drawn by the game", "Low-health colour", "Names on the bars", "Fade teammates out of range", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
+local MORE = { "Debuffs drawn by the game", "Low-health colour", "Names on the bars", "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
     "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" }
 local CONDITIONAL = { ["Use my layout"] = true, ["Remove the old shared layout"] = true }
 
@@ -436,7 +436,7 @@ test("tabs: ten (0.28.0 added Combat, 0.29.0 Quick Menu), in the spec's order, a
     local got = {}
     for i, t in ipairs(PE.SETTINGS_TABS) do got[i] = t.id .. "=" .. t.label .. "=" .. table.concat(t.features or {}, ",") end
     eq(got, {
-        "quests=Quests=questIcons,questArrow",
+        "quests=Quests=questIcons,questArrow,readText",
         "bags=Bags=bagWindow,bags",
         "vendors=Vendors=sellJunk,repair",
         "chat=Chat=chatLook",

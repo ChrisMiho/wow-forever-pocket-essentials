@@ -210,7 +210,7 @@ test("tabs: eleven tabs in the spec's order, each holding the spec's helpers", f
     for _, t in ipairs(PE.SETTINGS_TABS) do
         got[#got + 1] = t.id .. "=" .. t.label .. "=" .. table.concat(t.features or {}, ",")
     end
-    eq(got, { "quests=Quests=questIcons,questArrow", "bags=Bags=bagWindow,bags",
+    eq(got, { "quests=Quests=questIcons,questArrow,readText", "bags=Bags=bagWindow,bags",
         "vendors=Vendors=sellJunk,repair", "chat=Chat=chatLook", "quickmenu=Quick Menu=chat",
         "controller=Screen layout=ctrlLayout", "combat=Combat=",
         "gameFixes=Game fixes=menuBg,sparkles", "social=Social=", "general=General=",
