@@ -37,7 +37,7 @@ for w in ([[_G math table string os io type pcall xpcall pairs ipairs next selec
 -- (enum values and QuestieDB library members; the last six are C_EditMode's, read off a local
 -- holding that table in ControllerLayout.lua and listed as namespace names in INDIRECT below)
 local FIELD = {}
-for w in ("Account Character Combat Gamepad Mkb NumValues Poor Preset Quest Get RequireContract GetLayouts SaveLayouts SetActiveLayout OnLayoutAdded IsValidLayoutName OnLayoutDeleted"):gmatch("%S+") do FIELD[w] = true end
+for w in ("Account Character Combat Gamepad Mkb NumValues Poor Questitem Preset Quest Get RequireContract GetLayouts SaveLayouts SetActiveLayout OnLayoutAdded IsValidLayoutName OnLayoutDeleted"):gmatch("%S+") do FIELD[w] = true end
 local STRMETHOD = {}   -- (lowercase ones are skipped anyway; kept for clarity)
 local OWN = {}
 for w in ([[PocketEssentials PocketEssentialsDB LibQuestieDB PocketEssentialsSettingsPanel

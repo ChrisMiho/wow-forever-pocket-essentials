@@ -33,7 +33,7 @@ local TEXT_FAILED = "Switched on, but it hit a problem. See Settings, Help tab."
 -- tab works before (or without) the module. A key in both lists is drawn
 -- only as a tweak row.
 local TABS = {
-    { id = "quests", label = "Quests", features = { "questIcons", "questArrow" }, tweaks = { "questMarks", "xpPreview" } },
+    { id = "quests", label = "Quests", features = { "questIcons", "questArrow" }, tweaks = { "questMarks", "xpPreview", "questTurnIn" } },
     { id = "bags", label = "Bags", features = { "bagWindow", "bags" } },
     { id = "vendors", label = "Vendors", features = { "sellJunk", "repair" } },
     -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): the game's chat on Chat, the PE

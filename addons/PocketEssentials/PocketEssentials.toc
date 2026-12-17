@@ -21,6 +21,7 @@ Settings.lua
 GameOptions.lua
 Setup.lua
 QuestData.lua
+QuestAuto.lua
 QuestIcons.lua
 QuestArrow.lua
 Bags.lua

@@ -197,6 +197,24 @@ function Client.new(opts)
     }) do
         for name in names:gmatch("%S+") do snap[kind][name] = true end
     end
+    -- 0.30.0 (QuestAuto.lua, Auto turn-in): the quest giver's names, the same way as above. Built
+    -- from Blizzard_UIPanels_Game/Mainline/QuestFrame.lua, Shared/GossipFrameShared.lua and the
+    -- generated docs (GossipInfoDocumentation.lua, QuestLogDocumentation.lua:1396,
+    -- QuestOfferDocumentation.lua, ContainerDocumentation.lua:11, ItemDocumentation.lua:659,
+    -- ItemConstantsDocumentation.lua:288).
+    for kind, names in pairs({
+        global = [[UnitGUID GetQuestID GetTitleText CompleteQuest GetQuestReward GetNumQuestChoices
+            GetQuestMoneyToGet IsQuestCompletable GetNumQuestCurrencies GetNumQuestItems GetQuestItemLink
+            GetNumQuestRewards GetNumActiveQuests GetActiveTitle GetActiveQuestID SelectActiveQuest
+            QuestFrame GossipFrame C_GossipInfo]],
+        namespace = [[C_GossipInfo.GetActiveQuests C_GossipInfo.SelectActiveQuest
+            C_Container.CalculateTotalNumberOfFreeBagSlots C_Item.GetItemInfoInstant]],
+        event = [[GOSSIP_SHOW GOSSIP_CLOSED QUEST_GREETING QUEST_PROGRESS QUEST_COMPLETE QUEST_FINISHED
+            QUEST_TURNED_IN]],
+        enum = [[Enum.ItemClass.Questitem]],
+    }) do
+        for name in names:gmatch("%S+") do snap[kind][name] = true end
+    end
     local c = setmetatable({}, Client)
     c.root = root
     c.opts = opts
@@ -2442,6 +2460,9 @@ function Client.new(opts)
     rawset(env, "Constants", Gated("Constants", CONSTANTS))
     local Enum = {
         ItemQuality = { Poor = 0, Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Artifact = 6, Heirloom = 7 },
+        -- 0.30.0 (Auto turn-in): ItemConstantsDocumentation.lua:288 (a test gives other classes as numbers:
+        -- Tradegoods 7, Armor 4, ItemConstantsDocumentation.lua:280-283).
+        ItemClass = { Questitem = 12 },
         LuaCurveType = { Linear = 0, Cosine = 1, Constant = 2 }, -- 0.28.0 (CurveConstants.lua:10)
         BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8,
             ClassJunk = 16, ClassQuestItems = 32, ExcludeJunkSell = 64, ClassReagents = 128 },
@@ -3090,6 +3111,19 @@ function Client.new(opts)
         GetBagSlotFlag = function(bag, flag)
             return flag == Enum.BagSlotFlags.ExcludeJunkSell and world.ignoreJunk[bag] and true or false
         end,
+        -- 0.30.0 (ContainerDocumentation.lua:11): world.questGiver.freeSlots when a test gives it,
+        -- else the empty slots of the backpack and the four bags.
+        CalculateTotalNumberOfFreeBagSlots = function()
+            local qg = world.questGiver
+            if qg and qg.freeSlots ~= nil then return qg.freeSlots end
+            local free = 0
+            for bag = 0, 4 do
+                for slot = 1, world.bagSizes[bag] or 0 do
+                    if not ItemAt(bag, slot) then free = free + 1 end
+                end
+            end
+            return free
+        end,
     }, { UseContainerItem = true, SortBags = true })
 
     Namespace("C_Item", {
@@ -3101,6 +3135,18 @@ function Client.new(opts)
             local quality, price = it.dbQuality or it.quality, it.dbPrice or it.price
             return it.name or "Item", "|Hitem:" .. it.itemID .. "|h", quality, 1, 1, "Junk", "Junk", 20, "",
                 134400, price or 0, 15, 0, 0, 0, nil, false
+        end,
+        -- 0.30.0 (ItemDocumentation.lua:659-679): itemID, type, subtype, equip slot, icon, classID,
+        -- subclassID for a required item of the quest giver's quests (looked up by its link);
+        -- nothing for any other item.
+        GetItemInfoInstant = function(link)
+            local qg = world.questGiver
+            for _, q in ipairs(qg and qg.quests or {}) do
+                for i, it in ipairs(q.page and q.page.items or {}) do
+                    if it.link == link then return 5000 + i, "Quest", "Quest", "", 134400, it.classID, 0 end
+                end
+            end
+            return nil
         end,
     })
 
@@ -3322,6 +3368,173 @@ function Client.new(opts)
         GetSuperTrackedQuestID = function() return world.questLog.focus or 0 end,
         SetSuperTrackedQuestID = function(id) world.questLog.focus = (id ~= 0) and id or nil end,
     }, { SetSuperTrackedQuestID = true })
+
+    -----------------------------------------------------------------------
+    -- 0.30.0 (QuestAuto.lua, Auto turn-in): a quest giver and the game's quest window, from
+    -- Blizzard_UIPanels_Game/Mainline/QuestFrame.lua (one window for mouse and controller: the
+    -- greeting list, the progress page, the reward page), Shared/GossipFrameShared.lua (the gossip
+    -- list; a quest button's ID is its quest ID, :55-63) and GossipInfoDocumentation.lua.
+    --
+    -- world.questGiver (c:questGiver(def) sets it; nil: nobody to talk to) = {
+    --   guid       UnitGUID("npc") / ("questnpc") while one of its windows is open (nil: no NPC,
+    --              as for the tracker's completion popup or a quest from an item)
+    --   kind       "gossip" (GossipFrame, C_GossipInfo) or "greeting" (QuestFrame's greeting list)
+    --   textureKit GOSSIP_SHOW's payload (set: a custom gossip window, CustomGossipFrameBase.lua:46-55)
+    --   quests     { { id, title, complete, ignored, page = { completable (nil reads true), money,
+    --              currencies, items = { { link, classID } } (the required items; numItems overrides
+    --              their count), choices, rewards } } }. Any value may be a c:secret or the wrong type.
+    --   window     nil | "gossip" | "greeting" | "progress" | "reward"; current: the quest on a page
+    --   freeSlots  C_Container.CalculateTotalNumberOfFreeBagSlots's answer (nil: counted from the bags)
+    --   react      true: the game answers the addon's calls 0.2 s later: a select opens the quest's
+    --              progress page (a gossip list closes first, GOSSIP_CLOSED continuing), CompleteQuest
+    --              its reward page, GetQuestReward hands it in (out of the quest log, QUEST_TURNED_IN,
+    --              QUEST_FINISHED, then the list again while quests are left)
+    --   refuse     { [function name] = true }: that call fires ADDON_ACTION_FORBIDDEN inside it (the
+    --              game refusing an addon) and does nothing
+    -- }
+    -- The windows' shown state is set directly (no Show or Hide call is logged for the stand-in);
+    -- a Set..., Show or Hide the addon calls on QuestFrame or GossipFrame is logged in c.calls.
+    -----------------------------------------------------------------------
+    local questFrame = Blizz("Frame", "QuestFrame", UIParent)
+    W[questFrame].shown = false
+    LogBlizzardMutations(questFrame, "QuestFrame")
+    local gossipFrame = Blizz("Frame", "GossipFrame", UIParent)
+    W[gossipFrame].shown = false
+    LogBlizzardMutations(gossipFrame, "GossipFrame")
+
+    local function QG() return world.questGiver end
+    -- The quest on the progress or reward page, and its page table.
+    local function OnPage()
+        local qg = QG()
+        local q = qg and (qg.window == "progress" or qg.window == "reward") and qg.current or nil
+        return q, (q and q.page) or {}
+    end
+    local function ListQuests(window)
+        local qg = QG()
+        if not qg or qg.window ~= window then return {} end
+        return qg.quests
+    end
+    local function Refused(name)
+        local qg = QG()
+        if qg and qg.refuse and qg.refuse[name] then
+            c:fire("ADDON_ACTION_FORBIDDEN", "PocketEssentials", name .. "()")
+            return true
+        end
+        return false
+    end
+    local function Later(fn)
+        local qg = QG()
+        if qg and qg.react then After(0.2, fn) end
+    end
+    local function ShowWindow(window, quest)
+        local qg = QG()
+        qg.window, qg.current = window, quest
+        W[questFrame].shown = window == "greeting" or window == "progress" or window == "reward"
+        W[gossipFrame].shown = window == "gossip"
+        if window == "gossip" then c:fire("GOSSIP_SHOW", qg.textureKit)
+        elseif window == "greeting" then c:fire("QUEST_GREETING")
+        elseif window == "progress" then c:fire("QUEST_PROGRESS")
+        elseif window == "reward" then c:fire("QUEST_COMPLETE") end
+    end
+    local function CloseWindows(continuing)
+        local qg = QG()
+        local was = qg.window
+        qg.window, qg.current = nil, nil
+        W[questFrame].shown, W[gossipFrame].shown = false, false
+        if was == "gossip" then c:fire("GOSSIP_CLOSED", continuing and true or false)
+        elseif was then c:fire("QUEST_FINISHED") end
+    end
+    c._questWindow = { show = ShowWindow, close = CloseWindows }
+    local function ByID(id)
+        for _, q in ipairs(QG().quests) do if q.id == id then return q end end
+    end
+    local function HandIn(q)
+        local qg = QG()
+        for i = #qg.quests, 1, -1 do if qg.quests[i] == q then table.remove(qg.quests, i) end end
+        local log = world.questLog.quests
+        for i = #log, 1, -1 do if log[i].id == q.id then table.remove(log, i) end end
+        c:fire("QUEST_TURNED_IN", q.id, 0, 0)
+        CloseWindows(false)
+        if #qg.quests > 0 then ShowWindow(qg.kind) end
+    end
+
+    Global("UnitGUID", function(unit)
+        local qg = QG()
+        if unit == "npc" or unit == "questnpc" then return qg and qg.window and qg.guid or nil end
+        if unit == "player" then return "Player-1-00000001" end
+        local u = world.units[unit]
+        return u and u.guid or nil
+    end)
+    -- QuestFrame.lua's pages read these; 0 / "" when no quest page is open.
+    Global("GetQuestID", function() local q = OnPage() return q and q.id or 0 end)
+    Global("GetTitleText", function() local q = OnPage() return q and q.title or "" end)
+    Global("IsQuestCompletable", function()
+        local _, p = OnPage()
+        if p.completable == nil then return true end
+        return p.completable
+    end)
+    Global("GetQuestMoneyToGet", function() local _, p = OnPage() return p.money or 0 end)
+    Global("GetNumQuestCurrencies", function() local _, p = OnPage() return p.currencies or 0 end)
+    Global("GetNumQuestItems", function()
+        local _, p = OnPage()
+        if p.numItems ~= nil then return p.numItems end
+        return #(p.items or {})
+    end)
+    Global("GetQuestItemLink", function(kind, i)
+        local _, p = OnPage()
+        local it = kind == "required" and p.items and p.items[i]
+        return it and it.link or nil
+    end)
+    Global("GetNumQuestChoices", function() local _, p = OnPage() return p.choices or 0 end)
+    Global("GetNumQuestRewards", function() local _, p = OnPage() return p.rewards or 0 end)
+    -- The greeting list (QuestFrame.lua:333-370).
+    Global("GetNumActiveQuests", function() return #ListQuests("greeting") end)
+    Global("GetActiveTitle", function(i)
+        local q = ListQuests("greeting")[i]
+        if not q then return nil end
+        return q.title, q.complete
+    end)
+    Global("GetActiveQuestID", function(i)
+        local q = ListQuests("greeting")[i]
+        return q and q.id or nil
+    end)
+    Global("SelectActiveQuest", function(i)
+        if Refused("SelectActiveQuest") then return end
+        local q = ListQuests("greeting")[i]
+        if q then Later(function() ShowWindow("progress", q) end) end
+    end, true)
+    Global("CompleteQuest", function()
+        if Refused("CompleteQuest") then return end
+        local q = OnPage()
+        if q and QG().window == "progress" then Later(function() ShowWindow("reward", q) end) end
+    end, true)
+    Global("GetQuestReward", function()
+        if Refused("GetQuestReward") then return end
+        local q = OnPage()
+        if q and QG().window == "reward" then Later(function() HandIn(q) end) end
+    end, true)
+    Namespace("C_GossipInfo", {
+        -- GossipQuestUIInfo (GossipInfoDocumentation.lua:403-419).
+        GetActiveQuests = function()
+            local out = {}
+            for i, q in ipairs(ListQuests("gossip")) do
+                out[i] = { title = q.title, questLevel = 10, isTrivial = false, frequency = 0, repeatable = false,
+                    isComplete = q.complete, isLegendary = false, isIgnored = q.ignored or false, questID = q.id,
+                    isImportant = false, isMeta = false, questInfoID = 0 }
+            end
+            return out
+        end,
+        SelectActiveQuest = function(questID)
+            if Refused("C_GossipInfo.SelectActiveQuest") then return end
+            local q = QG() and QG().window == "gossip" and ByID(questID)
+            if q then
+                Later(function()
+                    CloseWindows(true)
+                    ShowWindow("progress", q)
+                end)
+            end
+        end,
+    }, { SelectActiveQuest = true })
 
     -----------------------------------------------------------------------
     -- Global functions (each must be in the snapshot)
@@ -4843,6 +5056,46 @@ function Client:closeMerchant()
     self.world.merchant.open = false
     self.env.MerchantFrame:Hide()
     self:fire("MERCHANT_CLOSED")
+end
+
+-- 0.30.0 (Auto turn-in): a quest giver (world.questGiver, described in Client.new). def.quests
+-- are put in the quest log too (complete as given) unless def.notInLog. Returns the table.
+function Client:questGiver(def)
+    def = def or {}
+    def.kind = def.kind or "gossip"
+    if def.guid == nil and not def.noGuid then def.guid = "Creature-0-1-2-3-100-0000000001" end
+    def.quests = def.quests or {}
+    for _, q in ipairs(def.quests) do
+        q.page = q.page or {}
+        if not def.notInLog then
+            local log = self.world.questLog.quests
+            log[#log + 1] = { id = q.id, title = q.title, complete = q.complete == true, objectives = {} }
+        end
+    end
+    self.world.questGiver = def
+    return def
+end
+
+-- Talks to the quest giver: its list window opens (GOSSIP_SHOW with its textureKit, or QUEST_GREETING).
+function Client:talkToQuestGiver()
+    local qg = assert(self.world.questGiver, "c:talkToQuestGiver(): no c:questGiver set")
+    self._questWindow.show(qg.kind)
+end
+
+-- Opens a quest's page ("progress" or "reward") as the game does (QUEST_PROGRESS / QUEST_COMPLETE);
+-- quest is one of world.questGiver.quests.
+function Client:openQuestPage(page, quest)
+    self._questWindow.show(page, quest)
+end
+
+-- Changes the quest on the open page without any event (a stale timer's test).
+function Client:swapQuestOnPage(quest)
+    self.world.questGiver.current = quest
+end
+
+-- The window closes (GOSSIP_CLOSED or QUEST_FINISHED).
+function Client:closeQuestGiver()
+    self._questWindow.close(false)
 end
 
 -- The bank window shown and hidden (the game opens the bag beside it; open that with c:openBag()).

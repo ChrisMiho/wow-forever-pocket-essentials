@@ -65,7 +65,7 @@ test("tabs in order: Combat sits after Screen layout and before Game fixes", fun
     eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "General", "Help" })
     eq(tabById(PE, "combat").features, {})
     eq(tabById(PE, "combat").tweaks, { "spotTarget", "fadePlates", "noFightTips" })
-    eq(tabById(PE, "quests").tweaks, { "questMarks", "xpPreview" })
+    eq(tabById(PE, "quests").tweaks, { "questMarks", "xpPreview", "questTurnIn" })
     eq(tabById(PE, "gameFixes").tweaks, { "quietErrors", "smallStun", "queueAlert" })
     c:assertClean()
 end)

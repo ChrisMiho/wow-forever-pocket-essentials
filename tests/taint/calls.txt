@@ -249,6 +249,7 @@ IsInInstance	*	engine	the C global IsInInstance (the Lua function of this name i
 IsInDefaultPosition	addons/PocketEssentials/QuestTimer.lua	clean	EditModeSystemMixin:IsInDefaultPosition on ObjectiveTrackerFrame (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:882-884): returns IsInitialized() (:428-430, self.systemInfo ~= nil) and self.systemInfo.isInDefaultPosition; no write. The name also matches MainActionBar.lua:90, a mixin the list does not have
 IsInitialized	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_EditMode/Shared/EditModeManager.lua:216 returns self.layoutInfo ~= nil; no write
 IsOnQuest	addons/PocketEssentials/QuestData.lua	engine	C_QuestLog.IsOnQuest
+IsOnQuest	addons/PocketEssentials/QuestAuto.lua	engine	C_QuestLog.IsOnQuest (QuestLogDocumentation.lua), read once a second after a hand-in
 IsProtected	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags (read only)
 IsProtected	probe/PocketProbe/Trials.lua	engine	widget method on the game's gamepad bar frames (read only)
 IsShown	*	engine	widget method, called only on the addon's own frames and regions (its own windows are also found by their PocketEssentials... global names)
@@ -260,6 +261,7 @@ IsShown	addons/PocketEssentials/GameOptions.lua	engine	widget method on Settings
 IsShown	addons/PocketEssentials/Hub.lua	engine	widget method on WorldMapFrame and its portrait texture (read only)
 IsShown	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.ZoneTextButton, TimeManagerClockButton, PlayerCoords and, for the debug log, the pieces the game hangs on the map (see GetBottom); none has a Lua IsShown; read only
 IsShown	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's open menu frame, and on the first texture the game attached to it (MenuProxyMixin has no IsShown); read only
+IsShown	addons/PocketEssentials/QuestAuto.lua	engine	widget method on QuestFrame and GossipFrame (no Lua IsShown in Blizzard_UIPanels_Game: QuestFrame.lua, GossipFrameShared.lua and their mixins do not define one), through pcall; read only
 IsShown	addons/PocketEssentials/QuestIcons.lua	engine	widget method on our own frames and on WorldMapFrame (read only)
 IsShown	addons/PocketEssentials/QuestTimer.lua	engine	widget method on ObjectiveTrackerFrame (none of its mixins has a Lua IsShown); read only
 IsShown	addons/PocketEssentials/Vendor.lua	engine	widget method on MerchantFrame and TradeFrame (read only)
@@ -517,6 +519,7 @@ Status	probe/PocketProbe/Watch.lua	ours	local Status in probe/PocketProbe/Watch.
 Stop	addons/PocketEssentials/Bags.lua	engine	AnimationGroup widget method on the addon's own animation groups
 Stop	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Stop (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Stop (SlimBars.lua), looked up by this name through Snap.SlimCall; 0.25.0: and the name handed to Snap.QuestCall, which calls PE.QuestTimer's own Stop (QuestTimer.lua)
 Stop	addons/PocketEssentials/FaceBars.lua	ours	Face["Stop"] is defined here (FaceBars.lua)
+Stop	addons/PocketEssentials/QuestAuto.lua	ours	local Stop in QuestAuto.lua: writes the debug line and the tried list for a quest it leaves to the player
 Stop	addons/PocketEssentials/QuestTimer.lua	ours	QT["Stop"] is defined here (QuestTimer.lua); ControllerLayout.lua calls it by this name through Snap.QuestCall
 Stop	addons/PocketEssentials/SlimBars.lua	ours	Slim["Stop"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Stop (SlimMarks.lua); 0.25.0: and the name handed to TeamCall, which calls PE.TeamBoxes' own Stop (TeamBoxes.lua)
 Stop	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Stop"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall

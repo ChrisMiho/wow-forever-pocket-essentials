@@ -344,6 +344,7 @@ AddTrial	-
 AddWatched	-
 AddonVersion	-
 After	-
+AfterFailedCall	-
 AfterKey	-
 AfterRestart	-
 Aftermath	-
@@ -497,6 +498,7 @@ CANT_TELL	-
 CDM	-
 CVarOn	-
 CVarText	-
+CalculateTotalNumberOfFreeBagSlots	-
 Call	-
 CanAct	-
 CanAddress	-
@@ -539,6 +541,7 @@ ChatFrame1	-
 ChatWindows	-
 CheapestJunk	-
 CheckAllRanges	-
+CheckHandIn	-
 CheckQuestieDB	-
 CheckRange	-
 CheckState	-
@@ -614,6 +617,7 @@ CoordsText	-
 CopyIcon	-
 CopyOfPresets	-
 CopySpecial	-
+CountAction	-
 CountCasts	-
 CountOthersBlock	-
 CountSale	-
@@ -858,6 +862,7 @@ GatherTargets	-
 General	-
 Geometry	-
 GetActionCooldownDuration	-
+GetActiveQuests	-
 GetAddOnMemoryUsage	-
 GetAddOnMetadata	-
 GetAlpha	-
@@ -881,6 +886,7 @@ GetCurrentStyle	-
 GetEffectiveAlpha	-
 GetFramerate	-
 GetGameTime	-
+GetItemInfoInstant	-
 GetMapInfo	-
 GetMapWorldSize	-
 GetMaxBattlefieldID	-
@@ -890,6 +896,7 @@ GetModuleState	-
 GetMoney	-
 GetMountIDs	-
 GetNamePlates	-
+GetNumQuestChoices	-
 GetNumQuestLogEntries	-
 GetNumQuestWatches	-
 GetOffset	-
@@ -902,7 +909,9 @@ GetPlayerMapPosition	-
 GetPlayerPosition	-
 GetQuestIDForQuestWatchIndex	-
 GetQuestLogRewardXP	-
+GetQuestMoneyToGet	-
 GetQuestObjectives	-
+GetQuestReward	-
 GetQuestTitle	-
 GetRange	-
 GetRepairAllCost	-
@@ -921,7 +930,9 @@ GiveMask	-
 Go	-
 Gold	-
 GoodNumber	-
+GossipPick	-
 Graphics	-
+GreetingPick	-
 GridHeight	-
 Group	-
 GroupNow	-
@@ -949,6 +960,7 @@ HasLegacy	-
 HasOffset	-
 HasOldEntry	-
 HasPlaces	-
+HasRoom	-
 HealthOf	-
 Height	-
 HeightHundreds	-
@@ -1120,6 +1132,7 @@ LineHeight	-
 List	-
 ListCall	-
 ListIndex	-
+ListStep	-
 Listed	-
 Listen	-
 Listing	-
@@ -1295,6 +1308,7 @@ NothingToPutBack	-
 NotifyTracked	-
 Now	-
 Npc	-
+NpcGUID	-
 Num	-
 NumValues	-
 Number	-
@@ -1330,6 +1344,7 @@ OnDisplay	-
 OnEnteringWorld	-
 OnLayoutAdded	-
 OnLayoutDeleted	-
+OnList	-
 OnLogin	-
 OnMap	-
 OnMenuHidden	-
@@ -1385,6 +1400,7 @@ PANEL_SIZE_DEFAULT	-
 Pack	-
 PadAction	-
 PageColumn	-
+PageStep	-
 PageUnit	-
 Paint	-
 PairedStamp	-
@@ -1530,6 +1546,7 @@ ProbeVersion	-
 Problem	-
 ProfilerFields	-
 ProfilerState	-
+ProgressStep	-
 PromptBuild	-
 PromptGeometry	-
 PromptHide	-
@@ -1556,6 +1573,7 @@ QuestTitle	-
 QuestieCheck	-
 QuestieDB	-
 QuestieDBState	-
+Questitem	-
 Quests	-
 QueueDraw	-
 QueueNav	-
@@ -1675,6 +1693,7 @@ RefusedText	-
 RegisterBody	-
 RegisterCoreEvent	-
 RegisterForClicks	-
+RegisterList	-
 RegisterModule	-
 RegisterUnitEvent	-
 Relayout	-
@@ -1711,6 +1730,9 @@ RestoreNow	-
 RestoreScaleNow	-
 RestoreScreen	-
 RestrictionOn	-
+Results	-
+RewardReason	-
+RewardStep	-
 RewritePieces	-
 RewritesWaiting	-
 Right	-
@@ -1791,6 +1813,7 @@ Seen	-
 SeenStart	-
 SeenText	-
 Segmented	-
+SelectActiveQuest	-
 SellEnd	-
 SellReport	-
 SellStep	-
@@ -2126,6 +2149,7 @@ Try	-
 TryFull	-
 TryQuestHook	-
 TryVendor	-
+TurnInReason	-
 TweakRow	-
 Twins	-
 TypeKeyArm	-
@@ -2200,6 +2224,7 @@ ViewerStep	-
 Visibility	-
 Visible	-
 VisibleRows	-
+Visit	-
 WHEEL_BUTTONS	-
 WHEEL_REACH	-
 WROTE_ORDER	-
@@ -2238,6 +2263,7 @@ WheelsLog	-
 Where	-
 Whispers	-
 Whole	-
+Why	-
 Widget	-
 Width	-
 WidthHundreds	-
@@ -2701,6 +2727,7 @@ interrupted	-
 invite	-
 ipairs	-
 isActive	-
+isComplete	-
 isHeader	-
 isLocked	-
 isSelected	-
@@ -2824,6 +2851,7 @@ notarget	-
 note	-
 notes	-
 nothing	-
+npc	-
 npcDrops	-
 numFulfilled	-
 numPresets	-
@@ -2975,6 +3003,7 @@ presses	-
 prev	-
 previous	-
 probe	-
+progress	-
 protected	-
 pulse	-
 put	-
@@ -2988,6 +3017,7 @@ qmWhispers	-
 quality	-
 quest	-
 questArrow	-
+questAuto	-
 questData	-
 questDetails	-
 questID	-
@@ -2995,8 +3025,10 @@ questIcons	-
 questMarks	-
 questOn	-
 questTimer	-
+questTurnIn	-
 questie	-
 questieDBReason	-
+questnpc	-
 quests	-
 queueAlert	-
 quick	-
@@ -3043,6 +3075,7 @@ reloading	-
 reloads	-
 remove	-
 repair	-
+required	-
 reset	-
 resetAll	-
 resolve	-
@@ -3053,6 +3086,7 @@ restore	-
 restoreNote	-
 result	-
 results	-
+reward	-
 rh	-
 ring	-
 risky	-
@@ -3295,6 +3329,7 @@ verydifficult	-
 view	-
 viewHeight	-
 viewWidth	-
+visit	-
 w	-
 wait	-
 waitfight	-
