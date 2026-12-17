@@ -374,6 +374,8 @@ PE:RegisterModule({
     desc = "",
     order = 94,
     noSwitch = true,
+    -- PRD rule 8: new in 0.30.0, so Experimental; with no switch the word sits on the card's title.
+    experimental = true,
     defaults = { size = 100 },
     options = {
         { label = "Reading text size", always = true, guide = false,

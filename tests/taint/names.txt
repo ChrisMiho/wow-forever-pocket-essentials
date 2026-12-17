@@ -769,6 +769,7 @@ EnableModule	-
 EnableMouseWheel	-
 Encounter	-
 End	-
+EndInvite	-
 EndPulse	-
 EnsureDB	-
 EnsureErrorHook	-
@@ -2707,6 +2708,7 @@ debuffUp	-
 debuffs	-
 debugOn	-
 debugstack	-
+declined	-
 def	-
 default	-
 defaults	-
@@ -2752,6 +2754,7 @@ elite	-
 empty	-
 enabled	-
 encounter	-
+ended	-
 entries	-
 entry	-
 enum	-

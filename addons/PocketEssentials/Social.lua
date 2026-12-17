@@ -680,6 +680,9 @@ local function DeclineStep(mod, req)
     end
     Why(mod, "decline: declined a stranger's invite")
     Auto.Say(mod, LINE_DECLINE)
+    -- The invite alert (Alerts.lua), when it is there, ends now: the game keeps its box up.
+    local alerts = PE.Alerts
+    if type(alerts) == "table" and type(alerts.EndInvite) == "function" then alerts.EndInvite("declined") end
     mod:After(CHECK_AFTER, function()
         Why(mod, "decline: 2s: in group " .. YN(Bool(Read(IsInGroup))) .. ", popup up " .. YN(BoxShown(BOX_INVITE)))
     end)

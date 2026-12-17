@@ -244,6 +244,75 @@ test("queue alert Off leaves nothing: no events, no timers, no frames, and Off a
     c:assertClean()
 end)
 
+-- 0.30.0 final review: with "Decline invites from strangers" (Social.lua) on, a declined invite ends
+-- the alert at once. The game hides its invite box only on PARTY_INVITE_CANCEL, so without this the
+-- countdown ran on for 60 s after the decline. One chime at the invite itself is accepted.
+local STRANGER, STRANGER_GUID = "Grim Blackhand", "Player-1-0000S001"
+local FRIEND, FRIEND_GUID = "Toasty Nightfire", "Player-1-0000F001"
+
+local function acting(c, name)
+    local n = 0
+    for _, call in ipairs(c.calls) do if call.name == name then n = n + 1 end end
+    return n
+end
+
+test("test_alerts_declined_invite_ends_the_alert", function()
+    local c, PE = start({ "queueAlert", "inviteDecline" })
+    c:advance(0.5) -- the friends list answers
+    c:inviteFrom(STRANGER, STRANGER_GUID)
+    eq(#sounds(c), 1, "the chime at the invite")
+    c:advance(0.1)
+    eq(acting(c, "DeclineGroup"), 1, "DeclineGroup once")
+    eq(alertText(c), nil, "the countdown runs on after the decline")
+    eq(liveTickers(c), 0, "a timer is left")
+    check(has(debugLines(PE, "queueAlert"), "pop: invite closed (declined)"), "no closing line")
+    c:advance(65)
+    eq(#sounds(c), 1, "a second chime after the decline")
+    eq(acting(c, "DeclineGroup"), 1, "DeclineGroup more than once")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("test_alerts_off_or_absent_a_decline_still_works", function()
+    -- The alert Off: the decline runs, nothing raises.
+    local c, PE = start({ "inviteDecline" })
+    c:advance(0.5)
+    c:inviteFrom(STRANGER, STRANGER_GUID)
+    c:advance(0.5)
+    eq(acting(c, "DeclineGroup"), 1)
+    eq(#sounds(c), 0)
+    eq(#PE.errors, 0)
+    c:assertClean()
+    -- The alert's export gone altogether: the same.
+    local c2, PE2 = start({ "queueAlert", "inviteDecline" })
+    PE2.Alerts = nil
+    c2:advance(0.5)
+    c2:inviteFrom(STRANGER, STRANGER_GUID)
+    c2:advance(0.5)
+    eq(acting(c2, "DeclineGroup"), 1)
+    eq(#PE2.errors, 0)
+    c2:assertClean()
+end)
+
+test("test_alerts_accepted_invite_still_ends_on_joined", function()
+    local c, PE = start({ "queueAlert", "inviteAccept" }, function(cl)
+        cl.world.social.friends = { { name = FRIEND, guid = FRIEND_GUID } }
+        cl.world.social.react = true
+    end)
+    c:advance(0.5)
+    c:inviteFrom(FRIEND, FRIEND_GUID)
+    c:advance(2)
+    check(alertText(c) ~= nil, "the alert is gone during the 3 s wait")
+    c:advance(2)
+    eq(acting(c, "AcceptGroup"), 1)
+    eq(alertText(c), nil, "the countdown runs on after joining")
+    local lines = debugLines(PE, "queueAlert")
+    check(has(lines, "pop: invite closed (joined)"), "no joined line")
+    check(not has(lines, "(declined)"), "an accepted invite closed as declined")
+    eq(#sounds(c), 1)
+    c:assertClean()
+end)
+
 ---------------------------------------------------------------------------
 -- Quest XP preview
 ---------------------------------------------------------------------------

@@ -537,6 +537,36 @@ test("reading text: a saved size that is not one of the four counts as Normal", 
     end
 end)
 
+-- PRD rule 8 and the 0.30.0 changelog: every new row of the round is tagged Experimental. The card
+-- has no switch, so the word sits on its title (Settings.lua FeatureCard reads mod.experimental).
+test("test_reading_text_is_experimental", function()
+    local c, PE = readStart(100)
+    local mod = PE:GetModule("readText")
+    eq(mod.experimental, true)
+    PE:OpenSettings("quests")
+    c:advance(0.2)
+    local found = false
+    local seen = {}
+    local function walk(w)
+        if seen[w] then return end
+        seen[w] = true
+        local st = c._state(w)
+        for _, r in ipairs(st.regions) do
+            local rs = c._state(r)
+            if rs.type == "FontString" and rs.text and r:IsVisible()
+                    and rs.text:find("Reading text   |cffff9a33Experimental|r", 1, true) then
+                found = true
+            end
+        end
+        for _, ch in ipairs(st.children) do walk(ch) end
+        if st.scrollChild then walk(st.scrollChild) end
+    end
+    walk(rawget(c.env, "PocketEssentialsSettingsPanel"))
+    check(found, "the Reading text card has no Experimental word on its title")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
 test("reading text: the module has no switch and registers nothing", function()
     local c, PE = readStart(130)
     local mod = PE:GetModule("readText")

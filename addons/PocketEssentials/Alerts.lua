@@ -240,6 +240,17 @@ Refresh = function()
     end
 end
 
+-- 0.30.0 (final review): "Decline invites from strangers" (Social.lua) calls this after the game took
+-- its DeclineGroup. The game hides its invite box only on PARTY_INVITE_CANCEL, so the countdown
+-- would otherwise run on for the whole 60 s. Nothing happens while the alert is Off or no invite
+-- alert is up. The chime at the invite itself has already sounded; there is no second one.
+PE.Alerts = {
+    EndInvite = function(why)
+        if not qActive then return end
+        ClosePop("invite", type(why) == "string" and why or "ended")
+    end,
+}
+
 local function OnInvite()
     Note(QKEY, "pop: invite, " .. INVITE_SECONDS .. " s")
     OpenPop("invite", INVITE_SECONDS)
