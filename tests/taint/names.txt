@@ -334,10 +334,12 @@ update	Blizzard_Channels/Classic/ChannelRoster.lua:143
 ARRANGE	-
 ARRANGEMENT	-
 AcceptBlocked	-
+AcceptGroup	-
 AcceptNow	-
 AcceptReason	-
 AcceptRefused	-
 AcceptRefusedText	-
+AcceptResurrect	-
 AcceptStep	-
 Account	-
 AcquirePanel	-
@@ -362,6 +364,7 @@ AfterRestart	-
 Aftermath	-
 Afterwards	-
 Ag	-
+Alive	-
 All	-
 AllNumbers	-
 Alliance	-
@@ -516,12 +519,14 @@ CVarOn	-
 CVarText	-
 CalculateTotalNumberOfFreeBagSlots	-
 Call	-
+CallTrial	-
 CanAct	-
 CanAddress	-
 CanAttack	-
 CanMerchantRepair	-
 CancelAllGuided	-
 CancelCountdown	-
+CancelDuel	-
 CancelGuided	-
 CancelReload	-
 Card	-
@@ -614,6 +619,7 @@ CombinedProblem	-
 ComboShown	-
 ComboState	-
 Compact	-
+CompleteQuest	-
 ComputeFactor	-
 Conclude	-
 ConfirmKey	-
@@ -714,6 +720,7 @@ DebugWatchFights	-
 DebugWrite	-
 DecideDebuffs	-
 DeclineBlocked	-
+DeclineGroup	-
 DeclineStep	-
 DecodeIdMap	-
 DeepCopy	-
@@ -826,6 +833,7 @@ FindPreset	-
 FindSaved	-
 FinishPass	-
 Fire	-
+First	-
 FirstAura	-
 FirstColumn	-
 FirstLines	-
@@ -863,6 +871,7 @@ FrameRegister	-
 FrameUnregisterIfUnused	-
 FrameXML	-
 Frames	-
+FriendName	-
 FromPlan	-
 FullBarSpots	-
 GONE	-
@@ -922,10 +931,12 @@ GetCooldownDuration	-
 GetCooldownViewerCategorySet	-
 GetCurrentKeyBoardFocus	-
 GetCurrentStyle	-
+GetDuelerInfo	-
 GetEffectiveAlpha	-
 GetFontInfo	-
 GetFramerate	-
 GetGameTime	-
+GetGuildRosterInfo	-
 GetItemInfoInstant	-
 GetMapInfo	-
 GetMapWorldSize	-
@@ -936,6 +947,7 @@ GetModuleState	-
 GetMoney	-
 GetMountIDs	-
 GetNamePlates	-
+GetNumGuildMembers	-
 GetNumQuestChoices	-
 GetNumQuestLogEntries	-
 GetNumQuestWatches	-
@@ -970,6 +982,7 @@ GiveMask	-
 Go	-
 Gold	-
 GoodNumber	-
+GossipFrame	-
 GossipOffer	-
 GossipPick	-
 Graphics	-
@@ -978,6 +991,7 @@ GreetingPick	-
 GridHeight	-
 Group	-
 GroupInFight	-
+GroupName	-
 GroupNow	-
 GroupOf	-
 GroupOfBar	-
@@ -994,6 +1008,7 @@ GuidedNote	-
 GuidedWaiting	-
 Guild	-
 GuildBankFrame	-
+GuildName	-
 GuildReady	-
 Halt	-
 Handheld	-
@@ -1189,6 +1204,7 @@ Line	-
 LineHeight	-
 List	-
 ListCall	-
+ListEntry	-
 ListEvents	-
 ListIndex	-
 ListStep	-
@@ -1281,6 +1297,7 @@ MemoryField	-
 MenuActive	-
 MenuOpen	-
 MenusShown	-
+MerchantFrame	-
 Merge	-
 MergeErrors	-
 Metric	-
@@ -1364,12 +1381,18 @@ NextStep	-
 NextTextSize	-
 NineSlice	-
 No	-
+NoBox	-
+NoInvite	-
 NoPlatesNote	-
+NoQuestWindow	-
+NoResurrect	-
+NoWindow	-
 None	-
 Normal	-
 NormalTexture	-
 NotDone	-
 NotInCombat	-
+NotInGroup	-
 NotPlain	-
 Note	-
 NoteConfirm	-
@@ -1550,6 +1573,7 @@ PlaceThumb	-
 PlaceTotemGuard	-
 Placed	-
 Placement	-
+Places	-
 Plain	-
 PlainColourPart	-
 PlainMoney	-
@@ -1651,6 +1675,7 @@ QuestDots	-
 QuestFlagsPVP	-
 QuestFont	-
 QuestFontNormalSmall	-
+QuestFrame	-
 QuestGetAutoAccept	-
 QuestID	-
 QuestPass	-
@@ -2005,6 +2030,7 @@ SettingsPanel	-
 SettingsShown	-
 SetupFonts	-
 Shadows	-
+Shape	-
 SharedFont	-
 Short	-
 ShortPath	-
@@ -2297,6 +2323,7 @@ UnitIsDeadOrGhost	-
 UnitIsPlayer	-
 UnitIsRelatedToActiveQuest	-
 UnitIsTapDenied	-
+UnitIsUnit	-
 UnitLevel	-
 UnitNames	-
 UnitPowerMax	-
@@ -2393,6 +2420,7 @@ WidthHundreds	-
 WidthTensAndOnes	-
 WillPage	-
 WinOpts	-
+Window	-
 WindowCount	-
 WindowShown	-
 Windows	-
@@ -2421,6 +2449,7 @@ ZoneTextButton	-
 a	-
 ability_cooldown	-
 abs	-
+absent	-
 accepted	-
 account	-
 act	-
@@ -2564,6 +2593,7 @@ c28AOnly	-
 c28Fight	-
 c28Quick	-
 c28Trace	-
+call	-
 calls	-
 can	-
 canRepair	-
@@ -2726,6 +2756,7 @@ error	-
 errors	-
 event	-
 events	-
+exists	-
 expected	-
 expirationTime	-
 expired	-
@@ -2738,6 +2769,7 @@ fadePlates	-
 failReason	-
 failed	-
 fallback	-
+farclip	-
 feat	-
 features	-
 fight	-
@@ -2815,6 +2847,8 @@ graphicsSSAO	-
 graphicsShadowQuality	-
 graphicsSpellDensity	-
 graphicsViewDistance	-
+groundEffectDensity	-
+groundEffectDist	-
 gsub	-
 guard	-
 guardsDown	-
@@ -2857,6 +2891,8 @@ i	-
 icon	-
 id	-
 impossible	-
+inGroup	-
+inGuild	-
 inPress	-
 index	-
 infight	-
@@ -2955,6 +2991,7 @@ memAt	-
 menuBg	-
 menuLift	-
 message	-
+messageMax	-
 mid	-
 min	-
 minH	-
@@ -2988,6 +3025,7 @@ navColumn	-
 navCross	-
 navList	-
 navOnFocus	-
+needs	-
 needsOn	-
 neutral	-
 no	-
@@ -3077,6 +3115,7 @@ panels	-
 parkedX	-
 parkedY	-
 particle	-
+particleDensity	-
 particles	-
 parts	-
 party	-
@@ -3262,6 +3301,7 @@ ring	-
 risky	-
 rogue	-
 room	-
+roster	-
 rotateMinimap	-
 round	-
 row	-
@@ -3308,6 +3348,7 @@ setmetatable	-
 setter	-
 settings	-
 setup	-
+shadowMode	-
 shadows	-
 shape	-
 shield	-
@@ -3484,6 +3525,7 @@ undoSignals	-
 unit	-
 unitEvents	-
 unitFrame	-
+unitName	-
 unitToken	-
 unknown	-
 unnamed	-
@@ -3519,6 +3561,7 @@ warn	-
 warning	-
 watch	-
 water	-
+weatherDensity	-
 welcome	-
 what	-
 where	-

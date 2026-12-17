@@ -7,6 +7,7 @@ local ADDON_NAME, P = ...
 --   Core.lua    saved table, the situation, reading values safely, recording
 --   Trials.lua  the list of trials (one small function each, plus an undo)
 --   Errors.lua  the Errors and Graphics trials, and the error box listener
+--   Calls.lua   the "Game calls" trials: may an addon call these functions (probe 0.9.0)
 --   Run.lua     noticing blocks, passes, the clean series, guided trials
 --   Watch.lua   the watchers armed for the next fights, and Clear saved
 --               results (probe 0.7.0; its game names are listed at its top)
@@ -195,7 +196,7 @@ local type, tostring, pairs, ipairs, pcall, select = type, tostring, pairs, ipai
 local tconcat, tremove = table.concat, table.remove
 
 P.name = ADDON_NAME or "PocketProbe"
-P.VERSION = "0.8.0"          -- used when the game cannot read the TOC's version line
+P.VERSION = "0.9.0"          -- used when the game cannot read the TOC's version line
 -- An action trial returns this when nothing refused it but it could not see
 -- whether it worked; it is stored as it is (never as "allowed").
 P.CANT_TELL = "can't tell"
@@ -560,11 +561,12 @@ P.OnRecord = nil
 
 -- Stores one result. info (all optional): func, message, stack, inPress,
 -- replace (for "info" and "guided" trials: the cell keeps only the newest
--- answer, since a count or a setting read twice is not two answers).
+-- answer, since a count or a setting read twice is not two answers),
+-- limit (a longer message than MESSAGE_MAX: the graphics list).
 -- Returns the detail entry when one was made.
 function P.Record(trialId, key, result, info)
     info = info or {}
-    if info.message then info.message = P.Plain(info.message, MESSAGE_MAX) end
+    if info.message then info.message = P.Plain(info.message, info.limit or MESSAGE_MAX) end
     local cell = db.results[trialId]
     if type(cell) ~= "table" then
         cell = {}

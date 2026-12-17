@@ -281,6 +281,8 @@ local function Conclude(trial, key, inPress, cur, expected, message)
         if sig then
             result = (sig.kind == "error") and "error" or sig.kind
             notes[#notes + 1] = (sig.kind == "error") and sig.message or Describe(sig)
+            -- A "may an addon call this" trial (Calls.lua): a refusal is its answer.
+            if trial.callTest and sig.kind ~= "error" then notes[#notes + 1] = "refused by the game" end
         elseif expected == "missing" then
             result = "missing"
             message = (message or "a function") .. " is not on this client"
@@ -321,7 +323,8 @@ local function Conclude(trial, key, inPress, cur, expected, message)
     end
     P.Record(trial.id, key, result, {
         func = sig and sig.func, stack = sig and sig.stack, inPress = inPress, replace = replace,
-        message = (#notes > 0) and P.Plain(tconcat(notes, " | "), P.MESSAGE_MAX) or nil,
+        message = (#notes > 0) and P.Plain(tconcat(notes, " | "), trial.messageMax or P.MESSAGE_MAX) or nil,
+        limit = trial.messageMax,
         keep = (trial.kind == "value" and #notes > 0) or nil,   -- numbers a value trial noted get a detail entry
     })
 end
@@ -575,7 +578,8 @@ local function SafeList(withVendor)
     end
     if withVendor then VendorList(list) end
     for _, t in ipairs(P.trials) do
-        if (t.kind == "value" or t.kind == "info") and not t.event and not t.risky then list[#list + 1] = t end
+        -- A "may an addon call this" trial (Calls.lua) is never in a pass: a refusal shows the game's box.
+        if (t.kind == "value" or t.kind == "info") and not t.event and not t.risky and not t.callTest then list[#list + 1] = t end
     end
     for _, t in ipairs(last) do list[#list + 1] = t end
     return list

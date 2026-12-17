@@ -478,6 +478,48 @@ Add({
     end,
 })
 
+-- Probe 0.9.0: the settings the graphics steps of Pocket Essentials would read
+-- and write. Read only. The names come from Blizzard's own graphics settings
+-- (Blizzard_SettingsDefinitions_Shared/Graphics.lua) and its raid twins; the
+-- last six are engine names that may or may not exist on this client.
+local GRAPHICS_LIST = {
+    "graphicsGroundClutter", "graphicsViewDistance", "graphicsShadowQuality", "graphicsParticleDensity",
+    "graphicsSpellDensity", "graphicsSSAO", "graphicsLiquidDetail", "maxFPS", "useMaxFPS",
+    "raidGraphicsGroundClutter", "raidGraphicsViewDistance", "raidGraphicsShadowQuality",
+    "raidGraphicsParticleDensity", "raidGraphicsSpellDensity", "raidGraphicsSSAO", "raidGraphicsLiquidDetail",
+    "RAIDsettingsEnabled",
+    "groundEffectDensity", "groundEffectDist", "weatherDensity", "farclip", "shadowMode", "particleDensity",
+}
+
+-- One setting for the list: its text, and "found", "absent" or "unreadable".
+local function ListEntry(name, info)
+    local ok, value, default, account, character, locked, secure, readOnly = pcall(info, name)
+    if not ok then return name .. " unreadable", "unreadable" end
+    if value == nil then return name .. " not on this client", "absent" end
+    if IsSecret(value) then return name .. " unreadable", "unreadable" end
+    local notes = { "default " .. P.Plain(default, 20) }
+    local function flag(v, word) if not IsSecret(v) and v then notes[#notes + 1] = word end end
+    flag(account, "per account"); flag(character, "per character")
+    flag(secure, "secure"); flag(readOnly, "read-only"); flag(locked, "locked")
+    return name .. " " .. P.Plain(value, 20) .. " (" .. tconcat(notes, ", ") .. ")", "found"
+end
+
+Add({
+    id = "gfx.list", area = GRAPHICS, label = "List the graphics settings", kind = "info", manual = true,
+    needs = { "C_CVar.GetCVarInfo" }, messageMax = 3000,
+    run = function()
+        local info = Find("C_CVar.GetCVarInfo")
+        local lines, count = {}, { found = 0, absent = 0, unreadable = 0 }
+        for _, name in ipairs(GRAPHICS_LIST) do
+            local text, class = ListEntry(name, info)
+            lines[#lines + 1] = text
+            count[class] = count[class] + 1
+        end
+        return count.found .. " found, " .. count.absent .. " not on this client"
+            .. (count.unreadable > 0 and (", " .. count.unreadable .. " unreadable") or ""), tconcat(lines, "; ")
+    end,
+})
+
 Add({
     id = "gfx.write", area = GRAPHICS, label = "Write the sparkle setting", kind = "action", manual = true,
     needs = { "C_CVar.GetCVar", "C_CVar.SetCVar" },

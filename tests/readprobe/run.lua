@@ -1059,6 +1059,65 @@ do
     eq(R.cell(db, "aura.ignore", TOWN_AUTO), "allowed", "the frame changer's cell")
 end
 
+---------------------------------------------------------------------------
+-- Probe 0.9.0: the Game calls area, the graphics list and the name shapes
+---------------------------------------------------------------------------
+
+do
+    local PRESS = TOWN_PRESS
+    local db = {
+        version = 1, game = "1.60.1 (70959)", probe = "0.9.0",
+        trials = {
+            { id = "gfx.list", area = "Graphics", label = "List the graphics settings", kind = "info" },
+            { id = "call.decline", area = "Game calls", label = "May an addon call DeclineGroup?", kind = "info" },
+            { id = "call.duel", area = "Game calls", label = "May an addon call CancelDuel?", kind = "info" },
+            { id = "call.res", area = "Game calls", label = "May an addon call AcceptResurrect?", kind = "info" },
+            { id = "call.repair", area = "Game calls", label = "May an addon call RepairAllItems?", kind = "info" },
+            { id = "read.names", area = "Game calls", label = "Look at the shapes of names", kind = "info" },
+        },
+        results = {
+            ["gfx.list"] = { [PRESS] = "3 found, 20 not on this client" },
+            ["call.decline"] = { [PRESS] = "allowed" },
+            ["call.duel"] = { [PRESS] = "forbidden" },
+            ["call.res"] = { [PRESS] = "not run: a resurrect box is shown" },
+            ["call.repair"] = { [PRESS] = "missing" },
+            ["read.names"] = { [PRESS] = "shapes read" },
+        },
+        details = {
+            { trial = "gfx.list", situation = PRESS, result = "3 found, 20 not on this client",
+                message = "maxFPS 0 (default 0); graphicsSSAO 2 (default 1, per character, secure)" },
+            { trial = "call.duel", situation = PRESS, result = "forbidden", func = "CancelDuel()",
+                message = "forbidden CancelDuel() | refused by the game" },
+            { trial = "call.res", situation = PRESS, result = "not run: a resurrect box is shown",
+                message = "not run: a resurrect box is shown" },
+            { trial = "read.names", situation = PRESS, result = "shapes read",
+                message = "player: 13 bytes, space at 7, no dash, no realm return; friend: none" },
+        },
+        log = {},
+    }
+    local out = R.format(db)
+    local text = table.concat(out, "\n")
+    check(text:find("Game calls\n", 1, true), "the area has a table:\n" .. text)
+    check(text:find("DeclineGroup%?%s+allowed"), "an allowed call is a cell")
+    check(text:find("CancelDuel%?%s+forbidden"), "a refused call is a cell")
+    check(text:find("not run: a resurrect box is shown", 1, true), "a call that was not run says why")
+    check(text:find("RepairAllItems%?%s+missing"), "a missing call is a cell")
+    local function between(from, to)
+        local a = text:find(from, 1, true)
+        local b = text:find(to, a or 1, true)
+        return a and (b and text:sub(a, b - 1) or text:sub(a)) or ""
+    end
+    local refused = text:sub((text:find("Not allowed:", 1, true)))
+    check(refused:find("May an addon call CancelDuel?", 1, true) and refused:find("function: CancelDuel()", 1, true)
+        and refused:find("refused by the game", 1, true), "a refused call is listed under Not allowed:\n" .. refused)
+    check(not refused:find("RepairAllItems", 1, true) and not refused:find("DeclineGroup", 1, true), "only the refusal is there")
+    local readings = between("Readings and answers:", "Not allowed:")
+    check(readings:find("graphicsSSAO 2 (default 1, per character, secure)", 1, true), "the graphics list is a reading")
+    check(readings:find("player: 13 bytes, space at 7, no dash, no realm return", 1, true), "the name shapes are a reading")
+    check(readings:find("a resurrect box is shown", 1, true), "the reason a call was not run is a reading")
+    check(not readings:find("CancelDuel", 1, true), "a refusal is not a reading")
+end
+
 for _, path in ipairs(temps) do os.remove(path) end
 
 if #failures > 0 then

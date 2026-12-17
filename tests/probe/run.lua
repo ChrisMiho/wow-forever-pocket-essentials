@@ -521,7 +521,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.8.0")
+    eq(db.probe, "0.9.0")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1150,7 +1150,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.8.0")
+    eq(db.probe, "0.9.0")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1359,7 +1359,7 @@ test("details stop at 400 and the log at 2000", function()
     c:click(button(c, "PocketProbeRunAllButton")); c:advance(40)
     noErrors(c)
     eq(#db.details, 400)
-    eq(db.details[400].trial, "gfx.names", "newest last")
+    eq(db.details[400].trial, "read.names", "newest last")
     check(db.details[1].at ~= "old 1", "oldest dropped")
     check(#db.log <= 2000, "log has " .. #db.log .. " lines")
     check(#db.log >= 1700, "the log drops its oldest lines in blocks, not everything")
@@ -1439,11 +1439,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.8.0" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.9.0" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.8.0")
+    check(titleText, "titled Pocket Probe 0.9.0")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -1508,7 +1508,7 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     noErrors(c)
 end)
 
-test("at 1280x720 and Medium: at most 10 tabs, each at least 0.85 of a button tall, no page scrolls", function()
+test("at 1280x720 and Medium: at most 12 tabs (compact, one line each), each at least 0.7 of a button tall, no page scrolls", function()
     local c, P, db = new({ auto = false })
     openPanel(c)
     local m = P.panelSizes
@@ -1516,14 +1516,15 @@ test("at 1280x720 and Medium: at most 10 tabs, each at least 0.85 of a button ta
     for _, t in ipairs(P.panelTabs) do
         if t:IsShown() then
             shown[#shown + 1] = t
-            check(t:GetHeight() >= 0.85 * m.button - 0.01,
+            -- Probe 0.9.0: twelve tabs (the two "Game calls" ones), so they are one line each.
+            check(t:GetHeight() >= 0.7 * m.button - 0.01,
                 t.ppName:GetText() .. " is " .. t:GetHeight() .. " tall, button " .. m.button)
-            eq((t.ppCount:GetPoint(1)), "TOPLEFT", t.ppName:GetText() .. ": the count sits under the name, not on one line")
+            eq((t.ppCount:GetPoint(1)), "RIGHT", t.ppName:GetText() .. ": the count sits right of the name, on one line")
         end
     end
-    check(#shown <= 10, #shown .. " tabs: " .. table.concat(tabLabels(P), "|"))
-    eq(table.concat(tabLabels(P), "|"), "Errors|Graphics|Our own windows|Blizzard windows 1|Blizzard windows 2|Chat box|"
-        .. "Bags and vendor|Controller and layout|Values 1|Values 2")
+    check(#shown <= 12, #shown .. " tabs: " .. table.concat(tabLabels(P), "|"))
+    eq(table.concat(tabLabels(P), "|"), "Errors|Graphics|Game calls 1|Game calls 2|Our own windows|Blizzard windows 1|Blizzard windows 2|"
+        .. "Chat box|Bags and vendor|Controller and layout|Values 1|Values 2")
     for _, page in ipairs(P.BuildPages(m.rowsFit)) do
         check(#page.entries <= m.rowsFit, page.label .. " has more rows than fit")
     end
@@ -3193,7 +3194,7 @@ test("the sweep trials: blocked, forbidden and error are told apart; a missing m
     noErrors(c4)
 end)
 
-test("the new rows are on the tabs said, and every area still fits ten tabs", function()
+test("the new rows are on the tabs said, and every area still fits the tabs (twelve since probe 0.9.0)", function()
     local c, P, db = new({ auto = false })
     c:advance(5)
     local area = {}
@@ -3204,7 +3205,7 @@ test("the new rows are on the tabs said, and every area still fits ten tabs", fu
     openPanel(c)
     local shown = 0
     for _, t in ipairs(P.panelTabs) do if t:IsShown() then shown = shown + 1 end end
-    eq(shown, 10)
+    eq(shown, 12)
     noErrors(c)
 end)
 
@@ -3757,7 +3758,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.8.0", perf = { on = true, runs = {
+    local saved = { probe = "0.9.0", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -3887,10 +3888,10 @@ test("recorder: the probe window reaches Stop with the d-pad", function()
     check(l > pl and r < cl and t == closeTop and b == closeBottom, "the recording button is in the title bar, left of Close")
     local tl, tr = c._rect(P.panelRecordText)
     check(tr <= l and tl > pl, "the recording text is left of its button")
-    -- Ten tabs still: the line takes no room from the list.
+    -- Twelve tabs (probe 0.9.0): the line takes no room from the list.
     local shown = 0
     for _, tab in ipairs(P.panelTabs) do if tab:IsShown() then shown = shown + 1 end end
-    eq(shown, 10)
+    eq(shown, 12)
     -- Up to the tabs, Up again from the first tab to the recording button, A stops.
     pad(c, "UP")
     eq(P.Nav.zone, "tabs")
@@ -5243,7 +5244,7 @@ test("panel: clear row two taps", function()
     noErrors(c)
 end)
 
-test("panel: still fits ten tabs at 1365 by 768 with the new rows and trials", function()
+test("panel: still fits its tabs at 1365 by 768 with the new rows and trials", function()
     local c, P, db = new({ auto = false })
     c:advance(5)
     local area = {}
@@ -5254,8 +5255,8 @@ test("panel: still fits ten tabs at 1365 by 768 with the new rows and trials", f
     eq(area["bag.move"], "Bags and vendor", "moved to make room"); eq(area["bag.scale"], "Bags and vendor")
     openPanel(c)
     eq(math.floor(c.UIParent:GetWidth() + 0.5), 1365); eq(c.UIParent:GetHeight(), 768)
-    eq(table.concat(tabLabels(P), "|"), "Errors|Graphics|Our own windows|Blizzard windows 1|Blizzard windows 2|Chat box|"
-        .. "Bags and vendor|Controller and layout|Values 1|Values 2")
+    eq(table.concat(tabLabels(P), "|"), "Errors|Graphics|Game calls 1|Game calls 2|Our own windows|Blizzard windows 1|Blizzard windows 2|"
+        .. "Chat box|Bags and vendor|Controller and layout|Values 1|Values 2")
     local m = P.panelSizes
     local where = {}
     for _, page in ipairs(P.BuildPages(m.rowsFit)) do
@@ -5424,6 +5425,294 @@ test("clear: the automatic passes run again after Clear", function()
     eq(next(saved.situations), nil)
     c:enterCombat(); c:advance(0.5); c:leaveCombat(); c:advance(30)
     eq(saved.situations[KEY_AUTO] and saved.situations[KEY_AUTO].passes, 1, "the situation is covered again")
+    noErrors(c)
+end)
+
+---------------------------------------------------------------------------
+-- Probe 0.9.0: the graphics list, "may an addon call this?", name shapes
+---------------------------------------------------------------------------
+
+-- Everything saved by the probe, as one text (to look for names in).
+local function savedText(db)
+    local parts = {}
+    local function walk(v, depth)
+        if depth > 8 then return end
+        if type(v) == "table" then for k, x in pairs(v) do walk(k, depth + 1); walk(x, depth + 1) end
+        elseif v ~= nil then parts[#parts + 1] = tostring(v) end
+    end
+    walk(db, 0)
+    return table.concat(parts, "\n")
+end
+
+local function runOne(P, id) P.RunOne(P.trialById[id]) end
+
+test("graphics list: value, default, flags and where stored for a present setting; 'not on this client' for an absent one", function()
+    local c, P, db = new({ auto = false, setup = function(cl)
+        local info = {
+            graphicsViewDistance = { "5", "3", true, false, false, false, false },
+            graphicsSSAO = { "2", "1", false, true, true, true, true },
+            maxFPS = { "0", "0", false, false, false, false, false },
+        }
+        rawset(cl.env.C_CVar, "GetCVarInfo", function(name)
+            local i = info[name]
+            if i then return unpack(i) end
+            return nil
+        end)
+    end })
+    c:advance(5)
+    runOne(P, "gfx.list")
+    local msg = db.last["gfx.list"].message
+    check(msg:find("graphicsViewDistance 5 (default 3, per account)", 1, true), msg)
+    check(msg:find("graphicsSSAO 2 (default 1, per character, secure, read-only, locked)", 1, true), msg)
+    check(msg:find("maxFPS 0 (default 0)", 1, true), msg)
+    check(msg:find("graphicsShadowQuality not on this client", 1, true), msg)
+    for _, name in ipairs({ "graphicsGroundClutter", "graphicsViewDistance", "graphicsShadowQuality", "graphicsParticleDensity",
+        "graphicsSpellDensity", "graphicsSSAO", "graphicsLiquidDetail", "maxFPS", "useMaxFPS", "raidGraphicsGroundClutter",
+        "raidGraphicsViewDistance", "raidGraphicsShadowQuality", "raidGraphicsParticleDensity", "raidGraphicsSpellDensity",
+        "raidGraphicsSSAO", "raidGraphicsLiquidDetail", "RAIDsettingsEnabled", "groundEffectDensity", "groundEffectDist",
+        "weatherDensity", "farclip", "shadowMode", "particleDensity" }) do
+        check(msg:find(name, 1, true), name .. " missing from the list")
+    end
+    check(not msg:find("%.%.%.$"), "the list was cut short")
+    eq(cell(db, "gfx.list", KEY_PRESS), "3 found, 20 not on this client")
+    noErrors(c)
+end)
+
+test("graphics list: a secret value is 'unreadable'; a client without GetCVarInfo says so", function()
+    local c, P, db = new({ auto = false, setup = function(cl)
+        local s = cl:secret("4")
+        rawset(cl.env.C_CVar, "GetCVarInfo", function(name)
+            if name == "farclip" then return s, "1", false, false, false, false, false end
+            return nil
+        end)
+    end })
+    c:advance(5)
+    runOne(P, "gfx.list")
+    check(db.last["gfx.list"].message:find("farclip unreadable", 1, true), db.last["gfx.list"].message)
+    local c2, P2, db2 = new({ auto = false, setup = function(cl) rawset(cl.env.C_CVar, "GetCVarInfo", nil) end })
+    c2:advance(5)
+    runOne(P2, "gfx.list")
+    eq(cell(db2, "gfx.list", KEY_PRESS), "missing")
+    noErrors(c); noErrors(c2)
+end)
+
+-- A client where the nine calls exist, each logging when it is called; world.refuse[name] = "forbidden" | "blocked"
+-- makes that call raise the game's refusal inside it.
+local CALLS = {
+    { id = "call.decline", name = "DeclineGroup" }, { id = "call.accept", name = "AcceptGroup" },
+    { id = "call.duel", name = "CancelDuel" }, { id = "call.res", name = "AcceptResurrect" },
+    { id = "call.summon", name = "C_SummonInfo.ConfirmSummon" }, { id = "call.complete", name = "CompleteQuest" },
+    { id = "call.reward", name = "GetQuestReward" }, { id = "call.acceptquest", name = "AcceptQuest" },
+    { id = "call.repair", name = "RepairAllItems" },
+}
+
+local function callClient(opts)
+    opts = opts or {}
+    local made, refuse = {}, opts.refuse or {}
+    local c, P, db = new({ auto = false, setup = function(cl)
+        local env = cl.env
+        local function make(name)
+            return function(...)
+                local args = {}
+                for i = 1, select("#", ...) do args[i] = tostring((select(i, ...))) end
+                made[#made + 1] = name .. "(" .. table.concat(args, ",") .. ")"
+                if refuse[name] == "forbidden" then cl:fire("ADDON_ACTION_FORBIDDEN", "PocketProbe", name .. "()") end
+                if refuse[name] == "blocked" then cl:fire("ADDON_ACTION_BLOCKED", "PocketProbe", name .. "()") end
+                if refuse[name] == "error" then error("boom") end
+            end
+        end
+        for _, spec in ipairs(CALLS) do
+            if opts.without and opts.without[spec.name] then
+                if spec.name:find("%.") then rawset(env.C_SummonInfo, "ConfirmSummon", nil) else rawset(env, spec.name, nil) end
+            else
+                if spec.name:find("%.") then
+                    local ns, fn = spec.name:match("^(.-)%.(.*)$")
+                    env[ns] = env[ns] or {}
+                    rawset(env[ns], fn, make(spec.name))
+                else
+                    rawset(env, spec.name, make(spec.name))
+                end
+            end
+        end
+        rawset(env.C_SummonInfo, "GetSummonConfirmTimeLeft", function() return opts.summonLeft or 0 end)
+        rawset(env, "UnitIsDeadOrGhost", function() return opts.dead or false end)
+        rawset(env, "IsInGroup", function() return opts.grouped or false end)
+        if opts.setup then opts.setup(cl) end
+    end })
+    c:advance(5)
+    return c, P, db, made
+end
+
+test("may an addon call this: with nothing to act on, each call is made once and reads 'allowed'", function()
+    local c, P, db, made = callClient()
+    for _, spec in ipairs(CALLS) do
+        runOne(P, spec.id)
+        eq(cell(db, spec.id, KEY_PRESS), "allowed", spec.id)
+    end
+    eq(table.concat(made, " "), "DeclineGroup() AcceptGroup() CancelDuel() AcceptResurrect() C_SummonInfo.ConfirmSummon() "
+        .. "CompleteQuest() GetQuestReward(0) AcceptQuest() RepairAllItems(false)")
+    noErrors(c)
+end)
+
+test("may an addon call this: a refusal by the game reads 'forbidden' or 'blocked' and says so", function()
+    local c, P, db = callClient({ refuse = { DeclineGroup = "forbidden", CancelDuel = "blocked" } })
+    runOne(P, "call.decline")
+    eq(cell(db, "call.decline", KEY_PRESS), "forbidden")
+    check(db.last["call.decline"].message:find("refused by the game", 1, true), db.last["call.decline"].message)
+    runOne(P, "call.duel")
+    eq(cell(db, "call.duel", KEY_PRESS), "blocked")
+    runOne(P, "call.res")
+    eq(cell(db, "call.res", KEY_PRESS), "allowed")
+    noErrors(c)
+end)
+
+test("may an addon call this: an error in the call reads 'error: <message>'", function()
+    local c, P, db = callClient({ refuse = { CompleteQuest = "error" } })
+    runOne(P, "call.complete")
+    check(tostring(cell(db, "call.complete", KEY_PRESS)):find("^error: .*boom"), tostring(cell(db, "call.complete", KEY_PRESS)))
+    noErrors(c)
+end)
+
+test("may an addon call this: a function the client does not have is 'missing'", function()
+    local c, P, db, made = callClient({ without = { RepairAllItems = true, ["C_SummonInfo.ConfirmSummon"] = true } })
+    runOne(P, "call.repair")
+    eq(cell(db, "call.repair", KEY_PRESS), "missing")
+    check(db.last["call.repair"].message:find("not on this client", 1, true), db.last["call.repair"].message)
+    runOne(P, "call.summon")
+    eq(cell(db, "call.summon", KEY_PRESS), "missing")
+    eq(#made, 0, "nothing was called")
+    noErrors(c)
+end)
+
+test("may an addon call this: each call refuses to run while there is something for it to act on", function()
+    local function notRun(id, opts, reason, spec)
+        local c, P, db, made = callClient(opts)
+        runOne(P, id)
+        local got = tostring(cell(db, id, KEY_PRESS))
+        check(got:find("^not run: ") and got:find(reason, 1, true), id .. ": " .. got)
+        eq(#made, 0, id .. " must not call anything")
+        noErrors(c)
+    end
+    local function popup(which) return { setup = function(cl) cl.world.popups[which] = true end } end
+    notRun("call.decline", popup("PARTY_INVITE"), "invite")
+    notRun("call.accept", popup("PARTY_INVITE"), "invite")
+    notRun("call.accept", { grouped = true }, "group")
+    notRun("call.duel", popup("DUEL_REQUESTED"), "duel")
+    notRun("call.res", { dead = true }, "dead")
+    notRun("call.res", popup("RESURRECT"), "resurrect")
+    notRun("call.res", popup("RESURRECT_NO_TIMER"), "resurrect")
+    notRun("call.summon", { summonLeft = 40 }, "summon")
+    notRun("call.summon", popup("CONFIRM_SUMMON"), "summon")
+    for _, id in ipairs({ "call.complete", "call.reward", "call.acceptquest" }) do
+        notRun(id, { setup = function(cl) cl.env.QuestFrame:Show() end }, "quest window")
+        notRun(id, { setup = function(cl) cl.env.GossipFrame:Show() end }, "quest window")
+    end
+    notRun("call.repair", { setup = function(cl) cl.env.MerchantFrame:Show() end }, "vendor")
+end)
+
+test("may an addon call this: a guard state that cannot be read is 'not run'", function()
+    local function notRun(id, opts)
+        local c, P, db, made = callClient(opts)
+        runOne(P, id)
+        check(tostring(cell(db, id, KEY_PRESS)):find("^not run: "), id .. ": " .. tostring(cell(db, id, KEY_PRESS)))
+        eq(#made, 0, id .. " must not call anything")
+    end
+    notRun("call.decline", { setup = function(cl) rawset(cl.env, "StaticPopup_Visible", nil) end })
+    notRun("call.res", { setup = function(cl) rawset(cl.env, "UnitIsDeadOrGhost", function() return cl:secret(false) end) end })
+    notRun("call.summon", { setup = function(cl) rawset(cl.env.C_SummonInfo, "GetSummonConfirmTimeLeft", function() return cl:secret(0) end) end })
+    notRun("call.accept", { setup = function(cl) rawset(cl.env, "IsInGroup", function() return cl:secret(false) end) end })
+    notRun("call.repair", { setup = function(cl) rawset(cl.env, "MerchantFrame", nil) end })
+end)
+
+test("read-only trials: BackFillMessage is only looked for; the quest answers are read with no quest window", function()
+    local c, P, db = new({ auto = false, setup = function(cl)
+        cl.world.backfilled = 0
+        rawset(cl.env, "QuestGetAutoAccept", function() return nil end)
+        rawset(cl.env, "QuestFlagsPVP", function() return false end)
+    end })
+    c:advance(5)
+    local frame = c.env.ChatFrame1
+    check(frame, "the stand-in has ChatFrame1")
+    local called = 0
+    frame.BackFillMessage = function() called = called + 1 end
+    runOne(P, "read.backfill")
+    eq(cell(db, "read.backfill", KEY_PRESS), "exists")
+    eq(called, 0, "BackFillMessage is never called")
+    frame.BackFillMessage = nil
+    runOne(P, "read.backfill")
+    eq(cell(db, "read.backfill", KEY_PRESS), "missing")
+    runOne(P, "read.quest")
+    eq(cell(db, "read.quest", KEY_PRESS), "auto-accept nil, PvP flag false")
+    c.env.QuestFrame:Show()
+    runOne(P, "read.quest")
+    check(tostring(cell(db, "read.quest", KEY_PRESS)):find("^not run: a quest window"), tostring(cell(db, "read.quest", KEY_PRESS)))
+    noErrors(c)
+end)
+
+test("name shapes: lengths and the places of spaces and dashes, never the name", function()
+    local c, P, db = new({ auto = false, setup = function(cl)
+        rawset(cl.env, "UnitName", function(unit)
+            if unit == "player" then return "Zugzug Mcname", nil end
+            if unit == "party1" then return "Whisperer Longer", "Realmish" end
+            return nil
+        end)
+        rawset(cl.env, "UnitIsUnit", function(a, b) return a == b end)
+        rawset(cl.env, "IsInGroup", function() return true end)
+        rawset(cl.env, "IsInRaid", function() return false end)
+        rawset(cl.env, "IsInGuild", function() return true end)
+        cl.world.social.friends = { { name = "Broken Fang-Realmish", guid = "G1" } }
+        cl.world.social.guild = { { name = "Wolf Pelt-Realmish", guid = "G2" } }
+        cl.world.guild = "Guild"
+    end })
+    c:advance(5)
+    runOne(P, "read.names")
+    local msg = db.last["read.names"].message
+    check(msg:find("player: 13 bytes, space at 7, no dash, no realm return", 1, true), msg)
+    check(msg:find("group member: 16 bytes, space at 10, no dash, realm returned separately", 1, true), msg)
+    check(msg:find("friend: 20 bytes, space at 7, dash at 12", 1, true), msg)
+    check(msg:find("guild member: 18 bytes, space at 5, dash at 10", 1, true), msg)
+    local text = savedText(db)
+    for _, word in ipairs({ "Zugzug", "Mcname", "Whisperer", "Longer", "Broken", "Fang", "Wolf", "Pelt", "Realmish" }) do
+        check(not text:find(word, 1, true), "the saved file holds the name part " .. word)
+    end
+    noErrors(c)
+end)
+
+test("name shapes: nobody to look at is said, not guessed", function()
+    local c, P, db = new({ auto = false, setup = function(cl)
+        rawset(cl.env, "IsInGroup", function() return false end)
+        rawset(cl.env, "IsInGuild", function() return false end)
+        cl.world.social.friends = {}
+    end })
+    c:advance(5)
+    runOne(P, "read.names")
+    local msg = db.last["read.names"].message
+    check(msg:find("group member: none", 1, true) and msg:find("friend: none", 1, true) and msg:find("guild member: none", 1, true), msg)
+    noErrors(c)
+end)
+
+test("Run all safe and the fight tests never make one of the nine calls", function()
+    local c, P, db, made = callClient()
+    openPanel(c)
+    c:click(button(c, "PocketProbeRunAllButton")); c:advance(40)
+    eq(#made, 0, "called: " .. table.concat(made, " "))
+    for _, spec in ipairs(CALLS) do check(not db.results[spec.id], spec.id .. " ran in a pass") end
+    check(db.results["gfx.list"] ~= nil or db.results["read.names"] ~= nil, "the read-only ones do run")
+    for _, t in ipairs(P.FightList()) do check(not t.callTest, t.id .. " is in the fight tests") end
+    noErrors(c)
+end)
+
+test("the new trials are manual only, on the Graphics and Game calls tabs, and nothing runs at login", function()
+    local c, P, db = new({ auto = true })
+    c:advance(30)
+    for _, id in ipairs({ "gfx.list", "call.decline", "call.accept", "call.duel", "call.res", "call.summon", "call.complete",
+        "call.reward", "call.acceptquest", "call.repair", "read.backfill", "read.quest", "read.names" }) do
+        check(P.trialById[id], id .. " is not declared")
+        check(P.trialById[id].manual, id .. " must be manual")
+        check(not db.results[id], id .. " ran by itself")
+    end
+    eq(P.trialById["gfx.list"].area, "Graphics")
+    eq(P.trialById["call.repair"].area, "Game calls")
     noErrors(c)
 end)
 

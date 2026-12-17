@@ -1,6 +1,6 @@
 local ADDON_NAME, P = ...
 
--- The panel that drives the probe: "Pocket Probe 0.8.0".
+-- The panel that drives the probe: "Pocket Probe 0.9.0".
 --
 --   top     the title, the status line, and (only with Pocket Essentials
 --           loaded) the recording line: "Recording 12 min" and Stop, or
@@ -93,8 +93,8 @@ local LABEL, LABEL_DIM, COUNT = { 0.92, 0.92, 0.92 }, { 0.5, 0.5, 0.5 }, { 0.7, 
 
 -- The areas in the order of the tabs. Any other area (the "Afterwards"
 -- entries the probe adds when the game refuses its own actions) comes last.
--- Small areas share a tab (ten tabs at most at 16:9, each tall enough to tap).
-local AREA_ORDER = { "Errors", "Graphics", "Our own windows", "Blizzard windows", "Chat box", "Bags and vendor",
+-- Small areas share a tab (twelve tabs at most at 16:9 since probe 0.9.0, one line each when they are many).
+local AREA_ORDER = { "Errors", "Graphics", "Game calls", "Our own windows", "Blizzard windows", "Chat box", "Bags and vendor",
     "Controller and layout", "Values" }
 
 local function AreaName(area)
@@ -525,7 +525,7 @@ local function BuildPages(rowsFit)
     local list = (db and type(db.trials) == "table") and db.trials or P.trials
     for _, t in ipairs(list) do
         local def = type(t) == "table" and P.trialById[t.id]
-        -- noRow trials (probe 0.8.0) have no row: the panel's ten tabs are full.
+        -- noRow trials (probe 0.8.0) have no row: the panel's tabs were full.
         if type(t) == "table" and type(t.id) == "string" and not (def and def.noRow) then
             local area = AreaName(t.area)
             if not byArea[area] then byArea[area] = {} end

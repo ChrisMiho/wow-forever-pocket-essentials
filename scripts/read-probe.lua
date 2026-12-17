@@ -389,7 +389,11 @@ local function formatEntries(db, byKey, areas, readings, heading)
     local reading = readingIds(db)
     local byTrial, total = {}, 0
     for _, d in ipairs(tbl(db.details)) do
-        if type(d) == "table" and type(d.trial) == "string" and ((reading[d.trial] == true or d.result == "readable") == readings) then
+        -- A refusal by the game is never a reading, even from an "info" trial (the "may an addon
+        -- call this" trials of probe 0.9.0 are info trials): it goes under "Not allowed".
+        local refused = type(d) == "table" and (d.result == "blocked" or d.result == "forbidden" or d.result == "error")
+        if type(d) == "table" and type(d.trial) == "string"
+            and ((not refused and (reading[d.trial] == true or d.result == "readable")) == readings) then
             byTrial[d.trial] = byTrial[d.trial] or {}
             table.insert(byTrial[d.trial], d)
             total = total + 1

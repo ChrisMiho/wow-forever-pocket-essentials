@@ -23,6 +23,7 @@
 # the probe's Find("ChatFrameUtil.OpenChat") and the like), and the Lua script handlers the game
 # runs when an engine method shows, hides or focuses one of its frames.
 AcceptQuest	addons/PocketEssentials/QuestAuto.lua	engine	the C global AcceptQuest (called by QuestFrame.lua:646 and GameDialogDefs.lua); the Blizzard Lua function of that name is AdventureMapQuestChoiceDialogMixin:AcceptQuest (Blizzard_AdventureMap/AM_QuestDialog.lua:257), a mixin method we never call
+AcceptQuest	probe/PocketProbe/Calls.lua	engine	the C global AcceptQuest, called on purpose by the "May an addon call AcceptQuest?" trial (the probe asks the game whether an addon may); the Blizzard Lua function of that name is AdventureMapQuestChoiceDialogMixin:AcceptQuest (Blizzard_AdventureMap/AM_QuestDialog.lua:257), a mixin method we never call
 Acquire	*	ours	QD:Acquire (QuestData.lua) and the list drawer's Drawer:Acquire (Settings.lua)
 Add	*	ours	local Add in probe/PocketProbe/Trials.lua (also P.Add, used by Errors.lua): adds a trial to the probe's own list
 Add	addons/PocketEssentials/Checks.lua	ours	Checks.Add (Checks.lua): adds a self-check to the addon's own list
@@ -39,6 +40,7 @@ Arrange	addons/PocketEssentials/Arrange.lua	engine	never called: the string is t
 Arrange	addons/PocketEssentials/ControllerLayout.lua	engine	never called: the string is a button label (the button calls PE.Arrange's own Open through Snap.ArrangeCall)
 Attach	*	ours	local Attach in MenuBackground.lua
 BackFillMessage	addons/PocketEssentials/Chat.lua	writes-known	Blizzard_SharedXML/ScrollingMessageFrame.lua:810 ScrollingMessageFrameSecureMixin:BackFillMessage (a secure elevation barrier, per the comment at :795-802: it runs ScrollingMessageFrameMixin.BackFillMessage as if untainted) > :19 ScrollingMessageFrameMixin:BackFillMessage: PackageEntry (:737) builds a new table, then CircularBuffer.lua:57 PushBack writes self.elements (table.insert) and headIndex (a secure number), and MarkDisplayDirty (:700) writes self.isDisplayDirty. Called only by Keep.Tick in Chat.lua, for the saved lines of 'Keep chat over a reload', in pcall, at most 25 per tick, out of a fight. Unverified (docs/ARCHITECTURE.md): may taint the chat frame; worst case chat typing is refused until a reload. Device proof: typing still works after a restore
+BackFillMessage	probe/PocketProbe/Calls.lua	engine	only looked for with type() on ChatFrame1, never called (the "Does ChatFrame1 have BackFillMessage?" trial)
 Begin	*	ours	local Begin (ControllerLayout.lua, probe Perf.lua) and the list drawer's Drawer:Begin (Settings.lua)
 Build	*	ours	Plan.Build and Snap.Build (ControllerLayout.lua) and the local Build of FaceBars.lua and QuestArrow.lua
 Build	addons/PocketEssentials/SlimBars.lua	ours	local Build in SlimBars.lua
@@ -518,6 +520,7 @@ Start	probe/PocketProbe/Trials.lua	engine	never called: the string is a button l
 StaticPopup_Visible	addons/PocketEssentials/Alerts.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 StaticPopup_Visible	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 StaticPopup_Visible	addons/PocketEssentials/Social.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
+StaticPopup_Visible	probe/PocketProbe/Calls.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 Status	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Status (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Status (SlimBars.lua), looked up by this name through Snap.SlimCall
 Status	addons/PocketEssentials/FaceBars.lua	ours	Face["Status"] is defined here (FaceBars.lua)
 Status	addons/PocketEssentials/QuestIcons.lua	ours	local Status in QuestIcons.lua

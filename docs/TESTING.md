@@ -349,6 +349,50 @@ differently from the rest:
   bar's see-through** (Blizzard windows 2, risky) are meant to be run again
   during a fight: the answer in a fight is the one that matters.
 
+**Probe 0.9.0** finds out, before the 0.30.0 automations are switched on,
+whether the game lets an addon make the calls they need. If the game refuses a
+call it shows its own "blocked action" box, so the probe asks once, by hand,
+and each question is its own button: **Run all safe**, the fight tests and
+**Clean run** never press them. The panel has twelve tabs now (two new ones,
+**Game calls 1** and **Game calls 2**), shown on one line each. Run them in
+this order, in town, out of a fight, with Pocket Essentials switched off:
+
+1. **Graphics: List the graphics settings** (read only). For each setting the
+   graphics steps would touch (the seven graphics settings, their raid twins,
+   the frame rate cap, and six engine names that may not exist) it writes the
+   value, the default, whether it is stored per account or per character, and
+   whether it is secure, read-only or locked, or "not on this client". Read
+   the full list with `scripts/read-probe.sh` (Readings and answers).
+2. **Game calls: "May an addon call this?"**, nine buttons. Each first checks
+   that there is nothing for the function to act on, and refuses to run if
+   there is (the cell says `not run:` and why). Then it calls the function
+   once. The cell reads `allowed`, `blocked` or `forbidden` (the game
+   refused: its box may appear, tap Ignore), `error: ...` or `missing` (the
+   function is not on this client).
+   - **May an addon call DeclineGroup?** and **AcceptGroup?** need no group
+     invite box on screen; AcceptGroup also needs you out of a group.
+   - **May an addon call CancelDuel?** needs no duel box and no duel pending.
+   - **May an addon call AcceptResurrect?** needs you alive and no resurrect
+     box.
+   - **May an addon call ConfirmSummon?** needs no summon waiting or shown.
+   - **May an addon call CompleteQuest?**, **GetQuestReward?** (asked with 0)
+     and **AcceptQuest?** need neither a quest window nor a gossip window open.
+   - **May an addon call RepairAllItems?** needs no vendor window open (it is
+     asked to pay from your own money). With no vendor there is nothing to
+     repair, which is the point: only the game's answer is wanted.
+3. **Game calls, read only:** **Does ChatFrame1 have BackFillMessage?**
+   (looked for, never called), **Read the quest auto-accept and PvP answers**
+   (with no quest window open; `nil`, `true` or `false`), and **Look at the
+   shapes of names**: for you, one group member, the first friend and the
+   first guild member, only the length, where the spaces and dashes are and
+   whether a realm came back separately. The name itself is never saved.
+
+Run each call trial in the situation where it has nothing to act on, then
+again with a window or box open to see it say `not run:` (nothing is called).
+With `scripts/read-probe.sh`, a refusal is listed under "Not allowed" with the
+game's function name; what was read, and why a call was not run, are under
+"Readings and answers".
+
 ### Reading the file on a computer
 
 ```bash
