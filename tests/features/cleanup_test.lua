@@ -444,6 +444,7 @@ test("tabs: ten (0.28.0 added Combat, 0.29.0 Quick Menu), in the spec's order, a
         "controller=Screen layout=ctrlLayout",
         "combat=Combat=",
         "gameFixes=Game fixes=menuBg,sparkles",
+        "social=Social=",
         "general=General=",
         "help=Help=",
     })

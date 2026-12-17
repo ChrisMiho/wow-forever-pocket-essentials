@@ -45,6 +45,10 @@ local TABS = {
         tweaks = { "spotTarget", "fadePlates", "noFightTips" } },
     { id = "gameFixes", label = "Game fixes", features = { "menuBg", "sparkles" }, heading = true,
         tweaks = { "quietErrors", "smallStun", "queueAlert" } },
+    -- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md, section 3): eleven tabs still fit
+    -- the window at 720p (settings_tweaks_test.lua, test_eleven_tabs_fit_at_720p).
+    { id = "social", label = "Social", features = {},
+        tweaks = { "duelDecline", "inviteAccept", "summonAccept", "resAccept", "inviteDecline" } },
     { id = "general", label = "General" },
     { id = "help", label = "Help" },
 }

@@ -42,11 +42,15 @@ local NOT_IN_GUIDE = { errors = "Catch all errors: the guide has no error screen
     xpPreview = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
     questTurnIn = "0.30.0 automation (spec 2026-12-17-0.30.0-automation-and-backlog.md, rule 8): never offered by the setup guide",
     questAccept = "0.30.0 automation (spec 2026-12-17-0.30.0-automation-and-backlog.md, rule 8): never offered by the setup guide" }
+for _, key in ipairs({ "duelDecline", "inviteAccept", "summonAccept", "resAccept", "inviteDecline" }) do
+    NOT_IN_GUIDE[key] = "0.30.0 social switch (spec 2026-12-17-0.30.0-automation-and-backlog.md, rule 8): never offered by the setup guide"
+end
 -- The settings tab of each feature.
 local TAB_OF = { questIcons = "questIcons", questArrow = "questArrow", bagWindow = "bags", bags = "bags",
     sellJunk = "vendors", repair = "vendors", chat = "quickmenu", chatLook = "chat", menuBg = "gameFixes", sparkles = "gameFixes", errors = "errors", ctrlLayout = "controller",
     questMarks = "quests", spotTarget = "combat", fadePlates = "combat", quietErrors = "gameFixes", smallStun = "gameFixes", noFightTips = "combat",
-    queueAlert = "gameFixes", xpPreview = "quests", questTurnIn = "quests", questAccept = "quests" }
+    queueAlert = "gameFixes", xpPreview = "quests", questTurnIn = "quests", questAccept = "quests",
+    duelDecline = "social", inviteAccept = "social", summonAccept = "social", resAccept = "social", inviteDecline = "social" }
 -- Quest icons' rows in the guide: three on its own screen, three on the details screen.
 local QUEST_SCREEN_ROWS = { ["Show icons for"] = true, ["Icons on"] = true, ["Icon size"] = true }
 local QUEST_DETAIL_ROWS = { ["Merge icons closer than"] = true, ["Spots per objective"] = true, ["Blizzard blue quest haze"] = true }

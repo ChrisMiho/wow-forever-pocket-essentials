@@ -246,6 +246,8 @@ IsEditModeActive	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_Edi
 IsEditModeActive	probe/PocketProbe/Trials.lua	clean	Blizzard_EditMode/Shared/EditModeManager.lua:149 returns self.editModeActive; no write
 IsEnabled	*	ours	Methods:IsEnabled (Core.lua), a method of the addon's own module objects
 IsEnabled	addons/PocketEssentials/UI.lua	engine	Button widget method on the addon's own buttons
+IsEncounterInProgress	addons/PocketEssentials/Social.lua	engine	C_InstanceEncounter.IsEncounterInProgress (InstanceEncounterDocumentation.lua), looked up by name on that table and called through pcall; the Blizzard Lua function of that name is the global deprecation fallback (Blizzard_DeprecatedInstanceEncounter/Deprecated_InstanceEncounter.lua:8), never called
+IsFriend	addons/PocketEssentials/Social.lua	engine	C_FriendList.IsFriend (FriendListDocumentation.lua), looked up by name on that table and called through pcall; the Lua IsFriend is a nameplate aura helper (Blizzard_NamePlates/Blizzard_NamePlateAuras.lua:117), never called
 IsInInstance	*	engine	the C global IsInInstance (the Lua function of this name is AdventureGuideUtil.IsInInstance, another table's)
 IsInDefaultPosition	addons/PocketEssentials/QuestTimer.lua	clean	EditModeSystemMixin:IsInDefaultPosition on ObjectiveTrackerFrame (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:882-884): returns IsInitialized() (:428-430, self.systemInfo ~= nil) and self.systemInfo.isInDefaultPosition; no write. The name also matches MainActionBar.lua:90, a mixin the list does not have
 IsInitialized	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_EditMode/Shared/EditModeManager.lua:216 returns self.layoutInfo ~= nil; no write
@@ -378,6 +380,7 @@ SaveLayouts	addons/PocketEssentials/ControllerLayout.lua	engine	C_EditMode.SaveL
 ScrollIntoView	*	ours	AreaMethods:ScrollIntoView (UI.lua), on the addon's own scroll area
 Select	*	ours	the local Select of Arrange.lua, Move.lua and QuestArrow.lua
 SelectTab	*	ours	local SelectTab in Settings.lua
+Separator	addons/PocketEssentials/Social.lua	ours	local Separator in Social.lua: reads the surname separator constant
 Set	*	ours	SegmentedMethods:Set and NumberMethods:Set (UI.lua), on the addon's own controls
 SetActiveLayout	addons/PocketEssentials/ControllerLayout.lua	engine	C_EditMode.SetActiveLayout
 SetAllPoints	*	engine	widget method, called only on the addon's own frames and textures (cooldown frames from CooldownFrameTemplate included: that template has no mixin)
@@ -511,6 +514,7 @@ Start	probe/PocketProbe/Panel.lua	engine	never called: the string is a button la
 Start	probe/PocketProbe/Trials.lua	engine	never called: the string is a button label
 StaticPopup_Visible	addons/PocketEssentials/Alerts.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 StaticPopup_Visible	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
+StaticPopup_Visible	addons/PocketEssentials/Social.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 Status	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Status (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Status (SlimBars.lua), looked up by this name through Snap.SlimCall
 Status	addons/PocketEssentials/FaceBars.lua	ours	Face["Status"] is defined here (FaceBars.lua)
 Status	addons/PocketEssentials/QuestIcons.lua	ours	local Status in QuestIcons.lua

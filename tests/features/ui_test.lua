@@ -204,7 +204,7 @@ local function near(a, b, eps) return math.abs(a - b) < (eps or 0.01) end
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, C5): Quest icons and Quest arrow are one tab, Controller
 -- reads Screen layout, Errors and Debug log are Help. 0.28.0 (Owner decisions 1) adds Combat: nine tabs.
 -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4) adds Quick Menu: ten.
-test("tabs: ten tabs in the spec's order, each holding the spec's helpers", function()
+test("tabs: eleven tabs in the spec's order, each holding the spec's helpers", function()
     local c, PE = T.new({})
     local got = {}
     for _, t in ipairs(PE.SETTINGS_TABS) do
@@ -213,7 +213,7 @@ test("tabs: ten tabs in the spec's order, each holding the spec's helpers", func
     eq(got, { "quests=Quests=questIcons,questArrow", "bags=Bags=bagWindow,bags",
         "vendors=Vendors=sellJunk,repair", "chat=Chat=chatLook", "quickmenu=Quick Menu=chat",
         "controller=Screen layout=ctrlLayout", "combat=Combat=",
-        "gameFixes=Game fixes=menuBg,sparkles", "general=General=",
+        "gameFixes=Game fixes=menuBg,sparkles", "social=Social=", "general=General=",
         "help=Help=" })
     openSettings(c, PE)
     for _, t in ipairs(PE.SETTINGS_TABS) do
@@ -225,7 +225,7 @@ test("tabs: ten tabs in the spec's order, each holding the spec's helpers", func
     c:assertClean("tabs")
 end)
 
-test("tabs: all ten fit the window at every button size, stacked one border apart, never taller than a button", function()
+test("tabs: all eleven fit the window at every button size, stacked one border apart, never taller than a button", function()
     for _, size in ipairs({ "small", "medium", "large" }) do
         local c, PE = T.new({})
         PE:SetUISetting("size", size)
@@ -238,10 +238,10 @@ test("tabs: all ten fit the window at every button size, stacked one border apar
             local b = tabButton(c, t.id)
             local _, _, top, bottom = c._rect(b)
             check(top - bottom <= M.button + 0.01, size .. ": a tab is taller than a button")
-            -- Spec 2026-11-20-error-catcher-and-probe-panel, Part 2, with 0.29.0's ten tabs:
-            -- min(button, (contentHeight - 9 borders) / 10).
+            -- Spec 2026-11-20-error-catcher-and-probe-panel, Part 2, with 0.30.0's eleven tabs:
+            -- min(button, (contentHeight - 10 borders) / 11).
             check(near(top - bottom, math.min(M.button, (contentTop - contentBottom - (#PE.SETTINGS_TABS - 1) * M.border) / #PE.SETTINGS_TABS)),
-                size .. ": tab height is not min(button, (content - 9 borders) / 10)")
+                size .. ": tab height is not min(button, (content - 10 borders) / 11)")
             check(bottom >= contentBottom - 0.01, size .. ": tab " .. t.id .. " is below the window")
             check(near(b:GetWidth(), M.button * 5), size .. ": tabs are not five buttons wide")
             if prevBottom then check(near(prevBottom - top, M.border), size .. ": tabs are not one border apart") end

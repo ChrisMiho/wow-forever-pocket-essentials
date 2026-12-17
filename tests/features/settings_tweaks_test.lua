@@ -62,7 +62,8 @@ test("tabs in order: Combat sits after Screen layout and before Game fixes", fun
     local c, PE = T.new({})
     local labels = {}
     for i, t in ipairs(PE.SETTINGS_TABS) do labels[i] = t.label end
-    eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "General", "Help" })
+    eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "Social", "General",
+        "Help" })
     eq(tabById(PE, "combat").features, {})
     eq(tabById(PE, "combat").tweaks, { "spotTarget", "fadePlates", "noFightTips" })
     eq(tabById(PE, "quests").tweaks, { "questMarks", "xpPreview", "questTurnIn", "questAccept" })
@@ -230,11 +231,14 @@ local function tabButtons(c)
     return out
 end
 
-test("test_ten_tabs_fit_at_720p", function()
+-- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md, section 3): the Social tab makes eleven,
+-- and they still fit; otherwise the social switches would have gone to the General tab.
+test("test_eleven_tabs_fit_at_720p", function()
     local c0, PE0 = T.new({})
     local labels = {}
     for i, t in ipairs(PE0.SETTINGS_TABS) do labels[i] = t.label end
-    eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "General", "Help" })
+    eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "Social",
+        "General", "Help" })
     eq(tabById(PE0, "chat").features, { "chatLook" })
     eq(tabById(PE0, "quickmenu").features, { "chat" })
     c0:assertClean()

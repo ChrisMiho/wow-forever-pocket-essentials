@@ -114,6 +114,8 @@ IsAvailable	Blizzard_Collections/Classic/Blizzard_PetCollection.lua:238
 IsComplete	Blizzard_HousingTutorials/Blizzard_HousingTutorialsMisc.lua:49
 IsEditModeActive	Blizzard_EditMode/Shared/EditModeManager.lua:149
 IsEnabled	Blizzard_AccessibilityTemplates/QuestTextContrast.lua:7
+IsEncounterInProgress	Blizzard_DeprecatedInstanceEncounter/Deprecated_InstanceEncounter.lua:8
+IsFriend	Blizzard_NamePlates/Blizzard_NamePlateAuras.lua:117
 IsInDefaultPosition	Blizzard_ActionBar/Shared/MainActionBar.lua:90
 IsInInstance	Blizzard_FrameXMLUtil/AdventureGuideUtil.lua:36
 IsInitialized	Blizzard_Commentator/Classic/Blizzard_CommentatorModelScene.lua:45
@@ -191,6 +193,7 @@ ScrollIntoView	Blizzard_SharedXML/ScrollableTabsContainer.lua:142
 Select	Blizzard_ActionBar/Shared/StanceBar.lua:105
 SelectTab	Blizzard_FriendsFrame/Camelot/FriendsFrame.lua:646
 SendChatMessage	Blizzard_DeprecatedChatInfo/Deprecated_ChatInfo.lua:8
+Separator	Blizzard_SharedXMLGame/Tooltip/TooltipDataRules.lua:192
 Set	Blizzard_CovenantCallings/CovenantCallings.lua:3
 SetActiveLayout	Blizzard_CooldownViewer/CooldownViewerSettingsLayoutManager.lua:200
 SetAllPoints	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:500
@@ -328,6 +331,8 @@ up	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:972
 update	Blizzard_Channels/Classic/ChannelRoster.lua:143
 ARRANGE	-
 ARRANGEMENT	-
+AcceptBlocked	-
+AcceptNow	-
 AcceptReason	-
 AcceptRefused	-
 AcceptRefusedText	-
@@ -402,6 +407,7 @@ AsideBack	-
 AsideTarget	-
 Ask	-
 AskGuided	-
+AskLists	-
 AskReload	-
 AtStage	-
 AtlasOf	-
@@ -449,6 +455,7 @@ Bars	-
 BarsEnum	-
 BarsSnapshot	-
 Base	-
+BattleNetOn	-
 BattlegroundWaiting	-
 BeginClean	-
 BeginPulse	-
@@ -457,6 +464,7 @@ Blizzard	-
 Blizzard_WorldMap	-
 BlockStack	-
 Blocked	-
+Bool	-
 Both	-
 BottomCenteredAnchor	-
 Box	-
@@ -510,6 +518,7 @@ CanAddress	-
 CanAttack	-
 CanMerchantRepair	-
 CancelAllGuided	-
+CancelCountdown	-
 CancelGuided	-
 CancelReload	-
 Card	-
@@ -601,6 +610,7 @@ Compact	-
 ComputeFactor	-
 Conclude	-
 ConfirmKey	-
+ConfirmSummon	-
 ConfirmWanted	-
 ConsoleGetAllCommands	-
 ContainerFrame1	-
@@ -637,6 +647,7 @@ CountTimeOver50Ms	-
 CountTimeOver5Ms	-
 CountUnanswered	-
 CountWarning	-
+Countdown	-
 Counters	-
 Covered	-
 CreateAnimation	-
@@ -694,6 +705,8 @@ DebugState	-
 DebugWatchFights	-
 DebugWrite	-
 DecideDebuffs	-
+DeclineBlocked	-
+DeclineStep	-
 DecodeIdMap	-
 DeepCopy	-
 Def	-
@@ -724,6 +737,8 @@ DropFocus	-
 DropNote	-
 DropStrip	-
 DropUnused	-
+DuelLetThrough	-
+DuelStep	-
 EDIT_KEY	-
 EditClosed	-
 EditModeManagerFrame	-
@@ -801,6 +816,7 @@ Fire	-
 FirstAura	-
 FirstColumn	-
 FirstLines	-
+FirstNameOf	-
 FirstPass	-
 FirstQuestID	-
 FirstStop	-
@@ -868,6 +884,7 @@ GateOpen	-
 GatherTargets	-
 General	-
 Geometry	-
+GetAccountInfoByGUID	-
 GetActionCooldownDuration	-
 GetActiveQuests	-
 GetAddOnMemoryUsage	-
@@ -893,6 +910,9 @@ GetCurrentKeyBoardFocus	-
 GetCurrentStyle	-
 GetEffectiveAlpha	-
 GetFramerate	-
+GetFriendGameAccountInfo	-
+GetFriendInfoByIndex	-
+GetFriendNumGameAccounts	-
 GetGameTime	-
 GetItemInfoInstant	-
 GetMapInfo	-
@@ -904,6 +924,7 @@ GetModuleState	-
 GetMoney	-
 GetMountIDs	-
 GetNamePlates	-
+GetNumFriends	-
 GetNumQuestChoices	-
 GetNumQuestLogEntries	-
 GetNumQuestWatches	-
@@ -923,7 +944,12 @@ GetQuestReward	-
 GetQuestTitle	-
 GetRange	-
 GetRepairAllCost	-
+GetSelfResurrectOptions	-
 GetStringHeight	-
+GetSummonConfirmAreaName	-
+GetSummonConfirmSummoner	-
+GetSummonConfirmTimeLeft	-
+GetSummonReason	-
 GetTexCoord	-
 GetTime	-
 GetTitleForQuestID	-
@@ -945,9 +971,11 @@ GreetingOffer	-
 GreetingPick	-
 GridHeight	-
 Group	-
+GroupInFight	-
 GroupNow	-
 GroupOf	-
 GroupOfBar	-
+GroupUnits	-
 Grow	-
 Guard	-
 Guarded	-
@@ -960,11 +988,14 @@ GuidedNote	-
 GuidedWaiting	-
 Guild	-
 GuildBankFrame	-
+GuildReady	-
+GuildRoster	-
 Halt	-
 Handheld	-
 Handler	-
 HappyTitle	-
 Has	-
+HasActiveEntryInfo	-
 HasAtlas	-
 HasLegacy	-
 HasOffset	-
@@ -1041,6 +1072,7 @@ InCombat	-
 InCombatLockdown	-
 InFight	-
 InFightNow	-
+InGroup	-
 InInstance	-
 InLockdown	-
 InRepairMode	-
@@ -1064,6 +1096,7 @@ IsEmptyArt	-
 IsEventRegistered	-
 IsForbidden	-
 IsGamepadStyle	-
+IsHardcoreActive	-
 IsIgnoringParentAlpha	-
 IsInGroup	-
 IsInGuild	-
@@ -1095,6 +1128,7 @@ IsShownNow	-
 IsSquare	-
 IsStuck	-
 IsStun	-
+IsSummonSkippingStartExperience	-
 IsTab	-
 IsTakenNote	-
 Items	-
@@ -1109,6 +1143,8 @@ KeyFocusIs	-
 KeyOwner	-
 Kill	-
 KindMark	-
+Known	-
+KnownByName	-
 LabelText	-
 Large	-
 LargeAboveTarget	-
@@ -1143,6 +1179,7 @@ Line	-
 LineHeight	-
 List	-
 ListCall	-
+ListEvents	-
 ListIndex	-
 ListStep	-
 Listed	-
@@ -1170,6 +1207,7 @@ LogShapes	-
 Login	-
 LoginLater	-
 Look	-
+Loose	-
 Loot	-
 LossOfControl	-
 LowRowOn	-
@@ -1216,6 +1254,7 @@ MarkWritten	-
 MarksCall	-
 MarksPlan	-
 Master	-
+Match	-
 Measure	-
 MeasureCounters	-
 MeasureEnd	-
@@ -1269,6 +1308,7 @@ Moved	-
 MovedTable	-
 N	-
 NAME	-
+NameKey	-
 NameParts	-
 NavActivate	-
 NavApi	-
@@ -1297,6 +1337,7 @@ NeedsSwitch	-
 NeutralColour	-
 NewButton	-
 NewCooldown	-
+NewInvite	-
 NewListDrawer	-
 NewMask	-
 NewPanel	-
@@ -1309,7 +1350,9 @@ No	-
 NoPlatesNote	-
 Normal	-
 NormalTexture	-
+NotDone	-
 NotInCombat	-
+NotPlain	-
 Note	-
 NoteConfirm	-
 NoteIcons	-
@@ -1356,6 +1399,7 @@ OnCooldownEvent	-
 OnCoreLogin	-
 OnDisplay	-
 OnEnteringWorld	-
+OnInviteCancelFor	-
 OnLayoutAdded	-
 OnLayoutDeleted	-
 OnList	-
@@ -1405,6 +1449,7 @@ OverlapsOf	-
 OwnBackgroundText	-
 OwnIndex	-
 OwnLines	-
+OwnRealm	-
 OwnResolve	-
 OwnStart	-
 Owner	-
@@ -1728,6 +1773,9 @@ Report	-
 RequestRebuild	-
 RequestReload	-
 RequireContract	-
+ResBlocked	-
+ResNow	-
+ResStep	-
 RescaleMapPins	-
 ResetArmed	-
 ResetCovered	-
@@ -1763,6 +1811,7 @@ Rising	-
 Risky	-
 RiskyOn	-
 RoomBox	-
+RosterGUID	-
 Round	-
 Round3	-
 RoundButton	-
@@ -1785,6 +1834,7 @@ SLIM	-
 Safe	-
 SafeList	-
 SafeUpdate	-
+Same	-
 SamePoint	-
 SameRow	-
 SameSpot	-
@@ -1830,6 +1880,7 @@ Seen	-
 SeenStart	-
 SeenText	-
 Segmented	-
+SelfResurrect	-
 SellEnd	-
 SellReport	-
 SellStep	-
@@ -1930,6 +1981,7 @@ ShowDistance	-
 ShowEmpty	-
 ShowEmptyBars	-
 ShowFooter	-
+ShowFriends	-
 ShowGame	-
 ShowLabel	-
 ShowList	-
@@ -1975,6 +2027,7 @@ SmallText	-
 Snapshot	-
 SnapshotOverlaps	-
 SnapshotPieces	-
+Social	-
 SoftTargetIconEnemy	-
 SoftTargetIconGameObject	-
 SoftTargetIconInteract	-
@@ -1986,12 +2039,14 @@ SourceList	-
 SourceOf	-
 Spawns	-
 SpecialActionIcon	-
+Spell	-
 SpellIsTargeting	-
 Spot	-
 SpotsNumber	-
 SpotsValue	-
 Spread	-
 SquareNumbers	-
+Squash	-
 Stamp	-
 StandardList	-
 StartAsNew	-
@@ -2054,6 +2109,9 @@ StunOn	-
 StunRow	-
 StunUsable	-
 StylePin	-
+SummonBlocked	-
+SummonNow	-
+SummonStep	-
 SunLeft	-
 Supported	-
 SurnameJoin	-
@@ -2195,6 +2253,7 @@ UnitIsDeadOrGhost	-
 UnitIsRelatedToActiveQuest	-
 UnitIsTapDenied	-
 UnitLevel	-
+UnitNames	-
 UnitPowerMax	-
 UnitPowerType	-
 UnitXP	-
@@ -2278,6 +2337,7 @@ WheelParts	-
 WheelText	-
 WheelsLog	-
 Where	-
+Whispered	-
 Whispers	-
 Whole	-
 Why	-
@@ -2302,6 +2362,7 @@ Written	-
 WroteNow	-
 WroteSet	-
 WroteWhole	-
+YN	-
 Yards	-
 Yell	-
 Yes	-
@@ -2316,6 +2377,7 @@ ability_cooldown	-
 abs	-
 accepted	-
 account	-
+act	-
 actionBars	-
 actionButtons	-
 active	-
@@ -2445,6 +2507,7 @@ button	-
 buttons	-
 bx	-
 by	-
+byBattleNet	-
 byMap	-
 bySide	-
 bySource	-
@@ -2477,6 +2540,7 @@ channelling	-
 charDB	-
 charOffsets	-
 character	-
+characterName	-
 chat	-
 chatDark	-
 chatDarkWas	-
@@ -2509,6 +2573,7 @@ combo	-
 command	-
 concat	-
 confirm	-
+confirm_summon	-
 container	-
 content	-
 contentHeight	-
@@ -2586,6 +2651,8 @@ dpad	-
 dragon	-
 draw	-
 dropped	-
+duelDecline	-
+duel_requested	-
 dungeons	-
 durClass	-
 duration	-
@@ -2689,6 +2756,7 @@ graphicsSpellDensity	-
 gsub	-
 guard	-
 guardsDown	-
+guid	-
 guideSwitch	-
 guided	-
 h	-
@@ -2698,6 +2766,7 @@ happy	-
 has	-
 hasQuestieDB	-
 heading	-
+healer	-
 health	-
 healthBar	-
 healthy	-
@@ -2742,6 +2811,8 @@ installed	-
 instance	-
 interrupted	-
 invite	-
+inviteAccept	-
+inviteDecline	-
 ipairs	-
 isActive	-
 isComplete	-
@@ -2752,6 +2823,7 @@ issecretvalue	-
 issecurevariable	-
 itemID	-
 item_cooldown	-
+joined	-
 junkCoin	-
 k	-
 keep	-
@@ -3095,6 +3167,7 @@ reloads	-
 remove	-
 repair	-
 required	-
+resAccept	-
 reset	-
 resetAll	-
 resolve	-
@@ -3105,6 +3178,7 @@ restore	-
 restoreNote	-
 result	-
 results	-
+resurrect_no_sickness	-
 reward	-
 rh	-
 ring	-
@@ -3192,6 +3266,7 @@ smallFontSize	-
 smallStun	-
 smallest	-
 snapshot	-
+social	-
 sort	-
 sortKey	-
 sorting	-
@@ -3229,6 +3304,7 @@ step	-
 stepDim	-
 stepper	-
 steps	-
+stillPending	-
 stop	-
 stopped	-
 strbyte	-
@@ -3240,6 +3316,7 @@ stuck	-
 style	-
 sub	-
 summon	-
+summonAccept	-
 surname	-
 switch	-
 sword	-
@@ -3264,6 +3341,7 @@ tag	-
 take	-
 taken	-
 talk	-
+tank	-
 target	-
 targettarget	-
 tconcat	-

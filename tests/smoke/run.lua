@@ -92,7 +92,9 @@ local FEATURES = { "questIcons", "questArrow", "bags", "bagWindow", "sellJunk", 
     -- 0.28.0 (spec 2026-12-15-0.28.0-qol.md, Offline tests: the smoke walk with everything on).
     "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview",
     -- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md): the automations, with every event fired.
-    "questTurnIn", "questAccept" }
+    "questTurnIn", "questAccept",
+    -- 0.30.0 (spec section 3): the social switches, with their requests fired.
+    "duelDecline", "inviteAccept", "summonAccept", "resAccept", "inviteDecline" }
 -- Features the setup guide has no screen for (their switch is only in the settings window).
 local NOT_IN_GUIDE = { errors = "Catch all errors (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)" }
 -- 0.28.0: the round's switches are on the Combat and Game fixes tabs only (spec, Owner decisions).
@@ -101,6 +103,9 @@ for _, key in ipairs({ "questMarks", "spotTarget", "fadePlates", "quietErrors", 
 end
 NOT_IN_GUIDE.questTurnIn = "0.30.0: an automation, never offered by the setup guide (spec 2026-12-17, rule 8)"
 NOT_IN_GUIDE.questAccept = "0.30.0: an automation, never offered by the setup guide (spec 2026-12-17, rule 8)"
+for _, key in ipairs({ "duelDecline", "inviteAccept", "summonAccept", "resAccept", "inviteDecline" }) do
+    NOT_IN_GUIDE[key] = "0.30.0: a social switch, never offered by the setup guide (spec 2026-12-17, rule 8)"
+end
 local QUEST_FEATURES = { questIcons = true, questArrow = true }
 -- Blocked while the game's Gamepad UI is off (the client starts with it off).
 local GAMEPAD_FEATURES = { ctrlLayout = true }
@@ -438,6 +443,9 @@ local EVENT_ORDER = {
     -- 0.30.0: the quest giver's window (Auto turn-in).
     "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_TURNED_IN", "GOSSIP_CLOSED",
     "QUEST_FINISHED", "QUEST_DETAIL",
+    -- 0.30.0: the social switches (Social.lua): the lists, a duel, a summon, a resurrection.
+    "FRIENDLIST_UPDATE", "GUILD_ROSTER_UPDATE", "DUEL_REQUESTED", "DUEL_FINISHED", "CONFIRM_SUMMON", "CANCEL_SUMMON",
+    "RESURRECT_REQUEST", "PLAYER_UNGHOST", "PLAYER_ALIVE",
     "PLAYER_LOGOUT",
 }
 -- The units a unit event is sent for, one after the other.
@@ -505,6 +513,13 @@ local function fireWorldEvent(c, event)
             offers = { { id = 77002, title = "Smoke Offer" } } })
         c:talkToQuestGiver()
     elseif event == "QUEST_TURNED_IN" then c:fire(event, 99999, 0, 0)
+    -- 0.30.0 (Social.lua): the requests come from someone the lists do not know, with the game's boxes up.
+    elseif event == "GUILD_ROSTER_UPDATE" then c:fire(event, false)
+    elseif event == "DUEL_REQUESTED" then c:duelFrom("Grim Blackhand")
+    elseif event == "CONFIRM_SUMMON" then c:summonFrom("Grim Blackhand")
+    elseif event == "CANCEL_SUMMON" then c:cancelSummon()
+    elseif event == "RESURRECT_REQUEST" then c:resurrectFrom("Grim Blackhand")
+    elseif event == "PLAYER_ALIVE" then c:standUp()
     elseif event == "GOSSIP_CLOSED" then c:fire(event, false)
     -- (unit, updateInfo): a full update.
     elseif event == "UNIT_AURA" then

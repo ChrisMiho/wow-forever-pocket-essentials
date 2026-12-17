@@ -218,6 +218,26 @@ function Client.new(opts)
     }) do
         for name in names:gmatch("%S+") do snap[kind][name] = true end
     end
+    -- 0.30.0 (Social.lua, the social switches): the same way, from the sources named at the
+    -- social stand-in below.
+    for kind, names in pairs({
+        global = [[AcceptGroup DeclineGroup CancelDuel AcceptResurrect IsGuildMember GetNumGuildMembers GetGuildRosterInfo
+            BNConnected BNGetNumFriends WillAcceptInviteRemoveQueues UnitAffectingCombat UnitOnTaxi PlayerCanTeleport
+            ResurrectHasSickness ResurrectHasTimer GetCorpseRecoveryDelay GetDuelerInfo C_FriendList C_BattleNet
+            C_GuildInfo C_SummonInfo C_DeathInfo C_InstanceEncounter C_GameRules C_LFGList]],
+        namespace = [[C_FriendList.IsFriend C_FriendList.GetNumFriends C_FriendList.GetFriendInfoByIndex
+            C_FriendList.ShowFriends C_BattleNet.GetAccountInfoByGUID C_BattleNet.GetFriendNumGameAccounts
+            C_BattleNet.GetFriendGameAccountInfo C_GuildInfo.GuildRoster C_SummonInfo.ConfirmSummon
+            C_SummonInfo.GetSummonConfirmSummoner C_SummonInfo.GetSummonConfirmAreaName C_SummonInfo.GetSummonReason
+            C_SummonInfo.GetSummonConfirmTimeLeft C_SummonInfo.IsSummonSkippingStartExperience
+            C_DeathInfo.GetSelfResurrectOptions C_InstanceEncounter.IsEncounterInProgress C_GameRules.IsHardcoreActive
+            C_LFGList.HasActiveEntryInfo]],
+        event = [[DUEL_REQUESTED DUEL_FINISHED CONFIRM_SUMMON CANCEL_SUMMON RESURRECT_REQUEST PLAYER_ALIVE PLAYER_UNGHOST
+            FRIENDLIST_UPDATE GUILD_ROSTER_UPDATE]],
+        enum = [[Enum.SummonReason.Spell]],
+    }) do
+        for name in names:gmatch("%S+") do snap[kind][name] = true end
+    end
     local c = setmetatable({}, Client)
     c.root = root
     c.opts = opts
@@ -2511,6 +2531,8 @@ function Client.new(opts)
         AddOnRestrictionType = { Combat = 0, Encounter = 1, ChallengeMode = 2, PvPMatch = 3, Map = 4, Chat = 5 },
         -- 0.24.0: PowerTypeConstantsDocumentation.lua:18-30 (the first five).
         PowerType = { Mana = 0, Rage = 1, Focus = 2, Energy = 3, ComboPoints = 4 },
+        -- 0.30.0 (Accept summons): SummonConstantsDocumentation.lua:13-14.
+        SummonReason = { Spell = 0, Scenario = 1 },
     }
     rawset(env, "Enum", Gated("Enum", Enum))
 
@@ -4048,6 +4070,161 @@ function Client.new(opts)
         if world.instance then return true, "party" end
         return false, "none"
     end)
+
+    -----------------------------------------------------------------------
+    -- 0.30.0 (Social.lua): who the player knows, and the requests other players send. Built from
+    -- the generated docs (FriendListDocumentation.lua, BattleNetDocumentation.lua,
+    -- GuildInfoDocumentation.lua, SummonInfoDocumentation.lua, DeathInfoDocumentation.lua,
+    -- PlayerScriptDocumentation.lua, InstanceEncounterDocumentation.lua, GameRulesDocumentation.lua,
+    -- LFGListInfoDocumentation.lua, UnitDocumentation.lua, PartyInfoDocumentation.lua:767,
+    -- DuelInfoDocumentation.lua) and Blizzard's Lua that calls the others (SocialQueue.lua:177-206
+    -- IsGuildMember, FriendsFrame.lua BNConnected / BNGetNumFriends, GameDialogDefs.lua:1309-1332
+    -- AcceptGroup / DeclineGroup, :2031-2045 CancelDuel, :3603 GetDuelerInfo, LFGUtil.lua:56
+    -- WillAcceptInviteRemoveQueues, MailFrame.lua:107 GetNumGuildMembers).
+    --
+    -- world.social = {
+    --   friends    { { name, guid } }: the friends list (C_FriendList)
+    --   guild      { { name, guid } }: the guild roster (world.guild must name a guild for IsInGuild)
+    --   bnet       { { guid, accounts = { { characterName, realmName } } } }: Battle.net friends
+    --   bnConnected  BNConnected()'s answer
+    --   answer     true: C_FriendList.ShowFriends / C_GuildInfo.GuildRoster bring their update event
+    --              0.1 s later; false: the list never answers
+    --   guildReady  false: IsGuildMember answers false for everyone (the roster has not come yet)
+    --   queues     WillAcceptInviteRemoveQueues()'s answer; lfgListed C_LFGList.HasActiveEntryInfo()'s
+    --   onTaxi     UnitOnTaxi("player"); canTeleport PlayerCanTeleport(); encounter
+    --              C_InstanceEncounter.IsEncounterInProgress(); hardcore C_GameRules.IsHardcoreActive()
+    --   dueler     GetDuelerInfo()'s GUID (nil: none)
+    --   summon     nil, or { summoner, area, reason (0 a spell), skipStart, timeLeft } (C_SummonInfo)
+    --   res        { sickness, timer, delay, options } (ResurrectHasSickness, ResurrectHasTimer,
+    --              GetCorpseRecoveryDelay, C_DeathInfo.GetSelfResurrectOptions; options nil: nothing)
+    --   refuse     { [function name] = true }: that call fires ADDON_ACTION_FORBIDDEN inside it and does nothing
+    --   react      true: AcceptGroup joins the group (world.group = "party", GROUP_ROSTER_UPDATE)
+    -- }
+    -- A group member is world.units.party1 (or raid1 ...) = { name, surname, guid, combat }.
+    -- Any answer may be made a c:secret by a test. The acting calls are logged in c.calls.
+    -----------------------------------------------------------------------
+    world.social = { friends = {}, guild = {}, bnet = {}, bnConnected = true, answer = true, guildReady = true,
+        queues = false, lfgListed = false, onTaxi = false, canTeleport = true, encounter = false, hardcore = false,
+        dueler = nil, summon = nil, res = { sickness = false, timer = true, delay = 0, options = nil }, refuse = {} }
+    local function SW() return world.social end
+    local function SocialRefused(name)
+        if SW().refuse[name] then
+            c:fire("ADDON_ACTION_FORBIDDEN", "PocketEssentials", name .. "()")
+            return true
+        end
+        return false
+    end
+    local function Optional(name, fn, side)
+        if snap.global[name] then Global(name, fn, side) end
+    end
+    Optional("AcceptGroup", function()
+        if SocialRefused("AcceptGroup") then return end
+        if SW().react then
+            world.group = "party" -- the game's box is left as it is: it does not know (spec section 3)
+            After(0.2, function() c:fire("GROUP_ROSTER_UPDATE") end)
+        end
+    end, true)
+    Optional("DeclineGroup", function() SocialRefused("DeclineGroup") end, true)
+    Optional("CancelDuel", function() SocialRefused("CancelDuel") end, true)
+    Optional("AcceptResurrect", function() SocialRefused("AcceptResurrect") end, true)
+    Optional("IsGuildMember", function(guid)
+        if not SW().guildReady or world.guild == nil then return false end
+        for _, m in ipairs(SW().guild) do if m.guid == guid then return true end end
+        return false
+    end)
+    Optional("GetNumGuildMembers", function()
+        if not SW().guildReady or world.guild == nil then return 0, 0, 0 end
+        return #SW().guild, #SW().guild, #SW().guild
+    end)
+    -- (name ("Name-Realm"), rankName, rankIndex, level, classDisplayName, zone, ...)
+    Optional("GetGuildRosterInfo", function(i)
+        local m = SW().guildReady and world.guild ~= nil and SW().guild[i]
+        if not m then return nil end
+        return m.name, "Member", 1, 10, "Warrior", "Elwynn Forest"
+    end)
+    Optional("BNConnected", function() return SW().bnConnected end)
+    Optional("BNGetNumFriends", function() return #SW().bnet, #SW().bnet, 0, 0 end)
+    Optional("WillAcceptInviteRemoveQueues", function() return SW().queues end)
+    Optional("UnitAffectingCombat", function(unit)
+        if unit == "player" then return world.inCombat or (world.units.player and world.units.player.combat == true) or false end
+        local u = world.units[unit]
+        return u ~= nil and u.combat == true
+    end)
+    Optional("UnitOnTaxi", function(unit) return unit == "player" and SW().onTaxi or false end)
+    Optional("PlayerCanTeleport", function() return SW().canTeleport end)
+    Optional("ResurrectHasSickness", function() return SW().res.sickness end)
+    Optional("ResurrectHasTimer", function() return SW().res.timer end)
+    Optional("GetCorpseRecoveryDelay", function() return SW().res.delay end)
+    Optional("GetDuelerInfo", function() return SW().dueler, 10 end)
+    if snap.global.C_FriendList then
+        Namespace("C_FriendList", {
+            IsFriend = function(guid)
+                for _, f in ipairs(SW().friends) do if f.guid == guid then return true end end
+                return false
+            end,
+            GetNumFriends = function() return #SW().friends end,
+            -- FriendInfo (FriendListDocumentation.lua): the fields read here.
+            GetFriendInfoByIndex = function(i)
+                local f = SW().friends[i]
+                if not f then return nil end
+                return { name = f.name, guid = f.guid, connected = true, level = 10, className = "Warrior" }
+            end,
+            ShowFriends = function()
+                if SW().answer then After(0.1, function() c:fire("FRIENDLIST_UPDATE") end) end
+            end,
+        }, { ShowFriends = true })
+    end
+    if snap.global.C_BattleNet then
+        Namespace("C_BattleNet", {
+            -- BNetAccountInfo, or nil for a character that is no Battle.net friend.
+            GetAccountInfoByGUID = function(guid)
+                for i, b in ipairs(SW().bnet) do
+                    if b.guid == guid then return { bnetAccountID = i, accountName = "Friend#" .. i, isFriend = true } end
+                end
+                return nil
+            end,
+            GetFriendNumGameAccounts = function(i)
+                local b = SW().bnet[i]
+                return b and #(b.accounts or {}) or 0
+            end,
+            -- BNetGameAccountInfo: the fields read here.
+            GetFriendGameAccountInfo = function(i, j)
+                local b = SW().bnet[i]
+                local a = b and b.accounts and b.accounts[j]
+                if not a then return nil end
+                return { characterName = a.characterName, realmName = a.realmName, playerGuid = b.guid, isOnline = true }
+            end,
+        })
+    end
+    if snap.global.C_GuildInfo then
+        Namespace("C_GuildInfo", {
+            GuildRoster = function()
+                if SW().answer and world.guild ~= nil then After(0.1, function() c:fire("GUILD_ROSTER_UPDATE", false) end) end
+            end,
+        }, { GuildRoster = true })
+    end
+    if snap.global.C_SummonInfo then
+        Namespace("C_SummonInfo", {
+            ConfirmSummon = function() SocialRefused("C_SummonInfo.ConfirmSummon") end,
+            GetSummonConfirmSummoner = function() local s = SW().summon return s and s.summoner or nil end,
+            GetSummonConfirmAreaName = function() local s = SW().summon return s and s.area or "" end,
+            GetSummonReason = function() local s = SW().summon return s and s.reason or 0 end,
+            GetSummonConfirmTimeLeft = function() local s = SW().summon return s and s.timeLeft or 0 end,
+            IsSummonSkippingStartExperience = function() local s = SW().summon return s and s.skipStart or false end,
+        }, { ConfirmSummon = true })
+    end
+    if snap.global.C_DeathInfo then
+        Namespace("C_DeathInfo", { GetSelfResurrectOptions = function() return SW().res.options end })
+    end
+    if snap.global.C_InstanceEncounter then
+        Namespace("C_InstanceEncounter", { IsEncounterInProgress = function() return SW().encounter end })
+    end
+    if snap.global.C_GameRules then
+        Namespace("C_GameRules", { IsHardcoreActive = function() return SW().hardcore end })
+    end
+    if snap.global.C_LFGList then
+        Namespace("C_LFGList", { HasActiveEntryInfo = function() return SW().lfgListed end })
+    end
     Global("IsIndoors", function() return world.indoors and true or false end)
     Global("IsModifierKeyDown", function() return false end)
     Global("GetChannelList", function()
@@ -5247,6 +5424,74 @@ function Client:whisperIn(from, text)
     self.lineID = (self.lineID or 0) + 1
     self:fire("CHAT_MSG_WHISPER", text or "hi", from, "Common", "", from, "", 0, 0, "", 7, self.lineID,
         "Player-1-0000ABCD", 0, false, false, false, false)
+end
+
+-- 0.30.0 (Social.lua): another player's requests, as the game sends them (world.social describes
+-- the rest). Each shows the game's own box (world.popups, StaticPopup_Visible) and fires the event.
+-- A party invite: PARTY_INVITE_REQUEST (name, isTank, isHealer, isDamage, isNativeRealm,
+-- isCrossShard, allowMultipleRoles, inviterGUID, questSessionActive) (PartyInfoDocumentation.lua:767-781).
+-- opts.tank / healer / damage / quest: a role or quest-session invite (the game shows another box
+-- then, Mainline/EventImplementation.lua:757-778); opts.noBox: no box at all.
+function Client:inviteFrom(name, guid, opts)
+    opts = opts or {}
+    local roles = opts.tank or opts.healer or opts.damage
+    if not opts.noBox and not roles and not opts.quest then self.world.popups.PARTY_INVITE = true end
+    self:fire("PARTY_INVITE_REQUEST", name, opts.tank or false, opts.healer or false, opts.damage or false, false, false,
+        false, guid, opts.quest or false)
+end
+
+-- The inviter took the invite back (the game hides its box, Shared/EventImplementation.lua:155-157).
+function Client:cancelInvite()
+    self.world.popups.PARTY_INVITE = nil
+    self:fire("PARTY_INVITE_CANCEL")
+end
+
+-- DUEL_REQUESTED (playerName) (DuelInfoDocumentation.lua:35-42), with the game's box.
+function Client:duelFrom(name)
+    self.world.popups.DUEL_REQUESTED = true
+    self:fire("DUEL_REQUESTED", name)
+end
+
+-- CONFIRM_SUMMON (summonReason, skippingStartExperience) (UnitDocumentation.lua:3585-3594); def
+-- overrides { area, reason (0 a spell), skipStart, timeLeft }. The box: GameDialogDefs.lua:131-139.
+function Client:summonFrom(name, def)
+    def = def or {}
+    local s = { summoner = name, area = def.area or "Goldshire", reason = def.reason or 0,
+        skipStart = def.skipStart or false, timeLeft = def.timeLeft or 120 }
+    self.world.social.summon = s
+    local which = "CONFIRM_SUMMON"
+    if s.skipStart == true then which = "CONFIRM_SUMMON_STARTING_AREA" elseif s.reason == 1 then which = "CONFIRM_SUMMON_SCENARIO" end
+    self.world.popups[which] = true
+    self:fire("CONFIRM_SUMMON", s.reason, s.skipStart)
+end
+
+function Client:cancelSummon()
+    self.world.social.summon = nil
+    self.world.popups.CONFIRM_SUMMON, self.world.popups.CONFIRM_SUMMON_SCENARIO = nil, nil
+    self.world.popups.CONFIRM_SUMMON_STARTING_AREA = nil
+    self:fire("CANCEL_SUMMON")
+end
+
+-- The player is dead and someone offers a resurrection: RESURRECT_REQUEST (inviter)
+-- (DeathInfoDocumentation.lua:161-169), with the box the game picks (Mainline/EventImplementation.lua:743-755).
+function Client:resurrectFrom(name)
+    local w = self.world
+    w.units.player.dead = true
+    local r = w.social.res
+    if not w.social.hardcore then
+        local which = "RESURRECT_NO_TIMER"
+        if r.sickness == true then which = "RESURRECT" elseif r.timer == true then which = "RESURRECT_NO_SICKNESS" end
+        w.popups[which] = true
+    end
+    self:fire("RESURRECT_REQUEST", name)
+end
+
+-- The player is alive again (the game hides the resurrection boxes, Camelot/EventImplementation.lua:37-46).
+function Client:standUp()
+    local w = self.world
+    w.units.player.dead = false
+    w.popups.RESURRECT, w.popups.RESURRECT_NO_SICKNESS, w.popups.RESURRECT_NO_TIMER = nil, nil, nil
+    self:fire("PLAYER_ALIVE")
 end
 
 function Client:whisperOut(to, text)
