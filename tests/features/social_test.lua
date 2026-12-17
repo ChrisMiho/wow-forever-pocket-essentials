@@ -234,6 +234,8 @@ local DUEL_LETS_THROUGH = {
     { "the dueler's GUID is unreadable", function(c) c.world.social.dueler = c:secret(STRANGER_GUID) c:duelFrom(STRANGER) end },
     { "the game's duel box is not up", function(c) c:duelFrom(STRANGER) c.world.popups.DUEL_REQUESTED = nil end },
     { "the boxes cannot be read", function(c) rawset(c.env, "StaticPopup_Visible", nil) c:duelFrom(STRANGER) end },
+    { "UnitExists raises (the group cannot be read)", function(c) c.world.unitCallFails.UnitExists = true
+        c:duelFrom(STRANGER) end },
     { "the death-duel box is up", function(c) c.world.popups[("duel_to_the_death_requested"):upper()] = true
         c:duelFrom(STRANGER) end },
 }
@@ -593,6 +595,19 @@ local DECLINE_LETS_THROUGH = {
         c:inviteFrom(STRANGER, STRANGER_GUID) end },
     { "the finder's applications unreadable", function(c) c.world.social.applications = { { id = 9, status = c:secret("none") } }
         c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the finder's application info raises", function(c) c.world.social.applications = { { id = 10, status = "none" } }
+        local real = c.env.C_LFGList
+        c.env.C_LFGList = { HasActiveEntryInfo = real.HasActiveEntryInfo, GetApplications = real.GetApplications,
+            GetApplicationInfo = function() error("boom") end }
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the finder's application info gives nothing", function(c) c.world.social.applications = { { id = 11, status = "none" } }
+        local real = c.env.C_LFGList
+        c.env.C_LFGList = { HasActiveEntryInfo = real.HasActiveEntryInfo, GetApplications = real.GetApplications,
+            GetApplicationInfo = function() end }
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the finder's application status is not a text", function(c) c.world.social.applications = { { id = 12, status = 3 } }
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the finder's table is not a table", function(c) c.env.C_LFGList = 5 c:inviteFrom(STRANGER, STRANGER_GUID) end },
     { "the finder's applications missing", function(c) local real = c.env.C_LFGList
         c.env.C_LFGList = { HasActiveEntryInfo = real.HasActiveEntryInfo } c:inviteFrom(STRANGER, STRANGER_GUID) end },
     { "in a finder queue", function(c) c.world.social.queues = true c:inviteFrom(STRANGER, STRANGER_GUID) end },

@@ -97,10 +97,12 @@ local function Read(fn, ...)
     return Results(pcall(fn, ...))
 end
 
--- The value when it is a function, else nil (a function of one of the game's tables, written out
--- as C_X and C_X.Name so the API audit sees the name).
-local function Fn(v)
-    if type(v) == "function" then return v end
+-- A function of one of the game's tables, or nil when the table or the function is not there (or
+-- the table cannot be indexed). Called as NS(function() return C_X.Name end): the lookup runs in
+-- pcall, and the name is written out in full so the API audit sees it.
+local function NS(get)
+    local ok, fn = pcall(get)
+    if ok and type(fn) == "function" then return fn end
     return nil
 end
 
@@ -294,11 +296,11 @@ end
 -- FriendListDocumentation.lua ShowFriends, GuildInfoDocumentation.lua GuildRoster).
 local function AskLists(mod)
     if not lists.friends then
-        Read(Fn(C_FriendList and C_FriendList.ShowFriends))
+        Read(NS(function() return C_FriendList.ShowFriends end))
         Why(mod, "lists: friends asked for")
     end
     if not lists.guild and Bool(Read(IsInGuild)) == true then
-        Read(Fn(C_GuildInfo and C_GuildInfo.GuildRoster))
+        Read(NS(function() return C_GuildInfo.GuildRoster end))
         Why(mod, "lists: guild roster asked for")
     end
 end
@@ -319,7 +321,7 @@ function S.Known(guid)
     if not Str(guid) then return nil end
     if not lists.friends or not GuildReady() then return nil end
     local bnPlain = false
-    local byBattleNet = Fn(C_BattleNet and C_BattleNet.GetAccountInfoByGUID)
+    local byBattleNet = NS(function() return C_BattleNet.GetAccountInfoByGUID end)
     if byBattleNet then
         local ok, info = pcall(byBattleNet, guid)
         if ok and not IsSecret(info) then
@@ -327,7 +329,7 @@ function S.Known(guid)
             bnPlain = info == nil
         end
     end
-    local friend = Bool(Read(Fn(C_FriendList and C_FriendList.IsFriend), guid))
+    local friend = Bool(Read(NS(function() return C_FriendList.IsFriend end), guid))
     if friend == true then return true end
     local member = Bool(Read(IsGuildMember, guid))
     if member == true then return true end
@@ -363,8 +365,8 @@ function S.KnownByName(name)
             for _, form in ipairs(forms) do if Match(form) then return true end end
         end
     end
-    local friendInfo = Fn(C_FriendList and C_FriendList.GetFriendInfoByIndex)
-    local n = Num(Read(Fn(C_FriendList and C_FriendList.GetNumFriends)))
+    local friendInfo = NS(function() return C_FriendList.GetFriendInfoByIndex end)
+    local n = Num(Read(NS(function() return C_FriendList.GetNumFriends end)))
     if not n or n < 0 or n > MAX_LIST or not friendInfo then return nil end
     for i = 1, n do
         local info = Read(friendInfo, i)
@@ -388,7 +390,7 @@ function S.KnownByName(name)
             end
         end
     end
-    local accounts, account = Fn(C_BattleNet and C_BattleNet.GetFriendNumGameAccounts), Fn(C_BattleNet and C_BattleNet.GetFriendGameAccountInfo)
+    local accounts, account = NS(function() return C_BattleNet.GetFriendNumGameAccounts end), NS(function() return C_BattleNet.GetFriendGameAccountInfo end)
     n = Num(Read(BNGetNumFriends))
     if not n or n < 0 or n > MAX_LIST or not accounts or not account then return nil end
     for i = 1, n do
@@ -626,15 +628,16 @@ end
 -- finder (read as WillAcceptInviteRemoveQueues does, Blizzard_LFGUtil/Mainline/LFGUtil.lua:68-74);
 -- false when none; nil when it cannot be read.
 local function Applied()
-    local list = Read(Fn(C_LFGList and C_LFGList.GetApplications))
-    local info = Fn(C_LFGList and C_LFGList.GetApplicationInfo)
+    local list = Read(NS(function() return C_LFGList.GetApplications end))
+    local info = NS(function() return C_LFGList.GetApplicationInfo end)
     if IsSecret(list) or type(list) ~= "table" or not info then return nil end
     for i = 1, MAX_LIST do
         local id = list[i]
         if id == nil then return false end
         if IsSecret(id) then return nil end
         local _, status = Read(info, id)
-        if IsSecret(status) or (status ~= nil and type(status) ~= "string") then return nil end
+        -- Raised, gave nothing, hidden or not a text: cannot tell.
+        if not Str(status) then return nil end
         if status == "applied" or status == "invited" then return true end
     end
     return nil
@@ -651,7 +654,7 @@ local function DeclineBlocked(req)
     local box = BoxShown(BOX_INVITE)
     if box ~= true then return "the game's invite box is not up, or unreadable" end
     if Bool(Read(IsInGroup)) ~= false then return "already in a group, or unreadable" end
-    local listed = Bool(Read(Fn(C_LFGList and C_LFGList.HasActiveEntryInfo)))
+    local listed = Bool(Read(NS(function() return C_LFGList.HasActiveEntryInfo end)))
     if listed ~= false then return "listed on the group board, or unreadable" end
     if Applied() ~= false then return "an application or invitation in the group finder, or unreadable" end
     if Bool(Read(WillAcceptInviteRemoveQueues)) ~= false then return "in a finder queue, or unreadable" end
@@ -706,13 +709,13 @@ local function SummonBlocked(req, minLeft)
     local spell = Num(Enum and Enum.SummonReason and Enum.SummonReason.Spell)
     if spell == nil then return "the game's summon kinds cannot be read" end
     if Num(req.reason) ~= spell or Bool(req.skip) ~= false then return "not a player's summon spell, or unreadable" end
-    if Num(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonReason))) ~= spell then return "not a player's summon spell (now)" end
-    if Bool(Read(Fn(C_SummonInfo and C_SummonInfo.IsSummonSkippingStartExperience))) ~= false then
+    if Num(Read(NS(function() return C_SummonInfo.GetSummonReason end))) ~= spell then return "not a player's summon spell (now)" end
+    if Bool(Read(NS(function() return C_SummonInfo.IsSummonSkippingStartExperience end))) ~= false then
         return "a starting-area summon, or unreadable"
     end
     local box = BoxShown(BOX_SUMMON)
     if box ~= true then return "the game's summon box is not up, or unreadable" end
-    local left = Num(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmTimeLeft)))
+    local left = Num(Read(NS(function() return C_SummonInfo.GetSummonConfirmTimeLeft end)))
     if not left or left <= minLeft then return "too little time left, or unreadable" end
     if Bool(Read(PlayerCanTeleport)) ~= true then return "the game says no teleport now, or unreadable" end
     if Bool(Read(UnitOnTaxi, "player")) ~= false then return "on a flight, or unreadable" end
@@ -721,7 +724,7 @@ local function SummonBlocked(req, minLeft)
     if Bool(Read(UnitAffectingCombat, "player")) ~= false then return "in a fight, or unreadable" end
     local fight = GroupInFight()
     if fight ~= false then return "someone in the group is in a fight, or unreadable" end
-    local guid = S.RosterGUID(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmSummoner)))
+    local guid = S.RosterGUID(Read(NS(function() return C_SummonInfo.GetSummonConfirmSummoner end)))
     if not guid then return "the summoner is not one member of the group, or unreadable" end
     if req.guid and guid ~= req.guid then return "another summoner now" end
     local known = S.Known(guid)
@@ -732,7 +735,7 @@ local function SummonBlocked(req, minLeft)
 end
 
 local function SummonNow(mod, req)
-    local went = Auto.Call(mod, KEY_SUMMON, Fn(C_SummonInfo and C_SummonInfo.ConfirmSummon))
+    local went = Auto.Call(mod, KEY_SUMMON, NS(function() return C_SummonInfo.ConfirmSummon end))
     summon = nil -- tried once
     if not went then
         NotDone(mod, KEY_SUMMON)
@@ -740,7 +743,7 @@ local function SummonNow(mod, req)
     end
     Why(mod, "summon: accepted")
     mod:After(CHECK_AFTER, function()
-        local left = Num(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmTimeLeft)))
+        local left = Num(Read(NS(function() return C_SummonInfo.GetSummonConfirmTimeLeft end)))
         local offered = nil
         if left then offered = left > 0 end
         Why(mod, "summon: 2s: popup up " .. YN(BoxShown(BOX_SUMMON)) .. ", still offered " .. YN(offered))
@@ -755,7 +758,7 @@ local function SummonStep(mod, req)
         if summon == req then summon = nil end
         return
     end
-    local area = Str(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmAreaName)))
+    local area = Str(Read(NS(function() return C_SummonInfo.GetSummonConfirmAreaName end)))
     Why(mod, "summon: accepting in " .. WAIT .. " s")
     S.Countdown(mod, area and ("Summon to " .. area .. " in 3 s.") or LINE_SUMMON, function()
         local blocked = SummonBlocked(req, 0)
@@ -783,7 +786,7 @@ local res = nil -- the offer being looked at: { name } (nil: none, or the player
 -- true / false when a self-resurrect option (a soulstone) is / is not there; nil: cannot tell.
 -- Nothing back counts as none, as the game's own box reads it (GameDialogDefs.lua:1240-1241).
 local function SelfResurrect()
-    local fn = Fn(C_DeathInfo and C_DeathInfo.GetSelfResurrectOptions)
+    local fn = NS(function() return C_DeathInfo.GetSelfResurrectOptions end)
     if not fn then return nil end
     local ok, options = pcall(fn)
     if not ok or IsSecret(options) then return nil end
@@ -797,7 +800,7 @@ local function ResBlocked(req)
     if res ~= req then return "the offer is gone" end
     if not Auto.CanAct() then return "in a fight" end
     -- On Hardcore the game shows no box (Mainline/EventImplementation.lua:743-746); unreadable: nothing.
-    if Bool(Read(Fn(C_GameRules and C_GameRules.IsHardcoreActive))) ~= false then return "Hardcore, or unreadable" end
+    if Bool(Read(NS(function() return C_GameRules.IsHardcoreActive end))) ~= false then return "Hardcore, or unreadable" end
     if Bool(Read(UnitIsDeadOrGhost, "player")) ~= true then return "not dead, or unreadable" end
     if Bool(Read(ResurrectHasSickness)) ~= false then return "resurrection sickness, or unreadable" end
     -- Which box the game shows (Mainline/EventImplementation.lua:747-753): with a timer its Decline
@@ -809,7 +812,7 @@ local function ResBlocked(req)
     if Num(Read(GetCorpseRecoveryDelay)) ~= 0 then return "a corpse recovery delay, or unreadable" end
     local selfRes = SelfResurrect()
     if selfRes ~= false then return "a self-resurrect option is there, or unreadable" end
-    if Bool(Read(Fn(C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress))) ~= false then
+    if Bool(Read(NS(function() return C_InstanceEncounter.IsEncounterInProgress end))) ~= false then
         return "a boss fight is on, or unreadable"
     end
     local box = BoxShown(req.timer and BOX_RES or BOX_RES_NO_TIMER)

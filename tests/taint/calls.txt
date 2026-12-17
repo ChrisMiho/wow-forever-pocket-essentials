@@ -250,8 +250,6 @@ IsEditModeActive	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_Edi
 IsEditModeActive	probe/PocketProbe/Trials.lua	clean	Blizzard_EditMode/Shared/EditModeManager.lua:149 returns self.editModeActive; no write
 IsEnabled	*	ours	Methods:IsEnabled (Core.lua), a method of the addon's own module objects
 IsEnabled	addons/PocketEssentials/UI.lua	engine	Button widget method on the addon's own buttons
-IsEncounterInProgress	addons/PocketEssentials/Social.lua	engine	C_InstanceEncounter.IsEncounterInProgress (InstanceEncounterDocumentation.lua), looked up by name on that table and called through pcall; the Blizzard Lua function of that name is the global deprecation fallback (Blizzard_DeprecatedInstanceEncounter/Deprecated_InstanceEncounter.lua:8), never called
-IsFriend	addons/PocketEssentials/Social.lua	engine	C_FriendList.IsFriend (FriendListDocumentation.lua), looked up by name on that table and called through pcall; the Lua IsFriend is a nameplate aura helper (Blizzard_NamePlates/Blizzard_NamePlateAuras.lua:117), never called
 IsInInstance	*	engine	the C global IsInInstance (the Lua function of this name is AdventureGuideUtil.IsInInstance, another table's)
 IsInDefaultPosition	addons/PocketEssentials/QuestTimer.lua	clean	EditModeSystemMixin:IsInDefaultPosition on ObjectiveTrackerFrame (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:882-884): returns IsInitialized() (:428-430, self.systemInfo ~= nil) and self.systemInfo.isInDefaultPosition; no write. The name also matches MainActionBar.lua:90, a mixin the list does not have
 IsInitialized	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_EditMode/Shared/EditModeManager.lua:216 returns self.layoutInfo ~= nil; no write

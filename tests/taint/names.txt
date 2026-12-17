@@ -118,8 +118,6 @@ IsAvailable	Blizzard_Collections/Classic/Blizzard_PetCollection.lua:238
 IsComplete	Blizzard_HousingTutorials/Blizzard_HousingTutorialsMisc.lua:49
 IsEditModeActive	Blizzard_EditMode/Shared/EditModeManager.lua:149
 IsEnabled	Blizzard_AccessibilityTemplates/QuestTextContrast.lua:7
-IsEncounterInProgress	Blizzard_DeprecatedInstanceEncounter/Deprecated_InstanceEncounter.lua:8
-IsFriend	Blizzard_NamePlates/Blizzard_NamePlateAuras.lua:117
 IsInDefaultPosition	Blizzard_ActionBar/Shared/MainActionBar.lua:90
 IsInInstance	Blizzard_FrameXMLUtil/AdventureGuideUtil.lua:36
 IsInitialized	Blizzard_Commentator/Classic/Blizzard_CommentatorModelScene.lua:45
@@ -618,7 +616,6 @@ Compact	-
 ComputeFactor	-
 Conclude	-
 ConfirmKey	-
-ConfirmSummon	-
 ConfirmWanted	-
 ConsoleGetAllCommands	-
 ContainerFrame1	-
@@ -837,7 +834,6 @@ FlushCombatQueue	-
 FlushFocus	-
 FlushQuiet	-
 Fmt	-
-Fn	-
 Focus	-
 FocusJumpHint	-
 FocusName	-
@@ -894,14 +890,11 @@ GateOpen	-
 GatherTargets	-
 General	-
 Geometry	-
-GetAccountInfoByGUID	-
 GetActionCooldownDuration	-
 GetActiveQuests	-
 GetAddOnMemoryUsage	-
 GetAddOnMetadata	-
 GetAlpha	-
-GetApplicationInfo	-
-GetApplications	-
 GetArrowPin	-
 GetAtlasInfo	-
 GetAuraApplicationDisplayCount	-
@@ -923,9 +916,6 @@ GetCurrentStyle	-
 GetEffectiveAlpha	-
 GetFontInfo	-
 GetFramerate	-
-GetFriendGameAccountInfo	-
-GetFriendInfoByIndex	-
-GetFriendNumGameAccounts	-
 GetGameTime	-
 GetItemInfoInstant	-
 GetMapInfo	-
@@ -937,7 +927,6 @@ GetModuleState	-
 GetMoney	-
 GetMountIDs	-
 GetNamePlates	-
-GetNumFriends	-
 GetNumQuestChoices	-
 GetNumQuestLogEntries	-
 GetNumQuestWatches	-
@@ -957,12 +946,7 @@ GetQuestReward	-
 GetQuestTitle	-
 GetRange	-
 GetRepairAllCost	-
-GetSelfResurrectOptions	-
 GetStringHeight	-
-GetSummonConfirmAreaName	-
-GetSummonConfirmSummoner	-
-GetSummonConfirmTimeLeft	-
-GetSummonReason	-
 GetTexCoord	-
 GetTime	-
 GetTitleForQuestID	-
@@ -1002,13 +986,11 @@ GuidedWaiting	-
 Guild	-
 GuildBankFrame	-
 GuildReady	-
-GuildRoster	-
 Halt	-
 Handheld	-
 Handler	-
 HappyTitle	-
 Has	-
-HasActiveEntryInfo	-
 HasAtlas	-
 HasLegacy	-
 HasOffset	-
@@ -1109,7 +1091,6 @@ IsEmptyArt	-
 IsEventRegistered	-
 IsForbidden	-
 IsGamepadStyle	-
-IsHardcoreActive	-
 IsIgnoringParentAlpha	-
 IsInGroup	-
 IsInGuild	-
@@ -1141,7 +1122,6 @@ IsShownNow	-
 IsSquare	-
 IsStuck	-
 IsStun	-
-IsSummonSkippingStartExperience	-
 IsTab	-
 IsTakenNote	-
 Items	-
@@ -1326,6 +1306,7 @@ Moved	-
 MovedTable	-
 N	-
 NAME	-
+NS	-
 NameKey	-
 NameParts	-
 NavActivate	-
@@ -2017,7 +1998,6 @@ ShowDistance	-
 ShowEmpty	-
 ShowEmptyBars	-
 ShowFooter	-
-ShowFriends	-
 ShowGame	-
 ShowLabel	-
 ShowList	-
