@@ -14,7 +14,8 @@
 -- against the group by whole name (S.RosterGUID): one match only, else "unknown". Names on this
 -- client have a first and a last name; a realm is split off only at the last "-" (S.NameKey).
 --
--- Accepting (S.Countdown): one line "<what> in 3 s.", then every rule is read again and the
+-- Accepting (S.Countdown): one line "<what> in 3 s." (8 s for a resurrection whose game box
+-- locks its Decline for 5 s), then every rule is read again and the
 -- request must still be pending (the game's box still up: the player may have declined there),
 -- then the game's own accept call, once. Declining: one frame after the request, read again, once.
 -- The game's boxes are never shown, hidden, pressed or written to; the game closes its own boxes.
@@ -32,6 +33,7 @@ local Auto = PE.Auto
 
 local TAG = "social"
 local WAIT = 3              -- seconds: the countdown before an accept (spec rule 6)
+local WAIT_NO_TIMER = 8     -- seconds before accepting a resurrection whose box locks its Decline for 5 s
 local CHECK_AFTER = 2       -- seconds after acting: one debug line on what happened
 local INVITE_LATE = 65      -- seconds after an invite accept: the game's box would have timed out
 local WHISPER_MEMORY = 600  -- seconds a whisper with a player lets their invite through
@@ -50,10 +52,13 @@ local BOX_INVITE = ("party_invite"):upper()         -- GameDialogDefs.lua:1309
 local BOX_SUMMON = ("confirm_summon"):upper()       -- GameDialogDefs.lua:2453 (the plain one, not the scenario
                                                     -- or starting-area boxes)
 local BOX_RES = ("resurrect_no_sickness"):upper()   -- GameDialogDefs.lua:1196 (no sickness, with a timer)
+local BOX_RES_NO_TIMER = ("resurrect_no_timer"):upper() -- GameDialogDefs.lua:1232 (Decline locked for 5 s)
 local BOX_DUEL = ("duel_requested"):upper()         -- GameDialogDefs.lua:2031
+local BOX_DEATH_DUEL = ("duel_to_the_death_requested"):upper() -- GameDialogDefs.lua:3580 (left to the player)
 
 local LINE_JOIN = "Joining the group in 3 s."
 local LINE_RES = "Accepting the resurrection in 3 s."
+local LINE_RES_NO_TIMER = "Accepting the resurrection in 8 s."
 local LINE_SUMMON = "Summon in 3 s."
 local LINE_DUEL = "Declined a duel from a stranger."
 local LINE_DECLINE = "Declined a group invite from a stranger."
@@ -92,11 +97,10 @@ local function Read(fn, ...)
     return Results(pcall(fn, ...))
 end
 
--- A function of one of the game's tables, or nil.
-local function Field(t, name)
-    if type(t) ~= "table" then return nil end
-    local ok, fn = pcall(function() return t[name] end)
-    if ok and type(fn) == "function" then return fn end
+-- The value when it is a function, else nil (a function of one of the game's tables, written out
+-- as C_X and C_X.Name so the API audit sees the name).
+local function Fn(v)
+    if type(v) == "function" then return v end
     return nil
 end
 
@@ -214,9 +218,9 @@ local function GroupUnits()
     local out = {}
     for i = 1, size do
         local unit = prefix .. i
-        local exists = Read(UnitExists, unit)
-        if IsSecret(exists) then return nil end
-        if exists == true then
+        local exists = Bool(Read(UnitExists, unit))
+        if exists == nil then return nil end -- raised, hidden or not a yes/no: cannot tell
+        if exists then
             local guid = Read(UnitGUID, unit)
             if IsSecret(guid) then return nil end
             if not (me and guid == me) then out[#out + 1] = unit end
@@ -290,11 +294,11 @@ end
 -- FriendListDocumentation.lua ShowFriends, GuildInfoDocumentation.lua GuildRoster).
 local function AskLists(mod)
     if not lists.friends then
-        Read(Field(C_FriendList, "ShowFriends"))
+        Read(Fn(C_FriendList and C_FriendList.ShowFriends))
         Why(mod, "lists: friends asked for")
     end
     if not lists.guild and Bool(Read(IsInGuild)) == true then
-        Read(Field(C_GuildInfo, "GuildRoster"))
+        Read(Fn(C_GuildInfo and C_GuildInfo.GuildRoster))
         Why(mod, "lists: guild roster asked for")
     end
 end
@@ -315,7 +319,7 @@ function S.Known(guid)
     if not Str(guid) then return nil end
     if not lists.friends or not GuildReady() then return nil end
     local bnPlain = false
-    local byBattleNet = Field(C_BattleNet, "GetAccountInfoByGUID")
+    local byBattleNet = Fn(C_BattleNet and C_BattleNet.GetAccountInfoByGUID)
     if byBattleNet then
         local ok, info = pcall(byBattleNet, guid)
         if ok and not IsSecret(info) then
@@ -323,7 +327,7 @@ function S.Known(guid)
             bnPlain = info == nil
         end
     end
-    local friend = Bool(Read(Field(C_FriendList, "IsFriend"), guid))
+    local friend = Bool(Read(Fn(C_FriendList and C_FriendList.IsFriend), guid))
     if friend == true then return true end
     local member = Bool(Read(IsGuildMember, guid))
     if member == true then return true end
@@ -359,8 +363,8 @@ function S.KnownByName(name)
             for _, form in ipairs(forms) do if Match(form) then return true end end
         end
     end
-    local friendInfo = Field(C_FriendList, "GetFriendInfoByIndex")
-    local n = Num(Read(Field(C_FriendList, "GetNumFriends")))
+    local friendInfo = Fn(C_FriendList and C_FriendList.GetFriendInfoByIndex)
+    local n = Num(Read(Fn(C_FriendList and C_FriendList.GetNumFriends)))
     if not n or n < 0 or n > MAX_LIST or not friendInfo then return nil end
     for i = 1, n do
         local info = Read(friendInfo, i)
@@ -384,7 +388,7 @@ function S.KnownByName(name)
             end
         end
     end
-    local accounts, account = Field(C_BattleNet, "GetFriendNumGameAccounts"), Field(C_BattleNet, "GetFriendGameAccountInfo")
+    local accounts, account = Fn(C_BattleNet and C_BattleNet.GetFriendNumGameAccounts), Fn(C_BattleNet and C_BattleNet.GetFriendGameAccountInfo)
     n = Num(Read(BNGetNumFriends))
     if not n or n < 0 or n > MAX_LIST or not accounts or not account then return nil end
     for i = 1, n do
@@ -414,16 +418,17 @@ end
 
 local countdowns = {} -- [module key] = the token of its latest countdown
 
--- Says `text` once, waits 3 s, then calls act() once if the switch is still on and stillPending()
--- answers true (it reads every rule again; a second answer is the reason for the log). Cancelled by
--- the switch going Off or by a newer countdown of the same switch.
-function S.Countdown(mod, text, stillPending, act)
+-- Says `text` once, waits `wait` seconds (3 when not given), then calls act() once if the switch is
+-- still on and stillPending() answers true (it reads every rule again; a second answer is the reason
+-- for the log). Cancelled by the switch going Off or by a newer countdown of the same switch.
+function S.Countdown(mod, text, stillPending, act, wait)
     if type(mod) ~= "table" or type(stillPending) ~= "function" or type(act) ~= "function" then return false end
     local key = mod.key
     local t = (countdowns[key] or 0) + 1
     countdowns[key] = t
     Auto.Say(mod, text)
-    mod:After(WAIT, function()
+    if type(wait) ~= "number" or wait < WAIT then wait = WAIT end
+    mod:After(wait, function()
         if countdowns[key] ~= t then return end
         countdowns[key] = t + 1 -- used: never twice
         if not OnOff(key) then return end
@@ -458,6 +463,9 @@ local duelSerial = 0 -- goes up at every duel request and end: a pending step ac
 
 -- nil when the challenger is certainly a stranger, else the reason to let the duel through.
 local function DuelLetThrough(name)
+    -- The game's ordinary duel box must be up, and its death-duel box not (that one is the player's).
+    if BoxShown(BOX_DUEL) ~= true then return "the game's duel box is not up, or unreadable" end
+    if BoxShown(BOX_DEATH_DUEL) ~= false then return "a duel to the death is offered, or unreadable" end
     local byName = S.KnownByName(name)
     if byName == nil then return "cannot tell by name (a list not loaded, or unreadable)" end
     if byName then return "known by name" end
@@ -609,9 +617,27 @@ local function Whispered(req)
     local guid = Str(req.guid)
     if guid and whispers[guid] then return true end
     for k in pairs(whispers) do
-        if Same(req.name, k) then return true end
+        if Loose(req.name, k) then return true end -- errs towards letting the invite through
     end
     return false
+end
+
+-- true when the player has an application out, or an invitation pending, in the game's group
+-- finder (read as WillAcceptInviteRemoveQueues does, Blizzard_LFGUtil/Mainline/LFGUtil.lua:68-74);
+-- false when none; nil when it cannot be read.
+local function Applied()
+    local list = Read(Fn(C_LFGList and C_LFGList.GetApplications))
+    local info = Fn(C_LFGList and C_LFGList.GetApplicationInfo)
+    if IsSecret(list) or type(list) ~= "table" or not info then return nil end
+    for i = 1, MAX_LIST do
+        local id = list[i]
+        if id == nil then return false end
+        if IsSecret(id) then return nil end
+        local _, status = Read(info, id)
+        if IsSecret(status) or (status ~= nil and type(status) ~= "string") then return nil end
+        if status == "applied" or status == "invited" then return true end
+    end
+    return nil
 end
 
 -- Item 8: nil when the invite is certainly from a stranger and none of the let-through cases
@@ -625,8 +651,10 @@ local function DeclineBlocked(req)
     local box = BoxShown(BOX_INVITE)
     if box ~= true then return "the game's invite box is not up, or unreadable" end
     if Bool(Read(IsInGroup)) ~= false then return "already in a group, or unreadable" end
-    local listed = Bool(Read(Field(C_LFGList, "HasActiveEntryInfo")))
+    local listed = Bool(Read(Fn(C_LFGList and C_LFGList.HasActiveEntryInfo)))
     if listed ~= false then return "listed on the group board, or unreadable" end
+    if Applied() ~= false then return "an application or invitation in the group finder, or unreadable" end
+    if Bool(Read(WillAcceptInviteRemoveQueues)) ~= false then return "in a finder queue, or unreadable" end
     if Whispered(req) then return "whispered with in the last 10 minutes" end
     local known = S.Known(req.guid)
     if known == nil then return "cannot tell who invites (a list not loaded, or unreadable)" end
@@ -678,13 +706,13 @@ local function SummonBlocked(req, minLeft)
     local spell = Num(Enum and Enum.SummonReason and Enum.SummonReason.Spell)
     if spell == nil then return "the game's summon kinds cannot be read" end
     if Num(req.reason) ~= spell or Bool(req.skip) ~= false then return "not a player's summon spell, or unreadable" end
-    if Num(Read(Field(C_SummonInfo, "GetSummonReason"))) ~= spell then return "not a player's summon spell (now)" end
-    if Bool(Read(Field(C_SummonInfo, "IsSummonSkippingStartExperience"))) ~= false then
+    if Num(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonReason))) ~= spell then return "not a player's summon spell (now)" end
+    if Bool(Read(Fn(C_SummonInfo and C_SummonInfo.IsSummonSkippingStartExperience))) ~= false then
         return "a starting-area summon, or unreadable"
     end
     local box = BoxShown(BOX_SUMMON)
     if box ~= true then return "the game's summon box is not up, or unreadable" end
-    local left = Num(Read(Field(C_SummonInfo, "GetSummonConfirmTimeLeft")))
+    local left = Num(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmTimeLeft)))
     if not left or left <= minLeft then return "too little time left, or unreadable" end
     if Bool(Read(PlayerCanTeleport)) ~= true then return "the game says no teleport now, or unreadable" end
     if Bool(Read(UnitOnTaxi, "player")) ~= false then return "on a flight, or unreadable" end
@@ -693,7 +721,7 @@ local function SummonBlocked(req, minLeft)
     if Bool(Read(UnitAffectingCombat, "player")) ~= false then return "in a fight, or unreadable" end
     local fight = GroupInFight()
     if fight ~= false then return "someone in the group is in a fight, or unreadable" end
-    local guid = S.RosterGUID(Read(Field(C_SummonInfo, "GetSummonConfirmSummoner")))
+    local guid = S.RosterGUID(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmSummoner)))
     if not guid then return "the summoner is not one member of the group, or unreadable" end
     if req.guid and guid ~= req.guid then return "another summoner now" end
     local known = S.Known(guid)
@@ -704,7 +732,7 @@ local function SummonBlocked(req, minLeft)
 end
 
 local function SummonNow(mod, req)
-    local went = Auto.Call(mod, KEY_SUMMON, Field(C_SummonInfo, "ConfirmSummon"))
+    local went = Auto.Call(mod, KEY_SUMMON, Fn(C_SummonInfo and C_SummonInfo.ConfirmSummon))
     summon = nil -- tried once
     if not went then
         NotDone(mod, KEY_SUMMON)
@@ -712,7 +740,7 @@ local function SummonNow(mod, req)
     end
     Why(mod, "summon: accepted")
     mod:After(CHECK_AFTER, function()
-        local left = Num(Read(Field(C_SummonInfo, "GetSummonConfirmTimeLeft")))
+        local left = Num(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmTimeLeft)))
         local offered = nil
         if left then offered = left > 0 end
         Why(mod, "summon: 2s: popup up " .. YN(BoxShown(BOX_SUMMON)) .. ", still offered " .. YN(offered))
@@ -727,7 +755,7 @@ local function SummonStep(mod, req)
         if summon == req then summon = nil end
         return
     end
-    local area = Str(Read(Field(C_SummonInfo, "GetSummonConfirmAreaName")))
+    local area = Str(Read(Fn(C_SummonInfo and C_SummonInfo.GetSummonConfirmAreaName)))
     Why(mod, "summon: accepting in " .. WAIT .. " s")
     S.Countdown(mod, area and ("Summon to " .. area .. " in 3 s.") or LINE_SUMMON, function()
         local blocked = SummonBlocked(req, 0)
@@ -755,7 +783,7 @@ local res = nil -- the offer being looked at: { name } (nil: none, or the player
 -- true / false when a self-resurrect option (a soulstone) is / is not there; nil: cannot tell.
 -- Nothing back counts as none, as the game's own box reads it (GameDialogDefs.lua:1240-1241).
 local function SelfResurrect()
-    local fn = Field(C_DeathInfo, "GetSelfResurrectOptions")
+    local fn = Fn(C_DeathInfo and C_DeathInfo.GetSelfResurrectOptions)
     if not fn then return nil end
     local ok, options = pcall(fn)
     if not ok or IsSecret(options) then return nil end
@@ -769,19 +797,22 @@ local function ResBlocked(req)
     if res ~= req then return "the offer is gone" end
     if not Auto.CanAct() then return "in a fight" end
     -- On Hardcore the game shows no box (Mainline/EventImplementation.lua:743-746); unreadable: nothing.
-    if Bool(Read(Field(C_GameRules, "IsHardcoreActive"))) ~= false then return "Hardcore, or unreadable" end
+    if Bool(Read(Fn(C_GameRules and C_GameRules.IsHardcoreActive))) ~= false then return "Hardcore, or unreadable" end
     if Bool(Read(UnitIsDeadOrGhost, "player")) ~= true then return "not dead, or unreadable" end
     if Bool(Read(ResurrectHasSickness)) ~= false then return "resurrection sickness, or unreadable" end
-    -- Without a timer the game's box keeps its Decline locked for 5 s (GameDialogDefs.lua:1232-1246),
-    -- longer than the wait: the player could not decline there.
-    if Bool(Read(ResurrectHasTimer)) ~= true then return "the game's box cannot be declined in time, or unreadable" end
+    -- Which box the game shows (Mainline/EventImplementation.lua:747-753): with a timer its Decline
+    -- is free after half a second; without one it is locked for 5 s (GameDialogDefs.lua:1232-1246),
+    -- so the wait is longer then. The answer must be the one read at the request.
+    local timer = Bool(Read(ResurrectHasTimer))
+    if timer == nil or Bool(req.timer) == nil then return "the resurrection timer unreadable" end
+    if timer ~= req.timer then return "the resurrection timer changed" end
     if Num(Read(GetCorpseRecoveryDelay)) ~= 0 then return "a corpse recovery delay, or unreadable" end
     local selfRes = SelfResurrect()
     if selfRes ~= false then return "a self-resurrect option is there, or unreadable" end
-    if Bool(Read(Field(C_InstanceEncounter, "IsEncounterInProgress"))) ~= false then
+    if Bool(Read(Fn(C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress))) ~= false then
         return "a boss fight is on, or unreadable"
     end
-    local box = BoxShown(BOX_RES)
+    local box = BoxShown(req.timer and BOX_RES or BOX_RES_NO_TIMER)
     if box ~= true then return "the game's resurrection box is not up, or unreadable" end
     if GroupInFight() ~= false then return "someone in the group is in a fight, or unreadable" end
     if not S.RosterGUID(req.name) then return "the caster is not one member of the group, or unreadable" end
@@ -797,7 +828,8 @@ local function ResNow(mod, req)
     end
     Why(mod, "resurrect: accepted")
     mod:After(CHECK_AFTER, function()
-        Why(mod, "resurrect: 2s: dead " .. YN(Bool(Read(UnitIsDeadOrGhost, "player"))) .. ", popup up " .. YN(BoxShown(BOX_RES)))
+        Why(mod, "resurrect: 2s: dead " .. YN(Bool(Read(UnitIsDeadOrGhost, "player"))) .. ", popup up "
+            .. YN(BoxShown(req.timer and BOX_RES or BOX_RES_NO_TIMER)))
     end)
 end
 
@@ -809,16 +841,19 @@ local function ResStep(mod, req)
         if res == req then res = nil end
         return
     end
-    Why(mod, "resurrect: accepting in " .. WAIT .. " s")
-    S.Countdown(mod, LINE_RES, function()
+    local wait, line = WAIT, LINE_RES
+    if req.timer == false then wait, line = WAIT_NO_TIMER, LINE_RES_NO_TIMER end
+    Why(mod, "resurrect: accepting in " .. wait .. " s")
+    S.Countdown(mod, line, function()
         local blocked = ResBlocked(req)
         return blocked == nil, blocked
-    end, function() ResNow(mod, req) end)
+    end, function() ResNow(mod, req) end, wait)
 end
 
 local function OnRes(mod, _, name)
     CancelCountdown(RES)
-    local req = { name = name }
+    -- timer: which of the game's two boxes this offer shows, read at the request.
+    local req = { name = name, timer = Bool(Read(ResurrectHasTimer)) }
     res = req
     mod:After(0, function() ResStep(mod, req) end)
 end
@@ -897,7 +932,7 @@ PE:RegisterModule({
     key = RES,
     label = "Accept resurrections",
     desc = "Only from your group, never with resurrection sickness. Cannot see who is waiting where you get up. "
-        .. "You have 3 seconds to decline on the game's own box.",
+        .. "You have at least 3 seconds to decline on the game's own box.",
     order = 123,
     tweak = true,
     experimental = true,

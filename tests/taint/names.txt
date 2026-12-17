@@ -380,6 +380,7 @@ AnyPieceOn	-
 AnyShown	-
 AnyUp	-
 Api	-
+Applied	-
 AppliedRow	-
 ApplyArrow	-
 ApplyDebuffs	-
@@ -829,6 +830,7 @@ FlushCombatQueue	-
 FlushFocus	-
 FlushQuiet	-
 Fmt	-
+Fn	-
 Focus	-
 FocusJumpHint	-
 FocusName	-
@@ -890,6 +892,8 @@ GetActiveQuests	-
 GetAddOnMemoryUsage	-
 GetAddOnMetadata	-
 GetAlpha	-
+GetApplicationInfo	-
+GetApplications	-
 GetArrowPin	-
 GetAtlasInfo	-
 GetAuraApplicationDisplayCount	-
@@ -2654,6 +2658,7 @@ draw	-
 dropped	-
 duelDecline	-
 duel_requested	-
+duel_to_the_death_requested	-
 dungeons	-
 durClass	-
 duration	-
@@ -2814,6 +2819,7 @@ interrupted	-
 invite	-
 inviteAccept	-
 inviteDecline	-
+invited	-
 ipairs	-
 isActive	-
 isComplete	-
@@ -3180,6 +3186,7 @@ restoreNote	-
 result	-
 results	-
 resurrect_no_sickness	-
+resurrect_no_timer	-
 reward	-
 rh	-
 ring	-
@@ -3360,6 +3367,7 @@ tile	-
 time	-
 timeMgrUseLocalTime	-
 timeMgrUseMilitaryTime	-
+timer	-
 timers	-
 tinsert	-
 tiny	-

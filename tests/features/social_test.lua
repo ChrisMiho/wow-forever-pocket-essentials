@@ -115,6 +115,14 @@ test("test_roster_match_zero_or_two_is_unknown", function()
     c.world.units.party2 = { name = "Ari", surname = "Vale", guid = c:secret("Player-1-0000P003") }
     eq(S.RosterGUID(MATE), nil, "a member's GUID unreadable")
     c.world.units.party2 = nil
+    c.world.unitCallFails.UnitExists = true
+    eq(S.RosterGUID(MATE), nil, "UnitExists raises: cannot tell")
+    c.world.unitCallFails.UnitExists = nil
+    local realExists = c.env.UnitExists
+    rawset(c.env, "UnitExists", function(unit) if unit == "party3" then return 1 end return realExists(unit) end)
+    eq(S.RosterGUID(MATE), nil, "UnitExists answers a non-boolean: cannot tell")
+    rawset(c.env, "UnitExists", realExists)
+    eq(S.RosterGUID(MATE), MATE_GUID, "back to normal")
     c.world.unitSecret = true
     eq(S.RosterGUID(MATE), nil, "names unreadable")
     c.world.unitSecret = false
@@ -185,6 +193,8 @@ test("known by name: whole names and the bare name; any list not readable is nil
     eq(S.KnownByName("Mia Stormwind-Otherland"), true, "a bare-name match lets it through")
     eq(S.KnownByName(BNET), true, "a Battle.net friend's character")
     eq(S.KnownByName(MATE), true, "in the group")
+    c.world.social.friends = { { name = FRIEND, guid = FRIEND_GUID } }
+    eq(S.KnownByName(MATE), true, "in the group, and not a friend: the group match alone")
     eq(S.KnownByName(STRANGER), false)
     eq(S.KnownByName("Toasty"), true, "a first name alone matching a known whole name lets it through")
     eq(S.KnownByName("Toast"), false, "part of a first name is someone else")
@@ -222,6 +232,10 @@ local DUEL_LETS_THROUGH = {
     { "the duel ended before the next frame", function(c) c:duelFrom(STRANGER) c:fire("DUEL_FINISHED") end },
     { "the dueler's GUID is a friend's", function(c) c.world.social.dueler = FRIEND_GUID c:duelFrom(STRANGER) end },
     { "the dueler's GUID is unreadable", function(c) c.world.social.dueler = c:secret(STRANGER_GUID) c:duelFrom(STRANGER) end },
+    { "the game's duel box is not up", function(c) c:duelFrom(STRANGER) c.world.popups.DUEL_REQUESTED = nil end },
+    { "the boxes cannot be read", function(c) rawset(c.env, "StaticPopup_Visible", nil) c:duelFrom(STRANGER) end },
+    { "the death-duel box is up", function(c) c.world.popups[("duel_to_the_death_requested"):upper()] = true
+        c:duelFrom(STRANGER) end },
 }
 
 test("duel: known, unreadable or in a fight: let through", function()
@@ -299,6 +313,7 @@ local INVITE_ACCEPT_STOPS = {
     { "already in a group", function(c) c.world.group = "party" c:inviteFrom(FRIEND, FRIEND_GUID) end },
     { "a role invite (tank)", function(c) c:inviteFrom(FRIEND, FRIEND_GUID, { tank = true }) end },
     { "a role invite (damage)", function(c) c:inviteFrom(FRIEND, FRIEND_GUID, { damage = true }) end },
+    { "a role invite (healer)", function(c) c:inviteFrom(FRIEND, FRIEND_GUID, { healer = true }) end },
     { "a quest session", function(c) c:inviteFrom(FRIEND, FRIEND_GUID, { quest = true }) end },
     { "accepting would drop a queue", function(c) c.world.social.queues = true c:inviteFrom(FRIEND, FRIEND_GUID) end },
     { "the queue check unreadable", function(c) c.world.social.queues = c:secret(false) c:inviteFrom(FRIEND, FRIEND_GUID) end },
@@ -424,13 +439,18 @@ test("summon: each rule failing in turn: nothing", function()
 end)
 
 test("summon: cancelled or declined during the 3 s: nothing", function()
-    for _, gone in ipairs({ "cancel", "box", "time" }) do
+    for _, gone in ipairs({ "cancel", "box", "time", "summoner" }) do
         local c = world({ on = { "summonAccept" }, group = true })
         c:summonFrom(MATE)
         c:advance(1)
         if gone == "cancel" then c:cancelSummon()
         elseif gone == "box" then c.world.popups.CONFIRM_SUMMON = nil
-        else c.world.social.summon.timeLeft = 0 end
+        elseif gone == "time" then c.world.social.summon.timeLeft = 0
+        else
+            -- Another group member (also a friend) is now the summoner, with no new event.
+            c.world.units.party2 = { name = "Toasty", surname = "Nightfire", guid = FRIEND_GUID }
+            c.world.social.summon.summoner = FRIEND
+        end
         c:advance(5)
         eq(acts(c), {}, gone)
         c:assertClean(gone)
@@ -466,7 +486,7 @@ local RES_STOPS = {
     { "the caster is not in the group", "Grim Blackhand" },
     { "Hardcore", function(c) c.world.social.hardcore = true end },
     { "Hardcore cannot be read", function(c) c.env.C_GameRules = {} end },
-    { "the game's box locks its Decline for 5 s (no timer)", function(c) c.world.social.res.timer = false end },
+    { "the timer unreadable", function(c) c.world.social.res.timer = c:secret(true) end },
 }
 
 test("resurrection: each rule failing in turn: nothing", function()
@@ -481,6 +501,45 @@ test("resurrection: each rule failing in turn: nothing", function()
         check(#PE.errors == 0, case[1] .. ": an error was logged")
         c:assertClean(case[1])
     end
+end)
+
+-- Ruling (Task 5 review): without a timer the game's box (RESURRECT_NO_TIMER) locks its Decline
+-- for 5 s, so the wait is 8 s: the player has 3 s after the button unlocks.
+test("resurrection: without a timer the wait is 8 s, with its own line", function()
+    local c, PE = world({ on = { "resAccept" }, group = true, setup = function(c) c.world.social.res.timer = false end })
+    c:resurrectFrom(MATE)
+    check(c.world.popups.RESURRECT_NO_TIMER, "the stand-in did not show the no-timer box")
+    c:advance(0.5)
+    eq(T.chatLines(c), { "Accepting the resurrection in 8 s." })
+    c:advance(7.4) -- 7.9 s after the request
+    eq(acts(c), {}, "accepted before 8 s")
+    c:advance(0.5)
+    eq(acts(c), { "AcceptResurrect" })
+    c:advance(10)
+    eq(acts(c), { "AcceptResurrect" }, "tried once")
+    check(#PE.errors == 0)
+    -- The player declines on the box after it unlocks (it goes): nothing.
+    local c2 = world({ on = { "resAccept" }, group = true, setup = function(c) c.world.social.res.timer = false end })
+    c2:resurrectFrom(MATE)
+    c2:advance(6)
+    c2.world.popups.RESURRECT_NO_TIMER = nil
+    c2:advance(5)
+    eq(acts(c2), {})
+    -- The timer answer changes between the request and the wait's end: nothing.
+    local c3 = world({ on = { "resAccept" }, group = true })
+    c3:resurrectFrom(MATE)
+    c3:advance(1)
+    c3.world.social.res.timer = false
+    c3:advance(10)
+    eq(acts(c3), {})
+    -- With a timer, only the box with a timer counts.
+    local c4 = world({ on = { "resAccept" }, group = true })
+    c4:resurrectFrom(MATE)
+    c4.world.popups.RESURRECT_NO_SICKNESS = nil
+    c4.world.popups.RESURRECT_NO_TIMER = true
+    c4:advance(10)
+    eq(acts(c4), {})
+    c4:assertClean()
 end)
 
 test("resurrection: up again, or the box gone, during the 3 s: nothing", function()
@@ -524,6 +583,24 @@ local DECLINE_LETS_THROUGH = {
     { "whispered by them", function(c) c:whisperIn(STRANGER) c:inviteFrom(STRANGER, STRANGER_GUID) end },
     { "whispered to them", function(c) c:whisperOut(STRANGER) c:inviteFrom(STRANGER, STRANGER_GUID) end },
     { "whispered to them with the realm", function(c) c:whisperOut(STRANGER .. "-Camelot") c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "whispered with another realm spelt another way", function(c) c:whisperIn(STRANGER .. "-OtherRealm")
+        c:inviteFrom(STRANGER .. "-Other Realm", STRANGER_GUID) end },
+    { "whispered from another name shape, the same GUID", function(c) c:whisperIn("Grim", nil, STRANGER_GUID)
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "an application out in the group finder", function(c) c.world.social.applications = { { id = 7, status = "applied" } }
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "an invitation pending in the group finder", function(c) c.world.social.applications = { { id = 8, status = "invited" } }
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the finder's applications unreadable", function(c) c.world.social.applications = { { id = 9, status = c:secret("none") } }
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the finder's applications missing", function(c) local real = c.env.C_LFGList
+        c.env.C_LFGList = { HasActiveEntryInfo = real.HasActiveEntryInfo } c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "in a finder queue", function(c) c.world.social.queues = true c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the queue check unreadable", function(c) c.world.social.queues = c:secret(false) c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the queue check missing", function(c) rawset(c.env, "WillAcceptInviteRemoveQueues", nil)
+        c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "already in a group", function(c) c.world.group = "party" c:inviteFrom(STRANGER, STRANGER_GUID) end },
+    { "the game's box not up", function(c) c:inviteFrom(STRANGER, STRANGER_GUID) c.world.popups.PARTY_INVITE = nil end },
     { "a role invite", function(c) c:inviteFrom(STRANGER, STRANGER_GUID, { healer = true }) end },
     { "a quest session", function(c) c:inviteFrom(STRANGER, STRANGER_GUID, { quest = true }) end },
     { "an unreadable GUID", function(c) c:inviteFrom(STRANGER, c:secret(STRANGER_GUID)) end },
@@ -544,6 +621,15 @@ test("stranger invite: let-through cases: nothing", function()
         check(#PE.errors == 0, case[1] .. ": an error was logged")
         c:assertClean(case[1])
     end
+end)
+
+test("stranger invite: finished applications in the group finder do not let it through", function()
+    local c = world({ on = { "inviteDecline" } })
+    c.world.social.applications = { { id = 3, status = "declined" }, { id = 4, status = "cancelled" } }
+    c:inviteFrom(STRANGER, STRANGER_GUID)
+    c:advance(0.5)
+    eq(acts(c), { "DeclineGroup" })
+    c:assertClean()
 end)
 
 test("stranger invite: lists not loaded lets it through", function()
@@ -801,7 +887,7 @@ test("rows: the Social tab holds the five switches, Off by default, experimental
             "Joins the group after 3 seconds. Not in a fight, and not if it would drop you from a queue." },
         summonAccept = { "Accept summons", "Only from a friend or guildmate in your group. Not in a fight, on a flight or in a dungeon." },
         resAccept = { "Accept resurrections", "Only from your group, never with resurrection sickness. Cannot see who is "
-            .. "waiting where you get up. You have 3 seconds to decline on the game's own box." },
+            .. "waiting where you get up. You have at least 3 seconds to decline on the game's own box." },
         inviteDecline = { "Decline invites from strangers",
             "The other player sees that you declined. Switch it off while you look for a group in chat." },
     }

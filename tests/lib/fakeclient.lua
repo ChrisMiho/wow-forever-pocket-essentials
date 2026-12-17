@@ -231,7 +231,7 @@ function Client.new(opts)
             C_SummonInfo.GetSummonConfirmSummoner C_SummonInfo.GetSummonConfirmAreaName C_SummonInfo.GetSummonReason
             C_SummonInfo.GetSummonConfirmTimeLeft C_SummonInfo.IsSummonSkippingStartExperience
             C_DeathInfo.GetSelfResurrectOptions C_InstanceEncounter.IsEncounterInProgress C_GameRules.IsHardcoreActive
-            C_LFGList.HasActiveEntryInfo]],
+            C_LFGList.HasActiveEntryInfo C_LFGList.GetApplications C_LFGList.GetApplicationInfo]],
         event = [[DUEL_REQUESTED DUEL_FINISHED CONFIRM_SUMMON CANCEL_SUMMON RESURRECT_REQUEST PLAYER_ALIVE PLAYER_UNGHOST
             FRIENDLIST_UPDATE GUILD_ROSTER_UPDATE]],
         enum = [[Enum.SummonReason.Spell]],
@@ -4092,7 +4092,8 @@ function Client.new(opts)
     --   answer     true: C_FriendList.ShowFriends / C_GuildInfo.GuildRoster bring their update event
     --              0.1 s later; false: the list never answers
     --   guildReady  false: IsGuildMember answers false for everyone (the roster has not come yet)
-    --   queues     WillAcceptInviteRemoveQueues()'s answer; lfgListed C_LFGList.HasActiveEntryInfo()'s
+    --   queues     WillAcceptInviteRemoveQueues()'s answer; lfgListed C_LFGList.HasActiveEntryInfo()'s;
+    --              applications { { id, status } } (C_LFGList.GetApplications / GetApplicationInfo)
     --   onTaxi     UnitOnTaxi("player"); canTeleport PlayerCanTeleport(); encounter
     --              C_InstanceEncounter.IsEncounterInProgress(); hardcore C_GameRules.IsHardcoreActive()
     --   dueler     GetDuelerInfo()'s GUID (nil: none)
@@ -4225,7 +4226,22 @@ function Client.new(opts)
         Namespace("C_GameRules", { IsHardcoreActive = function() return SW().hardcore end })
     end
     if snap.global.C_LFGList then
-        Namespace("C_LFGList", { HasActiveEntryInfo = function() return SW().lfgListed end })
+        Namespace("C_LFGList", {
+            HasActiveEntryInfo = function() return SW().lfgListed end,
+            -- The player's applications in the group finder: world.social.applications = { { id, status } }
+            -- (LFGUtil.lua:68-74 reads the second answer of GetApplicationInfo: "applied", "invited", ...).
+            GetApplications = function()
+                local out = {}
+                for i, a in ipairs(SW().applications or {}) do out[i] = a.id end
+                return out
+            end,
+            GetApplicationInfo = function(id)
+                for _, a in ipairs(SW().applications or {}) do
+                    if a.id == id then return id, a.status, "none", 300 end
+                end
+                return id, "none", "none", 0
+            end,
+        })
     end
     Global("IsIndoors", function() return world.indoors and true or false end)
     Global("IsModifierKeyDown", function() return false end)
@@ -5422,10 +5438,11 @@ end
 -- (text, playerName, languageName, channelName, playerName2, specialFlags,
 -- zoneChannelID, channelIndex, channelBaseName, languageID, lineID, guid, ...)
 -- (ChatInfoDocumentation.lua CHAT_MSG_WHISPER payload)
-function Client:whisperIn(from, text)
+-- guid (0.30.0): the payload's GUID (default a fixed one).
+function Client:whisperIn(from, text, guid)
     self.lineID = (self.lineID or 0) + 1
     self:fire("CHAT_MSG_WHISPER", text or "hi", from, "Common", "", from, "", 0, 0, "", 7, self.lineID,
-        "Player-1-0000ABCD", 0, false, false, false, false)
+        guid or "Player-1-0000ABCD", 0, false, false, false, false)
 end
 
 -- 0.30.0 (Social.lua): another player's requests, as the game sends them (world.social describes
@@ -5496,10 +5513,10 @@ function Client:standUp()
     self:fire("PLAYER_ALIVE")
 end
 
-function Client:whisperOut(to, text)
+function Client:whisperOut(to, text, guid)
     self.lineID = (self.lineID or 0) + 1
     self:fire("CHAT_MSG_WHISPER_INFORM", text or "hello", to, "Common", "", to, "", 0, 0, "", 7, self.lineID,
-        "Player-1-0000ABCE", 0, false, false, false, false)
+        guid or "Player-1-0000ABCE", 0, false, false, false, false)
 end
 
 return Client
