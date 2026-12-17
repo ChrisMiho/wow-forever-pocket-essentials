@@ -1,0 +1,63 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Overview</title><style>*{margin:0;padding:0;box-sizing:border-box}
+html,body{overflow:hidden;background:#09090b;color:#ece6d6;font-family:"Avenir Next","Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.disp{font-family:Optima,"Optima Nova",Candara,"Gill Sans",serif}
+
+body{width:1280px;height:720px;margin:0;position:relative}
+.bg{position:absolute;left:0;top:0;width:1280px;height:720px;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 45%,rgba(0,0,0,.5) 100%),radial-gradient(ellipse 620px 400px at 836px 380px,rgba(236,186,96,.16) 0%,rgba(9,9,11,0) 100%),radial-gradient(ellipse 900px 600px at 800px 360px,#1b1710 0%,rgba(9,9,11,0) 100%),#09090b}
+.left{position:absolute;left:56px;top:48px;width:352px;height:624px;display:flex;flex-direction:column}
+.chap{display:flex;align-items:center;gap:16px;height:44px}
+.num{width:44px;height:44px;border-radius:50%;border:1.5px solid #e6cc80;box-shadow:inset 0 0 0 3px #09090b,inset 0 0 0 4px rgba(230,204,128,.45),0 0 18px rgba(236,190,100,.25);display:flex;align-items:center;justify-content:center;font-size:24px;color:#f6e7b4;line-height:1}
+.chap span{font-size:18px;letter-spacing:.26em;text-transform:uppercase;color:#f0d993;font-weight:600}
+h1{margin-top:28px;font-weight:400;font-size:52px;line-height:1.1;letter-spacing:.015em;white-space:nowrap;filter:drop-shadow(0 0 18px rgba(236,190,100,.22))}
+h1 span{display:block;background:linear-gradient(180deg,#fff9e0 20%,#f0d68c 44%,#c79a45 51%,#e2c476 57%,#f8eab8 80%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.rule{display:flex;align-items:center;gap:12px;margin:22px 0 14px;height:8px}
+.rule i{height:1px;width:150px;background:linear-gradient(90deg,#f0d993,rgba(230,204,128,0))}
+.rule b{width:8px;height:8px;background:#f0d993;transform:rotate(45deg)}
+ul{list-style:none}
+li{font-size:24px;line-height:1.3;color:#e6dfce;font-weight:500;padding:10px 0 10px 28px;position:relative;border-bottom:1px solid rgba(230,204,128,.2)}
+li:last-child{border-bottom:0}
+li:before{content:"";position:absolute;left:3px;top:22px;width:8px;height:8px;background:#f0d993;transform:rotate(45deg)}
+.brand{margin-top:auto;display:flex;align-items:center;gap:14px}
+.brand span{font-size:16px;letter-spacing:.24em;text-transform:uppercase;color:#f0d993;white-space:nowrap}
+.slot{position:absolute;left:452px;top:144px;width:768px;height:432px;background:#0c0c0e;box-shadow:0 0 0 1px #e6cc80,0 0 0 8px #09090b,0 0 0 9px rgba(214,170,84,.85),0 0 60px 6px rgba(236,190,100,.13),0 46px 70px -22px rgba(236,180,90,.34),0 30px 80px rgba(0,0,0,.7)}
+.slot .in{position:absolute;left:0;top:0;width:768px;height:432px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:repeating-linear-gradient(135deg,rgba(230,204,128,.04) 0 1px,transparent 1px 22px)}
+.slot .in p{font-size:20px;letter-spacing:.3em;text-transform:uppercase;color:#c9b889}
+.slot .in small{font-size:16px;letter-spacing:.2em;color:#b8a67a}
+.c{position:absolute;width:24px;height:24px;border:2px solid #f0d993}
+.under{position:absolute;left:452px;top:608px;width:768px;height:8px;display:flex;align-items:center;justify-content:center;gap:12px}
+.under i{height:1px;width:110px;background:linear-gradient(90deg,rgba(230,204,128,0),#e6cc80)}
+.under i:last-child{background:linear-gradient(90deg,#e6cc80,rgba(230,204,128,0))}
+.under b{width:8px;height:8px;background:#f0d993;transform:rotate(45deg)}
+
+.hd{position:absolute;left:56px;top:40px;display:flex;align-items:center;gap:22px}
+.hd h1{margin:0;font-size:56px}
+.hd h1 span{display:inline}
+.sub{position:absolute;left:56px;top:122px;font-size:24px;font-weight:500;color:#e6dfce}
+.grid{position:absolute;left:56px;top:182px;width:1168px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.tile{height:233px;padding:22px 22px 0;background:linear-gradient(180deg,rgba(34,28,18,.9),rgba(14,13,11,.9));border-radius:10px;box-shadow:0 0 0 1px rgba(230,204,128,.22),0 18px 40px -18px rgba(236,180,90,.3)}
+.tile svg{display:block;fill:none;stroke:#f0d993;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.tile h2{margin-top:14px;font-weight:400;font-size:24px;letter-spacing:.12em;text-transform:uppercase;color:#f6e7b4;white-space:nowrap}
+.tile p{margin-top:8px;font-size:24px;line-height:1.25;font-weight:500;color:#e6dfce}
+</style></head><body><div class="bg" style="background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 45%,rgba(0,0,0,.5) 100%),radial-gradient(ellipse 900px 520px at 640px 420px,rgba(236,186,96,.13) 0%,rgba(9,9,11,0) 100%),#09090b"></div>
+<div class="hd"><svg width="64" height="64" viewBox="38 38 324 324"><defs>
+<linearGradient id="fg" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#fff6d2"/><stop offset="0.22" stop-color="#f0d993"/><stop offset="0.45" stop-color="#c9993f"/><stop offset="0.6" stop-color="#a87a2c"/><stop offset="0.78" stop-color="#e3c471"/><stop offset="1" stop-color="#8a6524"/></linearGradient>
+<linearGradient id="ft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe6"/><stop offset="0.45" stop-color="#f3dc98"/><stop offset="0.58" stop-color="#d2a650"/><stop offset="0.7" stop-color="#e8cd84"/><stop offset="1" stop-color="#c2933f"/></linearGradient>
+<linearGradient id="fhl" x1="0.15" y1="0.1" x2="0.85" y2="0.9"><stop offset="0" stop-color="#fffbe8" stop-opacity="1"/><stop offset="0.5" stop-color="#fffbe8" stop-opacity="0"/><stop offset="1" stop-color="#3a2809" stop-opacity="0.9"/></linearGradient>
+<linearGradient id="fil" x1="0.15" y1="0.1" x2="0.85" y2="0.9"><stop offset="0" stop-color="#3a2809" stop-opacity="0.95"/><stop offset="0.5" stop-color="#3a2809" stop-opacity="0"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0.85"/></linearGradient>
+<radialGradient id="ff" cx="0.5" cy="0.4" r="0.7"><stop offset="0" stop-color="#262017"/><stop offset="1" stop-color="#08080a"/></radialGradient>
+</defs>
+<circle cx="200" cy="200" r="158" fill="url(#ff)"/>
+<circle cx="200" cy="200" r="144" fill="none" stroke="url(#fg)" stroke-width="24"/>
+<path d="M66.6 140.6 A146 146 0 0 1 154.9 61.1" fill="none" stroke="#fffbe8" stroke-width="5" stroke-linecap="round" opacity="0.38"/><path d="M326.4 273.0 A146 146 0 0 1 268.5 328.9" fill="none" stroke="#fff3c4" stroke-width="3" stroke-linecap="round" opacity="0.22"/>
+<circle cx="200" cy="200" r="155" fill="none" stroke="url(#fhl)" stroke-width="2.5"/>
+<circle cx="200" cy="200" r="133.5" fill="none" stroke="url(#fil)" stroke-width="2.5"/>
+<circle cx="200" cy="200" r="130.5" fill="none" stroke="#000" stroke-width="3" opacity="0.55"/>
+
+<circle cx="200" cy="200" r="110" fill="none" stroke="#e6cc80" stroke-width="1" opacity="0.5"/>
+<text x="200.5" y="242" text-anchor="middle" font-family="Optima, 'Optima Nova', Candara, 'Gill Sans', sans-serif" font-weight="700" font-size="146" letter-spacing="6" fill="#000" stroke="#000" stroke-width="3" stroke-linejoin="round" opacity="0.6">PE</text>
+<text x="200.5" y="239" text-anchor="middle" font-family="Optima, 'Optima Nova', Candara, 'Gill Sans', sans-serif" font-weight="700" font-size="146" letter-spacing="6" fill="url(#ft)" stroke="url(#ft)" stroke-width="3" stroke-linejoin="round">PE</text>
+<path d="M200.5 262 l7 7 -7 7 -7 -7z" fill="#f0d993"/>
+<path d="M148 269h38M215 269h38" stroke="#d9b662" stroke-width="2"/></svg><h1 class="disp"><span>Everything, in one addon.</span></h1></div>
+<p class="sub">Use what you want. Every feature has its own switch, and everything starts off.</p>
+<div class="grid"><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><path d="M22 4 a13 13 0 0 1 13 13 c0 10 -13 23 -13 23 s-13 -13 -13 -23 a13 13 0 0 1 13 -13z"/><circle cx="22" cy="17" r="4.5"/></svg><h2 class="disp">Quests</h2><p>Map icons and an arrow to every objective</p></div><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><path d="M10 16 h24 l3 22 h-30z"/><path d="M16 16 v-4 a6 6 0 0 1 12 0 v4"/></svg><h2 class="disp">Bags</h2><p>One big bag, sorted with one tap</p></div><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><ellipse cx="22" cy="12" rx="13" ry="5"/><path d="M9 12 v9 c0 3 6 5 13 5 s13 -2 13 -5 v-9"/><path d="M9 21 v9 c0 3 6 5 13 5 s13 -2 13 -5 v-9"/></svg><h2 class="disp">Vendors</h2><p>Junk sold and gear repaired for you</p></div><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><path d="M6 8 h32 v20 h-18 l-8 8 v-8 h-6z"/><path d="M13 15 h18 M13 21 h11"/></svg><h2 class="disp">Chat</h2><p>Chat text at a size you can read</p></div><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="16"/><circle cx="22" cy="22" r="9"/><path d="M22 2 v4 M22 38 v4 M2 22 h4 M38 22 h4"/></svg><h2 class="disp">Quick Menu</h2><p>Talk, whisper and mount from one button</p></div><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><rect x="2" y="9" width="40" height="26" rx="13"/><rect x="12" y="14" width="20" height="16" rx="2"/><circle cx="7.5" cy="22" r="1.6"/><circle cx="36.500" cy="22" r="1.6"/></svg><h2 class="disp">Screen layout</h2><p>The map and your spells, out of the way</p></div><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><rect x="4" y="9" width="36" height="9" rx="3"/><path d="M7 13.5 h22"/><rect x="4" y="26" width="36" height="9" rx="3"/><path d="M7 30.5 h12"/></svg><h2 class="disp">Combat</h2><p>Slim health bars for you and your target</p></div><div class="tile"><svg width="44" height="44" viewBox="0 0 44 44"><path d="M22 4 l4 14 14 4 -14 4 -4 14 -4 -14 -14 -4 14 -4z"/></svg><h2 class="disp">Game fixes</h2><p>Readable menus, and errors kept out of fights</p></div></div>
+</body></html>
