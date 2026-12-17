@@ -303,6 +303,7 @@ local function AddonVersion()
     if issecretvalue and issecretvalue(version) then return nil end
     return version
 end
+PE.AddonVersion = AddonVersion
 
 -- Screen and interface facts for the top of a session, each read on its own
 -- so one missing function does not lose the rest.
@@ -955,6 +956,15 @@ local function InitDB()
     if not SIZES[db.ui.size] then db.ui.size = "medium" end
     if type(db.ui.hubPos) ~= "string" then db.ui.hubPos = "LEFT" end
     if type(db.ui.moved) ~= "table" then db.ui.moved = {} end -- "Move on screen" offsets, by piece
+    -- 0.30.0 (Auto.lua): the automations the game refused, key -> the addon version that saw the
+    -- refusal. An entry from another version, or one that is not a version string, is dropped.
+    if type(db.autoRefused) ~= "table" then db.autoRefused = {} end
+    do
+        local version = AddonVersion()
+        for key, seen in pairs(db.autoRefused) do
+            if type(key) ~= "string" or type(seen) ~= "string" or seen ~= version then db.autoRefused[key] = nil end
+        end
+    end
     db.errors = MergeErrors(db.errors)
     PE.errors = db.errors
     -- Catch all errors (ErrorCatcher.lua): other addons' and the game's errors,

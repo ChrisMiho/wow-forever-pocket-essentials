@@ -496,6 +496,7 @@ CDM	-
 CVarOn	-
 CVarText	-
 Call	-
+CanAct	-
 CanAddress	-
 CanAttack	-
 CanMerchantRepair	-
@@ -1180,6 +1181,7 @@ Mark	-
 MarkAll	-
 MarkFrame	-
 MarkPart	-
+MarkRefused	-
 MarkWhole	-
 MarkWritten	-
 MarksCall	-
@@ -2305,6 +2307,7 @@ atlas	-
 attachments	-
 aura	-
 auto	-
+autoRefused	-
 available	-
 ax	-
 ay	-

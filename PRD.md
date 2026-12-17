@@ -28,6 +28,36 @@ These rules come from the owner (the maintainer) and override your defaults.
    `docs/superpowers/plans/`, a subagent-driven build reviewed against the
    spec, and the owner's device test.
 
+### Automation rules
+
+Every feature that acts without a button press is held to these. "Stop" means: do nothing more for
+this visit, window or request, and leave the game's own screen to the player.
+
+1. Never acts in a fight (`PE:InCombat()` or `PE:CombatRestricted()`). It waits only where waiting is
+   harmless (vendor work); otherwise it simply does not act.
+2. Tries once. If the expected result does not happen it stops for this visit. If the game refuses the
+   call (`PE.blockedSerial` changed: a blocked or forbidden action, which shows the game's own popup
+   once), that automation switches itself off and remembers it in the saved settings ("the game does
+   not allow this on this client", cleared when the addon's version changes), so the popup can appear
+   at most once per function, ever. Its row then reads "The game does not allow this here." The probe
+   finds this out first, on the testing addon, so the player's addon need not.
+3. Never chooses between options for the player and never spends or gives up anything the player has
+   not plainly agreed to.
+4. Re-reads what it is about to touch right before acting. Unreadable ("secret"), nil or changed means stop.
+5. Puts at most one short line on screen per action.
+6. On or Off, nothing in between: no pause, no "hold a button to skip", no extra key bindings. Where an
+   automation would accept something on the player's behalf (rule 3) it waits 3 seconds first with one
+   line on screen; the game's own popup is still up for those 3 seconds, so the player can decline
+   there, and the addon acts only if the request is still pending.
+7. Every handler goes through `PE:Safe` / `PE:Wrap` / `mod:After`; every game call is verified in
+   wow-ui-source `forever` or listed in `docs/ARCHITECTURE.md` as unverified with its worst case.
+8. Own On/Off switch, Off by default, tagged Experimental, never offered by the setup guide, with debug
+   lines that say why it did or did not act. No player names in the log.
+9. Never hides, clicks or writes to a game popup or frame. The game closes its own popups.
+
+Sell junk and Auto repair (`Vendor.lua`) are held to these rules already. The shared guard is `Auto.lua`
+(`PE.Auto`).
+
 ## Vision
 
 Make WoW Forever comfortable to play on any handheld, with touch and a
