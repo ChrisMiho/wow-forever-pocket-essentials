@@ -441,6 +441,32 @@ do
     check(stuck == nil and tostring(why):find("too long", 1, true), "a file that never finishes was not stopped: " .. tostring(why))
 end
 
+-- 0.30.0 (spec §6): "Keep chat over a reload" saves chat lines in PocketEssentialsCharDB.chatKeep.
+-- No reader output may ever carry them: not the plain print, not --errors, not --report, whether
+-- the lines sit in the character's table (another file) or, by a mistake, in the account's.
+do
+    local LINE = "PRIVATE-WHISPER-TEXT-4417"
+    local keep = 'chatKeep = { [1] = { tab = "General", lines = { { "' .. LINE .. '", 1, 1, 1 } } } }'
+    local both = 'PocketEssentialsDB = { ' .. keep .. ', debug = { lines = { "10:00:00.000 core: ---- session ---- 2026-12-17 addon=0.30.0", "10:00:01.000 chat: chatKeep: restored 3 lines in 1 windows, skipped 0" } } }\n'
+        .. 'PocketEssentialsCharDB = { ' .. keep .. ' }'
+    local only = 'PocketEssentialsCharDB = { ' .. keep .. ' }'
+    local function printed(args)
+        local status, out = R.main(args)
+        local parts = {}
+        for _, l in ipairs(type(out) == "table" and out or {}) do parts[#parts + 1] = tostring(l) end
+        return status, table.concat(parts, "\n")
+    end
+    local file, charFile = tempFile(both), tempFile(only)
+    for _, args in ipairs({ { file }, { file, "--errors" }, { "--report", file }, { file, "--grep", "chatKeep" },
+        { charFile }, { "--report", charFile } }) do
+        local _, text = printed(args)
+        check(not text:find(LINE, 1, true), "test_report_never_prints_chatKeep: the saved line was printed by " .. table.concat(args, " "))
+    end
+    -- The debug line about the restore (counts only) does read normally.
+    local _, text = printed({ file, "--grep", "chatKeep" })
+    check(text:find("restored 3 lines in 1 windows", 1, true) ~= nil, "the counts line was not readable")
+end
+
 for _, path in ipairs(temps) do os.remove(path) end
 
 if #failures > 0 then

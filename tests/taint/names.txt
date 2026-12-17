@@ -11,6 +11,7 @@ Apply	Blizzard_SharedXMLBase/AnchorUtil.lua:602
 ApplyPressedStyle	Blizzard_GamepadActionBars/ActionBarButton.lua:421
 Arrange	Blizzard_SharedXML/TableBuilder.lua:290
 Attach	Blizzard_FrameEffects/EffectFactory.lua:21
+BackFillMessage	Blizzard_SharedXML/ScrollingMessageFrame.lua:20
 Begin	Blizzard_BoostTutorial/Blizzard_Tutorial.lua:10
 Build	Blizzard_CombatLogBase/CombatLogUtil.lua:165
 Cancel	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseBuyDialog.lua:272
@@ -77,8 +78,11 @@ GetLayouts	Blizzard_EditMode/Shared/EditModeManager.lua:1061
 GetLeft	Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua:26
 GetManager	Blizzard_GuildRename/Blizzard_GuildRename.lua:367
 GetMapID	Blizzard_HybridMinimap/Blizzard_HybridMinimap.lua:95
+GetMaxLines	Blizzard_SharedXML/ScrollingMessageFrame.lua:247
+GetMessageInfo	Blizzard_SharedXML/ScrollingMessageFrame.lua:30
 GetName	Blizzard_APIDocumentation/BaseAPIMixin.lua:15
 GetNamePlateForUnit	Blizzard_NamePlates/Blizzard_NamePlates.lua:105
+GetNumMessages	Blizzard_SharedXML/ScrollingMessageFrame.lua:26
 GetNumPoints	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:371
 GetOpenMenu	Blizzard_Menu/Menu.lua:1995
 GetParent	Blizzard_AuraContainer/Blizzard_AuraContainerFrameProviders.lua:44
@@ -855,6 +859,7 @@ Frames	-
 FromPlan	-
 FullBarSpots	-
 GONE	-
+GREY	-
 Game	-
 GameApi	-
 GameDebuffs	-
@@ -1140,6 +1145,7 @@ ItemsRect	-
 JunkAt	-
 JunkLeft	-
 JunkValue	-
+KEY	-
 KIND_LABEL	-
 KeepActive	-
 Key	-
@@ -1219,6 +1225,7 @@ LowTint	-
 LowerMapFrame	-
 MANA	-
 MAP_CLEAR	-
+MARKER	-
 MARKS	-
 MESSAGE_MAX	-
 MailFrame	-
@@ -1395,6 +1402,7 @@ OldTap	-
 On	-
 OnActionBlocked	-
 OnActionEvent	-
+OnBag	-
 OnBlockedAction	-
 OnBlockedMessage	-
 OnChange	-
@@ -1823,6 +1831,7 @@ RoundButton	-
 Row	-
 RowName	-
 RowOn	-
+RowSet	-
 RowStops	-
 RowY	-
 RunAllSafe	-
@@ -1836,6 +1845,7 @@ RunSweep	-
 RunTrial	-
 Running	-
 SLIM	-
+START	-
 Safe	-
 SafeList	-
 SafeUpdate	-
@@ -2144,6 +2154,7 @@ SyncIcons	-
 SyncPieces	-
 SyncScale	-
 TEXT_DEBUG_FIRST	-
+TICK	-
 TOP_Y	-
 TabById	-
 TabHeight	-
@@ -2550,6 +2561,7 @@ chat	-
 chatDark	-
 chatDarkWas	-
 chatFrame	-
+chatKeep	-
 chatLook	-
 chatPrompt	-
 chatStuck	-
@@ -2721,6 +2733,7 @@ format	-
 found	-
 frame	-
 frameRight	-
+freeSlots	-
 friend	-
 friendly	-
 friendlyTargetingBar	-

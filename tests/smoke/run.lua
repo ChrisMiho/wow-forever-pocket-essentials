@@ -1095,6 +1095,8 @@ scenarios[#scenarios + 1] = { name = "4 everything off again", needsQDB = true, 
         for event in pairs(rec.events) do
             local ok = (rec == coreFrame and CORE_EVENTS[event])
                 or (rec.addonFile == "Bags.lua" and event == "PLAYER_LOGOUT" and bagsOpts.cvarWant ~= nil)
+                -- 0.30.0: a row, not a feature: while "Keep chat over a reload" is On it listens for the logout.
+                or (rec.addonFile == "Chat.lua" and event == "PLAYER_LOGOUT" and PE:GetModule("chatLook").opts.chatKeep == 1)
                 -- 0.24.0: a row, not a feature: while it is On it listens for the Gamepad UI box.
                 or (rec == coreFrame and event == "CVAR_UPDATE" and PE.Batch.On("b24StepAside"))
             check(ok, "with everything off, a frame made by " .. rec.addonFile .. " still has " .. event)

@@ -2429,6 +2429,242 @@ local function DarkGet()
     return Dark.Value()
 end
 
+---------------------------------------------------------------------------
+-- 0.30.0 (spec §6): "Keep chat over a reload", a row of the Chat card (module chatLook).
+-- At PLAYER_LOGOUT (it also fires on a reload) the last Keep.LINES lines of each shown or docked
+-- chat window, except the combat log (ChatFrame2), go into PE.charDB.chatKeep[window number] =
+-- { tab = <tab name>, lines = { { text, r, g, b }, ... } }. The lines are read with
+-- GetNumMessages and GetMessageInfo (Blizzard_SharedXML/ScrollingMessageFrame.lua); a line that
+-- is secret, is not text or carries a |K Battle.net name code is left out. At the next login each
+-- window whose tab name still matches gets its lines back with BackFillMessage, which adds them
+-- BEHIND the lines already there (CircularBuffer PushBack), so the order is: the marker line
+-- first, then the saved lines newest to oldest. A full window takes none (PushBack returns nothing
+-- and does not overwrite), so each window gets at most what fits below its own maximum
+-- (GetMaxLines, 128 in the game) less Keep.ROOM lines left for new ones; SetMaxLines is not
+-- called. The saved copy is cleared as the restore starts, and when the row is Off. The lines are
+-- private: nothing here writes them to the debug log, and scripts/read-log.lua never reads that table.
+-- Nothing is registered or timed while the row is Off.
+---------------------------------------------------------------------------
+local Keep = {}
+Keep.LINES = 100 -- saved per window (the game keeps 128; room is left for new lines)
+Keep.BATCH = 25  -- lines restored per timer tick
+Keep.ROOM = 20   -- lines of each window kept free for new ones
+Keep.START = 1   -- seconds after login before the restore starts
+Keep.TICK = 0.1  -- seconds between batches
+Keep.MARKER = "-- earlier --"
+Keep.GREY = 0.6
+Keep.KEY = "chatKeep:restore"
+
+
+function Keep.Say(text)
+    if PE.debugOn then PE:Debug("chat", "chatKeep: " .. text) end
+end
+
+function Keep.On()
+    return look ~= nil and type(look.opts) == "table" and look.opts.chatKeep == 1
+end
+
+-- The windows to save or restore: shown or docked, not the combat log, tab name and frame
+-- readable. As { id, frame, tab } in order.
+function Keep.Windows()
+    local list = {}
+    if type(GetChatWindowInfo) ~= "function" then return list end
+    local count = type(NUM_CHAT_WINDOWS) == "number" and NUM_CHAT_WINDOWS or FALLBACK_WINDOWS
+    for id = 1, count do
+        if id ~= 2 then
+            local ok, name, _, _, _, _, _, shown, _, docked = pcall(GetChatWindowInfo, id)
+            local frame = _G["ChatFrame" .. id]
+            if ok and (shown or docked) and type(name) == "string" and not IsSecret(name)
+                and type(frame) == "table" and type(frame.GetNumMessages) == "function"
+                and type(frame.GetMessageInfo) == "function" then
+                list[#list + 1] = { id = id, frame = frame, tab = name }
+            end
+        end
+    end
+    return list
+end
+
+function Keep.Plain(v)
+    return type(v) == "number" and not IsSecret(v) and v == v
+end
+
+-- The last Keep.LINES lines of one window as { { text, r, g, b }, ... }. May raise.
+function Keep.Read(frame)
+    local n = frame:GetNumMessages()
+    if not Keep.Plain(n) then return {} end
+    local out = {}
+    for i = max(1, n - Keep.LINES + 1), n do
+        local text, r, g, b = frame:GetMessageInfo(i)
+        if type(text) == "string" and not IsSecret(text) and not text:find("|K", 1, true)
+            and Keep.Plain(r) and Keep.Plain(g) and Keep.Plain(b) then
+            out[#out + 1] = { text, r, g, b }
+        end
+    end
+    return out
+end
+
+-- PLAYER_LOGOUT: the copy of every window. Cannot raise: a window that errors is skipped.
+function Keep.Save()
+    if not Keep.On() then return end
+    local charDB = PE.charDB
+    if type(charDB) ~= "table" then return end
+    local out, windows, skipped = {}, 0, 0
+    for _, w in ipairs(Keep.Windows()) do
+        local ok, lines = pcall(Keep.Read, w.frame)
+        if ok and type(lines) == "table" and #lines > 0 then
+            out[w.id] = { tab = w.tab, lines = lines }
+            windows = windows + 1
+        elseif not ok then
+            skipped = skipped + 1
+        end
+    end
+    charDB.chatKeep = next(out) ~= nil and out or nil
+    Keep.Say("saved " .. windows .. " windows, " .. skipped .. " skipped")
+end
+
+-- The logout listener is ours alone (the Chat card is never switched on, so a module event
+-- would not arrive), and is registered only while the row is On.
+function Keep.Watch(want)
+    want = want and true or false
+    if want == (Keep.watching or false) then return end
+    if want and not Keep.frame then
+        Keep.frame = CreateFrame("Frame")
+        Keep.frame:SetScript("OnEvent", look:Wrap(Keep.Save))
+    end
+    if not Keep.frame then return end
+    if want then
+        Keep.watching = pcall(Keep.frame.RegisterEvent, Keep.frame, "PLAYER_LOGOUT") and true or false
+    else
+        pcall(Keep.frame.UnregisterEvent, Keep.frame, "PLAYER_LOGOUT")
+        Keep.watching = false
+    end
+end
+
+function Keep.Forget()
+    if type(PE.charDB) == "table" then PE.charDB.chatKeep = nil end
+end
+
+-- The restore stops at once (a pending tick sees another run, or the row Off).
+function Keep.Halt(why)
+    if Keep.run ~= nil and why then Keep.Say("restore stopped: " .. why) end
+    Keep.run = nil
+end
+
+function Keep.Add(job, text, r, g, b)
+    local ok, err = pcall(job.frame.BackFillMessage, job.frame, text, r, g, b)
+    if not ok then
+        Keep.Forget()
+        Keep.Halt("a call failed (" .. tostring(err):sub(1, 60) .. ")")
+    end
+    return ok
+end
+
+-- One batch of up to Keep.BATCH lines, then the next tick.
+function Keep.Tick(run)
+    if Keep.run ~= run or not Keep.On() then return end
+    local spend = Keep.BATCH
+    local jobs = run.jobs
+    while spend > 0 and run.at <= #jobs do
+        local job = jobs[run.at]
+        if job.marker then
+            if not Keep.Add(job, Keep.MARKER, Keep.GREY, Keep.GREY, Keep.GREY) then return end
+            job.marker = false
+            spend = spend - 1
+        elseif job.next >= job.stop then
+            local e = job.lines[job.next]
+            job.next = job.next - 1
+            if type(e) == "table" and type(e[1]) == "string" and Keep.Plain(e[2]) and Keep.Plain(e[3]) and Keep.Plain(e[4]) then
+                if not Keep.Add(job, e[1], e[2], e[3], e[4]) then return end
+                run.lines = run.lines + 1
+                spend = spend - 1
+            end
+        else
+            run.at = run.at + 1
+            run.windows = run.windows + 1
+        end
+    end
+    if run.at <= #jobs then
+        look:After(Keep.TICK, function() Keep.Tick(run) end)
+        return
+    end
+    Keep.run = nil
+    Keep.Say("restored " .. run.lines .. " lines in " .. run.windows .. " windows, skipped " .. run.skipped)
+end
+
+-- Out of a fight: the copy is read into a plan, cleared, and the first batch is timed.
+function Keep.Begin()
+    if not Keep.On() then
+        Keep.Forget()
+        return
+    end
+    local charDB = PE.charDB
+    local copy = type(charDB) == "table" and charDB.chatKeep or nil
+    if type(copy) ~= "table" then return end
+    Keep.Forget()
+    local jobs, seen, skipped = {}, {}, 0
+    for _, w in ipairs(Keep.Windows()) do
+        local e = copy[w.id]
+        seen[w.id] = true
+        if type(e) == "table" and e.tab == w.tab and type(e.lines) == "table" and #e.lines > 0 then
+            if type(w.frame.BackFillMessage) ~= "function" then
+                Keep.Say("this game has no BackFillMessage, nothing restored")
+                return
+            end
+            local ok, maxLines = pcall(function() return w.frame:GetMaxLines() end)
+            if not (ok and Keep.Plain(maxLines) and maxLines > 0) then maxLines = 128 end
+            local ok2, have = pcall(w.frame.GetNumMessages, w.frame)
+            if not (ok2 and Keep.Plain(have)) then have = maxLines end
+            local take = min(#e.lines, maxLines - Keep.ROOM - have - 1) -- 1: the marker
+            if take > 0 then
+                jobs[#jobs + 1] = { frame = w.frame, lines = e.lines, next = #e.lines, stop = #e.lines - take + 1, marker = true }
+            else
+                skipped = skipped + 1
+            end
+        elseif e ~= nil then
+            skipped = skipped + 1
+        end
+    end
+    for id in pairs(copy) do
+        if not seen[id] then skipped = skipped + 1 end
+    end
+    local run = { jobs = jobs, at = 1, lines = 0, windows = 0, skipped = skipped }
+    Keep.run = run
+    Keep.Tick(run)
+end
+
+-- The row's change, and the login path: the listener follows the row, a switch-off clears
+-- the copy and ends a restore under way.
+function Keep.Sync()
+    if Keep.On() then
+        Keep.Watch(true)
+    else
+        Keep.Watch(false)
+        Keep.run = nil
+        Keep.Forget()
+    end
+end
+
+-- Login: the listener, then the restore (after a short wait, out of a fight only).
+function Keep.Login()
+    Keep.Sync()
+    if Keep.On() and type(PE.charDB) == "table" and type(PE.charDB.chatKeep) == "table" then
+        look:After(Keep.START, function()
+            PE:RunOutOfCombat(Keep.KEY, Keep.Begin)
+        end)
+    end
+end
+
+function Keep.RowOn()
+    return Keep.On() and 1 or 0
+end
+
+function Keep.RowSet(self, value)
+    if type(self.opts) ~= "table" then return end
+    self.opts.chatKeep = (value == 1) and 1 or 0
+    if PE.debugOn then PE:Debug("chat", "chatKeep: " .. (value == 1 and "on" or "off")) end
+    Keep.Sync()
+end
+
 -- 0.28.0 (spec §1): the chat test rows, Off / On. Each is saved as opts[key] = 1 for On (nothing
 -- saved means Off). 0.29.0 (spec §5): the fight notice is a row of the Quick Menu card (still
 -- experimental); Chat trace and Chat: A only are on the Help tab's "Report a problem" card
@@ -2570,6 +2806,9 @@ look = PE:RegisterModule({
         { c28 = "chatDark", label = "Chat background", choices = DarkChoices, get = DarkGet,
           set = function(_, value) Dark.Set(value) end, experimental = true, guide = false,
           always = true, help = "How dark the box behind chat text is: Light 25%, Medium 40%, Dark 60%. Needs a reload." },
+        { label = "Keep chat over a reload", choices = OFF_ON, get = Keep.RowOn, set = Keep.RowSet,
+          experimental = true, guide = false, always = true,
+          help = "Saves the last " .. Keep.LINES .. " lines of each chat window in your character's saved file, other players' messages included." },
     },
     -- A dot for the tab (Settings.lua): green while the background is not Off.
     dotOn = function() return Dark.On() end,
@@ -2578,6 +2817,7 @@ look = PE:RegisterModule({
         Dark.CarryOnce()
         Dark.Sync()
         Dark.TellLayout()
+        Keep.Login()
     end,
 })
 

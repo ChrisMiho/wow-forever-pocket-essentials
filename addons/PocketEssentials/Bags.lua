@@ -524,14 +524,120 @@ local function TabShowable()
     return TabWanted() and not BankShown()
 end
 
-local function SyncButton()
-    if not sortButton then return end
-    if active and BagShown() and TabShowable() then
-        LayoutButton()
-        sortButton:Show()
+-- 0.30.0 (spec §5): the free slots number. Our own frame and font string under UIParent,
+-- just below the Sort tab (or where the tab would be, when it is hidden); nothing of the
+-- game's is touched. It exists only once the row was On with the bag open, and listens to
+-- BAG_UPDATE_DELAYED on its own frame only while it shows (the module's own bag event
+-- belongs to the cursor on the tab). A hidden, missing or odd count shows nothing.
+--   frame     our frame, or nil until first wanted
+--   text      its font string
+--   watching  BAG_UPDATE_DELAYED is registered on the frame
+--   last      what the debug log last said
+local Free = {}
+
+function Free.Wanted()
+    local opts = Opts()
+    return sorterOn and active and opts ~= nil and opts.freeSlots == true and BagShown()
+end
+
+-- The count as a whole number, or nil (no call, an error, a hidden value, not a number).
+function Free.Read()
+    if not (C_Container and type(C_Container.CalculateTotalNumberOfFreeBagSlots) == "function") then return nil end
+    local ok, n = pcall(C_Container.CalculateTotalNumberOfFreeBagSlots)
+    n = ok and Plain(n) or nil
+    if n == nil or n < 0 or n ~= floor(n) then return nil end
+    return n
+end
+
+function Free.Say(text)
+    if text == Free.last or not PE.debugOn then return end
+    Free.last = text
+    PE:Debug("bags", "free slots: " .. text)
+end
+
+function Free.Build()
+    if Free.frame then return Free.frame end
+    local frame = CreateFrame("Frame", nil, UIParent)
+    frame:SetFrameStrata("MEDIUM")
+    frame:SetFrameLevel(50)
+    frame:Hide()
+    local m = PE.UI:Metrics()
+    local text = frame:CreateFontString(nil, "OVERLAY", m.smallFont)
+    if not text:GetFont() and GameFontHighlight then text:SetFontObject(GameFontHighlight) end
+    text:SetWordWrap(false)
+    text:SetJustifyH("CENTER")
+    text:SetJustifyV("MIDDLE")
+    text:SetTextColor(TAB_GOLD[1], TAB_GOLD[2], TAB_GOLD[3], 1)
+    text:SetAllPoints(frame)
+    Free.frame, Free.text = frame, text
+    return frame
+end
+
+function Free.Place()
+    local frame = Free.frame
+    local m = PE.UI:Metrics()
+    frame:SetSize(TabWidth(), m.smallFontSize * 1.5)
+    frame:ClearAllPoints()
+    if sortButton and sortButton:IsShown() then
+        frame:SetPoint("TOPRIGHT", sortButton, "BOTTOMRIGHT", 0, -m.gap * 0.5)
     else
-        sortButton:Hide()
+        local toUI = BagToUI()
+        local drop = max(m.button, toUI and PICTURE_DROP * toUI or 0)
+        frame:SetPoint("TOPRIGHT", bagFrame, "TOPLEFT", m.border, -drop)
     end
+end
+
+function Free.Hide()
+    if not Free.frame then return end
+    Free.frame:Hide()
+    if Free.watching then
+        Free.frame:UnregisterEvent("BAG_UPDATE_DELAYED")
+        Free.watching = false
+    end
+end
+
+function Free.Draw()
+    local n = Free.Read()
+    if n == nil then
+        Free.Say("no number")
+        Free.frame:Hide()
+        return
+    end
+    Free.text:SetText(tostring(n))
+    Free.Place()
+    Free.frame:Show()
+    Free.Say(tostring(n))
+end
+
+-- Called whenever the bag or the Sort tab changes, and when the row or the feature does.
+function Free.Sync()
+    if not Free.Wanted() then
+        Free.Hide()
+        return
+    end
+    local frame = Free.Build()
+    if not Free.watching then
+        frame:SetScript("OnEvent", mod:Wrap(Free.OnBag))
+        local ok = pcall(frame.RegisterEvent, frame, "BAG_UPDATE_DELAYED")
+        Free.watching = ok and true or false
+    end
+    Free.Draw()
+end
+
+function Free.OnBag()
+    if Free.Wanted() then Free.Draw() else Free.Hide() end
+end
+
+local function SyncButton()
+    if sortButton then
+        if active and BagShown() and TabShowable() then
+            LayoutButton()
+            sortButton:Show()
+        else
+            sortButton:Hide()
+        end
+    end
+    Free.Sync() -- after the tab: the number sits under it
 end
 
 -- The "Sort with a stick click" choice: "l3" or "r3". Anything else reads as "l3".
@@ -1874,7 +1980,7 @@ mod = PE:RegisterModule({
     order = 30,
     -- 0.8.0: the old keys size, iconRow and dpad may still be in a saved
     -- table; they are left there and not read (Bag window has its own).
-    defaults = { showTab = true, sortKey = "l3" },
+    defaults = { showTab = true, sortKey = "l3", freeSlots = false },
 
     -- The stick always sorts; the d-pad route onto the Sort tab is there
     -- whenever the tab shows. (toggle is kept for old saved values.)
@@ -1903,6 +2009,19 @@ mod = PE:RegisterModule({
               if PE.debugOn then PE:Debug("bags", "sort key choice: " .. SortKeyChoice()) end
               if sorterOn then SyncBinding() end
           end },
+        { key = "freeSlots", label = "Free slots number", experimental = true, guide = false,
+          help = "Shows how many bag slots are free, on the bag window.",
+          choices = {
+              { value = true, label = "On" },
+              { value = false, label = "Off" },
+          },
+          OnChange = function()
+              if PE.debugOn then
+                  local opts = Opts()
+                  PE:Debug("bags", "free slots choice: " .. ((opts and opts.freeSlots == true) and "on" or "off"))
+              end
+              Free.Sync()
+          end },
     },
 
     status = SorterStatus,
@@ -1913,6 +2032,7 @@ mod = PE:RegisterModule({
         if type(opts.showTab) ~= "boolean" then opts.showTab = true end
         -- "Button only" ("none", before 0.8.0) and anything unknown: the left stick.
         if not SORT_KEYS[opts.sortKey] then opts.sortKey = "l3" end
+        if type(opts.freeSlots) ~= "boolean" then opts.freeSlots = false end
         ResolvePendingCVar()
     end,
 

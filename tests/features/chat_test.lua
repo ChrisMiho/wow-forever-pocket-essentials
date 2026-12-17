@@ -3306,4 +3306,285 @@ test("test_piece_tap_after_a_failed_start_leaves_the_core_alone", function()
     eq(PE.modules.chat.opts.c28Quick, 1)
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.0 (spec §6): chat kept over a reload (the Chat card, module chatLook)
+---------------------------------------------------------------------------
+
+local KEEP_ROW = "Keep chat over a reload"
+
+local function keepRow(PE)
+    for _, opt in ipairs(PE.modules.chatLook.options) do
+        if opt.label == KEEP_ROW then return opt end
+    end
+end
+
+-- A stand-in for a game chat window's history, the way ScrollingMessageFrame.lua keeps it:
+-- GetMessageInfo(1) is the oldest line; AddMessage adds at the newest end; BackFillMessage
+-- inserts BEHIND the oldest and does nothing when the buffer is full (CircularBuffer PushBack).
+-- m.lines[i] = { text, r, g, b }; m.backfills counts the calls; m.fail makes BackFillMessage raise.
+local function modelFrame(frame, max, withBackFill)
+    local m = { lines = {}, backfills = 0, max = max or 128 }
+    rawset(frame, "GetNumMessages", function() return #m.lines end)
+    rawset(frame, "GetMaxLines", function() return m.max end)
+    rawset(frame, "GetMessageInfo", function(_, i)
+        local e = m.lines[i]
+        if e then return e[1], e[2], e[3], e[4] end
+    end)
+    rawset(frame, "AddMessage", function(_, text, r, g, b)
+        table.insert(m.lines, { text, r, g, b })
+        if #m.lines > m.max then table.remove(m.lines, 1) end
+    end)
+    if withBackFill ~= false then
+        rawset(frame, "BackFillMessage", function(_, text, r, g, b)
+            m.backfills = m.backfills + 1
+            if m.fail then error("backfill refused") end
+            if #m.lines < m.max then table.insert(m.lines, 1, { text, r, g, b }) end
+        end)
+    end
+    return m
+end
+
+local function texts(m)
+    local out = {}
+    for i, e in ipairs(m.lines) do out[i] = e[1] end
+    return out
+end
+
+-- A client with the windows modelled. opts.on: the row On at login; opts.keep: the saved copy;
+-- opts.setup(c, models): more set-up before the addon loads. Windows 1, 2 (the combat log) and 3
+-- are shown, the others hidden. Returns c, PE, models.
+local function keepClient(opts)
+    opts = opts or {}
+    local models = {}
+    local saved = { options = {} }
+    if opts.on then saved.options.chatLook = { chatKeep = 1 } end
+    local charDB = opts.keep and { chatKeep = opts.keep } or {}
+    local c, PE = T.new({ saved = saved, savedChar = charDB, setup = function(cl)
+        for i = 4, 10 do cl.chatWindows[i]:Hide() end
+        for i = 1, 3 do models[i] = modelFrame(cl.chatWindows[i], opts.max, not (opts.noBackFill and i == 1)) end
+        if opts.setup then opts.setup(cl, models) end
+    end })
+    PE:SetDebug(true)
+    return c, PE, models
+end
+
+local function numbered(prefix, n)
+    local out = {}
+    for i = 1, n do out[i] = { prefix .. i, 0.5, 0.25, 1 } end
+    return out
+end
+
+local function fill(m, prefix, n)
+    for i = 1, n do table.insert(m.lines, { prefix .. i, 0.5, 0.25, 1 }) end
+end
+
+local function charSaved(c) return rawget(c.env, "PocketEssentialsCharDB") end
+
+test("chat 0.30.0: the keep row is Off, experimental, out of the setup guide, with the real line count", function()
+    local _, PE = keepClient()
+    local row = keepRow(PE)
+    check(row, "no Keep chat over a reload row")
+    eq(row.experimental, true)
+    eq(row.guide, false)
+    eq(row.get(PE.modules.chatLook), 0)
+    eq(row.help, "Saves the last 100 lines of each chat window in your character's saved file, other players' messages included.")
+end)
+
+test("test_save_at_logout_last_100_per_window", function()
+    local c, PE, models = keepClient({ on = true, setup = function(_, mm) fill(mm[1], "a", 150) fill(mm[3], "c", 5) end })
+    c:fire("PLAYER_LOGOUT")
+    local keep = charSaved(c).chatKeep
+    eq(#keep[1].lines, 100)
+    eq(keep[1].tab, "Chat 1")
+    eq(keep[1].lines[1], { "a51", 0.5, 0.25, 1 })
+    eq(keep[1].lines[100], { "a150", 0.5, 0.25, 1 })
+    eq(#keep[3].lines, 5)
+    eq(keep[4], nil, "a hidden window was saved")
+    eq(#models[1].lines, 150, "the window itself was changed")
+end)
+
+test("test_combat_log_window_never_saved", function()
+    local c = keepClient({ on = true, setup = function(_, mm) fill(mm[1], "a", 3) fill(mm[2], "log", 10) end })
+    c:fire("PLAYER_LOGOUT")
+    local keep = charSaved(c).chatKeep
+    eq(keep[2], nil)
+    eq(#keep[1].lines, 3)
+end)
+
+test("test_secret_and_bn_code_lines_skipped", function()
+    local c = keepClient({ on = true, setup = function(cl, mm)
+        fill(mm[1], "a", 2)
+        table.insert(mm[1].lines, { "|Kg12|k said hi", 1, 1, 1 })
+        table.insert(mm[1].lines, { cl:secret("hidden"), 1, 1, 1 })
+        table.insert(mm[1].lines, { "ok", cl:secret(1), 1, 1 })
+        table.insert(mm[1].lines, { 42, 1, 1, 1 })
+        table.insert(mm[1].lines, { "last", 1, 1, 1 })
+    end })
+    c:fire("PLAYER_LOGOUT")
+    local got = {}
+    for i, e in ipairs(charSaved(c).chatKeep[1].lines) do got[i] = e[1] end
+    eq(got, { "a1", "a2", "last" })
+    c:assertClean("save with odd lines")
+end)
+
+test("chat 0.30.0: a window that raises at logout is skipped, the others are saved", function()
+    local c = keepClient({ on = true, setup = function(cl, mm)
+        fill(mm[1], "a", 2) fill(mm[3], "c", 2)
+        rawset(cl.chatWindows[1], "GetMessageInfo", function() error("not now") end)
+    end })
+    c:fire("PLAYER_LOGOUT")
+    local keep = charSaved(c).chatKeep
+    eq(keep[1], nil)
+    eq(#keep[3].lines, 2)
+    c:assertClean("logout save")
+end)
+
+local function savedCopy()
+    return {
+        [1] = { tab = "Chat 1", lines = numbered("old", 60) },
+        [3] = { tab = "Renamed", lines = numbered("other", 4) },
+    }
+end
+
+test("test_restore_only_into_a_window_whose_tab_name_matches", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy() })
+    c:advance(10)
+    eq(#models[1].lines, 61, "window 1: 60 lines and the marker")
+    eq(#models[3].lines, 0, "window 3 has another tab name and got lines")
+    local line
+    for _, l in ipairs(debugLines(c, "chat")) do if l:find("^chatKeep:") then line = l end end
+    eq(line, "chatKeep: restored 60 lines in 1 windows, skipped 1")
+end)
+
+test("test_restore_in_batches_of_25_after_one_earlier_line", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy(), setup = function(_, mm)
+        table.insert(mm[1].lines, { "new1", 1, 1, 1 })
+        table.insert(mm[1].lines, { "new2", 1, 1, 1 })
+    end })
+    local steps, last, biggest = 0, 2, 0
+    for _ = 1, 100 do
+        c:advance(0.1)
+        local now = #models[1].lines
+        if now ~= last then
+            steps = steps + 1
+            biggest = math.max(biggest, now - last)
+            last = now
+        end
+    end
+    eq(last, 63)
+    check(steps >= 3, "the restore did not come in batches: " .. steps)
+    check(biggest <= 25, "a batch was bigger than 25: " .. biggest)
+    -- oldest -> newest -> the marker -> the new session's lines
+    local got = texts(models[1])
+    eq(got[1], "old1")
+    eq(got[60], "old60")
+    eq(got[61], "-- earlier --")
+    eq(got[62], "new1")
+    eq(got[63], "new2")
+    eq(models[1].lines[61][2], 0.6, "the marker is not grey")
+    local n = 0
+    for _, t in ipairs(got) do if t == "-- earlier --" then n = n + 1 end end
+    eq(n, 1, "the marker is there once")
+    c:assertClean("restore")
+end)
+
+test("test_restore_once_then_saved_copy_cleared", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy() })
+    c:advance(10)
+    eq(charSaved(c).chatKeep, nil)
+    local after = #models[1].lines
+    c:advance(10)
+    eq(#models[1].lines, after, "restored a second time")
+    -- the next login starts from what logout saved, not from the old copy
+    local c2, _, models2 = keepClient({ on = true })
+    c2:advance(10)
+    eq(#models2[1].lines, 0)
+end)
+
+test("chat 0.30.0: a restore never adds more than the window can hold (room is left for new lines)", function()
+    local c, PE, models = keepClient({ on = true, max = 128, keep = { [1] = { tab = "Chat 1", lines = numbered("old", 200) } } })
+    c:advance(20)
+    check(#models[1].lines <= 128 - 20, "the window is nearly full: " .. #models[1].lines)
+    local got = texts(models[1])
+    eq(got[#got], "-- earlier --")
+    eq(got[#got - 1], "old200", "the newest saved line is next to the marker")
+end)
+
+test("test_login_in_a_fight_waits", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy(), setup = function(cl) cl:enterCombat() end })
+    c:advance(10)
+    eq(#models[1].lines, 0, "restored in a fight")
+    eq(models[1].backfills, 0)
+    c:leaveCombat()
+    c:advance(10)
+    eq(#models[1].lines, 61)
+end)
+
+test("test_switch_off_mid_restore_stops_and_clears", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy() })
+    local row, look = keepRow(PE), PE.modules.chatLook
+    -- let the first batch land
+    for _ = 1, 40 do
+        c:advance(0.1)
+        if #models[1].lines > 0 then break end
+    end
+    local part = #models[1].lines
+    check(part > 0 and part < 61, "no batch landed first: " .. part)
+    row.set(look, 0)
+    c:advance(10)
+    eq(#models[1].lines, part, "the restore went on after the row went Off")
+    eq(charSaved(c).chatKeep, nil)
+    c:fire("PLAYER_LOGOUT")
+    eq(charSaved(c).chatKeep, nil, "saved with the row Off")
+end)
+
+test("test_backfill_missing_does_nothing_and_says_so_in_debug", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy(), noBackFill = true })
+    c:advance(10)
+    eq(#models[1].lines, 0)
+    eq(charSaved(c).chatKeep, nil)
+    local said = false
+    for _, l in ipairs(debugLines(c, "chat")) do
+        if l == "chatKeep: this game has no BackFillMessage, nothing restored" then said = true end
+    end
+    check(said, table.concat(debugLines(c, "chat"), " / "))
+    c:assertClean("no BackFillMessage")
+end)
+
+test("chat 0.30.0: the first error stops the whole restore with one debug line and nothing on screen", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy(), setup = function(_, mm) mm[1].fail = true end })
+    local chatBefore = #c.chat
+    c:advance(10)
+    eq(models[1].backfills, 1, "went on after the error")
+    eq(#models[3].lines, 0)
+    local n = 0
+    for _, l in ipairs(debugLines(c, "chat")) do if l:find("^chatKeep: restore stopped") then n = n + 1 end end
+    eq(n, 1)
+    eq(charSaved(c).chatKeep, nil)
+    eq(#c.chat, chatBefore, "something was printed")
+    c:assertClean("restore error")
+end)
+
+test("test_off_saves_nothing_and_clears_an_old_copy", function()
+    local c, PE, models = keepClient({ keep = savedCopy(), setup = function(_, mm) fill(mm[1], "a", 5) end })
+    eq(charSaved(c).chatKeep, nil, "an old copy was kept with the row Off")
+    c:advance(10)
+    eq(#models[1].lines, 5, "restored with the row Off")
+    c:fire("PLAYER_LOGOUT")
+    eq(charSaved(c).chatKeep, nil)
+    eq(c:_eventOrder("PLAYER_LOGOUT") ~= nil and #c:_eventOrder("PLAYER_LOGOUT"), 0, "listening for the logout with the row Off")
+end)
+
+test("chat 0.30.0: switching the row On saves at the next logout, Off clears it", function()
+    local c, PE, models = keepClient({ setup = function(_, mm) fill(mm[1], "a", 5) end })
+    local row, look = keepRow(PE), PE.modules.chatLook
+    row.set(look, 1)
+    eq(row.get(look), 1)
+    c:fire("PLAYER_LOGOUT")
+    eq(#charSaved(c).chatKeep[1].lines, 5)
+    row.set(look, 0)
+    eq(charSaved(c).chatKeep, nil)
+    eq(row.get(look), 0)
+end)
+
 return { known = KNOWN_FAILURES }

@@ -2025,7 +2025,7 @@ test("split: Bag sorting has Sort button on the bag and Sort with a stick click,
     local c = newSplit()
     local mod = c.PE:GetModule("bags")
     eq(mod.label, "Bag sorting")
-    eq(#mod.options, 2)
+    eq(#mod.options, 3) -- 0.30.0: Free slots number is the third
     local tab, stick = mod.options[1], mod.options[2]
     eq({ tab.key, tab.label }, { "showTab", "Sort button on the bag" })
     eq({ tab.choices[1].value, tab.choices[1].label, tab.choices[2].value, tab.choices[2].label }, { true, "Show", false, "Hide" })
@@ -2493,6 +2493,126 @@ test("junk coin: when the bags cannot be read there are no coins and no error", 
     c:fire("BAG_UPDATE_DELAYED")
     eq(coins(c), {})
     c:assertClean("unreadable bags")
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.0 (spec §5): the free slots number beside the Sort tab
+---------------------------------------------------------------------------
+
+local function freeRow(PE)
+    for _, opt in ipairs(PE.modules.bags.options) do
+        if opt.key == "freeSlots" then return opt end
+    end
+end
+
+-- The number our own font string shows, or nil when none is drawn.
+local function freeNumber(c)
+    for _, rec in ipairs(c:frames()) do
+        if rec.addonFile == "Bags.lua" and rec.frame:IsVisible() then
+            for _, r in ipairs(rec.regions or {}) do
+                local st = c._state(r)
+                if st.type == "FontString" and type(st.text) == "string" and st.text:match("^%d+$") then
+                    return st.text
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function freeClient(on, free)
+    local c, PE = newBags()
+    local answer = { value = free }
+    rawset(c.env.C_Container, "CalculateTotalNumberOfFreeBagSlots", function() return answer.value end)
+    if on then PE.modules.bags.opts.freeSlots = true end
+    return c, PE, answer
+end
+
+test("bags 0.30.0: the free slots row is Off, experimental, out of the setup guide", function()
+    local _, PE = newBags()
+    local row = freeRow(PE)
+    check(row, "no Free slots number row")
+    eq(row.label, "Free slots number")
+    eq(row.help, "Shows how many bag slots are free, on the bag window.")
+    eq(row.experimental, true)
+    eq(row.guide, false)
+    eq(PE.modules.bags.opts.freeSlots, false)
+end)
+
+test("bags 0.30.0: the number shows the free count and follows BAG_UPDATE_DELAYED while the bag is shown", function()
+    local c, _, answer = freeClient(true, 7)
+    eq(freeNumber(c), nil, "a number with the bag closed")
+    c:openBag()
+    eq(freeNumber(c), "7")
+    answer.value = 5
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(freeNumber(c), "5")
+    c:closeBag()
+    eq(freeNumber(c), nil, "a number after the bag closed")
+    answer.value = 3
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(freeNumber(c), nil)
+    c:openBag()
+    eq(freeNumber(c), "3")
+    c:assertClean("free slots")
+end)
+
+test("bags 0.30.0: a secret, nil or odd count shows nothing", function()
+    local c, _, answer = freeClient(true, 7)
+    c:openBag()
+    eq(freeNumber(c), "7")
+    answer.value = c:secret(4)
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(freeNumber(c), nil, "a secret count was shown")
+    answer.value = 6
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(freeNumber(c), "6")
+    answer.value = nil
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(freeNumber(c), nil, "a nil count was shown")
+    answer.value = "many"
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(freeNumber(c), nil, "a text count was shown")
+    rawset(c.env.C_Container, "CalculateTotalNumberOfFreeBagSlots", function() error("not now") end)
+    c:fire("BAG_UPDATE_DELAYED")
+    eq(freeNumber(c), nil)
+    c:assertClean("free slots, odd answers")
+end)
+
+test("bags 0.30.0: with the row Off nothing is registered or drawn", function()
+    local c, PE = freeClient(false, 7)
+    c:openBag()
+    eq(freeNumber(c), nil)
+    check(not eventRegistered(c, "BAG_UPDATE_DELAYED"), "listening for bag updates with the row Off")
+    -- On while the bag is open: it shows at once; Off again: it goes and the listening stops.
+    local row = freeRow(PE)
+    PE.modules.bags.opts.freeSlots = true
+    row.OnChange()
+    eq(freeNumber(c), "7")
+    check(eventRegistered(c, "BAG_UPDATE_DELAYED"), "not listening with the row On")
+    PE.modules.bags.opts.freeSlots = false
+    row.OnChange()
+    eq(freeNumber(c), nil)
+    check(not eventRegistered(c, "BAG_UPDATE_DELAYED"), "still listening with the row Off")
+    c:assertClean("free slots row")
+end)
+
+test("bags 0.30.0: the number is on a frame of ours and the game's bag gets nothing", function()
+    local c = freeClient(true, 9)
+    c:openBag()
+    for _, rec in ipairs(c:frames()) do
+        if rec.addonFile == "Bags.lua" then
+            for _, r in ipairs(rec.regions or {}) do
+                local st = c._state(r)
+                if st.type == "FontString" and type(st.text) == "string" and st.text:match("^%d+$") then
+                    eq(rec.frame:GetParent(), c.UIParent, "the number's frame")
+                end
+            end
+        end
+    end
+    for _, call in ipairs(c.calls) do
+        check(call.args == nil or call.args[1] ~= c.bagFrame or call.name == "HookScript", "a write on the game's bag: " .. tostring(call.name))
+    end
 end)
 
 return { known = KNOWN_FAILURES }
