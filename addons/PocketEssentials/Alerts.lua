@@ -121,6 +121,16 @@ local function ClosePop(kind, why)
     Refresh()
 end
 
+-- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md, section 3): true while the player is
+-- in a group; nil when that cannot be read. An invite accepted by an addon (Accept invites from
+-- friends and guild) may leave the game's box up, so being in a group ends the invite alert too.
+local function InGroup()
+    if type(IsInGroup) ~= "function" then return nil end
+    local ok, v = pcall(IsInGroup)
+    if not ok or IsSecret(v) or type(v) ~= "boolean" then return nil end
+    return v
+end
+
 local function OpenPop(kind, seconds)
     local was = alerts[kind]
     local now = Now()
@@ -134,7 +144,9 @@ local function OpenPop(kind, seconds)
         end
         return
     end
-    alerts[kind] = { opened = now, expires = seconds and (now + seconds) or nil, chimed10 = false }
+    -- grouped: already in a group (or cannot tell) when the invite came; then only the box ends it.
+    alerts[kind] = { opened = now, expires = seconds and (now + seconds) or nil, chimed10 = false,
+        grouped = kind == "invite" and InGroup() ~= false or nil }
     Chime()
     Refresh()
 end
@@ -187,6 +199,8 @@ Refresh = function()
                 elseif port then
                     entry.expires = now + port
                 end
+            elseif not entry.grouped and InGroup() == true then
+                over = "joined"
             elseif not InviteStillOpen(entry) then
                 over = "answered"
             end

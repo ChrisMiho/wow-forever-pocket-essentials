@@ -141,6 +141,38 @@ test("a second invite while one is up starts a fresh 60 s with a fresh 10 s chim
     c:assertClean()
 end)
 
+-- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md, section 3): an addon may accept the
+-- invite while the game's box stays up (the box does not know); the countdown ends once the player
+-- is in a group, not only when the box goes.
+test("test_alerts_invite_countdown_ends_when_grouped", function()
+    local c, PE = start({ "queueAlert" })
+    c.world.popups.PARTY_INVITE = true
+    c:fire("PARTY_INVITE_REQUEST", "Friend")
+    c:advance(5)
+    eq(alertText(c), "Party invite: 0:55")
+    c.world.group = "party" -- joined; the game's box is still up
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(alertText(c), nil, "the countdown stays up in a group")
+    eq(liveTickers(c), 0, "a timer is left")
+    check(has(debugLines(PE, "queueAlert"), "pop: invite closed (joined)"), "no closing line")
+    -- Joined with no roster event: the next tick ends it.
+    local c2 = start({ "queueAlert" })
+    c2.world.popups.PARTY_INVITE = true
+    c2:fire("PARTY_INVITE_REQUEST", "Friend")
+    c2:advance(2)
+    c2.world.group = "party"
+    c2:advance(1.1)
+    eq(alertText(c2), nil, "the tick did not end it")
+    -- Already in a group when the invite came (cannot tell): the box decides, as before.
+    local c3 = start({ "queueAlert" })
+    c3.world.group = "party"
+    c3.world.popups.PARTY_INVITE = true
+    c3:fire("PARTY_INVITE_REQUEST", "Friend")
+    c3:advance(5)
+    eq(alertText(c3), "Party invite: 0:55")
+    c3:assertClean()
+end)
+
 test("invite debug lines never hold the inviter's name", function()
     local c, PE = start({ "queueAlert" })
     c.world.popups.PARTY_INVITE = true
