@@ -617,4 +617,585 @@ test("QuestAuto.lua never clicks, hides, declines, closes or picks a reward", fu
     eq(n, 1, "GetQuestReward calls in the file")
 end)
 
+---------------------------------------------------------------------------
+-- Auto accept (spec section 2, module questAccept; the plan's Task 4)
+---------------------------------------------------------------------------
+
+local GUID = "Creature-0-1-2-3-100-0000000001" -- the stand-in quest giver's (c:questGiver)
+local GOSSIP_OFFER, GREETING_OFFER = "C_GossipInfo.SelectAvailableQuest", "SelectAvailableQuest"
+local OFFER_ACTS = { AcceptQuest = true, SelectAvailableQuest = true, ["C_GossipInfo.SelectAvailableQuest"] = true }
+local LEFT = "\226\128\166and left the rest." -- "...and left the rest." with the one-character ellipsis
+local ACCEPT_REFUSED = "Auto accept quests: the game does not allow this here."
+
+local function offer(id, page, extra)
+    local q = { id = id, title = "Offer " .. id, page = page or {} }
+    for k, v in pairs(extra or {}) do q[k] = v end
+    return q
+end
+
+-- giver() with Auto accept on (opts.on overrides).
+local function acceptGiver(opts)
+    opts = opts or {}
+    opts.on = opts.on or { "questAccept" }
+    return giver(opts)
+end
+
+-- The calls that act on an offered quest, in order: { name, first argument }.
+local function offerActs(c)
+    local out = {}
+    for _, call in ipairs(c.calls) do
+        if OFFER_ACTS[call.name] then out[#out + 1] = { call.name, call.args[1] } end
+    end
+    return out
+end
+
+-- Rule 9 and the ruling: nothing declined or closed, of any kind.
+local function noCloseOrDecline(c, where)
+    for _, call in ipairs(c.calls) do
+        check(not call.name:find("Decline", 1, true) and not call.name:find("Close", 1, true),
+            (where or "") .. ": a decline or close call: " .. call.name)
+    end
+end
+
+local function inLog(c, id)
+    for _, q in ipairs(c.world.questLog.quests) do if q.id == id then return true end end
+    return false
+end
+
+local function holders(c, event)
+    local n = 0
+    for _, f in ipairs(c:_eventOrder(event)) do
+        if c._state(f).events[event] then n = n + 1 end
+    end
+    return n
+end
+
+local function fillLog(c, n)
+    local log = c.world.questLog.quests
+    for i = 1, n do log[#log + 1] = { id = 9000 + i, title = "Old " .. i, complete = false, objectives = {} } end
+end
+
+test("test_accepts_every_offered_quest_in_turn", function()
+    local c, PE = acceptGiver({ giver = { react = true, offers = { offer(1201, nil, { title = "Kobold Camp Cleanup" }),
+        offer(1202, nil, { title = "Investigate Echo Ridge" }), offer(1203, nil, { title = "Brotherhood of Thieves" }) } } })
+    c:talkToQuestGiver()
+    c:advance(5)
+    eq(offerActs(c), { { GOSSIP_OFFER, 1201 }, { "AcceptQuest" }, { GOSSIP_OFFER, 1202 }, { "AcceptQuest" },
+        { GOSSIP_OFFER, 1203 }, { "AcceptQuest" } })
+    eq(T.chatLines(c), { "Accepted: Kobold Camp Cleanup", "Accepted: Investigate Echo Ridge", "Accepted: Brotherhood of Thieves" })
+    for id = 1201, 1203 do
+        check(inLog(c, id), id .. " not in the quest log")
+        check(not PE.QuestAuto.tried[GUID .. ":" .. id .. ":offer"] and not PE.QuestAuto.tried[GUID .. ":" .. id],
+            id .. ": an accepted quest went into the tried list")
+    end
+    leftAlone(c)
+    noCloseOrDecline(c)
+    c:assertClean()
+    -- The greeting window (QuestFrame's list) picks by place in the list.
+    local g = acceptGiver({ giver = { kind = "greeting", react = true, offers = { offer(1211), offer(1212), offer(1213) } } })
+    g:talkToQuestGiver()
+    g:advance(5)
+    eq(offerActs(g), { { GREETING_OFFER, 1 }, { "AcceptQuest" }, { GREETING_OFFER, 1 }, { "AcceptQuest" },
+        { GREETING_OFFER, 1 }, { "AcceptQuest" } })
+    eq(T.chatLines(g), { "Accepted: Offer 1211", "Accepted: Offer 1212", "Accepted: Offer 1213" })
+    leftAlone(g)
+    g:assertClean()
+end)
+
+test("test_nothing_filtered", function()
+    -- Grey (trivial), repeatable and daily quests from a quest giver, gossip and greeting.
+    for _, kind in ipairs({ "gossip", "greeting" }) do
+        local c = acceptGiver({ giver = { kind = kind, react = true, offers = { offer(1221, nil, { trivial = true }),
+            offer(1222, nil, { repeatable = true }), offer(1223, nil, { frequency = 1 }) } } })
+        c:talkToQuestGiver()
+        c:advance(5)
+        eq(count(c, "AcceptQuest"), 3, kind .. ": grey, repeatable and daily quests")
+        c:assertClean(kind)
+    end
+    -- Shared by another player: the quest window names that player as the giver.
+    local s = acceptGiver({ giver = { react = true, guid = "Player-1-00000002", offers = { offer(1231) } } })
+    s:openQuestDetail(s.world.questGiver.offers[1])
+    s:advance(1)
+    eq(count(s, "AcceptQuest"), 1, "a quest shared by a player")
+    eq(T.chatLines(s), { "Accepted: Offer 1231" })
+    s:assertClean()
+    -- Started from an item and opened from the quest tracker's offer: no NPC at all.
+    local it = acceptGiver({ giver = { react = true, noGuid = true, offers = { offer(1241) } } })
+    it:openQuestDetail(it.world.questGiver.offers[1])
+    it:advance(1)
+    eq(count(it, "AcceptQuest"), 1, "a quest from an item")
+    it:assertClean()
+end)
+
+test("accept: the item-start event is left to the game's tracker offer, then taken when opened from there", function()
+    local q = offer(1251, nil, { startItem = 6001 })
+    local c = acceptGiver({ giver = { react = true, noGuid = true, offers = { q } } })
+    c:openQuestDetail(q) -- QuestFrame.lua:47-52: the game hands it to the tracker and shuts its window
+    c:advance(1)
+    eq(count(c, "AcceptQuest"), 0)
+    q.startItem = nil -- the player opens the tracker's offer
+    c:openQuestDetail(q)
+    c:advance(1)
+    eq(count(c, "AcceptQuest"), 1)
+    local s = offer(1252)
+    local c2 = acceptGiver({ giver = { react = true, noGuid = true, offers = { s } } })
+    s.startItem = c2:secret(6002)
+    c2:openQuestDetail(s)
+    c2:advance(1)
+    eq(count(c2, "AcceptQuest"), 0, "a secret item-start value")
+    c2:assertClean()
+end)
+
+-- Ruling: the only cases where a quest's page is left open. Each: name, page (or function(c) ->
+-- page), prep(c) after login.
+local OPEN_CASES = {
+    { "the game accepted it already", { autoAccept = true } },
+    { "PvP-flagged: the game would ask the player", { pvp = true } },
+    { "quest log full", {}, function(c) fillLog(c, 40) end },
+    { "no free bag slot (a starting item would not fit)", {}, function(c) c.world.questGiver.freeSlots = 0 end },
+    { "auto-accept flag secret", function(c) return { autoAccept = c:secret(false) } end },
+    { "PvP flag secret", function(c) return { pvp = c:secret(false) } end },
+    { "PvP flag nil", {}, function(c) c.env.QuestFlagsPVP = function() return nil end end },
+    { "auto-accept flag a number", { autoAccept = 0 } },
+    { "QuestGetAutoAccept missing", {}, function(c) c.env.QuestGetAutoAccept = nil end },
+    { "QuestFlagsPVP missing", {}, function(c) c.env.QuestFlagsPVP = nil end },
+    { "AcceptQuest missing", {}, function(c) c.env.AcceptQuest = nil end },
+    { "quest count secret", {}, function(c)
+        local real = c.env.C_QuestLog
+        c.env.C_QuestLog = setmetatable({ GetNumQuestLogEntries = function() return 3, c:secret(3) end }, { __index = real })
+    end },
+    { "free bag slots secret", {}, function(c) c.world.questGiver.freeSlots = c:secret(5) end },
+    { "quest ID secret on the page", {}, function(c) c.env.GetQuestID = function() return c:secret(1301) end end },
+}
+
+test("test_leaves_page_open_cases", function()
+    for _, case in ipairs(OPEN_CASES) do
+        local name, page, prep = case[1], case[2], case[3]
+        local x, y = offer(1301), offer(1302)
+        local c, PE = acceptGiver({ giver = { react = true, offers = { x, y } } })
+        if type(page) == "function" then page = page(c) end
+        x.page = page
+        if prep then prep(c) end
+        c:talkToQuestGiver()
+        c:advance(3)
+        eq(offerActs(c), { { GOSSIP_OFFER, 1301 } }, name .. ": calls")
+        eq(c.world.questGiver.window, "detail", name .. ": the page is not open")
+        check(PE.QuestAuto.tried[GUID .. ":1301:offer"], name .. ": not remembered")
+        check(not PE.QuestAuto.tried[GUID .. ":1301"], name .. ": remembered as a turn-in")
+        eq(T.chatLines(c), {}, name .. ": chat")
+        -- Auto accept has ended for this visit: talking again at once takes nothing.
+        c:closeQuestGiver()
+        c:advance(1)
+        c:talkToQuestGiver()
+        c:advance(3)
+        eq(offerActs(c), { { GOSSIP_OFFER, 1301 } }, name .. ": went on in the same visit")
+        noCloseOrDecline(c, name)
+        leftAlone(c)
+        check(#PE.errors == 0, name .. ": an error was logged")
+        c:assertClean(name)
+    end
+end)
+
+test("accept: 39 quests in the log (one below the game's 40) is not full", function()
+    local c = acceptGiver({ giver = { react = true, offers = { offer(1305) } } })
+    fillLog(c, 39)
+    c:talkToQuestGiver()
+    c:advance(3)
+    eq(count(c, "AcceptQuest"), 1)
+    c:assertClean()
+end)
+
+test("test_next_talk_skips_the_left_quest_and_takes_the_others", function()
+    local pvp = offer(1311, { pvp = true })
+    local c = acceptGiver({ giver = { react = true, offers = { pvp, offer(1312), offer(1313) } } })
+    c:talkToQuestGiver()
+    c:advance(3)
+    eq(offerActs(c), { { GOSSIP_OFFER, 1311 } })
+    c:closeQuestGiver()
+    c:advance(30) -- a new visit
+    c:talkToQuestGiver()
+    c:advance(5)
+    eq(offerActs(c), { { GOSSIP_OFFER, 1311 }, { GOSSIP_OFFER, 1312 }, { "AcceptQuest" }, { GOSSIP_OFFER, 1313 },
+        { "AcceptQuest" } })
+    -- The player opens it themselves: still left to them.
+    c:closeQuestGiver()
+    c:advance(30)
+    c:openQuestDetail(pvp)
+    c:advance(2)
+    eq(count(c, "AcceptQuest"), 2)
+    noCloseOrDecline(c)
+    c:assertClean()
+end)
+
+test("test_turn_ins_before_accepts_one_pick_per_showing", function()
+    local c = giver({ on = { "questTurnIn", "questAccept" }, giver = { react = true,
+        quests = { quest(1321, nil, { title = "Done Quest" }) }, offers = { offer(1322, nil, { title = "New Quest" }) } } })
+    -- The select calls made between one list showing and the next.
+    local picks, shows = {}, 0
+    local fire = c.fire
+    c.fire = function(self, event, ...)
+        if event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
+            shows = shows + 1
+            picks[shows] = 0
+        end
+        return fire(self, event, ...)
+    end
+    local function selects()
+        return count(c, "C_GossipInfo.SelectActiveQuest") + count(c, GOSSIP_OFFER)
+    end
+    local seen = 0
+    for _ = 1, 60 do
+        c:advance(0.1)
+        if shows == 0 then
+            c:talkToQuestGiver()
+        end
+        local now = selects()
+        if shows > 0 then picks[shows] = picks[shows] + (now - seen) end
+        seen = now
+    end
+    for i, n in ipairs(picks) do check(n <= 1, "list showing " .. i .. ": " .. n .. " select calls") end
+    eq(acts(c), { { "C_GossipInfo.SelectActiveQuest", 1321 }, { "CompleteQuest" }, { "GetQuestReward", 0 } })
+    eq(offerActs(c), { { GOSSIP_OFFER, 1322 }, { "AcceptQuest" } })
+    -- The turn-in came first.
+    local order = {}
+    for _, call in ipairs(c.calls) do
+        if call.name == "C_GossipInfo.SelectActiveQuest" or call.name == GOSSIP_OFFER then order[#order + 1] = call.name end
+    end
+    eq(order, { "C_GossipInfo.SelectActiveQuest", GOSSIP_OFFER })
+    eq(T.chatLines(c), { "Handed in: Done Quest", "Accepted: New Quest" })
+    c:assertClean()
+    -- The list events (the addon's one event frame): held with only Auto accept on, still held
+    -- when Auto turn-in goes Off with Auto accept on, gone when both are Off.
+    local a = acceptGiver({})
+    eq({ holders(a, "GOSSIP_SHOW"), holders(a, "QUEST_GREETING") }, { 1, 1 }, "only Auto accept on")
+    local both, PEb = giver({ on = { "questTurnIn", "questAccept" } })
+    PEb:SetModuleEnabled("questTurnIn", false)
+    eq({ holders(both, "GOSSIP_SHOW"), holders(both, "QUEST_GREETING") }, { 1, 1 }, "Auto turn-in Off")
+    PEb:SetModuleEnabled("questAccept", false)
+    eq({ holders(both, "GOSSIP_SHOW"), holders(both, "QUEST_GREETING") }, { 0, 0 }, "both Off")
+    -- With only Auto accept on, a list showing reaches the shared handler once: one step, one
+    -- debug line for a list the window has gone from.
+    local d, PEd = acceptGiver({ giver = { offers = { offer(1323) } } })
+    PEd:SetDebug(true)
+    d:talkToQuestGiver()
+    d:closeQuestGiver()
+    d:advance(0.5)
+    local gone = 0
+    for _, line in ipairs(debugLines(d, "questAccept")) do
+        if line:find("skipped the list", 1, true) then gone = gone + 1 end
+    end
+    eq(gone, 1, "list steps for one showing")
+end)
+
+test("test_five_per_visit_then_says_left_the_rest", function()
+    local offers = {}
+    for i = 1, 7 do offers[i] = offer(1330 + i) end
+    local c = acceptGiver({ giver = { react = true, offers = offers } })
+    c:talkToQuestGiver()
+    c:advance(20)
+    eq(count(c, "AcceptQuest"), 5)
+    eq(count(c, GOSSIP_OFFER), 5)
+    eq(T.chatLines(c), { "Accepted: Offer 1331", "Accepted: Offer 1332", "Accepted: Offer 1333", "Accepted: Offer 1334",
+        "Accepted: Offer 1335", LEFT })
+    -- Nothing more this visit, and the line once.
+    c:fire("GOSSIP_SHOW", nil)
+    c:advance(1)
+    c:closeQuestGiver()
+    c:advance(1)
+    c:talkToQuestGiver()
+    c:advance(3)
+    eq(count(c, GOSSIP_OFFER), 5)
+    eq(#T.chatLines(c), 6)
+    -- Turn-ins and accepts share the five.
+    local quests = {}
+    for i = 1, 3 do quests[i] = quest(1340 + i) end
+    local m = giver({ on = { "questTurnIn", "questAccept" }, giver = { react = true, quests = quests,
+        offers = { offer(1351), offer(1352), offer(1353) } } })
+    m:talkToQuestGiver()
+    m:advance(20)
+    eq(count(m, "GetQuestReward"), 3)
+    eq(count(m, "AcceptQuest"), 2)
+    eq(T.chatLines(m)[#T.chatLines(m)], LEFT)
+    m:assertClean()
+end)
+
+test("test_never_answers_confirm_events", function()
+    local c = giver({ on = { "questTurnIn", "questAccept" }, giver = { offers = { offer(1361) } } })
+    eq(holders(c, "QUEST_ACCEPT_CONFIRM"), 0, "QUEST_ACCEPT_CONFIRM held")
+    c:fire("QUEST_ACCEPT_CONFIRM", "A Party Member", "Escort Quest", 1361)
+    c:advance(2)
+    eq(offerActs(c), {})
+    eq(T.chatLines(c), {})
+    -- No file of the addon registers it (nor names it).
+    local toc = assert(io.open(T.addonDir .. "/PocketEssentials.toc", "rb"))
+    for line in toc:lines() do
+        local file = line:match("^([%w_/]+%.lua)%s*$")
+        if file then
+            local f = assert(io.open(T.addonDir .. "/" .. file, "rb"))
+            local src = f:read("*a")
+            f:close()
+            check(not src:find("QUEST_ACCEPT_CONFIRM", 1, true), file .. " names QUEST_ACCEPT_CONFIRM")
+        end
+    end
+    toc:close()
+    c:assertClean()
+end)
+
+test("accept: test_never_in_a_fight", function()
+    local q = offer(1371)
+    local c = acceptGiver({ giver = { react = true, offers = { q, offer(1372) } } })
+    c:enterCombat()
+    c:talkToQuestGiver()
+    c:advance(0.5)
+    c:openQuestDetail(q)
+    c:advance(0.5)
+    c:leaveCombat()
+    c:advance(2)
+    eq(offerActs(c), {}, "acted in a fight, or after it without a new window")
+    local q2 = offer(1373)
+    local c2 = acceptGiver({ giver = { react = true, offers = { q2 } } })
+    c2.world.combatRestricted = true
+    c2:openQuestDetail(q2)
+    c2:advance(0.5)
+    c2:talkToQuestGiver()
+    c2:advance(0.5)
+    eq(offerActs(c2), {})
+    c2:assertClean()
+end)
+
+local ACCEPT_REFUSALS = {
+    { "questAccept:select", GOSSIP_OFFER, function(c) c:talkToQuestGiver() end },
+    { "questAccept:accept", "AcceptQuest", function(c, q) c:openQuestDetail(q) end },
+}
+
+test("accept: test_refused_call_is_remembered", function()
+    for _, case in ipairs(ACCEPT_REFUSALS) do
+        local key, fn, open = case[1], case[2], case[3]
+        local q, other = offer(1381), offer(1382)
+        local c, PE = acceptGiver({ giver = { refuse = { [fn] = true }, offers = { q, other } } })
+        open(c, q)
+        c:advance(0.5)
+        eq(count(c, fn), 1, key .. ": the call")
+        check(PE.Auto.Refused(key), key .. " not remembered")
+        eq(T.chatLines(c), { ACCEPT_REFUSED }, key .. ": chat")
+        eq(PE:GetModule("questAccept"):status(), "The game does not allow this here.")
+        local before = #offerActs(c)
+        c:closeQuestGiver()
+        c:advance(30)
+        c:talkToQuestGiver()
+        c:advance(0.5)
+        c:openQuestDetail(other)
+        c:advance(0.5)
+        eq(#offerActs(c), before, key .. ": acted after a refusal")
+        eq(#T.chatLines(c), 1, key .. ": another line")
+        eq(PE.db.autoRefused[key], PE.AddonVersion(), key .. ": not in the saved settings")
+        noCloseOrDecline(c, key)
+    end
+end)
+
+test("accept: the PvP flag read false at the check and true right before the call: no accept", function()
+    local q = offer(1391)
+    local c, PE = acceptGiver({ giver = { offers = { q } } })
+    local reads = 0
+    c.env.QuestFlagsPVP = function() reads = reads + 1 return reads >= 2 end
+    c:openQuestDetail(q)
+    c:advance(0.5)
+    check(reads >= 2, "the PvP flag was read only " .. reads .. " time(s)")
+    eq(count(c, "AcceptQuest"), 0)
+    check(PE.QuestAuto.tried[GUID .. ":1391:offer"], "not remembered")
+    -- The same for the auto-accept flag.
+    local q2 = offer(1392)
+    local c2 = acceptGiver({ giver = { offers = { q2 } } })
+    local reads2 = 0
+    c2.env.QuestGetAutoAccept = function() reads2 = reads2 + 1 return reads2 >= 2 end
+    c2:openQuestDetail(q2)
+    c2:advance(0.5)
+    eq(count(c2, "AcceptQuest"), 0)
+    c2:assertClean()
+end)
+
+test("accept: another quest on the page or the window gone before the next frame: nothing", function()
+    local a, b = offer(1401), offer(1402)
+    local c = acceptGiver({ giver = { offers = { a, b } } })
+    c:openQuestDetail(a)
+    c:swapQuestOnPage(b)
+    c:advance(0.5)
+    eq(offerActs(c), {})
+    local q = offer(1403)
+    local c2 = acceptGiver({ giver = { offers = { q } } })
+    c2:openQuestDetail(q)
+    c2:closeQuestGiver()
+    c2:advance(0.5)
+    eq(offerActs(c2), {})
+    -- The event twice: one accept.
+    local q3 = offer(1404)
+    local c3 = acceptGiver({ giver = { offers = { q3 } } })
+    c3:openQuestDetail(q3)
+    c3:fire("QUEST_DETAIL")
+    c3:advance(0.5)
+    c3:fire("QUEST_DETAIL")
+    c3:advance(0.5)
+    eq(count(c3, "AcceptQuest"), 1)
+    c3:assertClean()
+end)
+
+test("accept: the quest window reads hidden one frame later: nothing", function()
+    local q = offer(1405)
+    local c = acceptGiver({ giver = { offers = { q } } })
+    c:openQuestDetail(q)
+    c._state(c.env.QuestFrame).shown = false -- the page is gone; GetQuestID still answers
+    c:advance(0.5)
+    eq(offerActs(c), {})
+    c:assertClean()
+end)
+
+test("accept: a quest left open is not taken at this NPC later in the session, even opened by the player", function()
+    local q = offer(1406)
+    local c, PE = acceptGiver({ giver = { freeSlots = 0, offers = { q } } })
+    c:openQuestDetail(q)
+    c:advance(0.5)
+    eq(count(c, "AcceptQuest"), 0)
+    c.world.questGiver.freeSlots = 10
+    c:closeQuestGiver()
+    c:advance(30) -- a new visit, bags emptied meanwhile
+    c:openQuestDetail(q)
+    c:advance(1)
+    eq(count(c, "AcceptQuest"), 0, "taken at this NPC later the same session")
+    check(PE.QuestAuto.tried[GUID .. ":1406:offer"], "not remembered")
+    c:assertClean()
+end)
+
+test("accept: not confirmed within a second ends auto accept for the visit; a late confirmation clears it", function()
+    local a, b = offer(1411), offer(1412)
+    local c, PE = acceptGiver({ giver = { offers = { a, b } } }) -- react off: the game does nothing
+    PE:SetDebug(true)
+    c:openQuestDetail(a)
+    c:advance(1.5)
+    eq(count(c, "AcceptQuest"), 1)
+    eq(T.chatLines(c), {})
+    check(PE.QuestAuto.tried[GUID .. ":1411:offer"], "not remembered")
+    local lines = 0
+    for _, line in ipairs(debugLines(c, "questAccept")) do
+        if line:find("not confirmed", 1, true) then lines = lines + 1 end
+    end
+    eq(lines, 1, "the not-confirmed debug line")
+    c:openQuestDetail(b)
+    c:advance(1.5)
+    eq(count(c, "AcceptQuest"), 1, "went on in the same visit")
+    c:fire("QUEST_ACCEPTED", 1411) -- the game confirms late
+    check(not PE.QuestAuto.tried[GUID .. ":1411:offer"], "a late confirmation left the mark")
+    eq(T.chatLines(c), {}, "a late line")
+    -- In the quest log within the second, with no event: no line, not remembered.
+    local q = offer(1413)
+    local c2, PE2 = acceptGiver({ giver = { offers = { q } } })
+    c2:openQuestDetail(q)
+    c2:advance(0.5)
+    fillLog(c2, 0)
+    local log = c2.world.questLog.quests
+    log[#log + 1] = { id = 1413, title = "Offer 1413", complete = false, objectives = {} }
+    c2:advance(1)
+    check(not PE2.QuestAuto.tried[GUID .. ":1413:offer"], "remembered though in the log")
+    eq(T.chatLines(c2), {})
+    c2:assertClean()
+end)
+
+test("accept: an accepted quest is handed in later at the same NPC", function()
+    local q = offer(1421, nil, { title = "Fetch Water" })
+    local c = giver({ on = { "questTurnIn", "questAccept" }, giver = { react = true, offers = { q } } })
+    c:talkToQuestGiver()
+    c:advance(3)
+    eq(count(c, "AcceptQuest"), 1)
+    -- Done a minute later: the same quest is now on the giver's list as finished.
+    c:closeQuestGiver()
+    c:advance(60)
+    local qg = c.world.questGiver
+    qg.quests[#qg.quests + 1] = quest(1421, nil, { title = "Fetch Water" })
+    c:talkToQuestGiver()
+    c:advance(3)
+    eq(count(c, "GetQuestReward"), 1)
+    eq(T.chatLines(c), { "Accepted: Fetch Water", "Handed in: Fetch Water" })
+    c:assertClean()
+end)
+
+test("accept: a secret title says Accepted a quest.", function()
+    local q = offer(1431)
+    local c = acceptGiver({ giver = { react = true, offers = { q } } })
+    q.title = c:secret("Secret quest")
+    c:openQuestDetail(q)
+    c:advance(1)
+    eq(T.chatLines(c), { "Accepted a quest." })
+    c:assertClean()
+end)
+
+test("accept: reasons: QA.AcceptReason names the case", function()
+    local cases = {
+        { {}, nil },
+        { { autoAccept = true }, "accepted by the game already" },
+        { { pvp = true }, "PvP: the game asks the player" },
+        { {}, "quest log full", function(c) fillLog(c, 40) end },
+        { {}, "no free bag slot", function(c) c.world.questGiver.freeSlots = 0 end },
+        { { autoAccept = "no" }, "unreadable: auto-accepted" },
+        { { pvp = 1 }, "unreadable: PvP flag" },
+    }
+    for _, case in ipairs(cases) do
+        local q = offer(1441, case[1])
+        local c, PE = acceptGiver({ on = {}, giver = { offers = { q } } })
+        if case[3] then case[3](c) end
+        c:openQuestDetail(q)
+        eq(PE.QuestAuto.AcceptReason(), case[2], T.show(case[1]) .. " " .. tostring(case[2]))
+    end
+end)
+
+test("accept: Off registers nothing; switched off with a step pending does nothing", function()
+    local q = offer(1451)
+    local c, PE = acceptGiver({ on = {}, giver = { offers = { q } } })
+    for _, e in ipairs({ "QUEST_DETAIL", "GOSSIP_SHOW", "QUEST_GREETING" }) do eq(holders(c, e), 0, e .. " held while Off") end
+    c:talkToQuestGiver()
+    c:advance(0.5)
+    c:openQuestDetail(q)
+    c:advance(0.5)
+    eq(offerActs(c), {})
+    PE:SetModuleEnabled("questAccept", true)
+    eq(holders(c, "QUEST_DETAIL"), 1)
+    PE:SetModuleEnabled("questAccept", false)
+    eq(holders(c, "QUEST_DETAIL"), 0)
+    local q2 = offer(1452)
+    local c2, PE2 = acceptGiver({ giver = { offers = { q2 } } })
+    c2:openQuestDetail(q2)
+    PE2:SetModuleEnabled("questAccept", false)
+    c2:advance(0.5)
+    eq(offerActs(c2), {})
+    c2:assertClean()
+end)
+
+test("row: Auto accept quests on the Quests tab after Auto turn-in, Off by default, experimental", function()
+    local c, PE = T.new({})
+    local mod = PE:GetModule("questAccept")
+    check(mod, "no questAccept module")
+    eq({ mod.label, mod.desc }, { "Auto accept quests", "Takes every quest the NPC offers, timed and escort quests included." })
+    eq(mod.tweak, true)
+    eq(mod.experimental, true)
+    check(not PE:IsModuleEnabled("questAccept"), "on by default")
+    local tweaks
+    for _, t in ipairs(PE.SETTINGS_TABS) do if t.id == "quests" then tweaks = t.tweaks end end
+    eq(tweaks, { "questMarks", "xpPreview", "questTurnIn", "questAccept" })
+    eq(mod:status(), nil)
+    PE:OpenSettings("quests")
+    c:advance(0.2)
+    c:assertClean()
+end)
+
+test("QuestAuto.lua calls AcceptQuest in one place, with nothing", function()
+    local f = assert(io.open(T.addonDir .. "/QuestAuto.lua", "rb"))
+    local src = f:read("*a")
+    f:close()
+    local n = 0
+    for call in src:gmatch("[^%w_]AcceptQuest%(([^)]*)%)") do
+        n = n + 1
+        eq(call, "", "AcceptQuest's argument")
+    end
+    eq(n, 1, "AcceptQuest calls in the file")
+    check(not src:find("AcknowledgeAutoAcceptQuest", 1, true), "QuestAuto.lua answers the game's auto-accepted page")
+end)
+
 return { known = KNOWN_FAILURES }

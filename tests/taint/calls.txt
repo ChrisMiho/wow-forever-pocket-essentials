@@ -22,6 +22,7 @@
 # dotted string (ChatFrameUtil.GetActiveWindow and ChatFrameUtil.ResolveChannelName in Chat.lua,
 # the probe's Find("ChatFrameUtil.OpenChat") and the like), and the Lua script handlers the game
 # runs when an engine method shows, hides or focuses one of its frames.
+AcceptQuest	addons/PocketEssentials/QuestAuto.lua	engine	the C global AcceptQuest (called by QuestFrame.lua:646 and GameDialogDefs.lua); the Blizzard Lua function of that name is AdventureMapQuestChoiceDialogMixin:AcceptQuest (Blizzard_AdventureMap/AM_QuestDialog.lua:257), a mixin method we never call
 Acquire	*	ours	QD:Acquire (QuestData.lua) and the list drawer's Drawer:Acquire (Settings.lua)
 Add	*	ours	local Add in probe/PocketProbe/Trials.lua (also P.Add, used by Errors.lua): adds a trial to the probe's own list
 Add	addons/PocketEssentials/Checks.lua	ours	Checks.Add (Checks.lua): adds a self-check to the addon's own list

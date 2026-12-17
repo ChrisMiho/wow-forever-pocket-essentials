@@ -92,7 +92,7 @@ local FEATURES = { "questIcons", "questArrow", "bags", "bagWindow", "sellJunk", 
     -- 0.28.0 (spec 2026-12-15-0.28.0-qol.md, Offline tests: the smoke walk with everything on).
     "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview",
     -- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md): the automations, with every event fired.
-    "questTurnIn" }
+    "questTurnIn", "questAccept" }
 -- Features the setup guide has no screen for (their switch is only in the settings window).
 local NOT_IN_GUIDE = { errors = "Catch all errors (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)" }
 -- 0.28.0: the round's switches are on the Combat and Game fixes tabs only (spec, Owner decisions).
@@ -100,6 +100,7 @@ for _, key in ipairs({ "questMarks", "spotTarget", "fadePlates", "quietErrors", 
     NOT_IN_GUIDE[key] = "0.28.0: a switch on a settings tab only (spec 2026-12-15-0.28.0-qol.md)"
 end
 NOT_IN_GUIDE.questTurnIn = "0.30.0: an automation, never offered by the setup guide (spec 2026-12-17, rule 8)"
+NOT_IN_GUIDE.questAccept = "0.30.0: an automation, never offered by the setup guide (spec 2026-12-17, rule 8)"
 local QUEST_FEATURES = { questIcons = true, questArrow = true }
 -- Blocked while the game's Gamepad UI is off (the client starts with it off).
 local GAMEPAD_FEATURES = { ctrlLayout = true }
@@ -436,7 +437,7 @@ local EVENT_ORDER = {
     "PARTY_INVITE_REQUEST", "PARTY_INVITE_CANCEL", "UPDATE_BATTLEFIELD_STATUS", "PLAYER_XP_UPDATE",
     -- 0.30.0: the quest giver's window (Auto turn-in).
     "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_TURNED_IN", "GOSSIP_CLOSED",
-    "QUEST_FINISHED",
+    "QUEST_FINISHED", "QUEST_DETAIL",
     "PLAYER_LOGOUT",
 }
 -- The units a unit event is sent for, one after the other.
@@ -496,10 +497,12 @@ local function fireWorldEvent(c, event)
         c.world.battlefields[1] = { status = "confirm", expires = 80 }
         c:fire(event, 1)
     elseif event == "PLAYER_XP_UPDATE" then c:fire(event, "player")
-    -- 0.30.0: a quest giver with one finished quest; the game answers the addon's calls (a whole
-    -- hand-in follows over the next second). The other window events come with no window open.
+    -- 0.30.0: a quest giver with one finished quest and one to offer; the game answers the addon's
+    -- calls (a whole hand-in, then the accept, follow over the next seconds). The other window
+    -- events come with no window open.
     elseif event == "GOSSIP_SHOW" then
-        c:questGiver({ react = true, freeSlots = 10, quests = { { id = 77001, title = "Smoke Quest", complete = true } } })
+        c:questGiver({ react = true, freeSlots = 10, quests = { { id = 77001, title = "Smoke Quest", complete = true } },
+            offers = { { id = 77002, title = "Smoke Offer" } } })
         c:talkToQuestGiver()
     elseif event == "QUEST_TURNED_IN" then c:fire(event, 99999, 0, 0)
     elseif event == "GOSSIP_CLOSED" then c:fire(event, false)

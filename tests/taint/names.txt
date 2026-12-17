@@ -1,3 +1,4 @@
+AcceptQuest	Blizzard_AdventureMap/AM_QuestDialog.lua:257
 Acquire	Blizzard_SharedXMLBase/Pools.lua:318
 Add	Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.lua:39
 AddAuraGroup	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:286
@@ -327,6 +328,10 @@ up	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:972
 update	Blizzard_Channels/Classic/ChannelRoster.lua:143
 ARRANGE	-
 ARRANGEMENT	-
+AcceptReason	-
+AcceptRefused	-
+AcceptRefusedText	-
+AcceptStep	-
 Account	-
 AcquirePanel	-
 ActionRow	-
@@ -540,6 +545,7 @@ ChatFrame	-
 ChatFrame1	-
 ChatWindows	-
 CheapestJunk	-
+CheckAccept	-
 CheckAllRanges	-
 CheckHandIn	-
 CheckQuestieDB	-
@@ -694,6 +700,7 @@ Def	-
 Default	-
 DefaultOnOnce	-
 Describe	-
+DetailStep	-
 DetailsFor	-
 DielFrame	-
 DisableModule	-
@@ -869,6 +876,7 @@ GetAlpha	-
 GetArrowPin	-
 GetAtlasInfo	-
 GetAuraApplicationDisplayCount	-
+GetAvailableQuests	-
 GetBattlefieldPortExpiration	-
 GetBattlefieldStatus	-
 GetBestMapForUnit	-
@@ -930,8 +938,10 @@ GiveMask	-
 Go	-
 Gold	-
 GoodNumber	-
+GossipOffer	-
 GossipPick	-
 Graphics	-
+GreetingOffer	-
 GreetingPick	-
 GridHeight	-
 Group	-
@@ -1116,6 +1126,7 @@ LayoutRow	-
 LayoutState	-
 LayoutSwitch	-
 LayoutTabs	-
+LeaveOpen	-
 Left	-
 LeftAnchor	-
 LeftButton	-
@@ -1124,6 +1135,7 @@ LeftClassAction	-
 LeftInputPrompt	-
 LeftJumpHint	-
 LeftShoulderBackground	-
+LeftTheRest	-
 Legend	-
 LiftStrip	-
 Light	-
@@ -1322,6 +1334,8 @@ ObjectiveTrackerFrame	-
 Off	-
 OffHand	-
 OffStatus	-
+OfferKey	-
+OfferStep	-
 Offline	-
 OfflinePlayer	-
 Offset	-
@@ -1400,6 +1414,7 @@ PANEL_SIZE_DEFAULT	-
 Pack	-
 PadAction	-
 PageColumn	-
+PageGiver	-
 PageStep	-
 PageUnit	-
 Paint	-
@@ -1566,6 +1581,8 @@ QuestBlobPinTemplate	-
 QuestCall	-
 QuestDetails	-
 QuestDots	-
+QuestFlagsPVP	-
+QuestGetAutoAccept	-
 QuestID	-
 QuestPass	-
 QuestTimerSpot	-
@@ -2185,6 +2202,7 @@ UnitXPMax	-
 Unknown	-
 Unlower	-
 UnregisterCoreEvent	-
+Untaken	-
 Untidy	-
 Up	-
 UpdateBadge	-
@@ -2866,6 +2884,7 @@ object_mono	-
 objectives	-
 off	-
 offHand	-
+offered	-
 offline	-
 offset	-
 offsets	-
@@ -3015,6 +3034,7 @@ qmTalk	-
 qmWhispers	-
 quality	-
 quest	-
+questAccept	-
 questArrow	-
 questAuto	-
 questData	-

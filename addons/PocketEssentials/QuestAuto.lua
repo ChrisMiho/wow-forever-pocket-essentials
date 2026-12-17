@@ -22,6 +22,16 @@
 -- acts goes through PE.Auto.Call: a refusal of any of them switches the whole feature off and is
 -- remembered until the addon's version changes (Auto.lua).
 --
+-- "Auto accept quests" (module questAccept, section 2): every quest the NPC offers is taken, one
+-- per list showing (the game shows the list again after each). Nothing is filtered. A quest's page
+-- is left open for the player, and auto accept ends for the visit, only where pressing Accept would
+-- act on a quest the game has handled already, answer the game's question for the player (a PvP
+-- quest), or cannot work: the quest log is full, no bag slot is free, a value is unreadable
+-- (QA.AcceptReason). Such a quest is skipped at that NPC for the session; the others are still taken.
+--   list      the same handler: after the turn-ins, the first offered quest not left open before.
+--   detail    QUEST_DETAIL: the accept call when every rule passes, read again right before it.
+-- The game's confirm popups (an escort quest started by a group member) are never answered.
+--
 -- Shared with auto accept: QA.OnList is the one handler for the list events, so the two can never
 -- both pick in the same frame; turn-ins go first.
 local _, PE = ...
@@ -44,14 +54,23 @@ local TAG = "questAuto"
 local BAGS_FULL = "Bags full: hand this one in yourself."
 local BAGS_UNREAD = "Could not check your bags: hand this one in yourself."
 
-QA.tried = {}   -- [npcGUID .. ":" .. questID] = true: tried or stopped at this NPC, for the session
+local ACCEPT = "questAccept"
+local KEY_OFFER, KEY_ACCEPT = "questAccept:select", "questAccept:accept"
+local LEFT_THE_REST = "\226\128\166and left the rest." -- starts with the one-character ellipsis
+local NO_NPC = "none" -- the visit and tried key when the page has no NPC (a quest from an item)
+
+QA.tried = {}   -- [npcGUID .. ":" .. questID] = true: tried or stopped at this NPC, for the session;
+                -- [npcGUID .. ":" .. questID .. ":offer"]: an offered quest left open there (auto accept)
 QA.visit = nil  -- { npc, actions, quests = { [questID] = true }, done = { [questID .. ":" .. step] = true },
-                --   stopped, closed, closedAt }
+                --   stopped, closed, closedAt, and for auto accept: acceptEnded, offered (the quest ID
+                --   last opened from the list) }
 
 local token = 0          -- goes up at every list or page event: a pending step acts only while it is the latest
 local listPicked = false -- a pick was made in this window opening (reset when the window closes)
 local pending = nil      -- the hand-in waiting for its confirmation
 local late = {}          -- [questID] = tried key: hand-ins not confirmed within a second, still waited for
+local acceptPending = nil -- the accept waiting for its confirmation
+local lateAccept = {}     -- [questID] = tried key: accepts not confirmed within a second, still waited for
 
 ---------------------------------------------------------------------------
 -- Readers: nil for anything missing, raising, secret or of the wrong type
@@ -120,6 +139,20 @@ end
 
 local function RefusedText()
     return Auto.RefusedText(KEY_SELECT) or Auto.RefusedText(KEY_COMPLETE) or Auto.RefusedText(KEY_REWARD)
+end
+
+local function AcceptRefused()
+    return Auto.Refused(KEY_OFFER) or Auto.Refused(KEY_ACCEPT)
+end
+
+local function AcceptRefusedText()
+    return Auto.RefusedText(KEY_OFFER) or Auto.RefusedText(KEY_ACCEPT)
+end
+
+-- Auto accept's session memory of a quest left open at this NPC. Kept apart from the turn-in's key
+-- (npc .. ":" .. questID), so a quest taken by hand can still be handed in here later.
+local function OfferKey(npc, questID)
+    return npc .. ":" .. questID .. ":offer"
 end
 
 ---------------------------------------------------------------------------
@@ -233,6 +266,51 @@ local function HandInWithNoChoice()
     local money = GetQuestMoneyToGet()
     if IsSecret(money) or type(money) ~= "number" or money ~= 0 then return false end
     GetQuestReward(0)
+    return true
+end
+
+-- Detail page (section 2): nil when Accept may be pressed for the player, else a reason and the
+-- details for the log. The two questions come from the game's own Accept button
+-- (QuestFrame.lua:570, :639-647); the full log is the game's own test (EventImplementation.lua:331-336).
+-- The game does not say whether a quest hands over a starting item, so no free bag slot at all is
+-- the stop for every quest.
+function QA.AcceptReason()
+    local d = {}
+    local auto = Read(QuestGetAutoAccept)
+    d[#d + 1] = "autoAccept=" .. Plain(auto)
+    if IsSecret(auto) or type(auto) ~= "boolean" then return "unreadable: auto-accepted", tconcat(d, " ") end
+    if auto then return "accepted by the game already", tconcat(d, " ") end
+    local pvp = Read(QuestFlagsPVP)
+    d[#d + 1] = "pvp=" .. Plain(pvp)
+    if IsSecret(pvp) or type(pvp) ~= "boolean" then return "unreadable: PvP flag", tconcat(d, " ") end
+    if pvp then return "PvP: the game asks the player", tconcat(d, " ") end
+    local _, quests = Read(C_QuestLog and C_QuestLog.GetNumQuestLogEntries)
+    quests = Num(quests)
+    local consts = Constants and Constants.QuestLogConsts
+    local max = Num(type(consts) == "table" and consts.MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT or nil)
+    d[#d + 1] = "questLog=" .. Plain(quests) .. "/" .. Plain(max)
+    if not quests or not max or quests < 0 or max <= 0 then return "unreadable: quest log count", tconcat(d, " ") end
+    if quests >= max then return "quest log full", tconcat(d, " ") end
+    local free = Num(Read(C_Container and C_Container.CalculateTotalNumberOfFreeBagSlots))
+    d[#d + 1] = "freeSlots=" .. Plain(free)
+    if not free then return "unreadable: free bag slots", tconcat(d, " ") end
+    if free <= 0 then return "no free bag slot", tconcat(d, " ") end
+    return nil, tconcat(d, " ")
+end
+
+-- The one place the accept is called. The game's two questions are read again here, inside the
+-- same protected call and right before it: a quest the game accepted already, or one it would ask
+-- the player to confirm, is left to the player.
+local function AcceptWithNothingToAsk()
+    if type(QuestGetAutoAccept) ~= "function" or type(QuestFlagsPVP) ~= "function"
+            or type(AcceptQuest) ~= "function" then
+        return false
+    end
+    local auto = QuestGetAutoAccept()
+    if IsSecret(auto) or auto ~= false then return false end
+    local pvp = QuestFlagsPVP()
+    if IsSecret(pvp) or pvp ~= false then return false end
+    AcceptQuest()
     return true
 end
 
@@ -370,6 +448,163 @@ local function OnPage(mod, event)
 end
 
 ---------------------------------------------------------------------------
+-- Auto accept: the detail page
+---------------------------------------------------------------------------
+
+-- The page stays open for the player. Auto accept ends for this visit, and the quest is skipped at
+-- this NPC for the session (the next talk takes the others). questID may be nil (unreadable).
+local function LeaveOpen(mod, v, questID, reason, details)
+    if questID then QA.tried[OfferKey(v.npc, questID)] = true end
+    v.acceptEnded = true
+    v.offered = nil
+    Why(mod, "left open " .. Plain(questID) .. " " .. tostring(details or "") .. " reason=" .. reason .. " (accept)")
+end
+
+-- Five quests this visit: one line, then nothing more until the next visit (acceptEnded keeps
+-- both steps from coming here again).
+local function LeftTheRest(mod, v)
+    v.acceptEnded = true
+    Why(mod, "skipped the offers: " .. MAX_ACTIONS .. " quests this visit, the rest are left to you")
+    Auto.Say(mod, LEFT_THE_REST)
+end
+
+-- Who gives the quest on the page: the NPC, NO_NPC when there is none (a quest from an item,
+-- opened from the quest tracker), or nil when it cannot be read (secret).
+local function PageGiver()
+    local ok = true
+    for _, unit in ipairs({ "npc", "questnpc" }) do
+        local guid = Read(UnitGUID, unit)
+        if IsSecret(guid) then
+            ok = false
+        elseif Str(guid) then
+            return guid
+        end
+    end
+    if ok then return NO_NPC end
+    return nil
+end
+
+local function CheckAccept(mod, p)
+    if acceptPending ~= p then return end -- confirmed already
+    acceptPending = nil
+    local inLog = Read(C_QuestLog and C_QuestLog.IsOnQuest, p.id)
+    if not IsSecret(inLog) and inLog == true then
+        Why(mod, "accept of " .. p.id .. " not confirmed after 1 s, but it is in the quest log; nothing said")
+        return
+    end
+    -- A confirmation that still comes later clears the mark (OnAccepted).
+    QA.tried[p.key] = true
+    lateAccept[p.id] = p.key
+    p.visit.acceptEnded = true
+    Why(mod, "accept of " .. p.id .. " not confirmed after 1 s (in the log: " .. Plain(inLog)
+        .. "); auto accept ended for this visit")
+end
+
+local function AcceptStep(mod, v, questID)
+    local reason, details = QA.AcceptReason()
+    if reason then
+        LeaveOpen(mod, v, questID, reason, details)
+        return
+    end
+    local title = Str(Read(GetTitleText))
+    v.done[questID .. ":accept"] = true
+    v.offered = nil
+    CountAction(v, questID)
+    -- Not in the tried list: an accepted quest must still be handed in here later.
+    local p = { id = questID, title = title, key = OfferKey(v.npc, questID), visit = v }
+    acceptPending = p
+    local went, accepted = Auto.Call(mod, KEY_ACCEPT, AcceptWithNothingToAsk)
+    if not went or accepted ~= true then
+        acceptPending = nil
+        if went then
+            LeaveOpen(mod, v, questID, "changed at the last read, or a function is missing")
+        else
+            AfterFailedCall(mod, KEY_ACCEPT, questID)
+            if not Auto.Refused(KEY_ACCEPT) then LeaveOpen(mod, v, questID, "the call failed") end
+        end
+        return
+    end
+    Why(mod, "accept asked for " .. questID .. " " .. tostring(details))
+    mod:After(CHECK_DELAY, function() CheckAccept(mod, p) end)
+end
+
+-- One frame after QUEST_DETAIL. Everything is read again here.
+local function DetailStep(mod, t, questID)
+    if t ~= token then
+        Why(mod, "skipped detail page: another window event came first")
+        return
+    end
+    if not PE:IsModuleEnabled(ACCEPT) or AcceptRefused() then return end
+    if not Auto.CanAct() then
+        Why(mod, "not acting: in a fight")
+        return
+    end
+    if not Shown(QuestFrame) then
+        Why(mod, "skipped detail page: the quest window is gone")
+        return
+    end
+    local npc = PageGiver()
+    if not npc then
+        Why(mod, "skipped detail page: who gives it cannot be read")
+        return
+    end
+    local v = Visit(npc)
+    if v.stopped or v.acceptEnded then
+        Why(mod, "skipped detail page: auto accept ended for this visit")
+        return
+    end
+    local now = QuestID()
+    if not now and not questID then
+        LeaveOpen(mod, v, v.offered, "unreadable: quest ID")
+        return
+    end
+    if now ~= questID then
+        Why(mod, "skipped detail page: quest " .. Plain(questID) .. " at the event, " .. Plain(now) .. " now")
+        return
+    end
+    if QA.tried[OfferKey(npc, now)] then
+        Why(mod, "skipped " .. now .. ": left open at this NPC before")
+        return
+    end
+    if v.done[now .. ":accept"] then return end -- the same page again: once
+    if not HasRoom(v, now) then
+        LeftTheRest(mod, v)
+        return
+    end
+    AcceptStep(mod, v, now)
+end
+
+local function OnDetail(mod, _, startItem)
+    token = token + 1
+    local t = token
+    if startItem ~= nil and (IsSecret(startItem) or startItem ~= 0) then
+        -- A quest started from an item: the game hands it to the quest tracker's offer and shuts
+        -- its window itself (QuestFrame.lua:47-52). Opened from there, it comes again without one.
+        Why(mod, "detail page from an item: left to the game's tracker offer")
+        return
+    end
+    local questID = QuestID()
+    mod:After(0, function() DetailStep(mod, t, questID) end)
+end
+
+local function OnAccepted(mod, _, questID)
+    if questID == nil or IsSecret(questID) then return end
+    local lateKey = lateAccept[questID]
+    if lateKey then
+        -- Confirmed after the one-second check: no line (the moment has passed), only the mark goes.
+        lateAccept[questID] = nil
+        QA.tried[lateKey] = nil
+        Why(mod, "accepted " .. questID .. " (confirmed late)")
+        return
+    end
+    local p = acceptPending
+    if not p or questID ~= p.id then return end
+    acceptPending = nil
+    Why(mod, "accepted " .. p.id)
+    Auto.Say(mod, p.title and ("Accepted: " .. p.title) or "Accepted a quest.")
+end
+
+---------------------------------------------------------------------------
 -- The list (shared with auto accept)
 ---------------------------------------------------------------------------
 
@@ -406,6 +641,75 @@ local function GreetingPick(v)
         end
     end
     return nil
+end
+
+-- An offered quest auto accept may still open: not left open at this NPC, not opened this visit.
+local function Untaken(v, id)
+    return not QA.tried[OfferKey(v.npc, id)] and not v.done[id .. ":offer"] and not v.done[id .. ":accept"]
+end
+
+-- The first such quest of the gossip list: its quest ID (the argument C_GossipInfo.SelectAvailableQuest
+-- takes, GossipFrameShared.lua:45-52). A third answer true: there is one, but the visit has no room.
+local function GossipOffer(v)
+    local list = Read(C_GossipInfo and C_GossipInfo.GetAvailableQuests)
+    if IsSecret(list) or type(list) ~= "table" then return nil end
+    for i = 1, MAX_LIST do
+        local q = list[i]
+        if q == nil then break end
+        if type(q) == "table" and not IsSecret(q) then
+            local id = Num(q.questID)
+            if id and id > 0 and Untaken(v, id) then
+                if not HasRoom(v, id) then return nil, nil, true end
+                return id, id
+            end
+        end
+    end
+    return nil
+end
+
+-- The same for the greeting list (QuestFrame.lua:337, :393): its quest ID and its place in the list.
+local function GreetingOffer(v)
+    local n = Num(Read(GetNumAvailableQuests))
+    if not n or n < 0 or n > MAX_LIST then return nil end
+    for i = 1, n do
+        local id = Num(select(5, Read(GetAvailableQuestInfo, i)))
+        if id and id > 0 and Untaken(v, id) then
+            if not HasRoom(v, id) then return nil, nil, true end
+            return id, i
+        end
+    end
+    return nil
+end
+
+-- Auto accept's pick, after the turn-ins found nothing to open.
+local function OfferStep(gossip, v)
+    local acceptMod = PE:GetModule(ACCEPT)
+    local id, arg, full
+    if gossip then id, arg, full = GossipOffer(v) else id, arg, full = GreetingOffer(v) end
+    if full then
+        LeftTheRest(acceptMod, v)
+        return
+    end
+    if not id then return end
+    local fn
+    if gossip then
+        fn = C_GossipInfo and C_GossipInfo.SelectAvailableQuest
+    else
+        fn = SelectAvailableQuest
+    end
+    if type(fn) ~= "function" then
+        Why(acceptMod, "stop " .. id .. " reason=the game has no function to open it from this list")
+        return
+    end
+    listPicked = true
+    v.done[id .. ":offer"] = true
+    v.offered = id
+    CountAction(v, id)
+    if Auto.Call(acceptMod, KEY_OFFER, fn, arg) then
+        Why(acceptMod, "opened offer " .. id .. " from the list")
+    else
+        AfterFailedCall(acceptMod, KEY_OFFER, id)
+    end
 end
 
 -- One frame after the list showed: one pick for this window opening.
@@ -460,7 +764,10 @@ local function ListStep(mod, t, event)
             return
         end
     end
-    -- Auto accept's pick of an offered quest goes here, after the turn-ins.
+    -- Then auto accept.
+    if PE:IsModuleEnabled(ACCEPT) and not AcceptRefused() and not v.acceptEnded then
+        OfferStep(gossip, v)
+    end
 end
 
 -- The one handler for GOSSIP_SHOW and QUEST_GREETING, for every quest automation that is on.
@@ -536,5 +843,31 @@ PE:RegisterModule({
     OnDisable = function()
         token = token + 1
         listPicked, pending, QA.visit = false, nil, nil
+    end,
+})
+
+PE:RegisterModule({
+    key = ACCEPT,
+    label = "Auto accept quests",
+    desc = "Takes every quest the NPC offers, timed and escort quests included.",
+    order = 101,
+    tweak = true,
+    experimental = true,
+
+    -- Shown on the row once the game has refused one of its calls (until the next addon version).
+    status = function() return AcceptRefusedText() end,
+
+    OnEnable = function(mod)
+        -- Switched on with a quest window open: nothing until the next one.
+        token = token + 1
+        listPicked, acceptPending = false, nil
+        QA.RegisterList(mod)
+        mod:RegisterEvent("QUEST_DETAIL", OnDetail)
+        mod:RegisterEvent("QUEST_ACCEPTED", OnAccepted)
+    end,
+
+    OnDisable = function()
+        token = token + 1
+        listPicked, acceptPending = false, nil
     end,
 })

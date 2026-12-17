@@ -206,12 +206,15 @@ function Client.new(opts)
         global = [[UnitGUID GetQuestID GetTitleText CompleteQuest GetQuestReward GetNumQuestChoices
             GetQuestMoneyToGet IsQuestCompletable GetNumQuestCurrencies GetNumQuestItems GetQuestItemLink
             GetNumQuestRewards GetNumActiveQuests GetActiveTitle GetActiveQuestID SelectActiveQuest
-            QuestFrame GossipFrame C_GossipInfo]],
+            QuestFrame GossipFrame C_GossipInfo
+            AcceptQuest QuestGetAutoAccept QuestFlagsPVP GetNumAvailableQuests GetAvailableQuestInfo
+            SelectAvailableQuest]],
         namespace = [[C_GossipInfo.GetActiveQuests C_GossipInfo.SelectActiveQuest
-            C_Container.CalculateTotalNumberOfFreeBagSlots C_Item.GetItemInfoInstant]],
+            C_Container.CalculateTotalNumberOfFreeBagSlots C_Item.GetItemInfoInstant
+            C_GossipInfo.GetAvailableQuests C_GossipInfo.SelectAvailableQuest C_QuestLog.GetNumQuestLogEntries]],
         event = [[GOSSIP_SHOW GOSSIP_CLOSED QUEST_GREETING QUEST_PROGRESS QUEST_COMPLETE QUEST_FINISHED
-            QUEST_TURNED_IN]],
-        enum = [[Enum.ItemClass.Questitem]],
+            QUEST_TURNED_IN QUEST_DETAIL QUEST_ACCEPTED QUEST_ACCEPT_CONFIRM]],
+        enum = [[Enum.ItemClass.Questitem Constants.QuestLogConsts.MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT]],
     }) do
         for name in names:gmatch("%S+") do snap[kind][name] = true end
     end
@@ -2456,7 +2459,9 @@ function Client.new(opts)
     local CONSTANTS = { EditModeConsts = { EditModeMaxLayoutsPerType = 5 }, -- EditModeManagerConstantsDocumentation.lua:1044
         -- 0.20.0: "a space" (Blizzard_ChatFrameBase/Shared/SlashCommands.lua:1163-1164); a double
         -- space here, so a test can tell the game's value from the addon's own fallback.
-        CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = "  " } }
+        CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = "  " },
+        -- 0.30.0 (Auto accept): QuestConstantsDocumentation.lua:160, MAX_QUESTS in Constants.lua:464.
+        QuestLogConsts = { MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT = 40 } }
     rawset(env, "Constants", Gated("Constants", CONSTANTS))
     local Enum = {
         ItemQuality = { Poor = 0, Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Artifact = 6, Heirloom = 7 },
@@ -3391,6 +3396,11 @@ function Client.new(opts)
     --              QUEST_FINISHED, then the list again while quests are left)
     --   refuse     { [function name] = true }: that call fires ADDON_ACTION_FORBIDDEN inside it (the
     --              game refusing an addon) and does nothing
+    --   offers     (Auto accept) the quests it offers: { { id, title, trivial, repeatable, frequency,
+    --              page = { autoAccept, pvp } } }; the "detail" window shows one (QUEST_DETAIL, its
+    --              payload the quest's startItem). With react, a select of an offer opens its detail
+    --              page and AcceptQuest takes it (into the quest log, QUEST_ACCEPTED, QUEST_FINISHED,
+    --              then the list again while quests or offers are left)
     -- }
     -- The windows' shown state is set directly (no Show or Hide call is logged for the stand-in);
     -- a Set..., Show or Hide the addon calls on QuestFrame or GossipFrame is logged in c.calls.
@@ -3406,7 +3416,7 @@ function Client.new(opts)
     -- The quest on the progress or reward page, and its page table.
     local function OnPage()
         local qg = QG()
-        local q = qg and (qg.window == "progress" or qg.window == "reward") and qg.current or nil
+        local q = qg and (qg.window == "progress" or qg.window == "reward" or qg.window == "detail") and qg.current or nil
         return q, (q and q.page) or {}
     end
     local function ListQuests(window)
@@ -3429,10 +3439,11 @@ function Client.new(opts)
     local function ShowWindow(window, quest)
         local qg = QG()
         qg.window, qg.current = window, quest
-        W[questFrame].shown = window == "greeting" or window == "progress" or window == "reward"
+        W[questFrame].shown = window == "greeting" or window == "progress" or window == "reward" or window == "detail"
         W[gossipFrame].shown = window == "gossip"
         if window == "gossip" then c:fire("GOSSIP_SHOW", qg.textureKit)
         elseif window == "greeting" then c:fire("QUEST_GREETING")
+        elseif window == "detail" then c:fire("QUEST_DETAIL", quest.startItem)
         elseif window == "progress" then c:fire("QUEST_PROGRESS")
         elseif window == "reward" then c:fire("QUEST_COMPLETE") end
     end
@@ -3455,7 +3466,26 @@ function Client.new(opts)
         for i = #log, 1, -1 do if log[i].id == q.id then table.remove(log, i) end end
         c:fire("QUEST_TURNED_IN", q.id, 0, 0)
         CloseWindows(false)
-        if #qg.quests > 0 then ShowWindow(qg.kind) end
+        if #qg.quests > 0 or #(qg.offers or {}) > 0 then ShowWindow(qg.kind) end
+    end
+    -- The offered quests of a list window, and one by its quest ID.
+    local function Offers(window)
+        local qg = QG()
+        if not qg or qg.window ~= window then return {} end
+        return qg.offers or {}
+    end
+    local function OfferByID(id)
+        for _, q in ipairs(QG().offers or {}) do if q.id == id then return q end end
+    end
+    -- AcceptQuest went through: the quest leaves the offers for the quest log.
+    local function Accept(q)
+        local qg = QG()
+        for i = #qg.offers, 1, -1 do if qg.offers[i] == q then table.remove(qg.offers, i) end end
+        local log = world.questLog.quests
+        log[#log + 1] = { id = q.id, title = q.title, complete = false, objectives = {} }
+        c:fire("QUEST_ACCEPTED", q.id)
+        CloseWindows(false)
+        if #qg.quests > 0 or #qg.offers > 0 then ShowWindow(qg.kind) end
     end
 
     Global("UnitGUID", function(unit)
@@ -3487,6 +3517,34 @@ function Client.new(opts)
     end)
     Global("GetNumQuestChoices", function() local _, p = OnPage() return p.choices or 0 end)
     Global("GetNumQuestRewards", function() local _, p = OnPage() return p.rewards or 0 end)
+    -- The detail page (QuestFrame.lua:570, :640): false when no offer's page is open.
+    Global("QuestGetAutoAccept", function()
+        local q, p = OnPage()
+        if not q or QG().window ~= "detail" or p.autoAccept == nil then return false end
+        return p.autoAccept
+    end)
+    Global("QuestFlagsPVP", function()
+        local q, p = OnPage()
+        if not q or QG().window ~= "detail" or p.pvp == nil then return false end
+        return p.pvp
+    end)
+    Global("AcceptQuest", function()
+        if Refused("AcceptQuest") then return end
+        local q = OnPage()
+        if q and QG().window == "detail" then Later(function() Accept(q) end) end
+    end, true)
+    -- The greeting list's offers (QuestFrame.lua:337, :393-396, :476).
+    Global("GetNumAvailableQuests", function() return #Offers("greeting") end)
+    Global("GetAvailableQuestInfo", function(i)
+        local q = Offers("greeting")[i]
+        if not q then return nil end
+        return q.trivial or false, q.frequency or 0, q.repeatable or false, false, q.id, false, false, 0
+    end)
+    Global("SelectAvailableQuest", function(i)
+        if Refused("SelectAvailableQuest") then return end
+        local q = Offers("greeting")[i]
+        if q then Later(function() ShowWindow("detail", q) end) end
+    end, true)
     -- The greeting list (QuestFrame.lua:333-370).
     Global("GetNumActiveQuests", function() return #ListQuests("greeting") end)
     Global("GetActiveTitle", function(i)
@@ -3524,6 +3582,26 @@ function Client.new(opts)
             end
             return out
         end,
+        GetAvailableQuests = function()
+            local out = {}
+            for i, q in ipairs(Offers("gossip")) do
+                out[i] = { title = q.title, questLevel = 10, isTrivial = q.trivial or false, frequency = q.frequency or 0,
+                    repeatable = q.repeatable or false, isComplete = false, isLegendary = false, isIgnored = false,
+                    questID = q.id, isImportant = false, isMeta = false, questInfoID = 0 }
+            end
+            return out
+        end,
+        -- The game's gossip button passes the quest ID (GossipFrameShared.lua:45-52).
+        SelectAvailableQuest = function(questID)
+            if Refused("C_GossipInfo.SelectAvailableQuest") then return end
+            local q = QG() and QG().window == "gossip" and OfferByID(questID)
+            if q then
+                Later(function()
+                    CloseWindows(true)
+                    ShowWindow("detail", q)
+                end)
+            end
+        end,
         SelectActiveQuest = function(questID)
             if Refused("C_GossipInfo.SelectActiveQuest") then return end
             local q = QG() and QG().window == "gossip" and ByID(questID)
@@ -3534,7 +3612,7 @@ function Client.new(opts)
                 end)
             end
         end,
-    }, { SelectActiveQuest = true })
+    }, { SelectActiveQuest = true, SelectAvailableQuest = true })
 
     -----------------------------------------------------------------------
     -- Global functions (each must be in the snapshot)
@@ -5065,6 +5143,8 @@ function Client:questGiver(def)
     def.kind = def.kind or "gossip"
     if def.guid == nil and not def.noGuid then def.guid = "Creature-0-1-2-3-100-0000000001" end
     def.quests = def.quests or {}
+    def.offers = def.offers or {}
+    for _, q in ipairs(def.offers) do q.page = q.page or {} end
     for _, q in ipairs(def.quests) do
         q.page = q.page or {}
         if not def.notInLog then
@@ -5086,6 +5166,12 @@ end
 -- quest is one of world.questGiver.quests.
 function Client:openQuestPage(page, quest)
     self._questWindow.show(page, quest)
+end
+
+-- Opens an offered quest's detail page as the game does (QUEST_DETAIL, its payload the quest's
+-- startItem); quest is one of world.questGiver.offers.
+function Client:openQuestDetail(quest)
+    self._questWindow.show("detail", quest)
 end
 
 -- Changes the quest on the open page without any event (a stale timer's test).
