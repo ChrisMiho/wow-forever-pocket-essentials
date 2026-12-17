@@ -2496,7 +2496,7 @@ function Keep.Read(frame)
     for i = max(1, n - Keep.LINES + 1), n do
         local text, r, g, b = frame:GetMessageInfo(i)
         if type(text) == "string" and not IsSecret(text) and not text:find("|K", 1, true)
-            and Keep.Plain(r) and Keep.Plain(g) and Keep.Plain(b) then
+            and text ~= Keep.MARKER and Keep.Plain(r) and Keep.Plain(g) and Keep.Plain(b) then
             out[#out + 1] = { text, r, g, b }
         end
     end
@@ -2508,6 +2508,11 @@ function Keep.Save()
     if not Keep.On() then return end
     local charDB = PE.charDB
     if type(charDB) ~= "table" then return end
+    -- This session's restore has not run yet: the copy still holds the lines of the last one.
+    if Keep.waiting then
+        Keep.Say("kept the saved copy: this session's restore has not run")
+        return
+    end
     local out, windows, skipped = {}, 0, 0
     for _, w in ipairs(Keep.Windows()) do
         local ok, lines = pcall(Keep.Read, w.frame)
@@ -2562,6 +2567,11 @@ end
 -- One batch of up to Keep.BATCH lines, then the next tick.
 function Keep.Tick(run)
     if Keep.run ~= run or not Keep.On() then return end
+    -- A fight began after the restore did: hold this run until it ends.
+    if PE:InCombat() then
+        PE:RunOutOfCombat(Keep.KEY, function() Keep.Tick(run) end)
+        return
+    end
     local spend = Keep.BATCH
     local jobs = run.jobs
     while spend > 0 and run.at <= #jobs do
@@ -2593,6 +2603,7 @@ end
 
 -- Out of a fight: the copy is read into a plan, cleared, and the first batch is timed.
 function Keep.Begin()
+    Keep.waiting = false
     if not Keep.On() then
         Keep.Forget()
         return
@@ -2605,6 +2616,16 @@ function Keep.Begin()
     for _, w in ipairs(Keep.Windows()) do
         local e = copy[w.id]
         seen[w.id] = true
+        if type(e) == "table" and type(e.tab) == "string" and e.tab == w.tab and type(e.lines) == "table" then
+            local good = {}
+            for _, line in ipairs(e.lines) do
+                if type(line) == "table" and type(line[1]) == "string" and Keep.Plain(line[2])
+                    and Keep.Plain(line[3]) and Keep.Plain(line[4]) then
+                    good[#good + 1] = line
+                end
+            end
+            e = { tab = e.tab, lines = good }
+        end
         if type(e) == "table" and e.tab == w.tab and type(e.lines) == "table" and #e.lines > 0 then
             if type(w.frame.BackFillMessage) ~= "function" then
                 Keep.Say("this game has no BackFillMessage, nothing restored")
@@ -2640,6 +2661,7 @@ function Keep.Sync()
     else
         Keep.Watch(false)
         Keep.run = nil
+        Keep.waiting = false
         Keep.Forget()
     end
 end
@@ -2648,6 +2670,7 @@ end
 function Keep.Login()
     Keep.Sync()
     if Keep.On() and type(PE.charDB) == "table" and type(PE.charDB.chatKeep) == "table" then
+        Keep.waiting = true
         look:After(Keep.START, function()
             PE:RunOutOfCombat(Keep.KEY, Keep.Begin)
         end)

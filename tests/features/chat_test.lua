@@ -3587,4 +3587,92 @@ test("chat 0.30.0: switching the row On saves at the next logout, Off clears it"
     eq(row.get(look), 0)
 end)
 
+test("chat 0.30.0 fix: a fight that starts after the restore began holds it until the fight ends", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy() })
+    for _ = 1, 40 do
+        c:advance(0.1)
+        if models[1].backfills > 0 then break end
+    end
+    local calls = models[1].backfills
+    check(calls > 0 and #models[1].lines < 61, "no batch landed first")
+    c:enterCombat()
+    c:advance(5)
+    eq(models[1].backfills, calls, "wrote in a fight")
+    c:leaveCombat()
+    c:advance(5)
+    eq(#models[1].lines, 61, "did not finish after the fight")
+end)
+
+test("chat 0.30.0 fix: switching Off during the fight wait stops the restore", function()
+    local c, PE, models = keepClient({ on = true, keep = savedCopy() })
+    for _ = 1, 40 do
+        c:advance(0.1)
+        if models[1].backfills > 0 then break end
+    end
+    c:enterCombat()
+    c:advance(1)
+    local calls = models[1].backfills
+    keepRow(PE).set(PE.modules.chatLook, 0)
+    c:leaveCombat()
+    c:advance(5)
+    eq(models[1].backfills, calls)
+end)
+
+test("chat 0.30.0 fix: two reloads in a row leave exactly one marker", function()
+    local c, PE, models = keepClient({ on = true, setup = function(_, mm) fill(mm[1], "a", 10) end })
+    c:fire("PLAYER_LOGOUT")
+    local c2, _, m2 = keepClient({ on = true, keep = charSaved(c).chatKeep, setup = function(_, mm) end })
+    c2:advance(5)
+    eq(#m2[1].lines, 11)
+    c2:fire("PLAYER_LOGOUT")
+    local c3, _, m3 = keepClient({ on = true, keep = charSaved(c2).chatKeep })
+    c3:advance(5)
+    local n = 0
+    for _, t in ipairs(texts(m3[1])) do if t == "-- earlier --" then n = n + 1 end end
+    eq(n, 1)
+    eq(#m3[1].lines, 11)
+end)
+
+test("chat 0.30.0 fix: a logout before this session's restore ran keeps the saved copy", function()
+    local c = keepClient({ on = true, keep = savedCopy() })
+    c:fire("PLAYER_LOGOUT") -- 0.1 s after login: the 1 s wait is not over
+    local kept = charSaved(c).chatKeep
+    check(kept and #kept[1].lines == 60, "the copy was lost")
+    local c2, _, m2 = keepClient({ on = true, keep = kept })
+    c2:advance(5)
+    eq(#m2[1].lines, 61)
+end)
+
+test("chat 0.30.0 fix: a logout while a fight holds the restore keeps the saved copy", function()
+    local c = keepClient({ on = true, keep = savedCopy(), setup = function(cl) cl:enterCombat() end })
+    c:advance(5)
+    c:fire("PLAYER_LOGOUT")
+    check(charSaved(c).chatKeep and #charSaved(c).chatKeep[1].lines == 60, "the copy was lost")
+end)
+
+test("chat 0.30.0 fix: a corrupt or old-shaped saved copy raises nothing and restores only the good", function()
+    for _, bad in ipairs({ "junk", 5, true }) do
+        local c, _, models = keepClient({ on = true, keep = bad })
+        c:advance(5)
+        eq(models[1].backfills, 0)
+        c:assertClean("copy " .. tostring(bad))
+    end
+    local c, _, models = keepClient({ on = true, keep = {
+        [1] = { tab = "Chat 1", lines = "x" },
+        [3] = { tab = nil, lines = numbered("z", 3) },
+        ["junk"] = { tab = "Chat 1", lines = numbered("z", 3) },
+        [4] = "text",
+    } })
+    c:advance(5)
+    eq(models[1].backfills, 0, "a window with lines = x got lines or a marker")
+    eq(models[3].backfills, 0)
+    c:assertClean("bad entries")
+    local c2, _, m2 = keepClient({ on = true, keep = { [1] = { tab = "Chat 1", lines = {
+        { 42, 1, 1, 1 }, { {}, 1, 1, 1 }, { "colour", "red", 1, 1 }, { "colour2", 1, "g", 1 }, "plain", { "good", 1, 1, 1 },
+    } } } })
+    c2:advance(5)
+    eq(texts(m2[1]), { "good", "-- earlier --" })
+    c2:assertClean("bad lines")
+end)
+
 return { known = KNOWN_FAILURES }
