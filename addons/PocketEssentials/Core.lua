@@ -1768,7 +1768,8 @@ local function RecordBlock(kind, func)
     end
     PE:LogError("blocked", "The game " .. kind .. " " .. func .. (from and (" (from " .. from .. ")") or "")
         .. inCombat .. ". Features on: " .. FeaturesOn() .. ".", stack)
-    if not blockedAnnounced then
+    -- Auto.Call (Auto.lua) says its own one line for a block it caused, so this one is skipped.
+    if not blockedAnnounced and not PE.autoCalling then
         blockedAnnounced = true
         -- In chat no function or file name: the saved error above keeps them. Once a
         -- session: every later block is still saved on the Errors page.

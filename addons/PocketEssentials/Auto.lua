@@ -21,6 +21,8 @@ local _, PE = ...
 local Auto = {}
 PE.Auto = Auto
 
+local NEUTRAL_LABEL = "Pocket Essentials"
+local sessionRefused = {} -- refusals kept for this session when the addon's version cannot be read
 local REFUSED_TEXT = "The game does not allow this here."
 
 function Auto.CanAct()
@@ -29,7 +31,9 @@ end
 
 function Auto.Refused(key)
     local db = PE.db
-    if type(key) ~= "string" or not db or type(db.autoRefused) ~= "table" then return false end
+    if type(key) ~= "string" then return false end
+    if sessionRefused[key] then return true end
+    if not db or type(db.autoRefused) ~= "table" then return false end
     local seen = db.autoRefused[key]
     local version = PE.AddonVersion()
     return type(seen) == "string" and version ~= nil and seen == version
@@ -38,7 +42,9 @@ end
 function Auto.MarkRefused(key)
     local db = PE.db
     local version = PE.AddonVersion()
-    if type(key) ~= "string" or not db or not version then return end
+    if type(key) ~= "string" then return end
+    sessionRefused[key] = true
+    if not db or not version then return end
     if type(db.autoRefused) ~= "table" then db.autoRefused = {} end
     db.autoRefused[key] = version
 end
@@ -49,7 +55,7 @@ function Auto.RefusedText(key)
 end
 
 function Auto.Say(mod, text)
-    mod:Print(text)
+    if mod and type(mod.Print) == "function" then mod:Print(text) else PE:Print(text) end
 end
 
 function Auto.Why(mod, tag, text)
@@ -60,10 +66,14 @@ end
 function Auto.Call(mod, key, fn, ...)
     if type(fn) ~= "function" or Auto.Refused(key) or not Auto.CanAct() then return false end
     local before = PE.blockedSerial
+    local wasCalling = PE.autoCalling
+    PE.autoCalling = true -- Core.lua leaves its own chat line out of a block we caused
     local ok, result = pcall(fn, ...)
+    PE.autoCalling = wasCalling
     if PE.blockedSerial ~= before then
         Auto.MarkRefused(key)
-        Auto.Say(mod, (mod.label or mod.key or "Pocket Essentials") .. ": the game does not allow this here.")
+        local label = mod and (mod.label or mod.key) or NEUTRAL_LABEL
+        Auto.Say(mod, label .. ": the game does not allow this here.")
         return false
     end
     if not ok then
