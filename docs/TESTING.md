@@ -366,20 +366,27 @@ this order, in town, out of a fight, with Pocket Essentials switched off:
 2. **Game calls: "May an addon call this?"**, nine buttons. Each first checks
    that there is nothing for the function to act on, and refuses to run if
    there is (the cell says `not run:` and why). Then it calls the function
-   once. The cell reads `allowed`, `blocked` or `forbidden` (the game
+   once. The cell reads `allowed` (no refusal seen; a silent refusal would
+   look the same), `blocked` or `forbidden` (the game
    refused: its box may appear, tap Ignore), `error: ...` or `missing` (the
    function is not on this client).
    - **May an addon call DeclineGroup?** and **AcceptGroup?** need no group
-     invite box on screen; AcceptGroup also needs you out of a group.
-   - **May an addon call CancelDuel?** needs no duel box and no duel pending.
-   - **May an addon call AcceptResurrect?** needs you alive and no resurrect
-     box.
-   - **May an addon call ConfirmSummon?** needs no summon waiting or shown.
+     invite box on screen and no invite that arrived in the last 70 seconds
+     (the probe notes it while it is loaded; a cancel or joining clears it);
+     AcceptGroup also needs you out of a group.
+   - **May an addon call CancelDuel?** needs no duel box of any kind on screen
+     (a plain duel, or one of the three duel-to-the-death boxes) and no duel
+     requested since the last one finished (noted while the probe is loaded).
+   - **May an addon call AcceptResurrect?** needs you alive, no resurrect box
+     and nobody offering a resurrection (`ResurrectGetOfferer()` empty).
+   - **May an addon call ConfirmSummon?** needs no summon waiting, no summon
+     box and no summon that arrived and was not cancelled.
    - **May an addon call CompleteQuest?**, **GetQuestReward?** (asked with 0)
      and **AcceptQuest?** need neither a quest window nor a gossip window open.
    - **May an addon call RepairAllItems?** needs no vendor window open (it is
-     asked to pay from your own money). With no vendor there is nothing to
-     repair, which is the point: only the game's answer is wanted.
+     asked to pay from your own money) and `CanMerchantRepair()` not saying
+     yes. With no vendor there is nothing to repair, which is the point: only
+     the game's answer is wanted.
 3. **Game calls, read only:** **Does ChatFrame1 have BackFillMessage?**
    (looked for, never called), **Read the quest auto-accept and PvP answers**
    (with no quest window open; `nil`, `true` or `false`), and **Look at the

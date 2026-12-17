@@ -31,13 +31,79 @@ local ADDON_NAME, P = ...
 --   C_FriendList.GetFriendInfoByIndex, GetNumFriends   Doc/FriendListDocumentation.lua:108, :141
 -- Not in the generated docs (Blizzard's Lua calls them): AcceptGroup,
 -- DeclineGroup, CancelDuel, CompleteQuest, GetQuestReward, AcceptQuest,
--- QuestGetAutoAccept, QuestFlagsPVP, RepairAllItems, GetGuildRosterInfo.
+-- QuestGetAutoAccept, QuestFlagsPVP, RepairAllItems, CanMerchantRepair, GetGuildRosterInfo.
+-- The game's other callers of AcceptGroup and DeclineGroup (QuestSession.lua,
+-- LFGInvitePopup.lua) are Mainline-only paths, not this client's.
+--
+-- What each guard proves: a game box is shown (StaticPopup_Visible), a window
+-- is shown, or a plain read says so. A box can be hidden while its request is
+-- still waiting, so three kinds of request also have a passive record (below):
+-- listeners that only note "an invite / a duel / a summon is pending" and
+-- never call or make anything. The guards here never use GetDuelerInfo (it is
+-- nowhere in this client's source).
 
 local type, tostring, pcall, ipairs = type, tostring, pcall, ipairs
 local tconcat = table.concat
 local Find, IsSecret, Str, Add = P.Find, P.IsSecret, P.Str, P.Add
 
 local CALLS = "Game calls"
+
+---------------------------------------------------------------------------
+-- Passive record of requests that may be waiting with no box on screen. The
+-- listeners only set or clear a mark: no game call, no frame, and secret or
+-- missing arguments change nothing. Made once, at load.
+---------------------------------------------------------------------------
+
+local INVITE_SECONDS = 70          -- the game's invite box times out at 60 s
+local pending = { invite = nil, duel = false, summon = false }   -- invite: the time of the request, or nil
+
+local function Now()
+    local fn = Find("GetTime")
+    if type(fn) ~= "function" then return nil end
+    local ok, t = pcall(fn)
+    return ok and P.Num(t) or nil
+end
+
+local function PlayerGrouped()
+    local fn = Find("IsInGroup")
+    if type(fn) ~= "function" then return false end
+    local ok, v = pcall(fn)
+    return ok and not IsSecret(v) and v == true
+end
+
+local recorders = {
+    PARTY_INVITE_REQUEST = function() pending.invite = Now() or 0 end,
+    PARTY_INVITE_CANCEL = function() pending.invite = nil end,
+    GROUP_ROSTER_UPDATE = function() if pending.invite and PlayerGrouped() then pending.invite = nil end end,
+    DUEL_REQUESTED = function() pending.duel = true end,
+    DUEL_FINISHED = function() pending.duel = false end,
+    CONFIRM_SUMMON = function() pending.summon = true end,
+    CANCEL_SUMMON = function() pending.summon = false end,
+}
+
+local recorder = CreateFrame("Frame", nil, UIParent)
+for event in pairs(recorders) do
+    -- A client without the event raises an error on registering it.
+    pcall(recorder.RegisterEvent, recorder, event)
+end
+recorder:SetScript("OnEvent", function(_, event)
+    local fn = recorders[event]
+    if fn then pcall(fn) end
+end)
+
+-- True while an invite request is waiting: not cancelled, not answered by
+-- joining, and not older than the box's timeout (when the clock cannot be
+-- read, it stays waiting).
+local function InvitePending()
+    local at = pending.invite
+    if not at then return false end
+    local now = Now()
+    if now and at ~= 0 and now - at > INVITE_SECONDS then
+        pending.invite = nil
+        return false
+    end
+    return true
+end
 
 ---------------------------------------------------------------------------
 -- What there is to act on. Each guard returns nil when there is nothing, or
@@ -82,7 +148,10 @@ local function NoWindow(name, shownReason)
 end
 
 local function NoInvite()
-    return NoBox("PARTY_INVITE", "a group invite box is shown", "the invite box cannot be read")
+    local reason = NoBox("PARTY_INVITE", "a group invite box is shown", "the invite box cannot be read")
+    if reason then return reason end
+    if InvitePending() then return "a group invite arrived and may still be waiting" end
+    return nil
 end
 
 local function NotInGroup()
@@ -98,16 +167,17 @@ local function NoQuestWindow()
     return NoWindow("QuestFrame", "a quest window is open") or NoWindow("GossipFrame", "a quest window is open")
 end
 
+local DUEL_BOXES = { "DUEL_REQUESTED", "DUEL_TO_THE_DEATH_REQUESTED", "DUEL_TO_THE_DEATH_REQUESTED_CONFIRM",
+    "DUEL_TO_THE_DEATH_CHALLENGE_CONFIRM" }
+
+-- No duel box of any kind is up, and no duel was requested since the last
+-- DUEL_FINISHED (the record above).
 local function NoDuel()
-    local reason = NoBox("DUEL_REQUESTED", "a duel box is shown", "the duel box cannot be read")
-    if reason then return reason end
-    -- Someone challenging or dueling now: GetDuelerInfo names them (when the call exists).
-    local fn = Find("GetDuelerInfo")
-    if type(fn) == "function" then
-        local ok, who = pcall(fn)
-        if not ok or IsSecret(who) then return "the duel cannot be read" end
-        if who ~= nil then return "a duel is pending" end
+    for _, which in ipairs(DUEL_BOXES) do
+        local reason = NoBox(which, "a duel box is shown", "the duel box cannot be read")
+        if reason then return reason end
     end
+    if pending.duel then return "a duel was requested and not finished" end
     return nil
 end
 
@@ -121,6 +191,12 @@ local function Alive()
 end
 
 local function NoResurrect()
+    -- Nobody is offering a resurrection (the game's own check, Blizzard_Game/Camelot/EventImplementation.lua:22).
+    local offerer = Find("ResurrectGetOfferer")
+    if type(offerer) ~= "function" then return "the resurrect offer cannot be read" end
+    local okO, who = pcall(offerer)
+    if not okO or IsSecret(who) then return "the resurrect offer cannot be read" end
+    if who ~= nil then return "someone is offering a resurrection" end
     for _, which in ipairs({ "RESURRECT", "RESURRECT_NO_SICKNESS", "RESURRECT_NO_TIMER" }) do
         local reason = NoBox(which, "a resurrect box is shown", "the resurrect box cannot be read")
         if reason then return reason end
@@ -135,7 +211,21 @@ local function NoSummon()
     left = ok and P.Num(left) or nil
     if left == nil then return "the summon cannot be read" end
     if left ~= 0 then return "a summon is waiting" end
-    return NoBox("CONFIRM_SUMMON", "a summon box is shown", "the summon box cannot be read")
+    local reason = NoBox("CONFIRM_SUMMON", "a summon box is shown", "the summon box cannot be read")
+    if reason then return reason end
+    if pending.summon then return "a summon arrived and may still be waiting" end
+    return nil
+end
+
+-- CanMerchantRepair() (Blizzard's Lua, MerchantFrame.lua) must read plainly false, or be absent.
+local function NoVendor()
+    local fn = Find("CanMerchantRepair")
+    if fn == nil then return nil end
+    if type(fn) ~= "function" then return "the vendor cannot be read" end
+    local ok, v = pcall(fn)
+    if not ok or Plain(v) == nil then return "the vendor cannot be read" end
+    if v then return "a vendor can repair now" end
+    return nil
 end
 
 local function First(...)
@@ -160,7 +250,7 @@ local function CallTrial(spec)
             if reason then return "not run: " .. reason, "not run: " .. reason end
             local ok, err = pcall(spec.call)
             if not ok then return "error: " .. P.Plain(err, 80), P.Plain(err, 200) end
-            return "allowed"
+            return "allowed", "no refusal seen (a silent refusal would look the same)"
         end,
     })
 end
@@ -200,7 +290,7 @@ CallTrial({
 })
 CallTrial({
     id = "call.repair", label = "May an addon call RepairAllItems?", needs = { "RepairAllItems" },
-    guard = function() return NoWindow("MerchantFrame", "a vendor window is open") end,
+    guard = function() return First(NoVendor(), NoWindow("MerchantFrame", "a vendor window is open")) end,
     call = function() Find("RepairAllItems")(false) end,
 })
 

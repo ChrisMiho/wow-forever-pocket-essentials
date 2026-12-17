@@ -931,7 +931,6 @@ GetCooldownDuration	-
 GetCooldownViewerCategorySet	-
 GetCurrentKeyBoardFocus	-
 GetCurrentStyle	-
-GetDuelerInfo	-
 GetEffectiveAlpha	-
 GetFontInfo	-
 GetFramerate	-
@@ -1109,6 +1108,7 @@ InitData	-
 InputDeviceIconSetManager	-
 InputDeviceInterfaceType	-
 Instance	-
+InvitePending	-
 InviteStillOpen	-
 IsAddOnLoaded	-
 IsAddOnRestrictionActive	-
@@ -1386,6 +1386,7 @@ NoInvite	-
 NoPlatesNote	-
 NoQuestWindow	-
 NoResurrect	-
+NoVendor	-
 NoWindow	-
 None	-
 Normal	-
@@ -1587,6 +1588,7 @@ PlaySound	-
 Player	-
 PlayerCoords	-
 PlayerFrame	-
+PlayerGrouped	-
 PocketEssentials	-
 PocketEssentialsArrangePanel	-
 PocketEssentialsBagSortConfirm	-
@@ -1860,6 +1862,7 @@ RestoreScaleNow	-
 RestoreScreen	-
 RestrictionOn	-
 Results	-
+ResurrectGetOfferer	-
 RewardReason	-
 RewardStep	-
 RewritePieces	-
@@ -3060,6 +3063,7 @@ objectives	-
 off	-
 offHand	-
 offered	-
+offerer	-
 offline	-
 offset	-
 offsets	-
