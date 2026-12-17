@@ -351,6 +351,15 @@ test("graphics: a change by the game, then Back: left alone and counted as left"
     eq(PE.db.options.graphics.gfxWas.graphicsGroundClutter, "6")
     G.Back()
     eq(c.world.cvars.graphicsGroundClutter, "6")
+    -- Switching the card off when nothing is left to put back says nothing.
+    G.Set(r, 3)
+    c.world.cvars.graphicsGroundClutter = "9"
+    c:fire("CVAR_UPDATE", "graphicsGroundClutter", "9")
+    local before = #lines(c)
+    PE:SetModuleEnabled("graphics", false)
+    c:advance(0.1)
+    eq(#lines(c), before, "a line at switch-off with nothing put back")
+    eq(next(PE.db.options.graphics.gfxWas), nil)
     c:assertClean()
 end)
 

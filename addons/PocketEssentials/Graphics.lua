@@ -262,7 +262,8 @@ local function DoBack(quiet)
         if rows[rowKey] == "restored" then restored = restored + 1 else left = left + 1 end
     end
     for _, row in ipairs(G.ROWS) do failed[row.key] = nil end
-    if restored + left == 0 then
+    if restored + left == 0 or (quiet and restored == 0) then
+        -- quiet (the switch going Off): a line only when something was put back.
         if not quiet then PE:Print("Nothing of ours to put back.") end
     elseif left == 0 then
         PE:Print("Put back " .. CountText(restored) .. ".")
