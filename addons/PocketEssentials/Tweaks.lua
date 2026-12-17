@@ -274,9 +274,9 @@ local function ReadObject(name)
     end
 end
 
--- True when the game's own text-size setting scales this font (it is then left alone), or when that
--- cannot be told: the call is missing or fails, which is read as "leave it to the game" only when the
--- answer is a plain true. A missing GetFontInfo reads as not scaled.
+-- True only when the game's own text-size setting scales this font (it is then left alone). When that
+-- cannot be told (the call is missing, fails or answers a hidden value) the answer is false, so the
+-- font is written as usual.
 local function ReadUserScaled(obj)
     if type(GetFontInfo) ~= "function" then return false end
     local ok, info = pcall(GetFontInfo, obj)

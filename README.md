@@ -13,7 +13,7 @@ stays off does nothing at all. No libraries.
 
 ![Everything in one addon, use what you want](curseforge/images/overview.png)
 
-> **Status: test builds (0.29.0).** Developed and played on a Retroid Pocket 6
+> **Status: test builds (0.30.0).** Developed and played on a Retroid Pocket 6
 > at 720p. Quest icons, the quest arrow, bag sorting, auto sell junk, auto
 > repair, the chat picker, the settings and the setup guide have all run on
 > the device. Bug reports are very welcome (see [Feedback](#feedback)).
@@ -31,6 +31,10 @@ stays off does nothing at all. No libraries.
   the distance. It moves on as you finish parts, leaves spots you already
   reached alone, and goes to the turn-in when you are done. Quest in another
   zone? It names the zone.
+- **Auto turn-in and Auto accept quests** (new in 0.30.0, test build, both Off
+  until you switch them on): hand in finished quests and take the ones an NPC
+  offers. Turn-in never picks a reward for you: a quest with a choice stays open
+  for you. Reading text size makes quest, mail and book text bigger.
 
 ### Bags and vendors
 - **Bigger bag:** the game's combined bag in three sizes, with your bags in one
@@ -40,6 +44,8 @@ stays off does nothing at all. No libraries.
 - **Auto sell junk:** open a vendor and your grey items are sold, with one line
   in chat saying what went and for how much.
 - **Auto repair:** fixes your gear from your own gold.
+- **Free slots number** (0.30.0, test build): how many bag slots are free, next to
+  the Sort button.
 
 ### Chat
 - **Quick Menu:** tap the **PE button** for a small window with the pieces you
@@ -48,6 +54,14 @@ stays off does nothing at all. No libraries.
   **Whispers** (your last six whisperers; a badge shows when someone is waiting
   on a reply) and **Mount square**.
 - **Chat text size:** a simple - size + control for every chat window.
+- **Keep chat over a reload** (0.30.0, test build): the last 100 lines of each
+  chat window come back after a reload.
+
+### Social (0.30.0, test build)
+- Five switches, all Off until you turn them on: decline duels from strangers,
+  accept invites from friends and guild, accept summons, accept resurrections, and
+  decline invites from strangers. Each waits a few seconds on the game's own box
+  so you can still say no, and none acts in a fight.
 
 ### Screen layout
 - **Screen layout:** the map at the bottom middle with a spell panel each
@@ -55,13 +69,17 @@ stays off does nothing at all. No libraries.
   buttons on the right). Hold LT or RT and that side swaps to the trigger's
   spells. Frames, XP bar, chat and quest tracker are moved out of the way so
   the middle of the screen is yours. "Spell panel size" goes from 80% to 120%.
-  Switching it off brings back your own layout.
+  Switching it off brings back your own layout. New in 0.30.0 (More settings):
+  Class colours for friendly players' health on our slim bars and team boxes.
 
 ### Game fixes
 - **Menu background:** a dark panel behind the game's pop-up menus, so you can
   read them.
 - **Loot sparkles:** keeps the sparkle on things you can loot or use, even on
   the lowest graphics.
+- **Graphics steps** (0.30.0, test build): simple steps for graphics settings the
+  game hides (ground clutter, view distance, shadows and more), a "Lighter on the
+  handheld" button and "Back to the game's settings".
 - **Catch all errors:** every error, from the game and other addons, in one
   list in the settings, instead of pop-ups in the middle of a fight.
 

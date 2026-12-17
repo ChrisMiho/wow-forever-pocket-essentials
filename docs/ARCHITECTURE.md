@@ -14,7 +14,7 @@ addons/PocketEssentials/
   UI.lua          sizes for touch, big buttons, windows, controller navigation
   Move.lua        "Move on screen" (was "Move things" until 0.8.0): saved offsets for our on-screen pieces, the small panel that nudges them
   Hub.lua         the round button and the minimap addon-list entry
-  Settings.lua    the settings window and its ten tabs (Quests, Bags, Vendors, Chat, Quick Menu, Screen layout, Combat, Game fixes, General, Help; since 0.28.0 a tab can end with a "Small tweaks" card, one On/Off line for each module marked `tweak = true`; the Help tab holds Catch all errors, the Report a problem card with the Debug log, Flag this, Save the log, Empty the log and, in a test build, Start as a new player, and the error list); the list drawer both windows draw options with
+  Settings.lua    the settings window and its eleven tabs (Quests, Bags, Vendors, Chat, Quick Menu, Screen layout, Combat, Game fixes, Social, General, Help; since 0.28.0 a tab can end with a "Small tweaks" card, one On/Off line for each module marked `tweak = true`; the Help tab holds Catch all errors, the Report a problem card with the Debug log, Flag this, Save the log, Empty the log and, in a test build, Start as a new player, and the error list); the list drawer both windows draw options with
   GameOptions.lua the entry in the game's options (0.23.0, row b23Options; built in since 0.26.0): a page with a button that opens the settings window once the game's options and Esc menu are closed
   Setup.lua       the setup guide: screens that explain each feature with its switch and options (no switch of its own)
   QuestData.lua   reads QuestieDB + the quest log into objective locations (shared, no switch of its own)
@@ -22,6 +22,9 @@ addons/PocketEssentials/
   QuestArrow.lua  feature: quest arrow
   Bags.lua        feature: bag sorter (key `bags`; called "One big bag" before 0.1.0)
   Vendor.lua      features: sell junk, repair (two switches)
+  Auto.lua        the shared guard of every automation (PE.Auto, 0.30.0): fight check, "the game refused this" memory per function, one line on screen, the debug "why" line. No frame, event or timer
+  QuestAuto.lua   features: Auto turn-in (key `questTurnIn`) and Auto accept quests (key `questAccept`), 0.30.0; the Quests tab
+  Social.lua      features: the five switches of the Social tab (0.30.0): Decline duels, Accept invites from friends and guild, Accept summons, Accept resurrections, Decline invites from strangers
   QuickSlots.lua  part of the Quick Menu, piece "Mount square" (row "Quick slots" until 0.29.0; Off by default; 0.21.0): the rules of the mount square in the PE button's window (PE.QuickSlots: which mount, what the square says, the tap). No frame, no event, no timer; Chat.lua draws the square
   Chat.lua        feature: Quick Menu (key `chat`; "Big chat buttons" until 0.8.1, "Chat picker" until 0.29.0): four pieces, each its own switch (Talk in, Whispers, Quick messages, Mount square), on while one is; and the Chat card (key `chatLook`, no switch): Chat text size, Chat background
   MenuBackground.lua  feature: menu background (key `menuBg`): a dark panel of ours behind the game's pop-up menus

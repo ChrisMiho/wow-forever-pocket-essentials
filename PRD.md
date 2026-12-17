@@ -37,10 +37,11 @@ this visit, window or request, and leave the game's own screen to the player.
    harmless (vendor work); otherwise it simply does not act.
 2. Tries once. If the expected result does not happen it stops for this visit. If the game refuses the
    call (`PE.blockedSerial` changed: a blocked or forbidden action, which shows the game's own popup
-   once), that automation switches itself off and remembers it in the saved settings ("the game does
-   not allow this on this client", cleared when the addon's version changes), so the popup can appear
-   at most once per function, ever. Its row then reads "The game does not allow this here." The probe
-   finds this out first, on the testing addon, so the player's addon need not.
+   once), that automation remembers it in the saved settings ("the game does not allow this on this
+   client", cleared when the addon's version changes), so the popup can appear at most once per
+   function, ever. "Switches itself off" means it stops acting and its row reads "The game does not
+   allow this here."; the saved switch itself is left as the player set it. The probe finds this out
+   first, on the testing addon, so the player's addon need not.
 3. Never chooses between options for the player and never spends or gives up anything the player has
    not plainly agreed to.
 4. Re-reads what it is about to touch right before acting. Unreadable ("secret"), nil or changed means stop.
@@ -152,6 +153,18 @@ Chatting is hard on a handheld because targets are too small to tap.
   (project 1696795). GitHub zip: both folders, QuestieDB pinned at 1.1.7. From the first CurseForge release on, the GitHub zip stops bundling QuestieDB (a step of the CurseForge launch: `build.sh` stops bundling it, the README install steps say to download both, and this line changes).
 
 ## Status
+
+**0.30.0, automation with guard rules, built 2026-12-17, not yet tested on a device** (branch
+`round-0.30.0`, on top of 0.29.0, so one download carries both): nine automation rules (above) and
+a shared guard (`Auto.lua`); **Auto turn-in** and **Auto accept quests** (the first never picks a
+reward, takes gold or items); a new **Social** tab with five switches (decline duels from
+strangers, accept invites from friends and guild, accept summons, accept resurrections, decline
+invites from strangers); guards on Sell junk, Auto repair and bag sort; a free bag slots number;
+**Keep chat over a reload**; **Reading text size**; **Class colours** on our bars; a **Graphics
+steps** card with a lighter preset and the way back. Everything new is Off, Experimental and not
+offered by the setup guide. Probe 0.9.0 can ask the game first whether an addon may make the calls.
+Spec `docs/superpowers/specs/2026-12-17-0.30.0-automation-and-backlog.md`; waiting for the device
+test: `docs/TESTING.md` 44. Not built, with the reasons: `docs/superpowers/ideas/2026-12-17-backlog-after-0.30.0.md`.
 
 **0.29.0, the round after test 42, built 2026-12-16, not yet tested on a device** (branch
 `round-0.29.0`, on top of 0.28.0): Chat background in three fixed strengths (Light, Medium, Dark),

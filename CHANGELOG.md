@@ -4,6 +4,116 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.0] - 2026-12-17
+
+Fiftieth test build: the 0.30.0 round, built on top of 0.29.0, so one download
+carries both. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-17-0.30.0-automation-and-backlog.md`; device test
+`docs/TESTING.md` 44. This is a test build: the Debug log switches itself on.
+Every new switch starts Off, is marked Experimental and is not offered by the
+setup guide. There is no pause, no "hold a button to skip" and no new key
+binding anywhere: a switch is On or Off.
+
+### Rules for things that act on their own
+
+- Nine rules now bind everything that acts without a button press (PRD.md, "Automation
+  rules"): never in a fight; one try; never choosing for you; looking again right before
+  acting; one short line on screen; On or Off only; no player names in the log; and never
+  closing or clicking the game's own boxes. If the game refuses a call, the switch stops
+  acting, its row reads "The game does not allow this here." and the game's own message
+  shows once. The saved switch is left as you set it, and the note is forgotten when the
+  addon's version changes. The new shared guard is `Auto.lua`.
+- **Probe 0.9.0** (testing addon only) can ask the game first whether an addon may make
+  each of these calls (see "The probe" below).
+
+### Quests
+
+- **Auto turn-in** (new, Off): when you talk to a quest giver, finished quests are handed
+  in, up to five per visit, with one line "Handed in: <quest>". It leaves the page to you
+  when the quest offers any choice of reward (even a single one), takes gold or currency,
+  needs an item that is not a quest item, or when your bags have no room for the reward
+  ("Bags full: hand this one in yourself.") or cannot be read ("Could not check your bags:
+  hand this one in yourself."). It does nothing in a fight, and it never touches the game's
+  quest window.
+- **Auto accept quests** (new, Off): takes every quest the NPC offers, timed and escort
+  quests included. Nothing is filtered out: grey, repeatable, shared and item-started
+  quests are all taken, and full bags do not stop it. One line "Accepted: <quest>", and
+  after five in one visit "...and left the rest." It leaves a page open only where it cannot
+  or must not press Accept: the game already took it, the game would ask you to confirm
+  (a PvP-flagged quest), the quest log is full, or something could not be read.
+- **Reading text size** (new): Normal, Large, Larger or Largest for quest, mail and book
+  text. Not yet known: whether mail, books and the greeting at an NPC follow, whether the
+  game puts its own sizes back at a reload, and whether Largest is too big for the quest
+  window.
+
+### Social (a new, eleventh tab)
+
+- **Decline duels:** declines a duel only from a stranger (not in your group, not a friend,
+  guild member or Battle.net friend), only while the game's ordinary duel box is up, and
+  never a duel to the death.
+- **Accept invites from friends and guild:** after "Joining the group in 3 s." Not in a
+  fight, not when you are already grouped and not if it would drop you from a queue.
+- **Accept summons:** only from a friend or guildmate who is in your group; "Summon to
+  <area> in 3 s." Not in a fight, on a flight or in a dungeon.
+- **Accept resurrections:** only from someone in your group and never with resurrection
+  sickness. It waits 3 seconds, or 8 for the kind of box whose Decline button the game
+  locks for 5 seconds ("Accepting the resurrection in 8 s."). It cannot see who is waiting
+  where you get up.
+- **Decline invites from strangers:** the other player sees a decline. It lets the invite
+  through when you are on the group board, have a group-finder application or invitation
+  out, whispered with that player in the last 10 minutes, are already in a group, or
+  anything could not be read.
+- Names are compared whole: names on Forever have a first and a last name. The addon never
+  closes the game's own boxes, so a box may stay on screen after it accepts; the test asks
+  you to say so if you see that.
+
+### Vendors and bags
+
+- **Auto repair** waits for a fight to end and repairs only if you are still at the same
+  vendor. It says "Repaired for X." only once the cost has really fallen, otherwise "The
+  repair did not go through."
+- **Bag sorting** does nothing in a fight. **Sell junk** also stops when a bank, mail or
+  guild bank window is showing.
+- **Free slots number** (Bags tab, new, Off): a number next to the Sort button on our bag
+  window. It shows only while Bag sorting is on.
+
+### Chat
+
+- **Keep chat over a reload** (new, Off): saves the last 100 lines of each chat window
+  (other players' messages included; never the combat log) in your character's saved file,
+  and puts them back behind the new lines after an "-- earlier --" line. It pauses in a
+  fight. The game's windows hold 128 lines and that is not raised.
+
+### On the screen
+
+- **Class colours** (Screen layout, More settings, new, Off): friendly players' health on
+  our slim bars and team boxes is drawn in their class colour. Enemies, NPCs and pets are
+  unchanged, and the dead, offline and low-health colours still win.
+
+### Game fixes
+
+- **Graphics steps** (new card, Off): eight rows (Ground clutter, View distance, Shadows,
+  Particles, Spell effects, Ambient shading, Water, Frame cap), each shown only if this
+  device has the setting and lets an addon change it. **Lighter on the handheld** sets
+  several of them lower at once; **Back to the game's settings** puts back only what is
+  still ours and never overwrites a later change by you or the game. Render scale and
+  anti-aliasing are never touched. The card says to press Back before you remove the addon.
+  No claim is made about battery.
+
+### The probe (PocketProbe 0.9.0, testing only)
+
+- **List the graphics settings**; nine "May an addon call ...?" buttons (DeclineGroup,
+  AcceptGroup, CancelDuel, AcceptResurrect, ConfirmSummon, CompleteQuest, GetQuestReward,
+  AcceptQuest, RepairAllItems), each pressed by hand with nothing pending; **Does ChatFrame1
+  have BackFillMessage?**; **Read the quest auto-accept and PvP answers**; **Look at the
+  shapes of names** (lengths only, never a name). The panel has twelve tabs. A call the
+  game silently ignores reads "allowed".
+
+### Not built
+
+- What was left out, and why, is in
+  `docs/superpowers/ideas/2026-12-17-backlog-after-0.30.0.md`.
+
 ## [0.29.0] - 2026-12-16
 
 Forty-ninth test build: the 0.29.0 round after test 42. **Not yet tested on a

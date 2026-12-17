@@ -3910,3 +3910,99 @@ Behind the scenes about 2,200 lines of old test switches are gone.
   not seen; the screenshot settles it.
 - A second character with no record of our last chat background write gets the
   account's choice at its first login.
+
+### 44. Version 0.30.0: quests that hand themselves in, the Social tab, chat kept over a reload, and a graphics card
+
+Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
+steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
+once, then play for as long as you like, and the files come back. The Debug log is on by
+itself in this test build. Every new switch is Off until you turn it on.
+
+**What changed, in short.** Things that act without a button press now follow nine
+written rules (PRD.md): never in a fight, one try, never choosing for you, and so on.
+**Auto turn-in** and **Auto accept quests** (Quests tab) hand in and take quests; turn-in
+never picks a reward for you. A new **Social** tab has five switches (decline duels from
+strangers, accept invites from friends and guild, accept summons, accept resurrections,
+decline invites from strangers). Auto repair and bag sorting wait out a fight. The bag
+window can show a **Free slots number**. **Keep chat over a reload** (Chat tab) brings
+back the last 100 chat lines. **Reading text size** (Quests tab) makes quest, mail and
+book text bigger. **Class colours** (Screen layout, More settings) colour friendly
+players' health on our bars. A **Graphics steps** card (Game fixes tab) has a "Lighter on
+the handheld" button and a way back. The restriction probe is 0.9.0.
+
+**Set up once, then play.**
+
+1. Update **both** addons, PocketEssentials and PocketProbe, and restart the game
+   completely. (QuestieDB stays as it is.)
+2. **Probe first.** In town, out of a fight, with no invite, duel, quest window or vendor
+   open, open the probe (Game calls 1 and Game calls 2, and the Graphics tab). Press the
+   new buttons one at a time, in this order: **List the graphics settings**, then **May an
+   addon call** DeclineGroup, AcceptGroup, CancelDuel, AcceptResurrect, ConfirmSummon,
+   CompleteQuest, GetQuestReward, AcceptQuest and RepairAllItems, then **Does ChatFrame1
+   have BackFillMessage?**, **Read the quest auto-accept and PvP answers** and **Look at
+   the shapes of names**. Each "May an addon call" button may show the game's "blocked
+   action" box once. **That is expected: it is what the button is for.** Tap Ignore and
+   go on. Write down which ones showed the box.
+3. Switch on the rows you want to try, by tab: **Quests:** Auto turn-in, Auto accept
+   quests, Reading text size (a size above Normal). **Bags:** Free slots number (needs Bag
+   sorting On). **Chat:** Keep chat over a reload. **Social:** any of the five. **Screen
+   layout, More settings:** Class colours (needs the slim bars). **Game fixes:** Graphics
+   steps. Also the test 43 rows from your list if they are still Off. Reload if a row asks.
+4. Play. Along the way:
+   - Hand in one quest that offers a **choice of reward**: it must stop and leave the page
+     to you. Hand in one that has **no choice**: it should be handed in by itself.
+   - Talk to an NPC who offers several quests with Auto accept on.
+   - Visit a vendor with Sell junk and Auto repair on.
+   - Reload once with Keep chat over a reload On and look at the chat afterwards.
+   - Press **Lighter on the handheld**, look around, then press **Back to the game's
+     settings**.
+   - If a friend is around: have them invite you with the Social switch on. Say whether
+     the game's own box **stayed on screen** after the addon accepted, for each kind of
+     box you see (invite, summon, resurrection, duel).
+5. Test 43's leftovers, if you have not done them: a fight with the held-back 0.28.0 rows
+   on, the quest log's menu and the chat tab's Font Size menu opened once, Map size at 110
+   and then 120 (after a reload each), one screenshot with a Battle.net notification
+   showing, and enemy nameplates switched on in the game's options.
+6. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. Send both
+   saved files, `SavedVariables/PocketEssentials.lua` and `SavedVariables/PocketProbe.lua`,
+   and any screenshots in one folder. Tap **Flag this** (Help) if something looks wrong,
+   and take a screenshot right then.
+
+**Things to notice while you play.**
+
+- Auto turn-in: one line "Handed in: <quest>" per quest. A quest with a reward choice,
+  gold or currency to pay, or a bag with no room stays open for you, with a line saying
+  why only when the bags are the reason. The game's quest window is never closed for you.
+- Auto accept: one line "Accepted: <quest>" per quest; after five, "...and left the rest."
+- Social: each acceptance shows a line with a 3-second wait first ("Joining the group in
+  3 s.", "Summon to <area> in 3 s.", "Accepting the resurrection in 3 s." or 8 s). You can
+  still decline on the game's own box in that time.
+- A row that reads "The game does not allow this here." means the game refused that call
+  once; the game's own message showed once and the switch stopped acting.
+- Free slots number: next to the Sort button on the bag window, only with Bag sorting On.
+- Chat after a reload: older lines appear behind an "-- earlier --" line. Check that you
+  can still type in chat afterwards.
+- Reading text size: look at a quest, a mail and a book (Normal, then Largest). Say which
+  follow and whether Largest is too big for the quest window.
+- Graphics steps: only the rows this device allows are shown; "Back to the game's
+  settings" puts back only what the addon changed.
+- Throughout: no error popup, and no new "blocked action" line you did not expect.
+
+**Reading it afterwards** (on the computer):
+`scripts/read-log.sh --report <the folder>`; for details `--grep` with the tag:
+`questTurnIn`, `questAccept`, `duelDecline`, `inviteAccept`, `summonAccept`, `resAccept`,
+`inviteDecline` (the "2s" and "65s" lines say whether the game's box was still up after
+2 and 65 seconds), `repair`, `sellJunk`, `bags`, `chat` (the `chatKeep:` lines), `readText`
+and `graphics`. The probe's answers: `scripts/read-probe.sh <PocketProbe.lua>`; a refusal is
+listed under "Not allowed", the rest under "Readings and answers".
+
+**Known limits.**
+
+- Everything new is unproven on the device. Unverified game calls and their worst cases
+  are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.30.0).
+- The probe reads "allowed" for a call the game ignores silently (no event, no box).
+- The probe's panel has twelve tabs, each shown on one line; look at whether they are easy
+  to tap.
+- The addon never closes the game's own boxes, so a box can be left on screen after an
+  automatic accept. Say so if you see it (step 4); closing them safely is the first idea in
+  `docs/superpowers/ideas/2026-12-17-backlog-after-0.30.0.md`.
