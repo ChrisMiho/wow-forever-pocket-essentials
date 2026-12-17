@@ -65,6 +65,8 @@ local EXPECTED_MISSING = {
     ["global LE_GAME_ERR_GENERIC_NO_TARGET"] = "Tweaks.lua, Quiet red errors: the name is not in the Forever source, so the stand-in has none; the module skips it and logs it as not on this client (spec 2026-12-15-0.28.0-qol.md section 6)",
     ["enum Enum.AddOnRestrictionType.Chat"] = "Chat.lua QM.Blocked (Quick messages, 0.28.0): the value is in the Forever source (RestrictedActionsConstantsDocumentation.lua:31), but the API audit's list has only the names the addon spells out, and Chat.lua reads it by a string key; with no answer the check is skipped",
     ["method Frame:HealthBarsContainer"] = "Nameplates.lua Anchor (0.28.0): the game's plate has a HealthBarsContainer (Blizzard_NamePlates.xml:103), the stand-in's plate (Client:addNameplate) only a healthBar, which the addon falls back to",
+    ["global MailFrame"] = "Vendor.lua BankMailShown (0.30.0): the game's mail window (Blizzard_MailFrame/MailFrame.xml) is not in the stand-in; the sale check treats a missing window as not showing",
+    ["global GuildBankFrame"] = "Vendor.lua BankMailShown (0.30.0): the guild bank window (Blizzard_GuildBankUI) loads on demand and is not in the stand-in; the sale check treats a missing window as not showing",
     ["global SmartNavigation_ClearJumpNavigationOverridesInDirection"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
 }
 

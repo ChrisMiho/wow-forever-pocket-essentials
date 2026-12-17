@@ -62,6 +62,21 @@ local function VendorWindowShown()
     return true
 end
 
+-- True when the named game window exists and is showing. Safe when the
+-- window is missing, has no IsShown, or answers with a secret value.
+local function WindowShown(name)
+    local frame = _G[name]
+    if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
+    local ok, shown = pcall(frame.IsShown, frame)
+    return ok and not IsSecret(shown) and shown == true
+end
+
+-- A bank, mail or guild bank window up beside the vendor: a "use" on a bag
+-- item would mean something else there.
+local function BankMailShown()
+    return WindowShown("BankFrame") or WindowShown("MailFrame") or WindowShown("GuildBankFrame")
+end
+
 ---------------------------------------------------------------------------
 -- Sell junk
 ---------------------------------------------------------------------------
@@ -178,6 +193,7 @@ local function StopReason()
     if MerchantFrame and MerchantFrame.selectedTab == 2 then return "Buyback tab showing" end
     if InRepairMode and InRepairMode() then return "repair cursor up" end
     if TradeFrame and TradeFrame.IsShown and TradeFrame:IsShown() then return "trade open" end
+    if BankMailShown() then return "bank, mail or guild bank open" end
     return "spell waiting for a target"
 end
 
@@ -188,10 +204,11 @@ local function SellStep(r)
             or (MerchantFrame and MerchantFrame.selectedTab == 2)
             or (InRepairMode and InRepairMode())
             or (TradeFrame and TradeFrame.IsShown and TradeFrame:IsShown())
+            or BankMailShown()
             or (SpellIsTargeting and SpellIsTargeting()) then
         -- Window gone, the Buyback tab showing (the game's own click sells
-        -- nothing there), repair cursor up, a trade open or a spell waiting
-        -- for a target: a "use" would mean something else now.
+        -- nothing there), repair cursor up, a trade, bank, mail or guild bank
+        -- open, or a spell waiting for a target: a "use" would mean something else now.
         if PE.debugOn then PE:Debug("sellJunk", "stopped: " .. StopReason()) end
         SellStop(r)
         return
@@ -325,10 +342,35 @@ sellJunk = PE:RegisterModule({
 
 local repair              -- the module
 local repairOpen = false  -- between MERCHANT_SHOW and MERCHANT_CLOSED: one try per visit
+local repairVisit = 0     -- bumped at each MERCHANT_SHOW: a held repair belongs to one visit
+local REPAIR_CHECK_DELAY = 1
 
-local function RepairOnShow()
-    if repairOpen then return end
-    repairOpen = true
+-- One second after the repair: said only if the bill fell.
+local function RepairCheck(visit, cost)
+    if visit ~= repairVisit or not repairOpen or not VendorWindowShown() then
+        if PE.debugOn then PE:Debug("repair", "check skipped: the vendor window is gone") end
+        return
+    end
+    local after = Num((GetRepairAllCost()))
+    if not after then
+        if PE.debugOn then PE:Debug("repair", "check skipped: the cost is unreadable") end
+        return
+    end
+    if after < cost then
+        if PE.debugOn then PE:Debug("repair", "repaired for " .. (cost - after) .. " copper") end
+        repair:Print("Repaired for " .. Money(cost - after) .. ".")
+    else
+        if PE.debugOn then PE:Debug("repair", "the cost did not fall") end
+        repair:Print("The repair did not go through.")
+    end
+end
+
+-- The one try of this visit: everything is read again here.
+local function RepairNow(visit)
+    if PE.Auto.Refused("repair") then
+        if PE.debugOn then PE:Debug("repair", "not tried: the game refused it before") end
+        return
+    end
     local vendorRepairs = CanMerchantRepair()
     if PE.debugOn then PE:Debug("repair", "vendor opened, can repair: " .. PE.Plain(vendorRepairs)) end
     if IsSecret(vendorRepairs) or not vendorRepairs then return end
@@ -353,17 +395,42 @@ local function RepairOnShow()
         if PE.debugOn then PE:Debug("repair", "not repaired: the game says it cannot repair now") end
         return
     end
-    local blockedBefore = PE.blockedSerial
     -- false = pay with the character's own money, never the guild bank's.
-    RepairAllItems(false)
-    if PE.blockedSerial ~= blockedBefore then
-        -- The game refused (it reports that inside the call): nothing was spent.
-        if PE.debugOn then PE:Debug("repair", "refused by the game") end
-        repair:Print("The game would not let Pocket Essentials repair here.")
+    -- A refusal (it is reported inside the call) is remembered and said once.
+    local went = PE.Auto.Call(repair, "repair", function() RepairAllItems(false) end)
+    if not went then
+        if PE.debugOn then PE:Debug("repair", "not repaired: refused, or not allowed right now") end
         return
     end
-    if PE.debugOn then PE:Debug("repair", "repaired for " .. cost .. " copper") end
-    repair:Print("Repairing for " .. Money(cost) .. ".")
+    if PE.debugOn then PE:Debug("repair", "repair asked for, cost " .. cost .. " copper") end
+    repair:After(REPAIR_CHECK_DELAY, function() RepairCheck(visit, cost) end)
+end
+
+-- After a fight: only for the same visit, with the window still up.
+local function RepairResume(visit)
+    if visit ~= repairVisit or not repairOpen or not VendorWindowShown() then
+        if PE.debugOn then PE:Debug("repair", "held repair dropped: the visit is over") end
+        return
+    end
+    if not PE.Auto.CanAct() then
+        if PE.debugOn then PE:Debug("repair", "held repair dropped: still not allowed to act") end
+        return
+    end
+    RepairNow(visit)
+end
+
+local function RepairOnShow()
+    if repairOpen then return end
+    repairOpen = true
+    repairVisit = repairVisit + 1
+    local visit = repairVisit
+    if not PE.Auto.CanAct() then
+        -- Nothing is said while waiting.
+        if PE.debugOn then PE:Debug("repair", "held: in a fight") end
+        PE:RunOutOfCombat("repair:resume", function() RepairResume(visit) end)
+        return
+    end
+    RepairNow(visit)
 end
 
 local function RepairOnClosed()
@@ -375,6 +442,9 @@ repair = PE:RegisterModule({
     label = "Auto repair",
     desc = "Repairs your gear at vendors, with your own gold.",
     order = 50,
+
+    -- Shown on the card once the game has refused a repair (until the next addon version).
+    status = function() return PE.Auto.RefusedText("repair") end,
 
     OnEnable = function(mod)
         if not (CanMerchantRepair and GetRepairAllCost and RepairAllItems and GetMoney) then

@@ -368,16 +368,18 @@ test("bags: the bag opened during combat gets no left stick binding until the fi
     c:assertClean("combat open")
 end)
 
--- Bags.lua DoSort comment "same as Blizzard's own Clean Up button: a sound, then SortBags"; DECISIONS
--- "Bags" limits only L3 in combat. Blizzard's Clean Up button calls C_Container.SortBags() with no combat
--- check (ContainerFrame.lua:740, ContainerFrame.xml:373 in wow-ui-source `forever`), so a tap on the Sort
--- button with the bag open sorts, in or out of combat.
-test("bags: tapping Sort with the bag open sorts in combat too, like Blizzard's Clean Up button", function()
+-- 0.30.0 spec section 4: a tap on Sort in a fight does nothing (one debug line); out of a fight it sorts.
+test("bags: tapping Sort in a fight sorts nothing, and sorts again after the fight", function()
     local c = newBags()
     c:openBag()
     c:enterCombat()
     c:click(sortButton(c))
+    eq(sorts(c), 0)
+    c:leaveCombat()
+    c:advance(1)
+    c:click(sortButton(c))
     eq(sorts(c), 1)
+    c:assertClean("sort in a fight")
 end)
 
 ---------------------------------------------------------------------------

@@ -427,6 +427,8 @@ BagShown	-
 BagToUI	-
 Bags	-
 BagsOpen	-
+BankFrame	-
+BankMailShown	-
 BankShown	-
 BankWindow	-
 Bar	-
@@ -936,6 +938,7 @@ GuidedFightStart	-
 GuidedNote	-
 GuidedWaiting	-
 Guild	-
+GuildBankFrame	-
 Halt	-
 Handheld	-
 Handler	-
@@ -1151,6 +1154,7 @@ MANA	-
 MAP_CLEAR	-
 MARKS	-
 MESSAGE_MAX	-
+MailFrame	-
 MainButton	-
 MainChatWindow	-
 MainHand	-
@@ -1667,6 +1671,7 @@ RefreshWorldMap	-
 Refusal	-
 Refuse	-
 Refused	-
+RefusedText	-
 RegisterBody	-
 RegisterCoreEvent	-
 RegisterForClicks	-
@@ -1679,6 +1684,9 @@ Remember	-
 RememberApplied	-
 RemoveSaved	-
 RepairAllItems	-
+RepairCheck	-
+RepairNow	-
+RepairResume	-
 Replace	-
 Report	-
 RequestRebuild	-
@@ -2237,6 +2245,7 @@ WidthTensAndOnes	-
 WillPage	-
 WinOpts	-
 WindowCount	-
+WindowShown	-
 Windows	-
 WithCommas	-
 Word	-

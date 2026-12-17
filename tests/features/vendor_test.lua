@@ -504,7 +504,7 @@ test("repair: repairs once when the vendor can repair and the money is enough, a
     c:advance(1)
     eq(#c:callsTo("RepairAllItems"), 1)
     eq(c.world.money, 5000 - 1240)
-    eq(T.chatLines(c), { "Repairing for " .. coin(c, 1240) .. "." })
+    eq(T.chatLines(c), { "Repaired for " .. coin(c, 1240) .. "." })
     -- one try per visit: the vendor window event again does nothing more
     c:fire("MERCHANT_SHOW")
     eq(#c:callsTo("RepairAllItems"), 1)
@@ -698,8 +698,8 @@ test("repair: says so when the game refuses, and does not claim a repair", funct
     c:advance(1)
     c.env.RepairAllItems = real
     eq(c.world.money, 5000)
-    eq(#lineStartingWith(c, "Repairing for"), 0, "claimed a repair the game refused")
-    eq(#lineStartingWith(c, "The game would not let Pocket Essentials repair here"), 1)
+    eq(#lineStartingWith(c, "Repaired for"), 0, "claimed a repair the game refused")
+    eq(lineStartingWith(c, "Auto repair:"), { "Auto repair: the game does not allow this here." })
 end)
 
 -- Spec 2026-11-16-blocked-action-report: if the game refuses a sale, selling stops for the visit
@@ -782,6 +782,7 @@ test("debug log: one vendor visit writes the sell junk and repair lines in order
         "vendor opened, can repair: true",
         "cost 1240 copper, repair possible: true",
         "money 5000 copper",
+        "repair asked for, cost 1240 copper",
         "repaired for 1240 copper",
     })
     c:assertClean("vendor visit with the debug log on")
@@ -818,6 +819,104 @@ test("vendor: the names and lines of the two cards", function()
     local sell, repair = PE:GetModule("sellJunk"), PE:GetModule("repair")
     eq({ sell.label, sell.desc }, { "Auto sell junk", "Sells grey items when you open a vendor." })
     eq({ repair.label, repair.desc }, { "Auto repair", "Repairs your gear at vendors, with your own gold." })
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.0 guards (spec section 4)
+---------------------------------------------------------------------------
+
+local function repairVisit(opts)
+    return visit({ on = { "repair" }, money = opts and opts.money or 5000,
+        merchant = { canRepair = true, repairCost = 1240 } })
+end
+
+test("repair: in a fight it waits, says nothing, and repairs when the fight ends if still there", function()
+    local c = repairVisit()
+    c:enterCombat()
+    c:openMerchant()
+    c:advance(3)
+    eq(#c:callsTo("RepairAllItems"), 0, "repaired in a fight")
+    eq(T.chatLines(c), {}, "said something while waiting")
+    c:leaveCombat()
+    c:advance(3)
+    eq(#c:callsTo("RepairAllItems"), 1)
+    eq(T.chatLines(c), { "Repaired for " .. coin(c, 1240) .. "." })
+    c:assertClean("repair held")
+end)
+
+test("repair: not resumed after the vendor closed, or in a new visit", function()
+    local c = repairVisit()
+    c:enterCombat()
+    c:openMerchant()
+    c:closeMerchant()
+    c:leaveCombat()
+    c:advance(3)
+    eq(#c:callsTo("RepairAllItems"), 0, "repaired after the window closed")
+    eq(T.chatLines(c), {})
+    -- a held repair from visit 1 must not run for visit 2: visit 2 is itself in a fight and holds
+    -- under the same key, so one try is made, for the new visit
+    c:enterCombat()
+    c:openMerchant()
+    c:closeMerchant()
+    c:openMerchant()
+    c:leaveCombat()
+    c:advance(3)
+    eq(#c:callsTo("RepairAllItems"), 1, "one try for the visit that is open")
+end)
+
+test("repair: says repaired only when the cost fell; unchanged cost says it did not go through, once", function()
+    local c = repairVisit()
+    c.env.RepairAllItems = function() end -- the game takes the call and does nothing
+    c:openMerchant()
+    c:advance(0.5)
+    eq(T.chatLines(c), {}, "said something before the check")
+    c:advance(2)
+    eq(T.chatLines(c), { "The repair did not go through." })
+    c:fire("MERCHANT_SHOW")
+    c:advance(3)
+    eq(T.chatLines(c), { "The repair did not go through." }, "tried or said more this visit")
+end)
+
+test("repair: a refusal is remembered, one line, and no try at the next visit", function()
+    local c, PE = repairVisit()
+    c.env.RepairAllItems = function() c:fire("ADDON_ACTION_FORBIDDEN", "PocketEssentials", "RepairAllItems") end
+    c:openMerchant()
+    c:advance(3)
+    eq(#lineStartingWith(c, "Auto repair:"), 1)
+    eq(PE.Auto.Refused("repair"), true)
+    eq(PE:GetModule("repair"):status(), "The game does not allow this here.")
+    c:closeMerchant()
+    c:openMerchant()
+    c:advance(3)
+    eq(#lineStartingWith(c, "Auto repair:"), 1, "another line at the next visit")
+    eq(#c:callsTo("RepairAllItems"), 0, "tried again")
+end)
+
+test("sell junk: stops when the bank, mail or guild bank window is showing, and does not fail when they do not exist", function()
+    for _, name in ipairs({ "BankFrame", "MailFrame", "GuildBankFrame" }) do
+        local c = visit({ on = { "sellJunk" } }, function(c)
+            for slot = 1, 5 do put(c, 0, slot, item(2100 + slot, 0, 3)) end
+        end)
+        if name ~= "BankFrame" then
+            local shown = false
+            c.env[name] = { IsShown = function() return shown end, Show = function() shown = true end }
+        end
+        c:openMerchant()
+        c:advance(0.4)
+        eq(#T.sold(c), 1, name .. ": one sold first")
+        if name == "BankFrame" then c:openBank() else c.env[name]:Show() end
+        c:advance(5)
+        eq(#T.sold(c), 1, name .. ": sold with the window up")
+        c:assertClean(name)
+    end
+    local c = visit({ on = { "sellJunk" } }, function(c)
+        put(c, 0, 1, item(2201, 0, 3))
+        c.env.MailFrame = {} -- no IsShown at all
+    end)
+    c:openMerchant()
+    c:advance(3)
+    eq(#T.sold(c), 1, "a frame without IsShown stopped the sale")
+    c:assertClean("no IsShown")
 end)
 
 return { known = KNOWN_FAILURES }

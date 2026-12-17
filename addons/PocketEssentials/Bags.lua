@@ -381,6 +381,10 @@ local function DoSort(fromKey)
         if PE.debugOn then PE:Debug("bags", "Sort ignored: bag not open or feature off") end
         return
     end
+    if not PE.Auto.CanAct() then
+        if PE.debugOn then PE:Debug("bags", "Sort ignored: in a fight") end
+        return
+    end
     local now = (GetTime and GetTime()) or 0
     if now - lastSort < 0.5 and now >= lastSort then
         if PE.debugOn then PE:Debug("bags", "Sort ignored: pressed again within half a second") end
