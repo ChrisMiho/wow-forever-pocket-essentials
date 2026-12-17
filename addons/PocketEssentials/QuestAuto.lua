@@ -26,8 +26,9 @@
 -- per list showing (the game shows the list again after each). Nothing is filtered. A quest's page
 -- is left open for the player, and auto accept ends for the visit, only where pressing Accept would
 -- act on a quest the game has handled already, answer the game's question for the player (a PvP
--- quest), or cannot work: the quest log is full, no bag slot is free, a value is unreadable
--- (QA.AcceptReason). Such a quest is skipped at that NPC for the session; the others are still taken.
+-- quest), or cannot work: the quest log is full, a value is unreadable (QA.AcceptReason). Full
+-- bags never stop it (the game does not say which quests hand over an item); an accept the game
+-- turns down is caught by the one-second check. Such a quest is skipped at that NPC for the session; the others are still taken.
 --   list      the same handler: after the turn-ins, the first offered quest not left open before.
 --   detail    QUEST_DETAIL: the accept call when every rule passes, read again right before it.
 -- The game's confirm popups (an escort quest started by a group member) are never answered.
@@ -269,20 +270,30 @@ local function HandInWithNoChoice()
     return true
 end
 
+-- One of the game's two questions on the detail page, read as its own Accept button reads it
+-- (QuestFrame.lua:570, :640: true is yes, nil and false are no). Answers the value (true or
+-- false) and whether it could be read: a missing or raising function, a secret, or anything but
+-- nil or a boolean cannot.
+local function Question(fn)
+    if type(fn) ~= "function" then return nil, false end
+    local ok, v = pcall(fn)
+    if not ok or IsSecret(v) or (v ~= nil and type(v) ~= "boolean") then return nil, false end
+    return v == true, true
+end
+
 -- Detail page (section 2): nil when Accept may be pressed for the player, else a reason and the
 -- details for the log. The two questions come from the game's own Accept button
 -- (QuestFrame.lua:570, :639-647); the full log is the game's own test (EventImplementation.lua:331-336).
--- The game does not say whether a quest hands over a starting item, so no free bag slot at all is
--- the stop for every quest.
 function QA.AcceptReason()
     local d = {}
-    local auto = Read(QuestGetAutoAccept)
+    local auto, readable = Question(QuestGetAutoAccept)
     d[#d + 1] = "autoAccept=" .. Plain(auto)
-    if IsSecret(auto) or type(auto) ~= "boolean" then return "unreadable: auto-accepted", tconcat(d, " ") end
+    if not readable then return "unreadable: auto-accepted", tconcat(d, " ") end
     if auto then return "accepted by the game already", tconcat(d, " ") end
-    local pvp = Read(QuestFlagsPVP)
+    local pvp
+    pvp, readable = Question(QuestFlagsPVP)
     d[#d + 1] = "pvp=" .. Plain(pvp)
-    if IsSecret(pvp) or type(pvp) ~= "boolean" then return "unreadable: PvP flag", tconcat(d, " ") end
+    if not readable then return "unreadable: PvP flag", tconcat(d, " ") end
     if pvp then return "PvP: the game asks the player", tconcat(d, " ") end
     local _, quests = Read(C_QuestLog and C_QuestLog.GetNumQuestLogEntries)
     quests = Num(quests)
@@ -291,10 +302,6 @@ function QA.AcceptReason()
     d[#d + 1] = "questLog=" .. Plain(quests) .. "/" .. Plain(max)
     if not quests or not max or quests < 0 or max <= 0 then return "unreadable: quest log count", tconcat(d, " ") end
     if quests >= max then return "quest log full", tconcat(d, " ") end
-    local free = Num(Read(C_Container and C_Container.CalculateTotalNumberOfFreeBagSlots))
-    d[#d + 1] = "freeSlots=" .. Plain(free)
-    if not free then return "unreadable: free bag slots", tconcat(d, " ") end
-    if free <= 0 then return "no free bag slot", tconcat(d, " ") end
     return nil, tconcat(d, " ")
 end
 
@@ -306,10 +313,11 @@ local function AcceptWithNothingToAsk()
             or type(AcceptQuest) ~= "function" then
         return false
     end
+    -- nil or false is "no" (as the game's button reads them); anything else leaves the page.
     local auto = QuestGetAutoAccept()
-    if IsSecret(auto) or auto ~= false then return false end
+    if IsSecret(auto) or (auto ~= nil and auto ~= false) then return false end
     local pvp = QuestFlagsPVP()
-    if IsSecret(pvp) or pvp ~= false then return false end
+    if IsSecret(pvp) or (pvp ~= nil and pvp ~= false) then return false end
     AcceptQuest()
     return true
 end
@@ -549,6 +557,7 @@ local function DetailStep(mod, t, questID)
         return
     end
     local v = Visit(npc)
+    -- v.stopped: a hand-in not confirmed in time ends accepts for this visit too (on purpose).
     if v.stopped or v.acceptEnded then
         Why(mod, "skipped detail page: auto accept ended for this visit")
         return
@@ -736,6 +745,7 @@ local function ListStep(mod, t, event)
         return
     end
     local v = Visit(npc)
+    -- A hand-in not confirmed in time ends this visit for both automations (on purpose).
     if v.stopped then return end
     -- Turn-ins first.
     if PE:IsModuleEnabled(TURN_IN) and not Refused() then

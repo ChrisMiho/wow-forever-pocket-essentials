@@ -1635,6 +1635,7 @@ QuestTitle	-
 QuestieCheck	-
 QuestieDB	-
 QuestieDBState	-
+Question	-
 Questitem	-
 Quests	-
 QueueDraw	-

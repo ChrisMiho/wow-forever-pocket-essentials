@@ -3419,7 +3419,7 @@ function Client.new(opts)
     --   refuse     { [function name] = true }: that call fires ADDON_ACTION_FORBIDDEN inside it (the
     --              game refusing an addon) and does nothing
     --   offers     (Auto accept) the quests it offers: { { id, title, trivial, repeatable, frequency,
-    --              page = { autoAccept, pvp } } }; the "detail" window shows one (QUEST_DETAIL, its
+    --              ignored, legendary, important, meta, page = { autoAccept, pvp } } }; the "detail" window shows one (QUEST_DETAIL, its
     --              payload the quest's startItem). With react, a select of an offer opens its detail
     --              page and AcceptQuest takes it (into the quest log, QUEST_ACCEPTED, QUEST_FINISHED,
     --              then the list again while quests or offers are left)
@@ -3560,7 +3560,8 @@ function Client.new(opts)
     Global("GetAvailableQuestInfo", function(i)
         local q = Offers("greeting")[i]
         if not q then return nil end
-        return q.trivial or false, q.frequency or 0, q.repeatable or false, false, q.id, false, false, 0
+        return q.trivial or false, q.frequency or 0, q.repeatable or false, q.legendary or false, q.id,
+            q.important or false, q.meta or false, 0
     end)
     Global("SelectAvailableQuest", function(i)
         if Refused("SelectAvailableQuest") then return end
@@ -3608,8 +3609,9 @@ function Client.new(opts)
             local out = {}
             for i, q in ipairs(Offers("gossip")) do
                 out[i] = { title = q.title, questLevel = 10, isTrivial = q.trivial or false, frequency = q.frequency or 0,
-                    repeatable = q.repeatable or false, isComplete = false, isLegendary = false, isIgnored = false,
-                    questID = q.id, isImportant = false, isMeta = false, questInfoID = 0 }
+                    repeatable = q.repeatable or false, isComplete = false, isLegendary = q.legendary or false,
+                    isIgnored = q.ignored or false, questID = q.id, isImportant = q.important or false,
+                    isMeta = q.meta or false, questInfoID = 0 }
             end
             return out
         end,

@@ -702,15 +702,34 @@ test("test_accepts_every_offered_quest_in_turn", function()
     g:assertClean()
 end)
 
+-- Every flag of the game's list entries (GossipQuestUIInfo, GossipInfoDocumentation.lua:403-419;
+-- the greeting list's GetAvailableQuestInfo, QuestFrame.lua:393): a filter added later on any of
+-- them fails here. isIgnored exists on the gossip list only.
+local OFFER_FLAGS = {
+    { "isIgnored", { ignored = true }, true },
+    { "isLegendary", { legendary = true } },
+    { "isImportant", { important = true } },
+    { "isTrivial (grey)", { trivial = true } },
+    { "repeatable", { repeatable = true } },
+    { "isMeta", { meta = true } },
+    { "daily (frequency 1)", { frequency = 1 } },
+    { "weekly (frequency 2)", { frequency = 2 } },
+}
+
 test("test_nothing_filtered", function()
-    -- Grey (trivial), repeatable and daily quests from a quest giver, gossip and greeting.
     for _, kind in ipairs({ "gossip", "greeting" }) do
-        local c = acceptGiver({ giver = { kind = kind, react = true, offers = { offer(1221, nil, { trivial = true }),
-            offer(1222, nil, { repeatable = true }), offer(1223, nil, { frequency = 1 }) } } })
-        c:talkToQuestGiver()
-        c:advance(5)
-        eq(count(c, "AcceptQuest"), 3, kind .. ": grey, repeatable and daily quests")
-        c:assertClean(kind)
+        for _, case in ipairs(OFFER_FLAGS) do
+            local name, flags, gossipOnly = case[1], case[2], case[3]
+            if kind == "gossip" or not gossipOnly then
+                local c = acceptGiver({ giver = { kind = kind, react = true, offers = { offer(1221, nil, flags) } } })
+                c:talkToQuestGiver()
+                c:advance(3)
+                local select = kind == "gossip" and { GOSSIP_OFFER, 1221 } or { GREETING_OFFER, 1 }
+                eq(offerActs(c), { select, { "AcceptQuest" } }, kind .. ": " .. name)
+                check(inLog(c, 1221), kind .. ": " .. name .. ": not in the quest log")
+                c:assertClean(kind .. ": " .. name)
+            end
+        end
     end
     -- Shared by another player: the quest window names that player as the giver.
     local s = acceptGiver({ giver = { react = true, guid = "Player-1-00000002", offers = { offer(1231) } } })
@@ -752,11 +771,13 @@ local OPEN_CASES = {
     { "the game accepted it already", { autoAccept = true } },
     { "PvP-flagged: the game would ask the player", { pvp = true } },
     { "quest log full", {}, function(c) fillLog(c, 40) end },
-    { "no free bag slot (a starting item would not fit)", {}, function(c) c.world.questGiver.freeSlots = 0 end },
     { "auto-accept flag secret", function(c) return { autoAccept = c:secret(false) } end },
     { "PvP flag secret", function(c) return { pvp = c:secret(false) } end },
-    { "PvP flag nil", {}, function(c) c.env.QuestFlagsPVP = function() return nil end end },
     { "auto-accept flag a number", { autoAccept = 0 } },
+    { "auto-accept flag a string", { autoAccept = "no" } },
+    { "PvP flag a number", { pvp = 0 } },
+    { "PvP flag a string", { pvp = "false" } },
+    { "auto-accept flag raises", {}, function(c) c.env.QuestGetAutoAccept = function() error("no", 0) end end },
     { "QuestGetAutoAccept missing", {}, function(c) c.env.QuestGetAutoAccept = nil end },
     { "QuestFlagsPVP missing", {}, function(c) c.env.QuestFlagsPVP = nil end },
     { "AcceptQuest missing", {}, function(c) c.env.AcceptQuest = nil end },
@@ -764,7 +785,6 @@ local OPEN_CASES = {
         local real = c.env.C_QuestLog
         c.env.C_QuestLog = setmetatable({ GetNumQuestLogEntries = function() return 3, c:secret(3) end }, { __index = real })
     end },
-    { "free bag slots secret", {}, function(c) c.world.questGiver.freeSlots = c:secret(5) end },
     { "quest ID secret on the page", {}, function(c) c.env.GetQuestID = function() return c:secret(1301) end end },
 }
 
@@ -803,6 +823,67 @@ test("accept: 39 quests in the log (one below the game's 40) is not full", funct
     c:advance(3)
     eq(count(c, "AcceptQuest"), 1)
     c:assertClean()
+end)
+
+-- Ruling (Task 4 review): full bags never stop auto accept; an accept the game turns down for full
+-- bags is the one-second check's case (not in the log: remembered, accept ends, no line of ours).
+test("accept: no free bag slot: accepted all the same", function()
+    local c = acceptGiver({ giver = { react = true, freeSlots = 0, offers = { offer(1306) } } })
+    c:talkToQuestGiver()
+    c:advance(3)
+    eq(offerActs(c), { { GOSSIP_OFFER, 1306 }, { "AcceptQuest" } })
+    eq(T.chatLines(c), { "Accepted: Offer 1306" })
+    -- The game turns it down (react off: nothing happens): remembered after a second, no line.
+    local q = offer(1307)
+    local c2, PE2 = acceptGiver({ giver = { freeSlots = 0, offers = { q } } })
+    c2:openQuestDetail(q)
+    c2:advance(1.5)
+    eq(count(c2, "AcceptQuest"), 1)
+    check(PE2.QuestAuto.tried[GUID .. ":1307:offer"], "not remembered")
+    eq(T.chatLines(c2), {})
+    c2:assertClean()
+end)
+
+-- Ruling (Task 4 review): nil from either question is "no", as the game's own Accept button reads
+-- them (QuestFrame.lua:570, :640), at the check and at the last read before the call.
+test("accept: the two questions answering nil: accepted", function()
+    local q = offer(1308)
+    local c = acceptGiver({ giver = { react = true, offers = { q } } })
+    local reads = 0
+    c.env.QuestGetAutoAccept = function() reads = reads + 1 return nil end
+    c.env.QuestFlagsPVP = function() reads = reads + 1 return nil end
+    c:openQuestDetail(q)
+    c:advance(1)
+    check(reads >= 4, "each question read at the check and before the call (" .. reads .. " reads)")
+    eq(count(c, "AcceptQuest"), 1)
+    eq(T.chatLines(c), { "Accepted: Offer 1308" })
+    c:assertClean()
+end)
+
+test("accept: the list's select function missing: no select call of any kind, a debug line", function()
+    for _, case in ipairs({
+        { "gossip", function(c)
+            local real = c.env.C_GossipInfo
+            c.env.C_GossipInfo = { GetAvailableQuests = real.GetAvailableQuests, GetActiveQuests = real.GetActiveQuests }
+        end },
+        { "greeting", function(c) c.env.SelectAvailableQuest = nil end },
+    }) do
+        local kind, prep = case[1], case[2]
+        local c, PE = acceptGiver({ giver = { kind = kind, react = true, offers = { offer(1309) } } })
+        PE:SetDebug(true)
+        prep(c)
+        c:talkToQuestGiver()
+        c:advance(2)
+        eq(offerActs(c), {}, kind .. ": a select call")
+        eq(count(c, "C_GossipInfo.SelectActiveQuest") + count(c, "SelectActiveQuest"), 0, kind .. ": a turn-in select")
+        local lines = 0
+        for _, line in ipairs(debugLines(c, "questAccept")) do
+            if line:find("no function to open it", 1, true) then lines = lines + 1 end
+        end
+        eq(lines, 1, kind .. ": the debug line")
+        eq(#PE.errors, 0, kind .. ": an error")
+        c:assertClean(kind)
+    end
 end)
 
 test("test_next_talk_skips_the_left_quest_and_takes_the_others", function()
@@ -1051,13 +1132,14 @@ end)
 
 test("accept: a quest left open is not taken at this NPC later in the session, even opened by the player", function()
     local q = offer(1406)
-    local c, PE = acceptGiver({ giver = { freeSlots = 0, offers = { q } } })
+    q.page.pvp = true
+    local c, PE = acceptGiver({ giver = { offers = { q } } })
     c:openQuestDetail(q)
     c:advance(0.5)
     eq(count(c, "AcceptQuest"), 0)
-    c.world.questGiver.freeSlots = 10
+    q.page.pvp = false -- the reason has gone; the memory stays
     c:closeQuestGiver()
-    c:advance(30) -- a new visit, bags emptied meanwhile
+    c:advance(30) -- a new visit
     c:openQuestDetail(q)
     c:advance(1)
     eq(count(c, "AcceptQuest"), 0, "taken at this NPC later the same session")
@@ -1133,7 +1215,10 @@ test("accept: reasons: QA.AcceptReason names the case", function()
         { { autoAccept = true }, "accepted by the game already" },
         { { pvp = true }, "PvP: the game asks the player" },
         { {}, "quest log full", function(c) fillLog(c, 40) end },
-        { {}, "no free bag slot", function(c) c.world.questGiver.freeSlots = 0 end },
+        { {}, nil, function(c) c.world.questGiver.freeSlots = 0 end },
+        { {}, nil, function(c) c.env.QuestGetAutoAccept = function() return nil end
+            c.env.QuestFlagsPVP = function() return nil end end },
+        { {}, "unreadable: auto-accepted", function(c) c.env.QuestGetAutoAccept = nil end },
         { { autoAccept = "no" }, "unreadable: auto-accepted" },
         { { pvp = 1 }, "unreadable: PvP flag" },
     }
