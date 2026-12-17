@@ -41,7 +41,8 @@ local VISIT_GAP = 5    -- seconds: the same NPC talked to again within this afte
 local CHECK_DELAY = 1  -- seconds after the hand-in, before checking it went through
 local MAX_LIST = 50    -- a longer list (or item count) than this reads as unreadable
 local TAG = "questAuto"
-local BAGS_LINE = "Bags full: hand this one in yourself."
+local BAGS_FULL = "Bags full: hand this one in yourself."
+local BAGS_UNREAD = "Could not check your bags: hand this one in yourself."
 
 QA.tried = {}   -- [npcGUID .. ":" .. questID] = true: tried or stopped at this NPC, for the session
 QA.visit = nil  -- { npc, actions, quests = { [questID] = true }, done = { [questID .. ":" .. step] = true },
@@ -50,6 +51,7 @@ QA.visit = nil  -- { npc, actions, quests = { [questID] = true }, done = { [ques
 local token = 0          -- goes up at every list or page event: a pending step acts only while it is the latest
 local listPicked = false -- a pick was made in this window opening (reset when the window closes)
 local pending = nil      -- the hand-in waiting for its confirmation
+local late = {}          -- [questID] = tried key: hand-ins not confirmed within a second, still waited for
 
 ---------------------------------------------------------------------------
 -- Readers: nil for anything missing, raising, secret or of the wrong type
@@ -195,7 +197,7 @@ function QA.TurnInReason()
 end
 
 -- Reward page: nil when the quest may be handed in, else a reason and the details for the log.
--- A third answer, true, asks for the bags line.
+-- A third answer is the line to say (the bags could not be read, or are too full).
 function QA.RewardReason()
     local d = {}
     local choices = Num(Read(GetNumQuestChoices))
@@ -208,12 +210,12 @@ function QA.RewardReason()
     if money ~= 0 then return "takes gold", tconcat(d, " ") end
     local items = Num(Read(GetNumQuestRewards))
     d[#d + 1] = "rewardItems=" .. Plain(items)
-    if not items or items < 0 or items > MAX_LIST then return "unreadable: reward items", tconcat(d, " "), true end
+    if not items or items < 0 or items > MAX_LIST then return "unreadable: reward items", tconcat(d, " "), BAGS_UNREAD end
     if items == 0 then return nil, tconcat(d, " ") end
     local free = Num(Read(C_Container and C_Container.CalculateTotalNumberOfFreeBagSlots))
     d[#d + 1] = "freeSlots=" .. Plain(free)
-    if not free then return "unreadable: free bag slots", tconcat(d, " "), true end
-    if free < items then return "bags full", tconcat(d, " "), true end
+    if not free then return "unreadable: free bag slots", tconcat(d, " "), BAGS_UNREAD end
+    if free < items then return "bags full", tconcat(d, " "), BAGS_FULL end
     return nil, tconcat(d, " ")
 end
 
@@ -240,12 +242,12 @@ end
 
 -- A stop: the page stays as it is. Remembered for the session at this NPC, except a progress page
 -- the player opened on a quest that is not done yet (they may finish it and come back).
-local function Stop(mod, v, questID, step, reason, details, bags)
+local function Stop(mod, v, questID, step, reason, details, line)
     if reason ~= "not completable" or v.done[questID .. ":select"] then
         QA.tried[v.npc .. ":" .. questID] = true
     end
     Why(mod, "stop " .. questID .. " " .. tostring(details) .. " reason=" .. reason .. " (" .. step .. ")")
-    if bags then Auto.Say(mod, BAGS_LINE) end
+    if line then Auto.Say(mod, line) end
 end
 
 -- After a refusal (Auto.Call said its one line): a debug line too.
@@ -262,9 +264,13 @@ local function CheckHandIn(mod, p)
     pending = nil
     local inLog = Read(C_QuestLog and C_QuestLog.IsOnQuest, p.id)
     if not IsSecret(inLog) and inLog == false then
+        -- Gone from the log: handed in. Picked up again later, it is a new quest.
+        QA.tried[p.key] = nil
         Why(mod, "hand-in of " .. p.id .. " not confirmed after 1 s, but it left the quest log; nothing said")
         return
     end
+    -- A confirmation that still comes later clears the tried mark (OnTurnedIn).
+    late[p.id] = p.key
     p.visit.stopped = true
     Why(mod, "hand-in of " .. p.id .. " not confirmed after 1 s (in the log: " .. Plain(inLog)
         .. "); stopped for this visit")
@@ -414,7 +420,9 @@ local function ListStep(mod, t, event)
         return
     end
     local gossip = event == "GOSSIP_SHOW"
-    if not Shown(gossip and GossipFrame or QuestFrame) then
+    local window
+    if gossip then window = GossipFrame else window = QuestFrame end
+    if not Shown(window) then
         Why(mod, "skipped the list: the window is gone")
         return
     end
@@ -429,11 +437,20 @@ local function ListStep(mod, t, event)
     if PE:IsModuleEnabled(TURN_IN) and not Refused() then
         local id, arg
         if gossip then id, arg = GossipPick(v) else id, arg = GreetingPick(v) end
+        local fn
+        if gossip then
+            fn = C_GossipInfo and C_GossipInfo.SelectActiveQuest
+        else
+            fn = SelectActiveQuest
+        end
+        if id and type(fn) ~= "function" then
+            Why(mod, "stop " .. id .. " reason=the game has no function to open it from this list")
+            return
+        end
         if id then
             listPicked = true
             v.done[id .. ":select"] = true
             CountAction(v, id)
-            local fn = gossip and (C_GossipInfo and C_GossipInfo.SelectActiveQuest) or SelectActiveQuest
             local turnIn = PE:GetModule(TURN_IN)
             if Auto.Call(turnIn, KEY_SELECT, fn, arg) then
                 Why(turnIn, "opened " .. id .. " from the list")
@@ -465,8 +482,17 @@ local function OnClose()
 end
 
 local function OnTurnedIn(mod, _, questID)
+    if IsSecret(questID) then return end
     local p = pending
-    if not p or IsSecret(questID) or questID ~= p.id then return end
+    local lateKey = questID ~= nil and late[questID]
+    if lateKey then
+        -- Confirmed after the one-second check: no line (the moment has passed), only the mark goes.
+        late[questID] = nil
+        QA.tried[lateKey] = nil
+        Why(mod, "handed in " .. questID .. " (confirmed late)")
+        return
+    end
+    if not p or questID ~= p.id then return end
     pending = nil
     QA.tried[p.key] = nil -- the quest is gone; picked up again later, it is a new quest
     Why(mod, "handed in " .. p.id)

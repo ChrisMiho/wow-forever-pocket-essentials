@@ -1813,7 +1813,6 @@ Seen	-
 SeenStart	-
 SeenText	-
 Segmented	-
-SelectActiveQuest	-
 SellEnd	-
 SellReport	-
 SellStep	-

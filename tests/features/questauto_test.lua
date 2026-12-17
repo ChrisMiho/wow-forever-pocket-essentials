@@ -70,6 +70,7 @@ end
 -- Spec §1 stop table, reward rows. Each case: name, page (or function(c) -> page), freeSlots,
 -- prep(c) after login, expected GetQuestReward calls, expected chat lines.
 local BAGS = "Bags full: hand this one in yourself."
+local NO_BAGS = "Could not check your bags: hand this one in yourself."
 local REWARD_CASES = {
     { "one choice (the game would pick it)", { choices = 1 }, nil, nil, 0 },
     { "two choices", { choices = 2 }, nil, nil, 0 },
@@ -83,8 +84,8 @@ local REWARD_CASES = {
     { "money secret", function(c) return { money = c:secret(0) } end, nil, nil, 0 },
     { "two reward items, one free slot", { rewards = 2 }, 1, nil, 0, { BAGS } },
     { "two reward items, two free slots", { rewards = 2 }, 2, nil, 1 },
-    { "free slots unreadable", function(c) c.world.questGiver.freeSlots = c:secret(9) return { rewards = 1 } end, nil, nil, 0, { BAGS } },
-    { "reward item count unreadable", function(c) return { rewards = c:secret(1) } end, 10, nil, 0, { BAGS } },
+    { "free slots unreadable", function(c) c.world.questGiver.freeSlots = c:secret(9) return { rewards = 1 } end, nil, nil, 0, { NO_BAGS } },
+    { "reward item count unreadable", function(c) return { rewards = c:secret(1) } end, 10, nil, 0, { NO_BAGS } },
     { "no reward items, bags full", { rewards = 0 }, 0, nil, 1 },
 }
 
@@ -232,6 +233,24 @@ test("list: a secret completion or quest id is not picked", function()
     c:assertClean()
 end)
 
+test("list: the gossip select function missing is a stop, never the greeting one", function()
+    local c, PE = giver({ giver = { quests = { quest(325) } } })
+    local real = c.env.C_GossipInfo
+    c.env.C_GossipInfo = { GetActiveQuests = real.GetActiveQuests }
+    c:talkToQuestGiver()
+    c:advance(0.5)
+    eq(acts(c), {}, "a select call was made")
+    eq(#PE.errors, 0)
+    -- And the gossip window missing reads as not shown, not as the quest window.
+    local c2 = giver({ giver = { quests = { quest(326) } } })
+    c2.env.QuestFrame:Show()
+    c2:talkToQuestGiver()
+    c2.env.GossipFrame = nil
+    c2:advance(0.5)
+    eq(acts(c2), {})
+    c2:assertClean()
+end)
+
 test("test_custom_gossip_window_is_left_alone", function()
     local c = giver({ giver = { textureKit = "npe-guide", quests = { quest(331) } } })
     c:talkToQuestGiver()
@@ -280,11 +299,25 @@ test("test_once_per_npc_and_quest_for_the_session", function()
     eq(acts(c)[1], { "C_GossipInfo.SelectActiveQuest", 402 }, "the stopped quest was opened again")
     c:advance(3)
     eq(count(c, "C_GossipInfo.SelectActiveQuest"), 1, "the stopped quest was picked after the other")
-    -- Opened by the player: still left alone.
+    -- Opened by the player: still left alone, though it would now pass every rule.
+    choosy.page.choices = 0
     c:openQuestPage("reward", choosy)
     c:advance(0.5)
     eq(count(c, "GetQuestReward"), 1)
-    c:assertClean()
+    -- The same at a quest stopped for another reason that then goes away: a plain quest, stopped on
+    -- full bags, opened again with room: not handed in at this NPC this session.
+    local bagged = quest(403, { rewards = 2 })
+    local c2 = giver({ giver = { freeSlots = 1, quests = { bagged } } })
+    c2:openQuestPage("reward", bagged)
+    c2:advance(0.5)
+    eq(T.chatLines(c2), { BAGS })
+    c2.world.questGiver.freeSlots = 10
+    c2:closeQuestGiver()
+    c2:advance(30)
+    c2:openQuestPage("reward", bagged)
+    c2:advance(0.5)
+    eq(count(c2, "GetQuestReward"), 0, "a quest stopped at this NPC was handed in later the same session")
+    c2:assertClean()
 end)
 
 test("test_five_actions_per_visit", function()
@@ -370,12 +403,41 @@ test("test_hand_in_not_through_stops_for_visit", function()
     c:assertClean()
 end)
 
+test("hand-in: a confirmation after the one-second check lets the quest be handed in again later", function()
+    local a = quest(611)
+    local c, PE = giver({ giver = { quests = { a } } })
+    c:openQuestPage("reward", a)
+    c:advance(1.5) -- not confirmed in time: the visit stops
+    eq(count(c, "GetQuestReward"), 1)
+    c:fire("QUEST_TURNED_IN", 611, 0, 0) -- the game confirms late
+    eq(T.chatLines(c), {}, "a late line")
+    c:closeQuestGiver()
+    c:advance(30)
+    c:openQuestPage("reward", a) -- picked up again, finished again
+    c:advance(0.5)
+    eq(count(c, "GetQuestReward"), 2, "the quest was not handed in again")
+    -- Gone from the log within the second, with no event: the same.
+    local b = quest(612)
+    local c2 = giver({ giver = { quests = { b } } })
+    c2:openQuestPage("reward", b)
+    c2:advance(0.5)
+    c2.world.questLog.quests = {}
+    c2:advance(1)
+    c2:closeQuestGiver()
+    c2:advance(30)
+    c2:openQuestPage("reward", b)
+    c2:advance(0.5)
+    eq(count(c2, "GetQuestReward"), 2)
+    c2:assertClean()
+end)
+
 -- The reasons themselves (the debug log's reason=), read on an open page.
 test("reasons: QA.RewardReason and QA.TurnInReason name the rule", function()
     local cases = {
         { "reward", { choices = 1 }, "reward choice" },
         { "reward", { money = 5 }, "takes gold" },
         { "reward", { rewards = 3 }, "bags full", 2 },
+        { "reward", { rewards = "3" }, "unreadable: reward items" },
         { "reward", {}, nil },
         { "progress", { completable = false }, "not completable" },
         { "progress", { currencies = 2 }, "takes currency" },
@@ -468,6 +530,24 @@ test("test_switch_off_with_timer_pending_does_nothing", function()
     c2:advance(2)
     eq(T.chatLines(c2), {})
     c2:assertClean()
+end)
+
+test("switch: Off then On in the same frame with a step pending: nothing acts", function()
+    local q = quest(821)
+    local c, PE = giver({ giver = { quests = { q } } })
+    c:openQuestPage("reward", q)
+    PE:SetModuleEnabled("questTurnIn", false)
+    PE:SetModuleEnabled("questTurnIn", true)
+    c:advance(0.5)
+    eq(acts(c), {})
+    local g = giver({ giver = { quests = { quest(822) } } })
+    local PEg = g.PE
+    g:talkToQuestGiver()
+    PEg:SetModuleEnabled("questTurnIn", false)
+    PEg:SetModuleEnabled("questTurnIn", true)
+    g:advance(0.5)
+    eq(acts(g), {})
+    g:assertClean()
 end)
 
 test("test_line_handed_in", function()
