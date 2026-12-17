@@ -3037,8 +3037,22 @@ function Client.new(opts)
 
     Namespace("C_CVar", {
         GetCVar = function(name) return world.cvars[name] end,
+        -- value, default, account, character, locked, secure, read-only (CVarDocumentation.lua).
+        -- world.cvarInfo[name] = { locked = true, secure = true, readOnly = true } changes those flags;
+        -- a missing setting gives nothing.
+        GetCVarInfo = function(name)
+            local value = world.cvars[name]
+            if value == nil then return nil end
+            local flags = world.cvarInfo and world.cvarInfo[name] or {}
+            return value, "0", false, false, flags.locked == true, flags.secure == true, flags.readOnly == true
+        end,
         SetCVar = function(name, value)
             if world.cvars[name] == nil then return false end
+            local flags = world.cvarInfo and world.cvarInfo[name] or {}
+            -- A secure or read-only setting gives nothing back and raises nothing (the real call).
+            if flags.secure or flags.readOnly then return nil end
+            -- world.cvarIgnore[name]: the call says yes and the value does not change.
+            if world.cvarIgnore and world.cvarIgnore[name] then return true end
             world.cvars[name] = tostring(value)
             -- The game announces the change at once, inside the call
             -- (CVAR_UPDATE is a SynchronousEvent, ConsoleDocumentation.lua).

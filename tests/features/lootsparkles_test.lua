@@ -421,7 +421,7 @@ test("loot sparkles: the Game fixes tab holds the heading, Menu background, then
         check(t.label ~= "Menu background", "a tab is still called Menu background")
     end
     check(tab, "no Game fixes tab")
-    eq(tab.features, { "menuBg", "sparkles" })
+    eq(tab.features, { "menuBg", "sparkles", "graphics" })
     check(tab.heading, "the tab lost its heading card")
     PE:OpenSettings(tab.id)
     c:advance(0.2)

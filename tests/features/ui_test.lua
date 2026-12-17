@@ -213,7 +213,7 @@ test("tabs: eleven tabs in the spec's order, each holding the spec's helpers", f
     eq(got, { "quests=Quests=questIcons,questArrow,readText", "bags=Bags=bagWindow,bags",
         "vendors=Vendors=sellJunk,repair", "chat=Chat=chatLook", "quickmenu=Quick Menu=chat",
         "controller=Screen layout=ctrlLayout", "combat=Combat=",
-        "gameFixes=Game fixes=menuBg,sparkles", "social=Social=", "general=General=",
+        "gameFixes=Game fixes=menuBg,sparkles,graphics", "social=Social=", "general=General=",
         "help=Help=" })
     openSettings(c, PE)
     for _, t in ipairs(PE.SETTINGS_TABS) do

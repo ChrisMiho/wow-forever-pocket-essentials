@@ -42,13 +42,14 @@ local NOT_IN_GUIDE = { errors = "Catch all errors: the guide has no error screen
     xpPreview = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
     questTurnIn = "0.30.0 automation (spec 2026-12-17-0.30.0-automation-and-backlog.md, rule 8): never offered by the setup guide",
     questAccept = "0.30.0 automation (spec 2026-12-17-0.30.0-automation-and-backlog.md, rule 8): never offered by the setup guide",
+    graphics = "0.30.0 graphics steps (spec 2026-12-17-0.30.0-automation-and-backlog.md, section 9): an experimental card in the Game fixes tab only",
     readText = "0.30.0 reading text size (spec 2026-12-17-0.30.0-automation-and-backlog.md, section 7): a card with one row in the Quests tab only" }
 for _, key in ipairs({ "duelDecline", "inviteAccept", "summonAccept", "resAccept", "inviteDecline" }) do
     NOT_IN_GUIDE[key] = "0.30.0 social switch (spec 2026-12-17-0.30.0-automation-and-backlog.md, rule 8): never offered by the setup guide"
 end
 -- The settings tab of each feature.
 local TAB_OF = { questIcons = "questIcons", questArrow = "questArrow", bagWindow = "bags", bags = "bags",
-    sellJunk = "vendors", repair = "vendors", chat = "quickmenu", chatLook = "chat", menuBg = "gameFixes", sparkles = "gameFixes", errors = "errors", ctrlLayout = "controller",
+    sellJunk = "vendors", repair = "vendors", chat = "quickmenu", chatLook = "chat", menuBg = "gameFixes", sparkles = "gameFixes", graphics = "gameFixes", errors = "errors", ctrlLayout = "controller",
     questMarks = "quests", spotTarget = "combat", fadePlates = "combat", quietErrors = "gameFixes", smallStun = "gameFixes", noFightTips = "combat",
     queueAlert = "gameFixes", xpPreview = "quests", questTurnIn = "quests", questAccept = "quests", readText = "quests",
     duelDecline = "social", inviteAccept = "social", summonAccept = "social", resAccept = "social", inviteDecline = "social" }
