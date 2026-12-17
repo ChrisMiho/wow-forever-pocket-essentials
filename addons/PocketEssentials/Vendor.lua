@@ -344,6 +344,7 @@ local repair              -- the module
 local repairOpen = false  -- between MERCHANT_SHOW and MERCHANT_CLOSED: one try per visit
 local repairVisit = 0     -- bumped at each MERCHANT_SHOW: a held repair belongs to one visit
 local REPAIR_CHECK_DELAY = 1
+local REPAIR_RETRY_DELAY = 1 -- the one more try when the combat restriction outlasts the fight
 
 -- One second after the repair: said only if the bill fell.
 local function RepairCheck(visit, cost)
@@ -406,13 +407,20 @@ local function RepairNow(visit)
     repair:After(REPAIR_CHECK_DELAY, function() RepairCheck(visit, cost) end)
 end
 
--- After a fight: only for the same visit, with the window still up.
-local function RepairResume(visit)
+-- After a fight: only for the same visit, with the window still up. The game's combat restriction
+-- can outlast the fight by a moment: then one more try a second later (the same visit, the window
+-- up, allowed to act), and after that it is dropped for the visit.
+local function RepairResume(visit, retried)
     if visit ~= repairVisit or not repairOpen or not VendorWindowShown() then
         if PE.debugOn then PE:Debug("repair", "held repair dropped: the visit is over") end
         return
     end
     if not PE.Auto.CanAct() then
+        if not retried then
+            if PE.debugOn then PE:Debug("repair", "held repair: still not allowed to act, one more try in 1 s") end
+            repair:After(REPAIR_RETRY_DELAY, function() RepairResume(visit, true) end)
+            return
+        end
         if PE.debugOn then PE:Debug("repair", "held repair dropped: still not allowed to act") end
         return
     end

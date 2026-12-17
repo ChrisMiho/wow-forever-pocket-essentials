@@ -154,6 +154,10 @@ test("graphics: writes only when different, and reads back", function()
     local r = row(G, "shadows")
     G.Set(r, 3) -- already 3
     eq(#writes(c, "graphicsShadowQuality"), 0, "wrote the value it already had")
+    -- Nothing was written, so nothing is ours to put back: the row reads "Game's setting".
+    eq(PE.db.options.graphics.gfxWas.graphicsShadowQuality, nil, "a value never written was kept")
+    eq(PE.db.options.graphics.gfxWrote.graphicsShadowQuality, nil)
+    eq(G.Current(r), "game")
     G.Set(r, 1)
     G.Set(r, 1)
     eq(#writes(c, "graphicsShadowQuality"), 1)
@@ -192,9 +196,11 @@ test("graphics: frame cap writes both settings", function()
     G.Set(row(G, "fps"), 40)
     eq(c.world.cvars.maxFPS, "40")
     eq(c.world.cvars.useMaxFPS, "1")
-    G.Back()
+    eq({ G.Back() }, { 1, 0 }, "the frame cap is one row")
     eq(c.world.cvars.maxFPS, "144")
     eq(c.world.cvars.useMaxFPS, "0")
+    local l = lines(c)
+    eq(l[#l], "Put back 1 setting.")
     c:assertClean()
 end)
 
@@ -224,7 +230,7 @@ test("graphics: back restores only values still ours", function()
     G.Lighter()
     c.world.cvars.graphicsShadowQuality = "2" -- changed since
     local restored, left = G.Back()
-    eq(restored, 7, "restored count") -- six settings and the frame cap's two, less shadows
+    eq(restored, 6, "restored count") -- seven rows (the frame cap is one row of two settings), less shadows
     eq(left, 1)
     eq(c.world.cvars.graphicsShadowQuality, "2", "a changed value was overwritten")
     eq(c.world.cvars.graphicsGroundClutter, "9")
@@ -232,7 +238,7 @@ test("graphics: back restores only values still ours", function()
     eq(next(PE.db.options.graphics.gfxWas), nil, "gfxWas not cleared")
     eq(next(PE.db.options.graphics.gfxWrote), nil)
     local l = lines(c)
-    eq(l[#l], "Put back 7 settings; left 1 the game or you changed since.")
+    eq(l[#l], "Put back 6 settings; left 1 the game or you changed since.")
     c:assertClean()
 end)
 
@@ -264,7 +270,6 @@ test("graphics: a change by the game is forgotten and never re-applied", functio
     c.world.cvars.graphicsGroundClutter = "6"
     c:fire("CVAR_UPDATE", "graphicsGroundClutter", "6")
     eq(PE.db.options.graphics.gfxWrote.graphicsGroundClutter, nil)
-    eq(PE.db.options.graphics.gfxWas.graphicsGroundClutter, nil)
     eq(G.Current(r), "game")
     eq(c.world.cvars.graphicsGroundClutter, "6")
     eq(#writes(c, "graphicsGroundClutter"), 1, "re-applied")
@@ -307,6 +312,89 @@ test("graphics: the file never names render scale, anti-aliasing or the quality 
     for _, bad in ipairs({ "renderscale", "ffxantialiasingmode", "msaaquality", "graphicsquality" }) do
         check(not text:find(bad, 1, true), "names " .. bad)
     end
+end)
+
+---------------------------------------------------------------------------
+-- Final review: what is counted, and what Back puts back across a reload and a raid-settings flip
+---------------------------------------------------------------------------
+
+test("graphics: the preset on a value that already matches writes nothing and does not count it", function()
+    local c, PE, G = on({ setup = function(c) c.world.cvars.graphicsShadowQuality = "1" end })
+    G.Lighter()
+    eq(#writes(c, "graphicsShadowQuality"), 0, "wrote the value it already had")
+    eq(PE.db.options.graphics.gfxWas.graphicsShadowQuality, nil)
+    eq(G.Current(row(G, "shadows")), "game")
+    local l = lines(c)
+    eq(l[#l], "Lighter settings applied (6).")
+    eq({ G.Back() }, { 6, 0 })
+    l = lines(c)
+    eq(l[#l], "Put back 6 settings.")
+    eq(c.world.cvars.graphicsShadowQuality, "1")
+    c:assertClean()
+end)
+
+test("graphics: a change by the game, then Back: left alone and counted as left", function()
+    local c, PE, G = on()
+    local r = row(G, "clutter")
+    G.Set(r, 3)
+    G.Set(row(G, "view"), 2)
+    c.world.cvars.graphicsGroundClutter = "6"
+    c:fire("CVAR_UPDATE", "graphicsGroundClutter", "6")
+    eq({ G.Back() }, { 1, 1 })
+    eq(c.world.cvars.graphicsGroundClutter, "6", "the game's change was overwritten")
+    eq(c.world.cvars.graphicsViewDistance, "9")
+    local l = lines(c)
+    eq(l[#l], "Put back 1 setting; left 1 the game or you changed since.")
+    eq(next(PE.db.options.graphics.gfxWas), nil, "gfxWas not cleared")
+    -- Written again after the change: the value kept is the one the game had then.
+    G.Set(r, 0)
+    eq(PE.db.options.graphics.gfxWas.graphicsGroundClutter, "6")
+    G.Back()
+    eq(c.world.cvars.graphicsGroundClutter, "6")
+    c:assertClean()
+end)
+
+test("graphics: a reload between our write and Back keeps the saved values; Back restores only what is still ours", function()
+    local c, PE, G = on()
+    G.Lighter()
+    local cvars = {}
+    for k, v in pairs(c.world.cvars) do cvars[k] = v end
+    cvars.graphicsViewDistance = "6" -- changed while the addon was not looking
+    local c2, PE2 = T.new({ saved = rawget(c.env, "PocketEssentialsDB"), savedChar = rawget(c.env, "PocketEssentialsCharDB"),
+        setup = function(cl) for k, v in pairs(cvars) do cl.world.cvars[k] = v end end })
+    check(PE2:IsModuleEnabled("graphics"), "the switch did not survive the reload")
+    eq(PE2.db.options.graphics.gfxWas.graphicsGroundClutter, "9", "the saved value was lost")
+    eq(PE2.db.options.graphics.gfxWrote.graphicsGroundClutter, 3)
+    local G2 = PE2.Graphics
+    eq(G2.Current(row(G2, "clutter")), 3)
+    eq(G2.Current(row(G2, "view")), "game", "a changed setting still reads as ours")
+    eq({ G2.Back() }, { 6, 1 })
+    eq(c2.world.cvars.graphicsGroundClutter, "9")
+    eq(c2.world.cvars.graphicsViewDistance, "6", "a changed setting was overwritten")
+    eq(c2.world.cvars.maxFPS, "144")
+    eq(c2.world.cvars.useMaxFPS, "0")
+    eq(next(PE2.db.options.graphics.gfxWas), nil)
+    c2:assertClean()
+end)
+
+test("graphics: after the game's raid settings flip, the row restores its current twin and Back restores both", function()
+    local c, PE, G = on()
+    local r = row(G, "clutter")
+    G.Set(r, 3)
+    eq(c.world.cvars.graphicsGroundClutter, "3")
+    c.world.cvars.RAIDsettingsEnabled = "1"
+    c:fire("CVAR_UPDATE", "RAIDsettingsEnabled", "1")
+    eq(G.Current(r), "game", "the raid twin is not ours")
+    G.Set(r, 6) -- now writes the raid twin
+    eq(c.world.cvars.raidGraphicsGroundClutter, "6")
+    eq(c.world.cvars.graphicsGroundClutter, "3")
+    G.Set(r, nil) -- the row's own "Game's setting": the current twin only
+    eq(c.world.cvars.raidGraphicsGroundClutter, "5")
+    eq(c.world.cvars.graphicsGroundClutter, "3", "the other twin was put back by the row")
+    eq(PE.db.options.graphics.gfxWas.graphicsGroundClutter, "9")
+    eq({ G.Back() }, { 1, 0 })
+    eq(c.world.cvars.graphicsGroundClutter, "9", "Back left the other twin")
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

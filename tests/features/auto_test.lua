@@ -67,6 +67,35 @@ test("auto: a raised blockedSerial marks the key refused, says one line, and the
     eq(said, 1, "refusal lines after the second call")
 end)
 
+-- Final review: a refusal can be caused by something else that ran inside the call; the debug line
+-- names what the game blocked (the core's block record), so the log can tell. Debug line only.
+test("test_auto_refusal_line_names_what_was_blocked", function()
+    local c, PE, Auto, mod = setup()
+    PE:SetDebug(true)
+    eq(Auto.Call(mod, "k", function() c:fire("ADDON_ACTION_FORBIDDEN", "PocketEssentials", "SomeFrame:Show()") end), false)
+    eq(Auto.Refused("k"), true)
+    local found, unknown = false, false
+    local function scan()
+        found, unknown = false, false
+        for _, line in ipairs(PE.db.debug.lines) do
+            if line:find("sellJunk: auto: refused (k): the game forbade SomeFrame:Show()", 1, true) then found = true end
+            if line:find("sellJunk: auto: refused (k2): what the game blocked is not known", 1, true) then unknown = true end
+        end
+    end
+    scan()
+    check(found, "no line naming what was blocked")
+    -- A block with no record of its own (the serial alone went up): the line says so.
+    eq(Auto.Call(mod, "k2", function() PE.blockedSerial = PE.blockedSerial + 1 end), false)
+    scan()
+    check(unknown, "no line for a block without a record")
+    -- The log off: no line, the refusal still remembered.
+    PE:SetDebug(false)
+    local n = #PE.db.debug.lines
+    eq(Auto.Call(mod, "k3", function() c:fire("ADDON_ACTION_BLOCKED", "PocketEssentials", "Other()") end), false)
+    eq(Auto.Refused("k3"), true)
+    eq(#PE.db.debug.lines, n, "a line with the log off")
+end)
+
 test("auto: a refusal survives a reload and is cleared when the addon's version changes", function()
     local db = { autoRefused = { same = "0.0.0-test", old = "0.0.1", junk = 5 } }
     local c, PE, Auto = setup({ saved = db })

@@ -1691,6 +1691,7 @@ end
 ---------------------------------------------------------------------------
 
 PE.blockedSerial = 0          -- goes up by one for every block of ours
+PE.lastBlock = nil            -- the newest block: { serial, kind, func } (Auto.lua names it in its debug line)
 local blockedAnnounced = false -- true once the chat line was said this session
 
 local function IsPlainString(v)
@@ -1756,6 +1757,7 @@ end
 
 local function RecordBlock(kind, func)
     PE.blockedSerial = PE.blockedSerial + 1
+    PE.lastBlock = { serial = PE.blockedSerial, kind = kind, func = func }
     local stack, from, _, _, top = BlockStack()
     local inCombat = PE:InCombat() and ", in combat"
         or (PE:CombatRestricted() and ", combat restriction active" or "")

@@ -21,10 +21,14 @@ local ADDON_NAME, PE = ...
 --     check is left out and counted in the card's status line.
 --   * The value before our first write is kept in the options (gfxWas, by the name written), with
 --     the last value we wrote (gfxWrote). A write happens only when the value differs and is read
---     back; if the game did not take it, the row says so and nothing is retried.
+--     back; if the game did not take it, the row says so and nothing is retried. A setting that
+--     already holds the value is not written and not recorded: nothing of ours to put back.
 --   * A change by the game or the player (CVAR_UPDATE for one of our names, a different value)
---     makes us forget that setting. Nothing is ever applied again by itself.
---   * "Back" writes the kept value only where the setting still holds what we wrote.
+--     makes us forget what we wrote there (gfxWrote). Nothing is ever applied again by itself. The
+--     kept value stays only so that Back can count that setting as left; a later write of ours
+--     keeps the value the game had then instead.
+--   * "Back" writes the kept value only where the setting still holds what we wrote. Its line and
+--     the preset's count rows (the frame cap is one row of two settings).
 --   * Writes wait for the end of a fight (PE:RunOutOfCombat), in pcall. Nothing of ours ticks.
 
 local type, pcall, tostring, tonumber, ipairs, pairs = type, pcall, tostring, tonumber, ipairs, pairs
@@ -62,12 +66,13 @@ for _, row in ipairs(G.ROWS) do
     for i, s in ipairs(row.steps) do row.steps[i] = { label = s[1], value = s[2] } end
 end
 
--- Every name we may write, in lower case, to its real spelling.
-local WATCH = {}
+-- Every name we may write, in lower case, to its real spelling; and each name to its row's key.
+local WATCH, ROW_OF = {}, {}
 for _, row in ipairs(G.ROWS) do
     WATCH[row.cvar:lower()] = row.cvar
-    if row.raid then WATCH[row.raid:lower()] = row.raid end
-    if row.extra then WATCH[row.extra.cvar:lower()] = row.extra.cvar end
+    ROW_OF[row.cvar] = row.key
+    if row.raid then WATCH[row.raid:lower()] = row.raid ROW_OF[row.raid] = row.key end
+    if row.extra then WATCH[row.extra.cvar:lower()] = row.extra.cvar ROW_OF[row.extra.cvar] = row.key end
 end
 
 local mod
@@ -132,20 +137,17 @@ local function Put(name, value)
     if not was then return "no" end
     local info = Info(name)
     if not Usable(info) then return "no" end
-    if info.num == value then
-        if wrote[name] == nil then
-            was[name] = info.raw
-            wrote[name] = value
-        end
-        return "same"
-    end
-    local first = was[name] == nil
+    -- Already that value: nothing is written, so nothing is recorded as ours.
+    if info.num == value then return "same" end
+    -- Not ours right now (never written, or the game changed it since): keep the value it has now.
+    local prior = was[name]
+    local first = wrote[name] == nil
     if first then was[name] = info.raw end
     writing = true
     local ok = pcall(C_CVar.SetCVar, name, tostring(value))
     writing = false
     if not ok or ReadNum(name) ~= value then
-        if first then was[name] = nil end
+        if first then was[name] = prior end
         Say(name .. ": the game did not take " .. tostring(value))
         return "failed"
     end
@@ -181,6 +183,8 @@ local function DoSet(row, value)
     if not on then return false end
     failed[row.key] = nil
     if value == nil then
+        -- The row's own "Game's setting": only the twin in use now (CvarFor). After the game's raid
+        -- settings flip, a value we wrote to the other twin stays until Back, which restores both.
         local name = CvarFor(row)
         Restore(name)
         if row.extra then Restore(row.extra.cvar) end
@@ -231,28 +235,44 @@ function G.Lighter()
     DoLighter()
 end
 
+-- "1 setting", "2 settings".
+local function CountText(n)
+    return n .. (n == 1 and " setting" or " settings")
+end
+
+-- Counts rows, not names: a row is left when any of its settings was left (changed since, or not
+-- readable now), else put back. A name of no row (an old saved one) counts as a row of its own.
 local function DoBack(quiet)
     local was = Saved()
     if not was then return 0, 0 end
     local names = {}
     for name in pairs(was) do names[#names + 1] = name end
     table.sort(names)
-    local restored, left = 0, 0
+    local rows, order = {}, {}
     for _, name in ipairs(names) do
-        if Restore(name) == "restored" then restored = restored + 1 else left = left + 1 end
+        local rowKey = ROW_OF[name] or name
+        if rows[rowKey] == nil then
+            rows[rowKey] = "restored"
+            order[#order + 1] = rowKey
+        end
+        if Restore(name) ~= "restored" then rows[rowKey] = "left" end
+    end
+    local restored, left = 0, 0
+    for _, rowKey in ipairs(order) do
+        if rows[rowKey] == "restored" then restored = restored + 1 else left = left + 1 end
     end
     for _, row in ipairs(G.ROWS) do failed[row.key] = nil end
     if restored + left == 0 then
         if not quiet then PE:Print("Nothing of ours to put back.") end
     elseif left == 0 then
-        PE:Print("Put back " .. restored .. " settings.")
+        PE:Print("Put back " .. CountText(restored) .. ".")
     else
-        PE:Print("Put back " .. restored .. " settings; left " .. left .. " the game or you changed since.")
+        PE:Print("Put back " .. CountText(restored) .. "; left " .. left .. " the game or you changed since.")
     end
     return restored, left
 end
 
--- Returns how many were put back and how many were left (nothing when it had to wait for a fight).
+-- Returns how many rows were put back and how many were left (nothing when it had to wait for a fight).
 function G.Back(quiet)
     if PE:InCombat() then
         PE:RunOutOfCombat(ALL_KEY, function() DoBack(quiet) end)
@@ -289,7 +309,8 @@ local function OnSettingChanged(_, _, name)
     local was, wrote = Saved()
     if not was or wrote[real] == nil then return end
     if ReadNum(real) == wrote[real] then return end
-    wrote[real], was[real] = nil, nil
+    -- What we wrote is forgotten; the kept value stays only so that Back counts this one as left.
+    wrote[real] = nil
     Say(real .. " changed by the game; forgotten")
 end
 

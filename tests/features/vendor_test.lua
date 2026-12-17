@@ -864,6 +864,49 @@ test("repair: not resumed after the vendor closed, or in a new visit", function(
     eq(#c:callsTo("RepairAllItems"), 1, "one try for the visit that is open")
 end)
 
+-- Final review: the fight is over but the game's combat restriction is still on. One more try one
+-- second later, for the same visit with the window up; then it gives up as before.
+test("repair: the fight over but the restriction still on: one more try after 1 s", function()
+    local c, PE = repairVisit()
+    PE:SetDebug(true)
+    c:enterCombat()
+    c:openMerchant()
+    c.world.combatRestricted = true
+    c:leaveCombat()
+    c:advance(0.5)
+    eq(#c:callsTo("RepairAllItems"), 0, "repaired under the restriction")
+    c.world.combatRestricted = false
+    c:advance(1)
+    eq(#c:callsTo("RepairAllItems"), 1, "no second try once the restriction lifted")
+    c:advance(5)
+    eq(#c:callsTo("RepairAllItems"), 1, "more than one more try")
+    eq(T.chatLines(c), { "Repaired for " .. coin(c, 1240) .. "." })
+    -- Still restricted a second later: given up, with the debug line, and nothing said.
+    local c2, PE2 = repairVisit()
+    PE2:SetDebug(true)
+    c2:enterCombat()
+    c2:openMerchant()
+    c2.world.combatRestricted = true
+    c2:leaveCombat()
+    c2:advance(5)
+    eq(#c2:callsTo("RepairAllItems"), 0)
+    eq(T.chatLines(c2), {})
+    local lines = debugLines(c2, "repair")
+    check(lines[#lines] == "held repair dropped: still not allowed to act", "last line: " .. tostring(lines[#lines]))
+    -- The window closed during the second: nothing.
+    local c3 = repairVisit()
+    c3:enterCombat()
+    c3:openMerchant()
+    c3.world.combatRestricted = true
+    c3:leaveCombat()
+    c3:advance(0.5)
+    c3.world.combatRestricted = false
+    c3:closeMerchant()
+    c3:advance(3)
+    eq(#c3:callsTo("RepairAllItems"), 0, "repaired after the window closed")
+    c3:assertClean("repair retry")
+end)
+
 test("repair: says repaired only when the cost fell; unchanged cost says it did not go through, once", function()
     local c = repairVisit()
     c.env.RepairAllItems = function() end -- the game takes the call and does nothing

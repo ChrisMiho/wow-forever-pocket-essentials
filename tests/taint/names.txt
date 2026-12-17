@@ -653,6 +653,7 @@ CountCasts	-
 CountOthersBlock	-
 CountSale	-
 CountShown	-
+CountText	-
 CountTimeOver1000Ms	-
 CountTimeOver100Ms	-
 CountTimeOver10Ms	-
@@ -2577,6 +2578,7 @@ biggest	-
 blizz	-
 blocked	-
 blockedBy	-
+blockedSerial	-
 blockedSources	-
 body	-
 boolean	-

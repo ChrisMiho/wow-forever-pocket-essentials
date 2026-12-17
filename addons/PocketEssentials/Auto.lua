@@ -72,6 +72,16 @@ function Auto.Call(mod, key, fn, ...)
     PE.autoCalling = wasCalling
     if PE.blockedSerial ~= before then
         Auto.MarkRefused(key)
+        -- Debug line only: what the game blocked (Core.lua's block record), so a refusal caused by
+        -- something else that ran inside the call can be told apart in the log.
+        if PE.debugOn then
+            local block = PE.lastBlock
+            local what = "what the game blocked is not known"
+            if type(block) == "table" and block.serial == PE.blockedSerial and type(block.func) == "string" then
+                what = "the game " .. tostring(block.kind) .. " " .. block.func
+            end
+            Auto.Why(mod, "auto", "refused (" .. tostring(key) .. "): " .. what)
+        end
         local label = mod and (mod.label or mod.key) or NEUTRAL_LABEL
         Auto.Say(mod, label .. ": the game does not allow this here.")
         return false
