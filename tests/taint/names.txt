@@ -431,6 +431,7 @@ AutoReason	-
 Away	-
 B25	-
 B25On	-
+BNConnected	-
 Back	-
 BackFill	-
 BackFromMove	-
@@ -461,7 +462,9 @@ Bars	-
 BarsEnum	-
 BarsSnapshot	-
 Base	-
+BattleNet	-
 BattleNetOn	-
+BattleNetWhy	-
 BattlegroundWaiting	-
 BeginClean	-
 BeginPulse	-
@@ -1009,7 +1012,6 @@ GuidedWaiting	-
 Guild	-
 GuildBankFrame	-
 GuildName	-
-GuildReady	-
 Halt	-
 Handheld	-
 Handler	-
@@ -1212,6 +1214,7 @@ ListStep	-
 Listed	-
 Listen	-
 Listing	-
+ListsNotReady	-
 Little	-
 Live	-
 LiveRedraw	-
@@ -1383,6 +1386,7 @@ NextTextSize	-
 NineSlice	-
 No	-
 NoBox	-
+NoFight	-
 NoInvite	-
 NoPlatesNote	-
 NoQuestWindow	-
@@ -1399,6 +1403,7 @@ NotPlain	-
 Note	-
 NoteConfirm	-
 NoteIcons	-
+NoteLists	-
 NoteNav	-
 NoteStick	-
 Nothing	-
@@ -2035,6 +2040,7 @@ SettingsShown	-
 SetupFonts	-
 Shadows	-
 Shape	-
+ShapeOr	-
 SharedFont	-
 Short	-
 ShortPath	-
@@ -2658,6 +2664,7 @@ command	-
 concat	-
 confirm	-
 confirm_summon	-
+connected	-
 container	-
 content	-
 contentHeight	-
@@ -2958,6 +2965,7 @@ lines	-
 list	-
 lit	-
 live	-
+loaded	-
 loading	-
 locBefore	-
 lockdown	-

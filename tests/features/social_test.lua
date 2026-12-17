@@ -925,4 +925,142 @@ test("rows: the Social tab holds the five switches, Off by default, experimental
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.0 final review: "cannot tell" says why (no behaviour change: nil still means cannot tell)
+---------------------------------------------------------------------------
+
+test("test_known_says_why_it_cannot_tell", function()
+    local on = { "duelDecline" }
+    local c, PE = world({ on = on, setup = function(c) c.world.social.answer = false end })
+    local S = PE.Social
+    eq({ S.Known(STRANGER_GUID) }, { nil, "friends list not loaded" })
+    c:fire("FRIENDLIST_UPDATE")
+    eq({ S.Known(STRANGER_GUID) }, { nil, "guild roster not loaded" })
+    c:fire("GUILD_ROSTER_UPDATE", false)
+    eq({ S.Known(STRANGER_GUID) }, { false })
+    eq({ S.Known(FRIEND_GUID) }, { true })
+    eq({ S.Known(c:secret(STRANGER_GUID)) }, { nil, "GUID unreadable" })
+    c.world.social.bnConnected = false
+    eq({ S.Known(STRANGER_GUID) }, { nil, "Battle.net not connected" })
+    c.world.social.bnConnected = c:secret(true)
+    eq({ S.Known(STRANGER_GUID) }, { nil, "Battle.net unreadable" })
+    c.world.social.bnConnected = true
+    rawset(c.env, "IsGuildMember", nil)
+    eq({ S.Known(STRANGER_GUID) }, { nil, "guild check missing" })
+    local c2, PE2 = world({ on = on })
+    c2.env.C_FriendList = { ShowFriends = function() end }
+    eq({ PE2.Social.Known(STRANGER_GUID) }, { nil, "friends check missing" })
+    local c3, PE3 = world({ on = on })
+    c3.env.C_BattleNet = {}
+    eq({ PE3.Social.Known(STRANGER_GUID) }, { nil, "Battle.net friend check missing" })
+    c3:assertClean()
+end)
+
+test("test_known_by_name_says_why_it_cannot_tell", function()
+    local on = { "duelDecline" }
+    local c, PE = world({ on = on, group = true })
+    local S = PE.Social
+    eq({ S.KnownByName(STRANGER) }, { false })
+    eq({ S.KnownByName(c:secret(STRANGER)) }, { nil, "name unreadable" })
+    c.world.social.bnConnected = false
+    eq({ S.KnownByName(STRANGER) }, { nil, "Battle.net not connected" })
+    c.world.social.bnConnected = c:secret(true)
+    eq({ S.KnownByName(STRANGER) }, { nil, "Battle.net unreadable" })
+    c.world.social.bnConnected = true
+    c.world.unitCallFails.UnitExists = true
+    eq({ S.KnownByName(STRANGER) }, { nil, "group unreadable" })
+    c.world.unitCallFails.UnitExists = nil
+    rawset(c.env, "GetGuildRosterInfo", nil)
+    eq({ S.KnownByName(STRANGER) }, { nil, "guild roster function missing" })
+    local c2, PE2 = world({ on = on, setup = function(c) c.world.social.answer = false end })
+    eq({ PE2.Social.KnownByName(STRANGER) }, { nil, "friends list not loaded" })
+    c2:fire("FRIENDLIST_UPDATE")
+    eq({ PE2.Social.KnownByName(STRANGER) }, { nil, "guild roster not loaded" })
+    local c3, PE3 = world({ on = on })
+    rawset(c3.env, "BNConnected", nil)
+    eq({ PE3.Social.KnownByName(STRANGER) }, { nil, "Battle.net check missing" })
+    local c4, PE4 = world({ on = on })
+    c4.world.social.friends[1] = { name = c4:secret(FRIEND), guid = FRIEND_GUID }
+    eq({ PE4.Social.KnownByName(STRANGER) }, { nil, "friends list unreadable" })
+    c4:assertClean()
+end)
+
+test("test_cannot_tell_lines_carry_the_reason", function()
+    -- The duel: Battle.net not connected.
+    local c = world({ on = { "duelDecline" }, debug = true })
+    c.world.social.bnConnected = false
+    c:duelFrom(STRANGER)
+    c:advance(0.5)
+    eq(acts(c), {})
+    check(hasLine(c, "duel: let through: cannot tell by name: Battle.net not connected"), "no duel reason line")
+    -- The duel: the guild roster function missing.
+    local c2 = world({ on = { "duelDecline" }, debug = true })
+    rawset(c2.env, "GetGuildRosterInfo", nil)
+    c2:duelFrom(STRANGER)
+    c2:advance(0.5)
+    eq(acts(c2), {})
+    check(hasLine(c2, "duel: let through: cannot tell by name: guild roster function missing"), "no roster line")
+    -- The stranger's invite: Battle.net not connected.
+    local c3 = world({ on = { "inviteDecline" }, debug = true })
+    c3.world.social.bnConnected = false
+    c3:inviteFrom(STRANGER, STRANGER_GUID)
+    c3:advance(0.5)
+    eq(acts(c3), {})
+    check(hasLine(c3, "decline: let through: cannot tell who invites: Battle.net not connected"), "no invite reason line")
+    -- The friend's invite before the friends list came.
+    local c4 = world({ on = { "inviteAccept" }, debug = true, setup = function(c) c.world.social.answer = false end })
+    c4:inviteFrom(FRIEND, FRIEND_GUID)
+    c4:advance(0.5)
+    check(hasLine(c4, "invite: not joining: cannot tell who invites: friends list not loaded"), "no accept reason line")
+    for _, cl in ipairs({ c, c2, c3, c4 }) do
+        for _, line in ipairs(debugLines(cl)) do
+            check(not line:find("(a list not loaded, or unreadable)", 1, true), "the old catch-all reason: " .. line)
+            for _, n in ipairs(NAMES) do check(not line:find(n, 1, true), "a debug line names a player: " .. line) end
+        end
+    end
+    c4:assertClean()
+end)
+
+test("test_lists_line_once_at_first_decline_use", function()
+    local LINE = "social: lists friends=loaded guild=loaded bnet=connected"
+    local function count(c, part)
+        local n = 0
+        for _, line in ipairs(debugLines(c)) do if line:find(part, 1, true) then n = n + 1 end end
+        return n
+    end
+    local c = world({ on = { "duelDecline", "inviteDecline" }, debug = true })
+    eq(count(c, "social: lists "), 0, "a lists line before any request")
+    c:duelFrom(STRANGER)
+    c:advance(0.5)
+    eq(count(c, LINE), 1)
+    c:fire("DUEL_FINISHED")
+    c:inviteFrom(STRANGER, STRANGER_GUID)
+    c:advance(0.5)
+    c:duelFrom(STRANGER)
+    c:advance(0.5)
+    eq(count(c, "social: lists "), 1, "more than one lists line in a session")
+    -- The other answers.
+    local c2 = world({ on = { "inviteDecline" }, debug = true, setup = function(c) c.world.social.answer = false end })
+    c2.world.social.bnConnected = false
+    c2:inviteFrom(STRANGER, STRANGER_GUID)
+    c2:advance(0.5)
+    eq(count(c2, "social: lists friends=not yet guild=not yet bnet=not connected"), 1)
+    local c3 = world({ on = { "duelDecline" }, debug = true, setup = function(c) c.world.guild = nil end })
+    c3.world.social.bnConnected = c3:secret(true)
+    c3:duelFrom(STRANGER)
+    c3:advance(0.5)
+    eq(count(c3, "social: lists friends=loaded guild=not in a guild bnet=unreadable"), 1)
+    local c4 = world({ on = { "duelDecline" }, debug = true })
+    rawset(c4.env, "GetGuildRosterInfo", nil)
+    c4:duelFrom(STRANGER)
+    c4:advance(0.5)
+    eq(count(c4, "social: lists friends=loaded guild=function missing bnet=connected"), 1)
+    -- The accepting switches alone never write it.
+    local c5 = world({ on = { "inviteAccept" }, debug = true })
+    c5:inviteFrom(FRIEND, FRIEND_GUID)
+    c5:advance(4)
+    eq(count(c5, "social: lists "), 0, "a lists line from an accepting switch")
+    c5:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

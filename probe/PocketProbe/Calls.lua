@@ -8,9 +8,12 @@ local ADDON_NAME, P = ...
 -- "blocked action" box. These trials find out first, once, by hand.
 --
 -- Nine "may an addon call this?" trials, one button each, never in a pass:
--- each first checks that there is NOTHING for the function to act on (no
--- invite box, no quest window, and so on) and says "not run: <reason>" when
--- there is, or when what it checks cannot be read. Otherwise it calls the
+-- each first checks that the player is out of a fight (a press in a fight could
+-- read "blocked" for a reason that has nothing to do with the call; in a fight,
+-- or when InCombatLockdown cannot be read, it says "not run: in a fight"), then
+-- that there is NOTHING for the function to act on (no invite box, no quest
+-- window, and so on) and says "not run: <reason>" when there is, or when what
+-- it checks cannot be read. Otherwise it calls the
 -- function once. The answer is "allowed", or "blocked" / "forbidden" (the game
 -- refused: Run.lua notices it the way it does for every trial and adds
 -- "refused by the game"), or "error: <message>", or "missing" (the function is
@@ -18,7 +21,8 @@ local ADDON_NAME, P = ...
 --
 -- Three read-only trials: whether ChatFrame1 has BackFillMessage (looked for,
 -- never called), what QuestGetAutoAccept and QuestFlagsPVP answer with no quest
--- window open, and the shapes of names (never a name).
+-- window open, and the shapes of names (never a name), with whether the friends
+-- and guild functions are there and what BNConnected answers.
 --
 -- Proof in Blizzard's source (forever branch, paths under Interface/AddOns):
 --   AcceptGroup, DeclineGroup   Blizzard_StaticPopup_Game/GameDialogDefs.lua:1309 (PARTY_INVITE)
@@ -39,8 +43,10 @@ local ADDON_NAME, P = ...
 -- is shown, or a plain read says so. A box can be hidden while its request is
 -- still waiting, so three kinds of request also have a passive record (below):
 -- listeners that only note "an invite / a duel / a summon is pending" and
--- never call or make anything. The guards here never use GetDuelerInfo (it is
--- nowhere in this client's source).
+-- never call or make anything. The guards here never use GetDuelerInfo: the
+-- function is in the game's Lua (Blizzard_StaticPopup_Game/GameDialogDefs.lua:3603,
+-- the death duel's box) but not in the generated docs, and what it answers for
+-- an ordinary duel is not verified.
 
 local type, tostring, pcall, ipairs = type, tostring, pcall, ipairs
 local tconcat = table.concat
@@ -228,6 +234,15 @@ local function NoVendor()
     return nil
 end
 
+-- In a fight, or when that cannot be read (InCombatLockdown missing, raising or hidden).
+local function NoFight()
+    local fn = Find("InCombatLockdown")
+    if type(fn) ~= "function" then return "in a fight" end
+    local ok, v = pcall(fn)
+    if not ok or IsSecret(v) or v ~= false then return "in a fight" end
+    return nil
+end
+
 local function First(...)
     for i = 1, select("#", ...) do
         local reason = (select(i, ...))
@@ -246,7 +261,7 @@ local function CallTrial(spec)
         id = spec.id, area = CALLS, label = spec.label, kind = "info", manual = true, callTest = true,
         needs = spec.needs,
         run = function()
-            local reason = spec.guard()
+            local reason = NoFight() or spec.guard()
             if reason then return "not run: " .. reason, "not run: " .. reason end
             local ok, err = pcall(spec.call)
             if not ok then return "error: " .. P.Plain(err, 80), P.Plain(err, 200) end
@@ -381,25 +396,47 @@ local function GroupName()
     return nil
 end
 
+-- The first friend's name, or nil and why there is none to look at.
 local function FriendName()
     local count, info = Find("C_FriendList.GetNumFriends"), Find("C_FriendList.GetFriendInfoByIndex")
-    if type(count) ~= "function" or type(info) ~= "function" then return nil end
+    if type(count) ~= "function" or type(info) ~= "function" then return nil, "function missing" end
     local ok, n = pcall(count)
-    if not ok or P.Num(n) == nil or n < 1 then return nil end
+    if not ok or P.Num(n) == nil then return nil, "unreadable" end
+    if n < 1 then return nil, "no friends" end
     local ok2, entry = pcall(info, 1)
-    if not ok2 or IsSecret(entry) or type(entry) ~= "table" then return nil end
+    if not ok2 or IsSecret(entry) or type(entry) ~= "table" then return nil, "unreadable" end
     return entry.name
 end
 
+-- The first guild member's name, or nil and why there is none to look at.
 local function GuildName()
     local inGuild, count, roster = Find("IsInGuild"), Find("GetNumGuildMembers"), Find("GetGuildRosterInfo")
-    if type(inGuild) ~= "function" or type(count) ~= "function" or type(roster) ~= "function" then return nil end
+    if type(inGuild) ~= "function" then return nil, "function missing" end
     local ok, guilded = pcall(inGuild)
-    if not ok or IsSecret(guilded) or not guilded then return nil end
+    if not ok or IsSecret(guilded) then return nil, "unreadable" end
+    if not guilded then return nil, "not in a guild" end
+    if type(count) ~= "function" or type(roster) ~= "function" then return nil, "function missing" end
     local ok2, n = pcall(count)
-    if not ok2 or P.Num(n) == nil or n < 1 then return nil end
+    if not ok2 or P.Num(n) == nil then return nil, "unreadable" end
+    if n < 1 then return nil, "roster not loaded" end
     local ok3, name = pcall(roster, 1)
-    return ok3 and name or nil
+    if not ok3 then return nil, "unreadable" end
+    return name
+end
+
+-- What BNConnected() answers: "true", "false", "missing" or "unreadable".
+local function BattleNet()
+    local fn = Find("BNConnected")
+    if type(fn) ~= "function" then return "missing" end
+    local ok, v = pcall(fn)
+    if not ok or IsSecret(v) or type(v) ~= "boolean" then return "unreadable" end
+    return tostring(v)
+end
+
+-- The shape of a name, or why there is none.
+local function ShapeOr(name, why)
+    if name == nil and why then return why end
+    return Shape(name)
 end
 
 Add({
@@ -415,8 +452,9 @@ Add({
         end
         local gName, gRealm = GroupName()
         parts[#parts + 1] = "group member: " .. Shape(gName, gRealm, true)
-        parts[#parts + 1] = "friend: " .. Shape(FriendName())
-        parts[#parts + 1] = "guild member: " .. Shape(GuildName())
+        parts[#parts + 1] = "friend: " .. ShapeOr(FriendName())
+        parts[#parts + 1] = "guild member: " .. ShapeOr(GuildName())
+        parts[#parts + 1] = "BNConnected: " .. BattleNet()
         return "shapes read", tconcat(parts, "; ")
     end,
 })

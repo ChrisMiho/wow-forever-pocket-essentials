@@ -21,7 +21,10 @@
 -- The game's boxes are never shown, hidden, pressed or written to; the game closes its own boxes.
 -- Every acting call goes through PE.Auto.Call: a refusal stops that switch and is remembered until
 -- the addon's version changes (Auto.lua). Debug lines say why a switch did or did not act and never
--- hold a name, a place or a GUID. Nothing is registered while a switch is Off.
+-- hold a name, a place or a GUID; a "cannot tell" line names the list or check that could not answer,
+-- and the first request a declining switch looks at in a session writes one "lists" line (whether
+-- the friends list, the guild roster and Battle.net can answer on this client). Nothing is
+-- registered while a switch is Off.
 local _, PE = ...
 
 local type, pcall, ipairs, pairs, select, tostring = type, pcall, ipairs, pairs, select, tostring
@@ -279,17 +282,56 @@ local function OnGuildRoster()
     lists.guild = true
 end
 
--- true when the guild roster is not needed (not in a guild) or has answered; false otherwise.
-local function GuildReady()
+-- nil when the friends list and (in a guild) the guild roster have answered this session, else
+-- the reason they cannot be used yet.
+local function ListsNotReady()
+    if not lists.friends then return "friends list not loaded" end
     local inGuild = Bool(Read(IsInGuild))
-    if inGuild == false then return true end
-    return inGuild == true and lists.guild
+    if inGuild == false then return nil end
+    if inGuild == nil then return "guild unreadable" end
+    if not lists.guild then return "guild roster not loaded" end
+    return nil
 end
 
 -- true / false when Battle.net is connected / not; nil when the check is missing or unreadable.
 local function BattleNetOn()
     if type(BNConnected) ~= "function" then return nil end
     return Bool(Read(BNConnected))
+end
+
+-- nil when Battle.net reads as connected, else the reason.
+local function BattleNetWhy()
+    if type(BNConnected) ~= "function" then return "Battle.net check missing" end
+    local bn = BattleNetOn()
+    if bn == true then return nil end
+    if bn == false then return "Battle.net not connected" end
+    return "Battle.net unreadable"
+end
+
+-- One debug line a session, at the first request either declining switch looks at: whether the
+-- lists it needs can answer on this client (if Battle.net never reads as connected, or the guild
+-- roster function is missing, the declining switches never act, and this line says why).
+local listsNoted = false
+local function NoteLists(mod)
+    if listsNoted or not PE.debugOn then return end
+    listsNoted = true
+    local guild
+    local inGuild = Bool(Read(IsInGuild))
+    if type(IsInGuild) ~= "function" then
+        guild = "function missing"
+    elseif inGuild == false then
+        guild = "not in a guild"
+    elseif type(GetGuildRosterInfo) ~= "function" or type(GetNumGuildMembers) ~= "function"
+            or type(IsGuildMember) ~= "function" then
+        guild = "function missing"
+    elseif inGuild == true and lists.guild then
+        guild = "loaded"
+    else
+        guild = "not yet"
+    end
+    local bn = BattleNetOn()
+    local bnet = (bn == true and "connected") or (bn == false and "not connected") or "unreadable"
+    Why(mod, "lists friends=" .. (lists.friends and "loaded" or "not yet") .. " guild=" .. guild .. " bnet=" .. bnet)
 end
 
 -- Asks the game for the lists that have not answered yet (documented, not protected:
@@ -316,101 +358,118 @@ end
 ---------------------------------------------------------------------------
 
 -- true: a Battle.net friend, a friend or a guild member; false: none of them, with every list
--- answered; nil: cannot tell (a GUID or answer unreadable, a check missing, a list not loaded).
+-- answered; nil and a short reason: cannot tell (a GUID or answer unreadable, a check missing, a
+-- list not loaded). The reason only goes into the debug log.
 function S.Known(guid)
-    if not Str(guid) then return nil end
-    if not lists.friends or not GuildReady() then return nil end
-    local bnPlain = false
+    if not Str(guid) then return nil, "GUID unreadable" end
+    local notReady = ListsNotReady()
+    if notReady then return nil, notReady end
+    local bnPlain, bnWhy = false, "Battle.net friend check missing"
     local byBattleNet = NS(function() return C_BattleNet.GetAccountInfoByGUID end)
     if byBattleNet then
+        bnWhy = "Battle.net friend check unreadable"
         local ok, info = pcall(byBattleNet, guid)
         if ok and not IsSecret(info) then
             if type(info) == "table" then return true end
             bnPlain = info == nil
         end
     end
-    local friend = Bool(Read(NS(function() return C_FriendList.IsFriend end), guid))
+    local isFriend = NS(function() return C_FriendList.IsFriend end)
+    local friend = Bool(Read(isFriend, guid))
     if friend == true then return true end
     local member = Bool(Read(IsGuildMember, guid))
     if member == true then return true end
-    if not bnPlain or friend ~= false or member ~= false then return nil end
+    if not bnPlain then return nil, bnWhy end
+    if friend ~= false then return nil, isFriend and "friends check unreadable" or "friends check missing" end
+    if member ~= false then
+        return nil, type(IsGuildMember) == "function" and "guild check unreadable" or "guild check missing"
+    end
     local bn = BattleNetOn()
     -- Ruling: Battle.net connected, or (no connection check on this client) its answer was plain.
     if bn == true or (bn == nil and type(BNConnected) ~= "function") then return false end
-    return nil
+    if bn == false then return nil, "Battle.net not connected" end
+    return nil, "Battle.net unreadable"
 end
 
 -- For duels, which give only a name: true when anyone in the group, the friends list, the guild
 -- roster or a Battle.net friend's character has this name or the same name without the realm;
--- false when none has; nil when a list is not loaded or anything cannot be read.
+-- false when none has; nil and a short reason when a list is not loaded or anything cannot be read.
 function S.KnownByName(name)
-    if not S.NameKey(name) then return nil end
-    if not lists.friends or not GuildReady() or BattleNetOn() ~= true then return nil end
-    local unknown = false
-    local function Match(other)
+    if not S.NameKey(name) then return nil, "name unreadable" end
+    local notReady = ListsNotReady() or BattleNetWhy()
+    if notReady then return nil, notReady end
+    local unknown = nil -- the first part that could not be read
+    local function Match(other, where)
         if IsSecret(other) or (other ~= nil and type(other) ~= "string") then
-            unknown = true
+            unknown = unknown or where
             return false
         end
         if other == nil then return false end
         return Loose(name, other)
     end
     local units = GroupUnits()
-    if not units then return nil end
+    if not units then return nil, "group unreadable" end
     for _, unit in ipairs(units) do
         local forms = UnitNames(unit)
         if not forms then
-            unknown = true
+            unknown = unknown or "group unreadable"
         else
-            for _, form in ipairs(forms) do if Match(form) then return true end end
+            for _, form in ipairs(forms) do if Match(form, "group unreadable") then return true end end
         end
     end
     local friendInfo = NS(function() return C_FriendList.GetFriendInfoByIndex end)
-    local n = Num(Read(NS(function() return C_FriendList.GetNumFriends end)))
-    if not n or n < 0 or n > MAX_LIST or not friendInfo then return nil end
+    local friendCount = NS(function() return C_FriendList.GetNumFriends end)
+    if not friendInfo or not friendCount then return nil, "friends list function missing" end
+    local n = Num(Read(friendCount))
+    if not n or n < 0 or n > MAX_LIST then return nil, "friends list unreadable" end
     for i = 1, n do
         local info = Read(friendInfo, i)
-        if IsSecret(info) or type(info) ~= "table" then
-            unknown = true
-        elseif info.name == nil then
-            unknown = true
-        elseif Match(info.name) then
+        if IsSecret(info) or type(info) ~= "table" or info.name == nil then
+            unknown = unknown or "friends list unreadable"
+        elseif Match(info.name, "friends list unreadable") then
             return true
         end
     end
     if Bool(Read(IsInGuild)) == true then
+        if type(GetGuildRosterInfo) ~= "function" or type(GetNumGuildMembers) ~= "function" then
+            return nil, "guild roster function missing"
+        end
         n = Num(Read(GetNumGuildMembers))
-        if not n or n <= 0 or n > MAX_LIST or type(GetGuildRosterInfo) ~= "function" then return nil end
+        if not n or n > MAX_LIST then return nil, "guild roster unreadable" end
+        if n <= 0 then return nil, "guild roster not loaded" end
         for i = 1, n do
             local member = Read(GetGuildRosterInfo, i)
             if member == nil then
-                unknown = true
-            elseif Match(member) then
+                unknown = unknown or "guild roster unreadable"
+            elseif Match(member, "guild roster unreadable") then
                 return true
             end
         end
     end
     local accounts, account = NS(function() return C_BattleNet.GetFriendNumGameAccounts end), NS(function() return C_BattleNet.GetFriendGameAccountInfo end)
+    if not accounts or not account or type(BNGetNumFriends) ~= "function" then return nil, "Battle.net function missing" end
     n = Num(Read(BNGetNumFriends))
-    if not n or n < 0 or n > MAX_LIST or not accounts or not account then return nil end
+    if not n or n < 0 or n > MAX_LIST then return nil, "Battle.net friends unreadable" end
     for i = 1, n do
         local m = Num(Read(accounts, i))
         if not m or m < 0 or m > MAX_ACCOUNTS then
-            unknown = true
+            unknown = unknown or "Battle.net friends unreadable"
         else
             for j = 1, m do
                 local info = Read(account, i, j)
                 if IsSecret(info) or (info ~= nil and type(info) ~= "table") then
-                    unknown = true
+                    unknown = unknown or "Battle.net friends unreadable"
                 elseif info then
                     local char, realm = info.characterName, info.realmName
-                    if Match(char) then return true end
-                    if Str(char) and Str(realm) and Match(char .. "-" .. realm) then return true end
+                    if Match(char, "Battle.net friends unreadable") then return true end
+                    if Str(char) and Str(realm) and Match(char .. "-" .. realm, "Battle.net friends unreadable") then
+                        return true
+                    end
                 end
             end
         end
     end
-    if unknown then return nil end
+    if unknown then return nil, unknown end
     return false
 end
 
@@ -468,18 +527,18 @@ local function DuelLetThrough(name)
     -- The game's ordinary duel box must be up, and its death-duel box not (that one is the player's).
     if BoxShown(BOX_DUEL) ~= true then return "the game's duel box is not up, or unreadable" end
     if BoxShown(BOX_DEATH_DUEL) ~= false then return "a duel to the death is offered, or unreadable" end
-    local byName = S.KnownByName(name)
-    if byName == nil then return "cannot tell by name (a list not loaded, or unreadable)" end
+    local byName, byNameWhy = S.KnownByName(name)
+    if byName == nil then return "cannot tell by name: " .. tostring(byNameWhy or "unreadable") end
     if byName then return "known by name" end
     -- GetDuelerInfo (GameDialogDefs.lua:3603, the death duel's box; unverified for this one): a
     -- GUID here can only let the duel through.
     local guid = Read(GetDuelerInfo)
     if guid == nil then return nil end
     if not Str(guid) then return "the dueler's GUID unreadable" end
-    local known = S.Known(guid)
+    local known, knownWhy = S.Known(guid)
     if known == false then return nil end
     if known then return "known by GUID" end
-    return "cannot tell by GUID"
+    return "cannot tell by GUID: " .. tostring(knownWhy or "unreadable")
 end
 
 local function DuelStep(mod, serial, name)
@@ -488,6 +547,7 @@ local function DuelStep(mod, serial, name)
         return
     end
     if not OnOff(DUEL) or Auto.Refused(KEY_DUEL) then return end
+    NoteLists(mod)
     if not Auto.CanAct() then
         Why(mod, "duel: not acting: in a fight")
         return
@@ -554,8 +614,8 @@ local function AcceptBlocked(req)
     if grouped ~= false then return "already in a group, or unreadable" end
     local queues = Bool(Read(WillAcceptInviteRemoveQueues))
     if queues ~= false then return "joining would drop a queue, or unreadable" end
-    local known = S.Known(req.guid)
-    if known == nil then return "cannot tell who invites (a list not loaded, or unreadable)" end
+    local known, knownWhy = S.Known(req.guid)
+    if known == nil then return "cannot tell who invites: " .. tostring(knownWhy or "unreadable") end
     if not known then return "not a friend or guildmate" end
     return nil
 end
@@ -659,14 +719,15 @@ local function DeclineBlocked(req)
     if Applied() ~= false then return "an application or invitation in the group finder, or unreadable" end
     if Bool(Read(WillAcceptInviteRemoveQueues)) ~= false then return "in a finder queue, or unreadable" end
     if Whispered(req) then return "whispered with in the last 10 minutes" end
-    local known = S.Known(req.guid)
-    if known == nil then return "cannot tell who invites (a list not loaded, or unreadable)" end
+    local known, knownWhy = S.Known(req.guid)
+    if known == nil then return "cannot tell who invites: " .. tostring(knownWhy or "unreadable") end
     if known then return "a friend or guildmate" end
     return nil
 end
 
 local function DeclineStep(mod, req)
     if not OnOff(DECLINE) or Auto.Refused(KEY_DECLINE) then return end
+    NoteLists(mod)
     local why = DeclineBlocked(req)
     invites[DECLINE] = nil -- once
     if why then
@@ -730,8 +791,8 @@ local function SummonBlocked(req, minLeft)
     local guid = S.RosterGUID(Read(NS(function() return C_SummonInfo.GetSummonConfirmSummoner end)))
     if not guid then return "the summoner is not one member of the group, or unreadable" end
     if req.guid and guid ~= req.guid then return "another summoner now" end
-    local known = S.Known(guid)
-    if known == nil then return "cannot tell who summons (a list not loaded, or unreadable)" end
+    local known, knownWhy = S.Known(guid)
+    if known == nil then return "cannot tell who summons: " .. tostring(knownWhy or "unreadable") end
     if not known then return "not a friend or guildmate" end
     req.guid = guid
     return nil

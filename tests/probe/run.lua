@@ -5688,8 +5688,60 @@ test("name shapes: nobody to look at is said, not guessed", function()
     c:advance(5)
     runOne(P, "read.names")
     local msg = db.last["read.names"].message
-    check(msg:find("group member: none", 1, true) and msg:find("friend: none", 1, true) and msg:find("guild member: none", 1, true), msg)
+    check(msg:find("group member: none", 1, true) and msg:find("friend: no friends", 1, true)
+        and msg:find("guild member: not in a guild", 1, true), msg)
+    check(msg:find("BNConnected: true", 1, true), msg)
     noErrors(c)
+end)
+
+-- Final review: "function missing" is not "nobody there"; what BNConnected() answers.
+test("name shapes: a missing function is said apart from an empty list; BNConnected's answer", function()
+    local c, P, db = new({ auto = false, setup = function(cl)
+        rawset(cl.env, "IsInGroup", function() return false end)
+        rawset(cl.env, "IsInGuild", function() return true end)
+        rawset(cl.env, "GetGuildRosterInfo", nil)
+        rawset(cl.env.C_FriendList, "GetNumFriends", nil)
+        rawset(cl.env, "BNConnected", function() return false end)
+    end })
+    c:advance(5)
+    runOne(P, "read.names")
+    local msg = db.last["read.names"].message
+    check(msg:find("friend: function missing", 1, true), msg)
+    check(msg:find("guild member: function missing", 1, true), msg)
+    check(msg:find("BNConnected: false", 1, true), msg)
+    local c2, P2, db2 = new({ auto = false, setup = function(cl) rawset(cl.env, "BNConnected", nil) end })
+    c2:advance(5)
+    runOne(P2, "read.names")
+    check(db2.last["read.names"].message:find("BNConnected: missing", 1, true), db2.last["read.names"].message)
+    local c3, P3, db3 = new({ auto = false, setup = function(cl)
+        rawset(cl.env, "BNConnected", function() return cl:secret(true) end)
+    end })
+    c3:advance(5)
+    runOne(P3, "read.names")
+    check(db3.last["read.names"].message:find("BNConnected: unreadable", 1, true), db3.last["read.names"].message)
+    noErrors(c); noErrors(c2); noErrors(c3)
+end)
+
+-- Final review: a press in a fight could read "blocked" for a reason that has nothing to do with
+-- the call, so the call trials refuse in a fight (or when that cannot be read).
+test("may an addon call this: in a fight, or when that cannot be read, no call is made", function()
+    for _, how in ipairs({ "fight", "unreadable", "missing" }) do
+        local c, P, db, made = callClient({ setup = function(cl)
+            if how == "unreadable" then rawset(cl.env, "InCombatLockdown", function() return cl:secret(false) end) end
+            if how == "missing" then rawset(cl.env, "InCombatLockdown", nil) end
+        end })
+        if how == "fight" then c:enterCombat() end
+        for _, spec in ipairs(CALLS) do
+            runOne(P, spec.id)
+            eq(db.last[spec.id] and db.last[spec.id].result, "not run: in a fight", how .. ": " .. spec.id)
+        end
+        eq(#made, 0, how .. ": called " .. table.concat(made, " "))
+        if how == "fight" then
+            c:leaveCombat()
+            runOne(P, "call.decline")
+            eq(db.last["call.decline"].result, "allowed", "after the fight")
+        end
+    end
 end)
 
 test("may an addon call this: every kind of duel box stops CancelDuel", function()
