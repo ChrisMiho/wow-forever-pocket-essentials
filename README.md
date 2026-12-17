@@ -60,8 +60,10 @@ stays off does nothing at all. No libraries.
 ### Social (0.30.0, test build)
 - Five switches, all Off until you turn them on: decline duels from strangers,
   accept invites from friends and guild, accept summons, accept resurrections, and
-  decline invites from strangers. Each waits a few seconds on the game's own box
-  so you can still say no, and none acts in a fight.
+  decline invites from strangers. The three accepting switches wait first (3
+  seconds; 8 for the kind of resurrection box whose Decline button the game locks)
+  while the game's own box stays up, so you can still say no there. The two
+  declining switches act at once. None acts in a fight.
 
 ### Screen layout
 - **Screen layout:** the map at the bottom middle with a spell panel each

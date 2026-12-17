@@ -18,8 +18,10 @@ binding anywhere: a switch is On or Off.
 
 - Nine rules now bind everything that acts without a button press (PRD.md, "Automation
   rules"): never in a fight; one try; never choosing for you; looking again right before
-  acting; one short line on screen; On or Off only; no player names in the log; and never
-  closing or clicking the game's own boxes. If the game refuses a call, the switch stops
+  acting; one short line on screen; On or Off only; everything it runs goes through the addon's
+  error catcher, and every game call is checked against the game's own source or listed
+  as unverified; its own switch, Off and marked Experimental, with no player names in the
+  log; and never closing or clicking the game's own boxes. If the game refuses a call, the switch stops
   acting, its row reads "The game does not allow this here." and the game's own message
   shows once. The saved switch is left as you set it, and the note is forgotten when the
   addon's version changes. The new shared guard is `Auto.lua`.
@@ -62,7 +64,8 @@ binding anywhere: a switch is On or Off.
 - **Decline invites from strangers:** the other player sees a decline. It lets the invite
   through when you are on the group board, have a group-finder application or invitation
   out, whispered with that player in the last 10 minutes, are already in a group, or
-  anything could not be read.
+  anything could not be read. With the Queue and invite alert on, its countdown ends as
+  soon as the invite is declined.
 - Names are compared whole: names on Forever have a first and a last name. The addon never
   closes the game's own boxes, so a box may stay on screen after it accepts; the test asks
   you to say so if you see that.

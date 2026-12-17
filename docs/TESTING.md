@@ -3949,7 +3949,8 @@ the handheld" button and a way back. The restriction probe is 0.9.0.
    have BackFillMessage?**, **Read the quest auto-accept and PvP answers** and **Look at
    the shapes of names**. Each "May an addon call" button may show the game's "blocked
    action" box once. **That is expected: it is what the button is for.** Tap Ignore and
-   go on. Write down which ones showed the box.
+   go on. Write down which ones showed the box. The "May an addon call" buttons refuse in
+   a fight: if one reads "not run: in a fight", press it again once the fight is over.
 3. Switch on the rows you want to try, by tab: **Quests:** Auto turn-in, Auto accept
    quests, Reading text size (a size above Normal). **Bags:** Free slots number (needs Bag
    sorting On). **Chat:** Keep chat over a reload. **Social:** any of the five. **Screen
@@ -3966,6 +3967,8 @@ the handheld" button and a way back. The restriction probe is 0.9.0.
    - If a friend is around: have them invite you with the Social switch on. Say whether
      the game's own box **stayed on screen** after the addon accepted, for each kind of
      box you see (invite, summon, resurrection, duel).
+   - After the addon joins a group for you, **stay in that group for more than 65
+     seconds**: a log line at 65 seconds checks that you were not dropped from it.
 5. Test 43's leftovers, if you have not done them: a fight with the held-back 0.28.0 rows
    on, the quest log's menu and the chat tab's Font Size menu opened once, Map size at 110
    and then 120 (after a reload each), one screenshot with a Battle.net notification
@@ -3983,7 +3986,14 @@ the handheld" button and a way back. The restriction probe is 0.9.0.
 - Auto accept: one line "Accepted: <quest>" per quest; after five, "...and left the rest."
 - Social: each acceptance shows a line with a 3-second wait first ("Joining the group in
   3 s.", "Summon to <area> in 3 s.", "Accepting the resurrection in 3 s." or 8 s). You can
-  still decline on the game's own box in that time.
+  still decline on the game's own box in that time. The two declining switches act at once,
+  with one line each: "Declined a duel from a stranger." and "Declined a group invite from
+  a stranger."
+- **A game box that stays on screen.** The game hides the resurrection and duel boxes by
+  itself. The one that will very likely stay up is the **invite box**, after the addon
+  accepted or declined an invite for you: up to 60 seconds, and its Decline button still
+  works. Leave it (it goes by itself), or press B to close it. Either way, tell us what
+  happened: whether it stayed, for how long, and what pressing B did if you pressed it.
 - A row that reads "The game does not allow this here." means the game refused that call
   once; the game's own message showed once and the switch stopped acting.
 - Free slots number: next to the Sort button on the bag window, only with Bag sorting On.
@@ -3996,12 +4006,35 @@ the handheld" button and a way back. The restriction probe is 0.9.0.
 - Throughout: no error popup, and no new "blocked action" line you did not expect.
 
 **Reading it afterwards** (on the computer):
-`scripts/read-log.sh --report <the folder>`; for details `--grep` with the tag:
+`scripts/read-log.sh --report <the folder>`; for details
+`scripts/read-log.sh <PocketEssentials.lua> --grep <tag>` with the tag:
 `questTurnIn`, `questAccept`, `duelDecline`, `inviteAccept`, `summonAccept`, `resAccept`,
 `inviteDecline` (the "2s" and "65s" lines say whether the game's box was still up after
 2 and 65 seconds), `repair`, `sellJunk`, `bags`, `chat` (the `chatKeep:` lines), `readText`
-and `graphics`. The probe's answers: `scripts/read-probe.sh <PocketProbe.lua>`; a refusal is
-listed under "Not allowed", the rest under "Readings and answers".
+and `graphics`. Every quest automation line carries the text `questAuto:`; with both quest
+switches on, the lines about the NPC's list are filed under the last one the game spoke to
+(usually Auto accept), so `--grep questAuto:` finds all of them whichever switch wrote them.
+The probe's answers: `scripts/read-probe.sh <PocketProbe.lua>`; a refusal is listed under
+"Not allowed", the rest under "Readings and answers".
+
+**The social "lists" line.** The first time a declining switch (Decline duels, Decline
+invites from strangers) looks at a request in a session, the log has one line
+`social: lists friends=... guild=... bnet=...` (`--grep "lists friends"`). It says whether
+the addon can tell a stranger on this client:
+
+- `friends=loaded` / `not yet`: whether the friends list had answered. "not yet" at the
+  first request only means it was early; the switches let requests through until it answers.
+- `guild=loaded` / `not yet` / `not in a guild` / `function missing`: "function missing"
+  means this client lacks a guild call the addon needs, so while you are in a guild the
+  declining switches can never act (they cannot rule out a guildmate).
+- `bnet=connected` / `not connected` / `unreadable`: anything but "connected" means the
+  declining switches never act while it stays that way (they cannot rule out a Battle.net
+  friend). If it says this every session, that is what this client does.
+
+The "let through: cannot tell ..." lines name which list or check could not answer for that
+request. The probe's **Look at the shapes of names** answer also says whether the friends
+and guild functions are there and what Battle.net reports (`BNConnected: true` / `false` /
+`missing` / `unreadable`).
 
 **Known limits.**
 
@@ -4010,6 +4043,7 @@ listed under "Not allowed", the rest under "Readings and answers".
 - The probe reads "allowed" for a call the game ignores silently (no event, no box).
 - The probe's panel has twelve tabs, each shown on one line; look at whether they are easy
   to tap.
-- The addon never closes the game's own boxes, so a box can be left on screen after an
-  automatic accept. Say so if you see it (step 4); closing them safely is the first idea in
+- The addon never closes the game's own boxes, so the invite box can be left on screen
+  after an automatic accept or decline (see "A game box that stays on screen" above);
+  closing them safely is the first idea in
   `docs/superpowers/ideas/2026-12-17-backlog-after-0.30.0.md`.
