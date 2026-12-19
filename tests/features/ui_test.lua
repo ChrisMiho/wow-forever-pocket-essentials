@@ -506,7 +506,7 @@ test("game fixes: the tab starts with the heading card", function()
     local c, PE = T.new({})
     openSettings(c, PE, "gameFixes")
     check(shownText(c, "Fixes for the game's own interface"), "no heading")
-    check(shownText(c, "Parts of the default Blizzard UI that are hard to use on a handheld, or that low graphics hide."),
+    check(shownText(c, "Parts of the game's own interface that are hard to use on a handheld, or that low graphics hide."),
         "no heading line")
     check(switchOf(c, "menuBg"), "no Menu background card")
 end)
@@ -1345,7 +1345,7 @@ test("quest icons: the rows in the spec's order with its labels, the haze as Hid
     local c, PE = T.new({ quest = true, on = { "questIcons" } })
     openSettings(c, PE, "questIcons")
     for _, name in ipairs({ "Show icons for", "Icons on", "Icon size", "Merge icons closer than", "Spots per objective",
-        "Blizzard blue quest haze", "Icon key" }) do
+        "Blue quest areas", "Icon key" }) do
         check(shownText(c, name), "no row " .. name)
     end
     for _, label in ipairs({ "Tracked", "Focused", "All", "Both", "Map", "Minimap", "Tiny", "Small", "Medium", "Large",

@@ -271,7 +271,7 @@ end
 PE:RegisterModule({
     key = QKEY,
     label = "Queue and invite alert",
-    desc = "A big countdown at the top of the screen and a chime when a party invite or a battleground is ready for you, and again with 10 seconds left. It never accepts for you.",
+    desc = "A big countdown and a chime when a party invite or battleground is waiting, and again at 10 seconds. Never accepts.",
     order = 98,
     tweak = true,
     experimental = true,
@@ -434,7 +434,7 @@ end
 PE:RegisterModule({
     key = XKEY,
     label = "Quest XP preview",
-    desc = "Draws a lighter band on your XP bar showing how far it will jump when you hand in the quests that are already done.",
+    desc = "A lighter band on your XP bar shows how far it will jump when you hand in the quests that are already done.",
     order = 99,
     tweak = true,
     OnEnable = function(mod)

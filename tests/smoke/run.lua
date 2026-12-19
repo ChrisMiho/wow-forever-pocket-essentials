@@ -245,6 +245,12 @@ local function pressAll(c, PE, page, skip, after)
     error("pressAll(" .. page .. "): more than 600 presses; the page keeps changing")
 end
 
+-- The grey help lines of two rows the smoke test presses: a row's help line may stand nearer
+-- its buttons than its name, so either names the row.
+local SIZE_HELP = "Pocket Essentials' own buttons and windows. The game's buttons keep their size."
+local PAUSE_HELP = "While the game's Gamepad UI is off, these pause: Screen layout, Quick Menu, quest icons and arrow, "
+    .. "Bigger bag, Bag sorting and Menu background."
+
 local function findButton(c, top, label, ctx)
     for _, b in ipairs(layoutOf(c, top)) do
         if b.label == label and (ctx == nil or b.ctx == ctx) then return b.w end
@@ -771,7 +777,7 @@ local function everythingOn(c, PE, hasQDB, gamepad)
     end
 
     -- every feature's options, at each button size (switches and reload left alone)
-    local skip = function(label, ctx, w) return isSwitch(label, w) or ctx == "Size of all buttons" end
+    local skip = function(label, ctx, w) return isSwitch(label, w) or ctx == "Size of all buttons" or ctx == SIZE_HELP end
     local presses = 0
     for _, size in ipairs({ "small", "medium", "large" }) do
         PE:SetUISetting("size", size)
@@ -874,7 +880,7 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
         check(PE:GetModule(key) ~= nil, "feature " .. key .. " did not register")
         check(key == "xpPreview" or not PE:IsModuleEnabled(key), key .. " is on at first install")
         local state = PE:GetModuleState(key)
-        -- "Step aside without the Gamepad UI" starts Off for a new player (0.26.0 spec, A2), so with
+        -- "Pause without the Gamepad UI" starts Off for a new player (0.26.0 spec, A2), so with
         -- this client's Gamepad UI off no screen part reads "aside".
         local want = (QUEST_FEATURES[key] or GAMEPAD_FEATURES[key]) and "blocked" or "off"
         if key == "xpPreview" then want = "on" end
@@ -907,7 +913,7 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     c:assertClean("setup guide at first install")
 
     local presses = 0
-    -- "Step aside without the Gamepad UI" On, with this client's Gamepad UI off, makes the screen
+    -- "Pause without the Gamepad UI" On, with this client's Gamepad UI off, makes the screen
     -- parts wait (Core.lua, step aside; its rules are in tests/features/stepaside_test.lua) for
     -- the rest of the presses. So each time it steps aside, that is checked and the row goes back
     -- Off at once (the step back). 0.26.0: the row starts Off and sits under More settings, which
@@ -927,12 +933,12 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     c.world.cvars.combinedBags = "0"
     for _, size in ipairs({ "Small", "Medium", "Large" }) do
         openPage(c, PE, "general")
-        local btn = findButton(c, panelOf(c), size, "Size of all buttons")
+        local btn = findButton(c, panelOf(c), size, "Size of all buttons") or findButton(c, panelOf(c), size, SIZE_HELP)
         check(btn ~= nil, "no " .. size .. " button under \"Size of all buttons\"")
         c:click(btn)
         c:advance(0.4)
         check(PE.db.ui.size == size:lower(), "pressing " .. size .. " left the size at " .. tostring(PE.db.ui.size))
-        local skip = function(label, ctx) return ctx == "Size of all buttons" end
+        local skip = function(label, ctx) return ctx == "Size of all buttons" or ctx == SIZE_HELP end
         for _, page in ipairs(PAGES) do
             presses = presses + pressAll(c, PE, page, skip, stepBack)
             c:assertClean("pressing every button on page " .. page .. " at " .. size)
@@ -947,8 +953,8 @@ scenarios[#scenarios + 1] = { name = "1 first install", run = function()
     c:click(more)
     c:advance(0.4)
     -- The row's grey help line (0.26.0, H6) may stand nearer the button than its name.
-    local asideOn = findButton(c, panelOf(c), "On", "Step aside without the Gamepad UI")
-        or findButton(c, panelOf(c), "On", "Hides Pocket Essentials' screen parts, on every tab, while the game's Gamepad UI is off.")
+    local asideOn = findButton(c, panelOf(c), "On", "Pause without the Gamepad UI")
+        or findButton(c, panelOf(c), "On", PAUSE_HELP)
     check(asideOn ~= nil, "no On button on the step aside row under More settings")
     check(not PE:SteppedAside(), "stepped aside before the row was turned On")
     c:click(asideOn)

@@ -2708,9 +2708,9 @@ end
 
 -- Drawn on the Help tab with the Quick Menu module (its options hold the values).
 Chat.HelpRows = {
-    C28Row({ key = "c28Trace", label = "Chat trace", help = "Each chat box step in the Debug log.", experimental = false }),
+    C28Row({ key = "c28Trace", label = "Chat trace", help = "For chat bug reports: notes each chat box step in the Debug log. Needs the Debug log on.", experimental = false }),
     C28Row({ key = "c28AOnly", label = "Chat: A only", experimental = false,
-        help = "Only the A button opens typing after you pick a channel. For finding chat problems." }),
+        help = "A test for chat problems. With the Gamepad UI on, a pick sets no channel: press A, then X to choose it in the game's chat box." }),
 }
 
 ---------------------------------------------------------------------------
@@ -2720,7 +2720,7 @@ Chat.HelpRows = {
 mod = PE:RegisterModule({
     key = "chat",
     label = "Quick Menu",
-    desc = "Tap the PE button. Only the pieces you switch on appear.",
+    desc = "A small window that opens when you tap the PE button. Switch on the pieces you want in it.",
     order = 60,
     -- 0.29.0: no master switch: the module is on exactly while a piece is (Settings.lua draws no
     -- switch on its card). The setup guide keeps one: guideSwitch below.
@@ -2730,15 +2730,15 @@ mod = PE:RegisterModule({
     -- The four pieces in window order, then the rows that matter while the window can open. The
     -- pieces show with every piece off; the rest only while the Quick Menu is on.
     options = {
-        PieceRow("talk", "Talk in", "The places you can talk in now."),
+        PieceRow("talk", "Talk in", "Pick where to talk (Say, Party, Guild and so on), then type in the game's chat box."),
         PieceRow("quick", "Quick messages", "Hello, Bye and Handheld, one tap each."),
-        PieceRow("whispers", "Whispers", "Who whispered you lately."),
-        PieceRow("mount", "Mount square", "A square that gets you on your mount.", { experimental = true }),
-        { label = "Mount", value = MountValue, stepper = MountStepper, guide = false,
+        PieceRow("whispers", "Whispers", "Your last six whisperers. Tap one to whisper back."),
+        PieceRow("mount", "Mount square", "One tap gets you on or off your mount. Pick the mount in the Mount row.", { experimental = true }),
+        { label = "Mount", value = MountValue, stepper = MountStepper, guide = false, experimental = true,
           help = "The mount the square uses." },
         { key = "scale", label = "Window size",
           number = { min = SCALE_MIN, max = SCALE_MAX, step = 10, default = SCALE_DEFAULT, suffix = "%", unit = "of normal" } },
-        C28Row({ key = "c28Fight", label = "Chat fight notice", help = "A pick in a fight: a notice, and A when it ends." }),
+        C28Row({ key = "c28Fight", label = "Chat fight notice", help = "If you pick where to talk during a fight, a note on screen says A opens chat once the fight ends." }),
     },
 
     -- The setup guide's switch on this card (Setup.lua): Yes is Talk in, Whispers and Quick
@@ -2828,10 +2828,10 @@ look = PE:RegisterModule({
           help = "All chat windows." },
         { c28 = "chatDark", label = "Chat background", choices = DarkChoices, get = DarkGet,
           set = function(_, value) Dark.Set(value) end, experimental = true, guide = false,
-          always = true, help = "How dark the box behind chat text is: Light 25%, Medium 40%, Dark 60%. Needs a reload." },
+          always = true, help = "How dark the box behind chat text is. Applies after a reload." },
         { label = "Keep chat over a reload", choices = OFF_ON, get = Keep.RowOn, set = Keep.RowSet,
           experimental = true, guide = false, always = true,
-          help = "Saves the last " .. Keep.LINES .. " lines of each chat window in your character's saved file, other players' messages included." },
+          help = "Brings back up to the last " .. Keep.LINES .. " lines of each chat window after a reload or relog. Other players' messages are saved too." },
     },
     -- A dot for the tab (Settings.lua): green while the background is not Off.
     dotOn = function() return Dark.On() end,

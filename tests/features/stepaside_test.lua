@@ -1,4 +1,4 @@
--- Rules for 0.24.0 item 14, "Step aside without the Gamepad UI" (row b24StepAside): with the row
+-- Rules for 0.24.0 item 14, "Pause without the Gamepad UI" (row b24StepAside): with the row
 -- On and the game's Gamepad UI off, every screen part of Pocket Essentials stops for the session
 -- without changing a saved switch; Controller layout puts back the layout remembered at switch-on
 -- (or the game's keyboard-and-mouse preset when that one is a gamepad one); with the Gamepad UI on
@@ -16,7 +16,8 @@ local KNOWN_FAILURES = {
 local NAME = "Pocket Essentials"
 local RELOAD = "Reload to finish the layout change."
 local LINE = "the game's Gamepad UI is off, so the controller screen is put away. Turn the Gamepad UI on to bring it back."
-local BLOCKED = "Stepped aside: the game's Gamepad UI is off. Turn it on to bring this back."
+local BLOCKED = "Paused: the game's Gamepad UI is off (Options, Controller, Enable Gamepad UI). "
+    .. "Set by \"Pause without the Gamepad UI\" (Screen layout tab, More settings)."
 local MKB, GAMEPAD = 0, 1
 local MODERN_INDEX = 1 -- the Modern preset counting from 1 (Enum.EditModePresetLayouts.Modern + 1)
 

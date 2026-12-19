@@ -3926,7 +3926,10 @@ regrouped and nothing else: on each tab the proven helpers first, then a section
 with it), and inside a proven card its experimental rows last, under a small
 **Experimental** heading. Nothing switches on or off and no saved setting changes. While
 you play, glance at each tab once: every card and row from 0.30.0 should still be there,
-only in a new place.
+only in a new place. 0.30.1 also adds a short grey line under most rows saying what it
+does, and renames four rows: **Pause without the Gamepad UI** (was Step aside without the
+Gamepad UI), **Frame rate limit** (was Frame cap), **Blue quest areas** (was Blizzard blue
+quest haze) and **Use the Pocket layout** (was Use my layout). Say if any line is unclear.
 
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
@@ -4002,8 +4005,9 @@ the handheld" button and a way back. The restriction probe is 0.9.0.
   accepted or declined an invite for you: up to 60 seconds, and its Decline button still
   works. Leave it (it goes by itself), or press B to close it. Either way, tell us what
   happened: whether it stayed, for how long, and what pressing B did if you pressed it.
-- A row that reads "The game does not allow this here." means the game refused that call
-  once; the game's own message showed once and the switch stopped acting.
+- A row that reads "Stopped: the game refused it. It tries again after the next Pocket
+  Essentials update." means the game refused that call once; the game's own message showed
+  once and the switch stopped acting.
 - Free slots number: next to the Sort button on the bag window, only with Bag sorting On.
 - Chat after a reload: older lines appear behind an "-- earlier --" line. Check that you
   can still type in chat afterwards.

@@ -217,12 +217,12 @@ local RIM_COLOUR = { 0.55, 0.55, 0.60 }
 
 local TEXT_NO_BARS = "the game's spell bars were not found"
 local TEXT_NO_BUTTONS = "the game's spell buttons were not found"
-local TEXT_NO_COOLDOWN = "this game version cannot draw cooldowns on our pictures"
+local TEXT_NO_COOLDOWN = "this game version cannot draw cooldowns on our spell panels"
 local TEXT_NO_HOOKS = "this game version does not let addons follow its buttons"
 local TEXT_BUILD = "they could not be made"
 local TEXT_ERROR = "they hit an error"
 local TEXT_FIGHT = "waiting for the fight to end"
-local CHAT_ERROR = "Spell pictures turned off after an error; the game's bars are back. Reload to try again."
+local CHAT_ERROR = "Spell panels turned off after an error; the game's bars are back. Reload to try again."
 
 local running = false     -- started: the pictures show and follow the real buttons
 local faded = false       -- the anchors' see-through was set to 0 by us

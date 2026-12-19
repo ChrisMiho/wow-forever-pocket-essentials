@@ -6,7 +6,7 @@ All notable changes to this project are recorded here. The format follows
 
 ## [0.30.1] - 2026-12-19
 
-Fifty-first test build: 0.30.0 with its settings regrouped, nothing else. **Not yet
+Fifty-first test build: 0.30.0 with its settings regrouped and reworded, nothing else. **Not yet
 tested on a device.** Spec `docs/superpowers/specs/2026-12-19-0.30.1-experimental-sections.md`;
 device test `docs/TESTING.md` 44. This is a test build: the Debug log switches itself on.
 
@@ -23,7 +23,18 @@ device test `docs/TESTING.md` 44. This is a test build: the Debug log switches i
   **Experimental** heading.
 - Nothing is hidden, nothing switches on or off, and no saved setting changes. The orange
   "Experimental" word stays on each new card and row. The General and Help tabs and the
-  setup guide look as before.
+  setup guide keep their layout.
+- **Explanations across the settings.** Most rows now have a short grey line under their
+  name that says what they do, what they need (for example "Needs Slim bars") and when a
+  change counts. A row whose change needs a reload says "Applies after a reload.", and
+  "Reload the interface" on the General tab says what a reload is. Several card lines were
+  made plainer and shorter, and the Help tab's test rows (Chat trace, Chat: A only and,
+  in a test build, Start as a new player) sit under a small **For testing** heading. The
+  Quick Menu's **Mount** row now sits right under Mount square, which it belongs to.
+- **Four rows renamed** (only the names; your settings stay): "Step aside without the
+  Gamepad UI" is now **Pause without the Gamepad UI** (its status line starts "Paused:"),
+  "Frame cap" is now **Frame rate limit**, "Blizzard blue quest haze" is now **Blue quest
+  areas**, and "Use my layout" is now **Use the Pocket layout**.
 - Debug log: once per tab per session, a line such as
   `settings: quests experimental 1 cards 3 tweak rows`.
 

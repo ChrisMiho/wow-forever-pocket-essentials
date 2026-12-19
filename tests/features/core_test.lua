@@ -1088,8 +1088,7 @@ test("debug: the Help tab's Debug log card has the switch (off), the line count,
     check(buttons["Empty"], "no Empty button")
     check(hasText(texts, "Debug log"), "no Debug log title")
     check(hasText(texts, "0 of 6,000 lines"), "no line count")
-    check(hasText(texts, "When it is full, each session's start and the newest lines stay; the middle goes."),
-        "the page does not say what happens when the log is full")
+    check(hasText(texts, "to whoever gave you the addon."), "the page does not say who gets the file")
     check(hasText(texts, "SavedVariables/PocketEssentials.lua"), "the page does not name the file to send")
     check(hasText(texts, "No errors recorded."), "the error viewer is not on the Help page")
     check(hasText(texts, "Save the log (reloads)") and hasText(texts, "Empty the log"), "the debug rows are missing")

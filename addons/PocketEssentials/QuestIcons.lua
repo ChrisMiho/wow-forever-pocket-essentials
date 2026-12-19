@@ -1169,6 +1169,7 @@ mod = PE:RegisterModule({
         { key = "show", label = "Show icons for",
           choices = { { value = "tracked", label = "Tracked" }, { value = "focus", label = "Focused" },
                       { value = "all", label = "All" } },
+          help = "Tracked: quests in your quest tracker. Focused: the one you focus in the quest log. All: every quest in your log.",
           OnChange = OptionChanged("show") },
         -- One choice for the two saved switches `map` and `mini` (0.6.0). Both
         -- off (only from /qd or an old file) marks no button.
@@ -1199,12 +1200,15 @@ mod = PE:RegisterModule({
         -- cluster in % of the map (0 = off), spots 0 = all.
         { key = "cluster", label = "Merge icons closer than",
           number = { min = 0, max = MAX_CLUSTER, default = DEFAULT_CLUSTER, unit = "of map", suffix = "%", offLabel = "Off" },
+          help = "Icons this close together become one icon, so the map stays readable. Off: nothing is merged.",
           OnChange = OptionChanged("cluster") },
         { key = "spots", label = "Spots per objective",
           number = { min = 1, max = MAX_SPOTS, default = DEFAULT_SPOTS, unit = "spots", all = 0, allLabel = "All" },
+          help = "Most places shown for one objective on each map. All: no limit.",
           OnChange = OptionChanged("spots") },
         -- Hide is hideHaze = true (the saved values are the same as before).
-        { key = "hideHaze", label = "Blizzard blue quest haze", choices = HIDE_SHOW, OnChange = OptionChanged("hideHaze") },
+        { key = "hideHaze", label = "Blue quest areas", choices = HIDE_SHOW, OnChange = OptionChanged("hideHaze"),
+          help = "The game's blue shading over quest areas, on the map and minimap. Showing it again on the minimap needs a reload." },
         -- Opens the Quest Icon Key page of the settings (Back returns to the tab).
         -- `page`: the setup guide leaves this row out.
         { label = "Icon key", button = "Open", page = "key", action = function() PE:OpenSettings("key") end },
@@ -1271,7 +1275,7 @@ local function SlashCommand(msg)
         opts[toggle.key] = not Opt(toggle.key)
         changed = toggle.key
         if toggle.key == "hideHaze" then
-            PE:Print("Blizzard blue quest haze: " .. (opts.hideHaze and "hidden" or "shown") .. ".")
+            PE:Print("Blue quest areas: " .. (opts.hideHaze and "hidden" or "shown") .. ".")
         else
             PE:Print(toggle.name .. ": " .. (opts[toggle.key] and "on" or "off") .. ".")
         end

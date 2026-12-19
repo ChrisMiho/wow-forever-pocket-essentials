@@ -471,7 +471,7 @@ test("nameplates off: the status line says to turn on enemy health bars", functi
     local c, PE = start({ spot = true })
     local mod = PE:GetModule("questMarks")
     local status = mod:status()
-    check(tostring(status):find("Turn on enemy health bars in the game's options", 1, true), "no status line: " .. tostring(status))
+    check(tostring(status):find("Turn on enemy nameplates (the health bars above enemies) in the game's options", 1, true), "no status line: " .. tostring(status))
     enemy(c, "nameplate1")
     check(not mod:status() or mod:status() == "", "a status line with plates up")
 end)

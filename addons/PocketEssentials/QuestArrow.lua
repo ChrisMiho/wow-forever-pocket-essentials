@@ -914,7 +914,7 @@ local SafeOnData, SafeOnUpdate, SafeOnResting
 mod = PE:RegisterModule({
     key = KEY,
     label = "Quest arrow",
-    desc = "Points to the nearest objective of your focused quest.",
+    desc = "An arrow on screen that points to the nearest objective of the quest you focus in your quest log.",
     order = 20,
     requiresQuestieDB = true,
     defaults = { position = DEFAULTS.position, scale = DEFAULTS.scale, restHide = DEFAULTS.restHide },
@@ -924,7 +924,7 @@ mod = PE:RegisterModule({
           number = { min = SCALE_MIN, max = SCALE_MAX, step = SCALE_STEP, default = SCALE_DEFAULT,
                      suffix = "%", unit = "of normal" },
           OnChange = function() Relayout() end },
-        { key = "restHide", label = "In cities and inns", help = "The \"No quest focused\" line.",
+        { key = "restHide", label = "In cities and inns", help = "The \"No quest focused\" reminder, while you rest in a city or inn.",
           choices = {
               { value = true, label = "Hide" },
               { value = false, label = "Show" },

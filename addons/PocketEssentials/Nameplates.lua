@@ -36,7 +36,7 @@ local FADE = 0.5            -- other enemy plates (owner decision 4)
 local QUEST_DELAY = 0.2     -- quest events are bundled into one pass this much later
 local SWORD_SIZE = 14
 local ARROW_SIZE = 22
-local STATUS_OFF = "Turn on enemy health bars in the game's options."
+local STATUS_OFF = "Turn on enemy nameplates (the health bars above enemies) in the game's options."
 
 local entries = {}          -- [unit] = { plate, unitFrame, questOn, arrowOn, faded } for every plate we look after
 local pieces = setmetatable({}, { __mode = "k" }) -- [plate frame] = our frame on it (kept for the plate's next unit)
@@ -491,7 +491,7 @@ end
 questMod = PE:RegisterModule({
     key = "questMarks",
     label = "Quest mob marks",
-    desc = "A small yellow sword on the health bar of an enemy you need for a quest.",
+    desc = "A small yellow sword on the health bar above an enemy you need for a quest. Not in dungeons or raids.",
     order = 90,
     tweak = true,
     experimental = true,
@@ -523,7 +523,7 @@ questMod = PE:RegisterModule({
 spotMod = PE:RegisterModule({
     key = "spotTarget",
     label = "Spot your target",
-    desc = "A bright arrow over your target's health bar.",
+    desc = "A bright arrow above your target's floating health bar, so you can find it in a crowd.",
     order = 91,
     tweak = true,
     experimental = true,
@@ -554,7 +554,7 @@ spotMod = PE:RegisterModule({
 fadeMod = PE:RegisterModule({
     key = "fadePlates",
     label = "Fade other nameplates",
-    desc = "While you have a target, the other enemy health bars fade to half.",
+    desc = "While you have a target, the floating health bars of other enemies fade to half strength.",
     order = 92,
     tweak = true,
     experimental = true,

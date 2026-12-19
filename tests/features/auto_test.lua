@@ -55,7 +55,7 @@ test("auto: a raised blockedSerial marks the key refused, says one line, and the
     eq(Auto.Call(mod, "k", fn), false)
     eq(Auto.Refused("k"), true)
     eq(PE.db.autoRefused.k, "0.0.0-test")
-    eq(Auto.RefusedText("k"), "The game does not allow this here.")
+    eq(Auto.RefusedText("k"), "Stopped: the game refused it. It tries again after the next Pocket Essentials update.")
     eq(Auto.RefusedText("other"), nil)
     local said = 0
     for _, line in ipairs(T.chatLines(c)) do if line == REFUSAL then said = said + 1 end end

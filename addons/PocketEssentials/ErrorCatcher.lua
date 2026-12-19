@@ -443,7 +443,7 @@ mod = PE:RegisterModule({
     end,
 
     options = {
-        { key = "popup", label = "Error popup", help = "Hidden errors still show in this list.",
+        { key = "popup", label = "Error popup", help = "The game's own error box that pops up when something breaks. Hidden errors still go in the list below.",
           choices = { { value = "show", label = "Show" }, { value = "hide", label = "Hide" } },
           OnChange = function() QueuePopup() end },
     },

@@ -927,7 +927,7 @@ test("repair: a refusal is remembered, one line, and no try at the next visit", 
     c:advance(3)
     eq(#lineStartingWith(c, "Auto repair:"), 1)
     eq(PE.Auto.Refused("repair"), true)
-    eq(PE:GetModule("repair"):status(), "The game does not allow this here.")
+    eq(PE:GetModule("repair"):status(), "Stopped: the game refused it. It tries again after the next Pocket Essentials update.")
     c:closeMerchant()
     c:openMerchant()
     c:advance(3)

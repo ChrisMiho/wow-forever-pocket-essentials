@@ -891,7 +891,7 @@ local function BuildFeatureTab(t, width)
         y = list:Card(0, y, width, function(ix, iy, iw)
             local yy = iy
             yy = yy + list:Text("font", "Fixes for the game's own interface", ix, yy, iw, COLOR.title) + M.gap * 0.2
-            yy = yy + list:Text("small", "Parts of the default Blizzard UI that are hard to use on a handheld, "
+            yy = yy + list:Text("small", "Parts of the game's own interface that are hard to use on a handheld, "
                 .. "or that low graphics hide.", ix, yy, iw, COLOR.small)
             return yy + M.gap
         end) + M.gap
@@ -964,6 +964,8 @@ local COLOR_CHOICES = {
     { value = "alliance", label = "Alliance" },
 }
 
+PE.TEXT_PLAY_STYLE = "Fits a few things to how you play, such as the big Sort button on the bag (touch) or not (controller)."
+
 -- "I play with": saves ui.touch, and moves Bag sorting's Sort button with it
 -- (a controller player sorts with the stick click; a touch player taps the
 -- button). Applied the way Bag sorting's own choice applies it.
@@ -1002,27 +1004,31 @@ local function BuildGeneral(width)
     y = list:Card(0, y, width, function(ix, iy, iw)
         local yy = iy
         yy = list:ChoiceRow("Size of all buttons", Items(SIZE_CHOICES, M.size,
-            function(v) PE:SetUISetting("size", v) end), ix, yy, iw)
+            function(v) PE:SetUISetting("size", v) end), ix, yy, iw,
+            "Pocket Essentials' own buttons and windows. The game's buttons keep their size.")
         yy = list:ChoiceRow("PE button colour", Items(COLOR_CHOICES, ui.hubColor or "gold",
             function(v) PE:SetUISetting("hubColor", v) end), ix, yy, iw)
         yy = list:ChoiceRow("I play with", Items({
             { value = true, label = "Touch controls" },
             { value = false, label = "Controller" },
-        }, PE:UsesTouch(), function(v) PE:SetPlayStyle(v) end), ix, yy, iw)
+        }, PE:UsesTouch(), function(v) PE:SetPlayStyle(v) end), ix, yy, iw, PE.TEXT_PLAY_STYLE)
         return yy
     end) + M.gap
     y = list:Card(0, y, width, function(ix, iy, iw)
         local yy = iy
         if PE.Move and PE.Move.Open then
             yy = list:ActionRow("Move on screen", "Open",
-                PE:Wrap("core", function() PE.Move:Open() end), ix, yy, iw)
+                PE:Wrap("core", function() PE.Move:Open() end), ix, yy, iw, nil,
+                "Nudge the quest arrow, the PE button and the \"Press A to type\" prompt. "
+                    .. "Screen layout pieces move in its Arrange window.")
         end
         if PE.Setup and PE.Setup.Open then
             yy = list:ActionRow("Setup guide", "Open",
                 PE:Wrap("core", function() PE.Setup:Open("settings") end), ix, yy, iw)
         end
         -- Called straight from the tap, in case reloading needs a real button press.
-        yy = list:ActionRow("Reload the interface", "Reload", function() PE:ReloadNow() end, ix, yy, iw)
+        yy = list:ActionRow("Reload the interface", "Reload", function() PE:ReloadNow() end, ix, yy, iw, nil,
+            "Restarts the game's interface with a short loading screen. Some changes need it.")
         return yy
     end) + M.gap
     return y
@@ -1077,10 +1083,10 @@ local function DebugCard(y, width)
         iy = iy + list:Text("font", "Report a problem", ix, iy, iw, COLOR.font) + M.gap
         local ty = iy
         ty = ty + list:Text("font", "Debug log", ix, ty, tw, COLOR.font) + M.gap * 0.2
-        ty = ty + list:Text("small", "While it is on, the addon writes down what it does and checks itself. "
-            .. "Play, tap Flag this when something looks wrong, then tap Save and "
-            .. "send the file WTF/Account/<account>/SavedVariables/PocketEssentials.lua. "
-            .. "When it is full, each session's start and the newest lines stay; the middle goes.", ix, ty, tw, COLOR.small)
+        ty = ty + list:Text("small", "For bug reports. While on, the addon keeps notes. "
+            .. "Tap Flag this when something looks wrong, then Save, and send the file "
+            .. "WTF/Account/<account>/SavedVariables/PocketEssentials.lua to whoever gave you the addon.",
+            ix, ty, tw, COLOR.small)
         ty = ty + M.gap * 0.3
         ty = ty + list:Text("small", WithCommas(PE:DebugCount()) .. " of " .. WithCommas(PE.DEBUG_CAP) .. " lines",
             ix, ty, tw, COLOR.status) + M.gap * 0.3
@@ -1098,26 +1104,36 @@ local function DebugCard(y, width)
         yy = list:ActionRow("Flag this", "Flag", PE:Wrap("core", function()
             if PE.debugOn then PE:CloseSettings() end
             PE:Flag()
-        end), ix, yy, iw)
+        end), ix, yy, iw, nil, "Marks this moment in the Debug log. A screenshot right after helps.")
         -- A reload is what writes the file. Called straight from the tap, in
         -- case reloading needs a real button press.
-        yy = list:ActionRow("Save the log (reloads)", "Save", function() PE:ReloadNow() end, ix, yy, iw)
+        yy = list:ActionRow("Save the log (reloads)", "Save", function() PE:ReloadNow() end, ix, yy, iw, nil,
+            "Writes the log to the file. The interface reloads (a short loading screen).")
         yy = list:ActionRow("Empty the log", "Empty", PE:Wrap("core", function() PE:ClearDebug() end), ix, yy, iw)
         -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §5): the chat test rows, saved with the
         -- Quick Menu (Chat.lua, PE.Chat.HelpRows) and drawn here whatever its pieces are.
         local chat = PE:GetModule("chat")
         local helpRows = PE.Chat and PE.Chat.HelpRows
-        if chat and type(helpRows) == "table" then
+        local hasChatRows = chat and type(helpRows) == "table"
+        local hasReset = PE.TEST_BUILD == true and type(PE.StartAsNew) == "function"
+        -- 0.30.1: a small "For testing" heading over the test rows, in the look of an option heading.
+        if hasChatRows or hasReset then
+            local height = list:Text("small", "For testing", ix, yy, iw, COLOR.title)
+            list:Divider(ix, yy + height + M.gap * 0.25, iw)
+            yy = yy + height + M.gap * 0.75
+        end
+        if hasChatRows then
             for _, opt in ipairs(helpRows) do
                 local ok, nextY = PE:Safe("chat", list.OptionRow, list, chat, opt, ix, yy, iw)
                 if ok and type(nextY) == "number" then yy = nextY end
             end
         end
         -- A test build only: every setting forgotten, for a fresh-install test. Two taps.
-        if PE.TEST_BUILD == true and type(PE.StartAsNew) == "function" then
+        if hasReset then
             local armed = ResetArmed()
             yy = list:ActionRow("Start as a new player", armed and "Tap again" or "Reset",
-                PE:Wrap("core", ResetTapped), ix, yy, iw)
+                PE:Wrap("core", ResetTapped), ix, yy, iw, nil,
+                "Forgets every setting and this character's layouts, then reloads. Tap twice.")
             if armed then
                 yy = yy + list:Text("small", TEXT_RESET_ARMED, ix, yy, iw, COLOR.status) + M.gap
             end
@@ -1137,7 +1153,7 @@ local FILTERS = {
     { value = "other", label = "Other addons" },
 }
 
-local TEXT_ONLY_OURS = "Only Pocket Essentials' own errors are listed while this is off."
+local TEXT_ONLY_OURS = "Only Pocket Essentials' own errors are listed while Catch all errors is off."
 
 -- The entries the viewer lists now, and whether others' errors are listed
 -- (Catch all errors may be missing, if its file did not load).

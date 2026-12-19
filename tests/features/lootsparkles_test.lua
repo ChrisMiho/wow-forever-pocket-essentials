@@ -68,7 +68,7 @@ test("loot sparkles: registered with the spec's name and line, off by default", 
     local mod = PE:GetModule("sparkles")
     check(mod ~= nil, "the feature did not register")
     eq(mod.label, "Loot sparkles")
-    eq(mod.desc, "Brings back the loot sparkle, even on the lowest graphics.")
+    eq(mod.desc, "Things you can loot or use sparkle, even on the lowest graphics. Switching it off needs a full game restart.")
     check(not PE:IsModuleEnabled("sparkles"), "the feature is on at first install")
     eq(c.world.cvars[CVAR], "0", "the setting changed with the feature off")
     eq(#writes(c), 0)
@@ -478,7 +478,7 @@ test("loot sparkles: the Vendors and game fixes screen holds four cards and no H
             end
         end
     end)
-    check(shownText(c, guide, "Brings back the loot sparkle, even on the lowest graphics."),
+    check(shownText(c, guide, "Things you can loot or use sparkle, even on the lowest graphics. Switching it off needs a full game restart."),
         "no one-line description on the Loot sparkles card")
     c:assertClean()
 end)

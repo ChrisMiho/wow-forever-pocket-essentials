@@ -871,7 +871,7 @@ Refresh = function()
     lines[2]:SetText(((type(def.note) == "string" and def.note) or (def.kind == "live" and "Moves as you press.")
             or "Moves after Apply and a reload.")
         .. (lastNote and (" Not moved: " .. tostring(lastNote) .. ".") or "")
-        .. (view.faceOff and " Spell panels not listed: the spell pictures are off." or ""))
+        .. (view.faceOff and " Spell panels not listed: they are off." or ""))
     local others, mine = 0, nil
     for _, m in ipairs(MirrorList(view)) do
         if m.a == def.pair then mine = m elseif not m.ok then others = others + 1 end

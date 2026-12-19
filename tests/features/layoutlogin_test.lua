@@ -1,6 +1,6 @@
 -- Rules for the layout at login and the removal of layouts, 0.26.0
 -- (docs/superpowers/specs/2026-12-14-0.26.0-cleanup.md, Part B): the character's mark and the
--- switch back to ours after the game changed the layout (B1), the "Use my layout" row and Start
+-- switch back to ours after the game changed the layout (B1), the "Use the Pocket layout" row and Start
 -- over (B2), "Remove the old shared layout" (B4) and the layout half of "Start as a new player"
 -- (B5, PE.ControllerLayout:ForgetLayouts). This file runs with today's rules (it is not in
 -- OLD_ROWS_FILES, run.lua): every character has its own layout, "<name> -PE".
@@ -14,7 +14,7 @@ local OWN = "Forgot Growl -PE"
 local SHARED = "Pocket Essentials"
 local RELOAD = "Reload to finish the layout change."
 local SWITCHED_ON = "This character now uses the Screen layout. Open the settings and tap Reload now to finish."
-local ANOTHER = "Another Edit Mode layout is active. Tap Use my layout to go back to \"" .. OWN .. "\"."
+local ANOTHER = "Another Edit Mode layout is active. Tap Use the Pocket layout to go back to \"" .. OWN .. "\"."
 local EDIT_MODE = "Close Edit Mode first."
 local WAIT_FIGHT = "Updating the layout after this fight."
 local OLD_ASK = "Tap again to delete the old shared layout \"Pocket Essentials\". No other layout is touched."
@@ -231,7 +231,7 @@ test("login: the pieces are not placed in the session that switches back until o
     eq(PE.ControllerLayout:HubSpot(), nil)
     eq(charDB(c).ctrlSeenOurs, true, "the mark was turned off by a game that reports the change late")
     -- Review of 0.26.0, finding 4: the row does not offer what was just done and waits for its reload.
-    eq(shown(PE:GetModule("ctrlLayout"), "Use my layout"), false, "Use my layout is drawn while the switch waits for its reload")
+    eq(shown(PE:GetModule("ctrlLayout"), "Use the Pocket layout"), false, "Use the Pocket layout is drawn while the switch waits for its reload")
     -- A later look in the same session does not turn it off either.
     c:fire("PLAYER_ENTERING_WORLD", false, false)
     c:advance(0.1)
@@ -241,13 +241,13 @@ end)
 
 test("a layout picked during the session turns the mark off, and the next login leaves that layout alone", function()
     local b, PEb, modB = settled()
-    eq(shown(modB, "Use my layout"), false, "the row is drawn while ours is active")
+    eq(shown(modB, "Use the Pocket layout"), false, "the row is drawn while ours is active")
     pick(b, 4)
     eq(charDB(b).ctrlSeenOurs, false)
     eq(calls(b, "SetActiveLayout"), 0, "the pick was undone")
     eq(PEb.ControllerLayout:HubSpot(), nil, "the pieces stay placed on another layout")
     check(has(status(modB), ANOTHER), "the status does not name the character's layout: " .. T.show(status(modB)))
-    eq(shown(modB, "Use my layout"), true)
+    eq(shown(modB, "Use the Pocket layout"), true)
 
     local c, PE, mod = relogin(b)
     eq(c.world.layouts.activeLayout, 4, "the picked layout was changed at login")
@@ -257,18 +257,18 @@ test("a layout picked during the session turns the mark off, and the next login 
     eq(logged(c, BACK_LINE:format("Acct")), 0)
     eq(charDB(c).ctrlSeenOurs, false)
     check(has(status(mod), ANOTHER), "the status does not name the character's layout: " .. T.show(status(mod)))
-    eq(shown(mod, "Use my layout"), true)
+    eq(shown(mod, "Use the Pocket layout"), true)
     eq(#PE.errors, 0)
     c:assertClean()
 
     -- A tap on the row is the player's consent: ours again, the remembered layout kept.
-    tap(c, PE, mod, "Use my layout")
+    tap(c, PE, mod, "Use the Pocket layout")
     eq(c.world.layouts.activeLayout, 6)
     eq(calls(c, "SetActiveLayout"), 1)
     eq(reloadReason(PE), RELOAD)
     eq(charDB(c).ctrlSeenOurs, true)
     eq(charDB(c).ctrlLayoutPrev, MINE)
-    eq(shown(mod, "Use my layout"), false)
+    eq(shown(mod, "Use the Pocket layout"), false)
     eq(logged(c, "the player asked for ours, \"Acct\" is active now: switching back"), 1)
     eq(#PE.errors, 0)
     c:assertClean()
@@ -281,8 +281,8 @@ test("a layout the game makes active during the session, Edit Mode closed, keeps
     eq(calls(b, "SetActiveLayout"), 0, "switched during the session")
     eq(PEb.ControllerLayout:HubSpot(), nil, "the pieces stay placed on another layout")
     check(has(status(modB), ANOTHER), T.show(status(modB)))
-    eq(shown(modB, "Use my layout"), true)
-    local said = "another layout is active now and Edit Mode was not open: the next login switches back, or tap Use my layout"
+    eq(shown(modB, "Use the Pocket layout"), true)
+    local said = "another layout is active now and Edit Mode was not open: the next login switches back, or tap Use the Pocket layout"
     eq(logged(b, said), 1)
     -- Another look in the same session says it once only.
     b:fire("PLAYER_ENTERING_WORLD", false, false)
@@ -331,7 +331,7 @@ end)
 -- Review of 0.26.0, finding 2: the limits of the switch back at login
 ---------------------------------------------------------------------------
 
-local LEFT_LIMIT = "switched back at the last two logins and \"Gamepad\" is active again: left alone, Use my layout puts ours back"
+local LEFT_LIMIT = "switched back at the last two logins and \"Gamepad\" is active again: left alone, Use the Pocket layout puts ours back"
 
 test("login with the Gamepad UI off: nothing is switched back, the mark stays, and a login with it on recovers", function()
     local b = settled()
@@ -370,15 +370,15 @@ test("login: the switch back runs at two logins in a row; the third leaves the g
     eq(chatCount(c3, SWITCHED_ON), 0)
     eq(logged(c3, LEFT_LIMIT), 1)
     eq(charDB(c3).ctrlBackRuns, 2)
-    eq(shown(mod3, "Use my layout"), true)
+    eq(shown(mod3, "Use the Pocket layout"), true)
     eq(#PE3.errors, 0)
     c3:assertClean()
     -- The fourth login is left alone too.
     local c4, PE4, mod4 = relogin(c3)
     eq(calls(c4, "SetActiveLayout"), 0)
     eq(logged(c4, LEFT_LIMIT), 2)
-    -- A tap on Use my layout is the player's: ours again, and the count starts again.
-    tap(c4, PE4, mod4, "Use my layout")
+    -- A tap on Use the Pocket layout is the player's: ours again, and the count starts again.
+    tap(c4, PE4, mod4, "Use the Pocket layout")
     eq(c4.world.layouts.activeLayout, 6)
     eq(charDB(c4).ctrlBackRuns, nil)
     eq(reloadReason(PE4), RELOAD)
@@ -422,17 +422,17 @@ test("a pick of ours during the session sets the mark again", function()
     eq(calls(b, "SetActiveLayout"), 0)
 end)
 
-test("Use my layout: with Edit Mode open it says so and changes nothing; in a fight it waits for the end", function()
+test("Use the Pocket layout: with Edit Mode open it says so and changes nothing; in a fight it waits for the end", function()
     local b = settled()
     pick(b, 3)
     local c, PE, mod = relogin(b)
     c.world.editMode = true
-    tap(c, PE, mod, "Use my layout")
+    tap(c, PE, mod, "Use the Pocket layout")
     eq(calls(c, "SetActiveLayout"), 0)
     check(has(status(mod), EDIT_MODE), T.show(status(mod)))
     c.world.editMode = false
     c:enterCombat()
-    tap(c, PE, mod, "Use my layout")
+    tap(c, PE, mod, "Use the Pocket layout")
     eq(calls(c, "SetActiveLayout"), 0, "switched in a fight")
     check(has(status(mod), WAIT_FIGHT), T.show(status(mod)))
     c:leaveCombat()
@@ -489,8 +489,8 @@ test("login: a record but no layout of ours saved any more: nothing is switched,
     local c, PE, mod = client({ saved = rawget(b.env, "PocketEssentialsDB"), char = charDB(b), layouts = layouts })
     eq(calls(c, "SetActiveLayout") + calls(c, "SaveLayouts") + calls(c, "OnLayoutAdded"), 0)
     eq(reloadReason(PE), nil)
-    eq(shown(mod, "Use my layout"), true)
-    tap(c, PE, mod, "Use my layout")
+    eq(shown(mod, "Use the Pocket layout"), true)
+    tap(c, PE, mod, "Use the Pocket layout")
     eq(names(c), { "Acct", "Mine", OWN })
     eq(c.world.layouts.activeLayout, 6)
     eq(charDB(c).ctrlLayoutPrev, MINE)
@@ -1100,7 +1100,7 @@ end)
 test("fresh install on a game that reports the switch late: one save, one reload", function()
     local a, PEa = client({ setup = function(c2) c2.world.layoutsLag = true end })
     eq(names(a), { OWN })
-    eq(shown(PEa:GetModule("ctrlLayout"), "Use my layout"), false, "Use my layout is drawn while the switch waits for its reload")
+    eq(shown(PEa:GetModule("ctrlLayout"), "Use the Pocket layout"), false, "Use the Pocket layout is drawn while the switch waits for its reload")
     freshChecks(a, PEa, true)
 end)
 
@@ -1145,16 +1145,16 @@ local LAG = function(c2) c2.world.layoutsLag = true end
 local WAITS_RELOAD = "Your layout is switched on. " .. RELOAD
 local PICKED = "another layout was picked in Edit Mode; it is left alone at the next login"
 
-test("a layout picked in Edit Mode while the switch back waits for its reload is the player's: the mark goes off and Use my layout shows", function()
+test("a layout picked in Edit Mode while the switch back waits for its reload is the player's: the mark goes off and Use the Pocket layout shows", function()
     local b = settled()
     local c, PE, mod = relogin(b, { active = 3, setup = LAG })
     eq(calls(c, "SetActiveLayout"), 1)
     eq(c.world.layouts.activeLayout, 3, "the stand-in reports the change only after a reload")
-    eq(shown(mod, "Use my layout"), false)
+    eq(shown(mod, "Use the Pocket layout"), false)
     pick(c, 4)
     eq(charDB(c).ctrlSeenOurs, false, "a pick in Edit Mode was taken for the game's late report")
     eq(logged(c, PICKED), 1)
-    eq(shown(mod, "Use my layout"), true, "Use my layout stays hidden after the player's pick")
+    eq(shown(mod, "Use the Pocket layout"), true, "Use the Pocket layout stays hidden after the player's pick")
     check(has(status(mod), ANOTHER), T.show(status(mod)))
     eq(calls(c, "SetActiveLayout"), 1, "the pick was undone")
     eq(#PE.errors, 0)
@@ -1166,10 +1166,10 @@ test("a layout picked in Edit Mode while the switch back waits for its reload is
     eq(#PEd.errors, 0)
 end)
 
-test("while a switch to ours waits for its reload the status says so, not Tap Use my layout", function()
+test("while a switch to ours waits for its reload the status says so, not Tap Use the Pocket layout", function()
     local b = settled()
     local c, PE, mod = relogin(b, { active = 3, setup = LAG })
-    eq(shown(mod, "Use my layout"), false)
+    eq(shown(mod, "Use the Pocket layout"), false)
     check(has(status(mod), WAITS_RELOAD), T.show(status(mod)))
     check(not has(status(mod), ANOTHER), T.show(status(mod)))
     -- A first switch-on on such a game too.
@@ -1186,21 +1186,21 @@ test("the debug line for a layout the game made active says what the next login 
     local b = settled()
     charDB(b).ctrlBackRuns = 2
     gameChanges(b, 4)
-    eq(logged(b, base .. "the next login leaves it (switched back at the last two logins); tap Use my layout"), 1, T.show(lines(b)))
-    eq(logged(b, base .. "the next login switches back, or tap Use my layout"), 0)
+    eq(logged(b, base .. "the next login leaves it (switched back at the last two logins); tap Use the Pocket layout"), 1, T.show(lines(b)))
+    eq(logged(b, base .. "the next login switches back, or tap Use the Pocket layout"), 0)
     -- With the Gamepad UI off.
     local c = settled()
     c.world.gamepadUI = false
     gameChanges(c, 4)
-    eq(logged(c, base .. "the next login leaves it while the Gamepad UI is off; tap Use my layout"), 1, T.show(lines(c)))
-    eq(logged(c, base .. "the next login switches back, or tap Use my layout"), 0)
+    eq(logged(c, base .. "the next login leaves it while the Gamepad UI is off; tap Use the Pocket layout"), 1, T.show(lines(c)))
+    eq(logged(c, base .. "the next login switches back, or tap Use the Pocket layout"), 0)
 end)
 
-test("a tap on Use my layout or Start over says nothing in chat; the login switch back still does", function()
+test("a tap on Use the Pocket layout or Start over says nothing in chat; the login switch back still does", function()
     local b = settled()
     pick(b, 4)
     local c, PE, mod = relogin(b)
-    tap(c, PE, mod, "Use my layout")
+    tap(c, PE, mod, "Use the Pocket layout")
     eq(c.world.layouts.activeLayout, 6)
     eq(reloadReason(PE), RELOAD)
     eq(chatCount(c, SWITCHED_ON), 0, "the login's chat line after a tap")

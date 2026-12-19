@@ -13,9 +13,9 @@ local KNOWN_FAILURES = {
 
 local TEXT_NO_BARS = "the game's spell bars were not found"
 local TEXT_NO_BUTTONS = "the game's spell buttons were not found"
-local TEXT_NO_COOLDOWN = "this game version cannot draw cooldowns on our pictures"
+local TEXT_NO_COOLDOWN = "this game version cannot draw cooldowns on our spell panels"
 local TEXT_ERROR = "they hit an error"
-local CHAT_ERROR = "Spell pictures turned off after an error; the game's bars are back. Reload to try again."
+local CHAT_ERROR = "Spell panels turned off after an error; the game's bars are back. Reload to try again."
 local ANCHORS = { "TopCenteredAnchor", "LeftCenteredAnchor", "RightCenteredAnchor", "BottomCenteredAnchor" }
 
 local function near(a, b, msg)

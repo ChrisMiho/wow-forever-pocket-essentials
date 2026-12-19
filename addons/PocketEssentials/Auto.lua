@@ -23,7 +23,7 @@ PE.Auto = Auto
 
 local NEUTRAL_LABEL = "Pocket Essentials"
 local sessionRefused = {} -- refusals kept for this session when the addon's version cannot be read
-local REFUSED_TEXT = "The game does not allow this here."
+local REFUSED_TEXT = "Stopped: the game refused it. It tries again after the next Pocket Essentials update."
 
 function Auto.CanAct()
     return not (PE:InCombat() or PE:CombatRestricted())

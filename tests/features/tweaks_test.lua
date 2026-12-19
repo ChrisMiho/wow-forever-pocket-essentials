@@ -213,7 +213,7 @@ test("small stun without the Screen layout: nothing written, the card points to 
     c:advance(0.1)
     eq(ours(c), nil, "no layout was made")
     eq(PE.db.options.ctrlLayout.locWrote, nil)
-    eq(PE:GetModule("smallStun"):status(), "Uses your Screen layout. Without it: Edit Mode, Loss of Control, Size.")
+    eq(PE:GetModule("smallStun"):status(), "Works only with Screen layout on. Without it, use the game's Edit Mode: Loss of Control, Size.")
     -- With the Screen layout on, the line is gone.
     PE:SetModuleEnabled("ctrlLayout", true)
     c:advance(0.1)

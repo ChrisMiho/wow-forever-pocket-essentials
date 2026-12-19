@@ -55,7 +55,7 @@ local TAB_OF = { questIcons = "questIcons", questArrow = "questArrow", bagWindow
     duelDecline = "social", inviteAccept = "social", summonAccept = "social", resAccept = "social", inviteDecline = "social" }
 -- Quest icons' rows in the guide: three on its own screen, three on the details screen.
 local QUEST_SCREEN_ROWS = { ["Show icons for"] = true, ["Icons on"] = true, ["Icon size"] = true }
-local QUEST_DETAIL_ROWS = { ["Merge icons closer than"] = true, ["Spots per objective"] = true, ["Blizzard blue quest haze"] = true }
+local QUEST_DETAIL_ROWS = { ["Merge icons closer than"] = true, ["Spots per objective"] = true, ["Blue quest areas"] = true }
 
 local function guide(c) return rawget(c.env, "PocketEssentialsSetupPanel") end
 local function settingsPanel(c) return rawget(c.env, "PocketEssentialsSettingsPanel") end
@@ -449,7 +449,7 @@ test("setup: the Quest icon details screen shows only while Quest icons is on, a
     goTo(c, 2)
     eq(screenId(PE), "questDetails")
     check(hasText(c, "Quest icon details"), "no details title")
-    for _, name in ipairs({ "Merge icons closer than", "Spots per objective", "Blizzard blue quest haze", "What the icons mean",
+    for _, name in ipairs({ "Merge icons closer than", "Spots per objective", "Blue quest areas", "What the icons mean",
         "Kill", "Loot", "Use", "Explore", "Turn in" }) do
         check(textWith(c, name), "the details screen has no " .. name)
     end
@@ -521,7 +521,7 @@ test("setup: Round button and chat says once that the PE button is always on scr
     goTo(c, AT.chat)
     check(hasText(c, "The PE button is always on screen."), "the screen line is not just \"The PE button is always on screen.\"")
     check(not textWith(c, "With Chat picker on"), "the screen still explains the tap")
-    check(hasText(c, "Tap the PE button. Only the pieces you switch on appear."), "the Quick Menu card lost its description")
+    check(hasText(c, "A small window that opens when you tap the PE button. Switch on the pieces you want in it."), "the Quick Menu card lost its description")
     check(hasText(c, "The game's own chat windows."), "no Chat card")
     check(not textWith(c, "How: "), "the chat screen still has a How: line")
     for _ = AT.chat, AT.vendors + 1, -1 do c:click(button(c, "Back")); c:advance(0.1) end
@@ -1843,7 +1843,9 @@ local function rowButtons(c, top, label, PE)
     if not at then return nil end
     local nl, _, nt, nb = c._rect(at.region)
     local mid = (nt + nb) / 2
-    local reach = PE.UI:Metrics().button
+    -- A row with a help line centres the name and the help together on the control, so the name
+    -- can stand well above the control's middle: the nearest control under the name wins.
+    local reach = PE.UI:Metrics().button * 3
     local best
     local buttons = {}
     for _, b in ipairs(shownButtons(c, top)) do
@@ -2515,7 +2517,7 @@ end)
 -- file runs with the rows as 0.25.0 had them, so a saved Off really is Off here.
 test("setup 0.24: the Quest icons page always says whether QuestieDB was found", function()
     local OLD = "Quest locations come from QuestieDB, which is included."
-    local FOUND = "Quest locations come from QuestieDB, which was found."
+    local FOUND = "Quest locations come from QuestieDB, which is installed."
     local LOST = "Quest locations come from QuestieDB, which was not found. Get QuestieDB from CurseForge or from the Questie team's GitHub."
     local function page(row, withQuestie)
         local c, PE = T.new({ quest = withQuestie, saved = { setup = "skipped", enabled = {}, options = { ctrlLayout = { b24Questie = row and 1 or 0 } } } })

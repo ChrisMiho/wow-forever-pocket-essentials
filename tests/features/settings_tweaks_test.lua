@@ -278,7 +278,7 @@ test("test_chat_tab_rows", function()
     PE:OpenSettings("quickmenu")
     c:advance(0.2)
     check(hasText(c, "Quick Menu"), "no Quick Menu card")
-    check(hasText(c, "Tap the PE button. Only the pieces you switch on appear."), "no Quick Menu description")
+    check(hasText(c, "A small window that opens when you tap the PE button. Switch on the pieces you want in it."), "no Quick Menu description")
     eq(#shownSwitches(c), 0, "the Quick Menu card has a master switch")
     -- With every piece off: the four pieces only.
     check(hasText(c, "Talk in") and hasText(c, "Mount square"), "a piece's row is missing with every piece off")
@@ -291,8 +291,9 @@ test("test_chat_tab_rows", function()
     local order = {}
     for i, t in ipairs(shownTexts(c)) do order[t] = order[t] or i end
     local last = 0
-    -- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): Mount square (experimental) last.
-    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Mount", "Window size", "Mount square" }) do
+    -- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): Mount square (experimental) last, with
+    -- its Mount row (experimental too) right under it.
+    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Window size", "Mount square", "Mount" }) do
         local at
         for t, i in pairs(order) do if t == label or t:sub(1, #label + 1) == label .. ":" then at = (at and math.min(at, i)) or i end end
         check(at, "the Quick Menu tab has no row " .. label)
@@ -328,7 +329,8 @@ test("test_help_has_trace_and_a_only", function()
     check(hasText(c, "Report a problem"), "no Report a problem card")
     check(hasText(c, "Chat trace"), "no Chat trace row on the Help tab")
     check(hasText(c, "Chat: A only"), "no Chat: A only row on the Help tab")
-    check(hasText(c, "Only the A button opens typing after you pick a channel. For finding chat problems."),
+    check(hasText(c, "For testing"), "no For testing heading over the test rows")
+    check(hasText(c, "A test for chat problems. With the Gamepad UI on, a pick sets no channel: press A, then X to choose it in the game's chat box."),
         "the A only row's help line is wrong")
     check(not hasText(c, "Test:"), "a help line still starts with Test:")
     -- On saves the row, from the Help tab, with no Quick Menu piece on.

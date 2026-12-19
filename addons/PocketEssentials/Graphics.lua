@@ -59,7 +59,7 @@ G.ROWS = {
       steps = { { "Off", 0 }, { "Medium", 2 }, { "High", 4 } }, lighter = 0 },
     { key = "water", label = "Water", cvar = "graphicsLiquidDetail", raid = "raidGraphicsLiquidDetail",
       steps = { { "Low", 0 }, { "Medium", 1 }, { "High", 3 } } },
-    { key = "fps", label = "Frame cap", cvar = "maxFPS", extra = { cvar = "useMaxFPS", value = 1 },
+    { key = "fps", label = "Frame rate limit", cvar = "maxFPS", extra = { cvar = "useMaxFPS", value = 1 },
       steps = { { "30", 30 }, { "40", 40 }, { "60", 60 } }, lighter = 40 },
 }
 for _, row in ipairs(G.ROWS) do
@@ -337,18 +337,19 @@ for _, row in ipairs(G.ROWS) do
 end
 options[#options + 1] = {
     label = "Lighter on the handheld", button = "Use",
-    help = "Lowers clutter, view distance, shadows, particles, spell effects and ambient shading, and caps the frame rate at 40.",
+    help = "Lowers clutter, view distance, shadows, particles, spell effects and ambient shading, and limits the frame rate to 40.",
     action = function() G.Lighter() end,
 }
 options[#options + 1] = {
     label = "Back to the game's settings", button = "Put back",
+    help = "Puts back the settings this card changed, unless you or the game changed them since.",
     action = function() G.Back() end,
 }
 
 mod = PE:RegisterModule({
     key = KEY,
     label = "Graphics steps",
-    desc = "Simple steps for graphics settings the game hides in menus. If you remove the addon, press Back to the game's settings first.",
+    desc = "Simple steps for graphics settings that sit deep in the game's menus. Switching it off puts back what it changed; do that before removing the addon.",
     order = 81,
     experimental = true,
     defaults = { gfxWas = {}, gfxWrote = {} },

@@ -211,7 +211,7 @@ Checks.Add("layout-not-active", function(ctx)
         text = "the layout is on and \"" .. tostring(s.layoutName or "?") .. "\" is the active Edit Mode layout, not ours",
         key = "not active",
         visible = true,
-        chat = "Your screen layout is not the active one." .. TEXT_SHOT .. " Screen layout has a Use my layout button.",
+        chat = "The Pocket Essentials layout is not the active one." .. TEXT_SHOT .. " Screen layout has a Use the Pocket layout button.",
     } }
 end)
 

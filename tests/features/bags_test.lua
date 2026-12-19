@@ -574,7 +574,7 @@ test("bags: the features are called Bag sorting and Bigger bag and no text of th
         eq(mod.desc, "Sort your bags with one press.")
         eq(mod.key, "bags")
         local win = c.PE:GetModule("bagWindow")
-        eq({ win.label, win.desc }, { "Bigger bag", "A bigger bag window, with your bags in one row at the top." })
+        eq({ win.label, win.desc }, { "Bigger bag", "All your bags in one bigger window, with the bag icons in a row at the top." })
         for _, text in ipairs(textsOf(c)) do
             check(not text:lower():find("big bag", 1, true), "old name in: " .. text)
         end
@@ -2008,7 +2008,7 @@ test("split: Bigger bag is its own feature with Bag size and Coin on junk", func
     local c = newSplit()
     local win = c.PE:GetModule("bagWindow")
     check(win, "no bagWindow feature")
-    eq({ win.label, win.desc, win.order }, { "Bigger bag", "A bigger bag window, with your bags in one row at the top.", 31 })
+    eq({ win.label, win.desc, win.order }, { "Bigger bag", "All your bags in one bigger window, with the bag icons in a row at the top.", 31 })
     eq(#win.options, 2)
     eq(win.options[2].key, "junkCoin")
     local size = win.options[1]

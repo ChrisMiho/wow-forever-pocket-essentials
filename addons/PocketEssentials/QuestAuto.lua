@@ -831,7 +831,7 @@ end
 PE:RegisterModule({
     key = TURN_IN,
     label = "Auto turn-in",
-    desc = "Hands in finished quests when you talk to the quest giver. Stops when a quest asks you to choose a reward, or takes gold or items.",
+    desc = "Hands in finished quests at the quest giver. A quest with a reward choice, or that takes gold or items, is left to you.",
     order = 100,
     tweak = true,
     experimental = true,
@@ -859,7 +859,7 @@ PE:RegisterModule({
 PE:RegisterModule({
     key = ACCEPT,
     label = "Auto accept quests",
-    desc = "Takes every quest the NPC offers, timed and escort quests included.",
+    desc = "Takes every quest an NPC offers, timed and escort quests included, without waiting for you to read it.",
     order = 101,
     tweak = true,
     experimental = true,

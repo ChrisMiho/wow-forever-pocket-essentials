@@ -20,11 +20,11 @@ local BUILT_IN = {
 -- The rows of the Screen layout tab, in the spec's order (A3). Two of them are drawn only under
 -- their own conditions (Part B, layoutlogin_test.lua): CONDITIONAL.
 local MAIN = { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
-    "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout", "Rebuild the layout",
+    "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use the Pocket layout", "Rebuild the layout",
     "More settings" }
 local MORE = { "Debuffs drawn by the game", "Low-health colour", "Names on the bars", "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
-    "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" }
-local CONDITIONAL = { ["Use my layout"] = true, ["Remove the old shared layout"] = true }
+    "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" }
+local CONDITIONAL = { ["Use the Pocket layout"] = true, ["Remove the old shared layout"] = true }
 
 local function opts(PE) return PE.db.options.ctrlLayout end
 
@@ -207,7 +207,7 @@ test("rows: the Screen layout tab's rows in the spec's order, and nothing of the
     for _, l in ipairs(MORE) do want[#want + 1] = l end
     eq(labels, want)
     eq({ row(PE, "Teammate boxes").key, row(PE, "Hide the game's quest list").key, row(PE, "Place the game's timers").key,
-        row(PE, "Step aside without the Gamepad UI").key, row(PE, "Your debuffs").key, row(PE, "Map size").key,
+        row(PE, "Pause without the Gamepad UI").key, row(PE, "Your debuffs").key, row(PE, "Map size").key,
         row(PE, "Controls reminder in a raid").key },
         { "b25Party", "b25Quests", "b22Timers", "b24StepAside", "debuffMode", "mapSize", "raidHints" })
     for _, key in ipairs(BUILT_IN) do check(row(PE, key) == nil, "a built-in row is listed: " .. key) end
@@ -302,19 +302,19 @@ test("rows: with the layout on the tab draws the main rows; More settings opens 
     c:advance(0.2)
     texts = drawn(c)
     for _, label in ipairs(MORE) do check(not texts[label], "drawn after Hide: " .. label) end
-    -- Another Edit Mode layout picked: the Use my layout row is drawn, with its button.
+    -- Another Edit Mode layout picked: the Use the Pocket layout row is drawn, with its button.
     c.world.layouts.activeLayout = 3
     c:fire("EDIT_MODE_LAYOUTS_UPDATED")
     c:advance(0.2)
     PE:OpenSettings("controller")
     c:advance(0.2)
     texts, buttons = drawn(c)
-    check(texts["Use my layout"], "Use my layout is not drawn while another layout is active")
+    check(texts["Use the Pocket layout"], "Use the Pocket layout is not drawn while another layout is active")
     check(buttons["Use it"], "no Use it button")
     c:click(buttons["Use it"])
     c:advance(0.2)
     texts = drawn(c)
-    check(not texts["Use my layout"], "Use my layout is still drawn after the tap")
+    check(not texts["Use the Pocket layout"], "Use the Pocket layout is still drawn after the tap")
     check(c.world.layouts.activeLayout > 3, "the tap did not make ours active")
     eq(#PE.errors, 0)
     c:assertClean()
@@ -346,7 +346,7 @@ test("rows: More settings is not saved and is closed each time the window opens"
     eq(#PE.errors, 0)
 end)
 
-test("rows: with the layout off only More settings shows, and under it Step aside without the Gamepad UI", function()
+test("rows: with the layout off only More settings shows, and under it Pause without the Gamepad UI", function()
     local c, PE = T.new({})
     check(PE:GetModuleState("ctrlLayout") ~= "on", "the layout is on")
     PE:OpenSettings("controller")
@@ -359,9 +359,9 @@ test("rows: with the layout off only More settings shows, and under it Step asid
     c:click(buttons["Show"])
     c:advance(0.2)
     texts = drawn(c)
-    check(texts["Step aside without the Gamepad UI"], "no Step aside row")
+    check(texts["Pause without the Gamepad UI"], "no Step aside row")
     for _, label in ipairs(MORE) do
-        if label ~= "Step aside without the Gamepad UI" then check(not texts[label], "drawn while the layout is off: " .. label) end
+        if label ~= "Pause without the Gamepad UI" then check(not texts[label], "drawn while the layout is off: " .. label) end
     end
     eq(#PE.errors, 0)
     c:assertClean()

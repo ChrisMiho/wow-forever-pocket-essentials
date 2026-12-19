@@ -878,7 +878,7 @@ test("test_refused_call_is_remembered", function()
         check(PE.Auto.Refused(refKey), key .. ": not remembered")
         local lines = T.chatLines(c)
         eq(lines[#lines], label .. ": the game does not allow this here.", key .. ": the refusal line")
-        eq(PE:GetModule(key):status(), "The game does not allow this here.", key .. ": the row")
+        eq(PE:GetModule(key):status(), "Stopped: the game refused it. It tries again after the next Pocket Essentials update.", key .. ": the row")
         eq(PE.db.autoRefused[refKey], PE.AddonVersion(), key .. ": not saved")
         local n = #lines
         if key == "resAccept" then c:standUp() c:advance(1) end
@@ -899,12 +899,13 @@ test("rows: the Social tab holds the five switches, Off by default, experimental
     local want = {
         duelDecline = { "Decline duels", "Declines duel requests from players who are not in your group, friends or guild." },
         inviteAccept = { "Accept invites from friends and guild",
-            "Joins the group after 3 seconds. Not in a fight, and not if it would drop you from a queue." },
-        summonAccept = { "Accept summons", "Only from a friend or guildmate in your group. Not in a fight, on a flight or in a dungeon." },
-        resAccept = { "Accept resurrections", "Only from your group, never with resurrection sickness. Cannot see who is "
-            .. "waiting where you get up. You have at least 3 seconds to decline on the game's own box." },
+            "Joins after 3 seconds; decline on the game's box to stop it. Not in a fight, nor if it would drop you from a queue." },
+        summonAccept = { "Accept summons",
+            "Accepts after 3 seconds, only from a friend or guildmate in your group. Not in a fight, on a flight or in a dungeon." },
+        resAccept = { "Accept resurrections", "Accepts from your group after a short wait; decline on the game's box to stop it. "
+            .. "It cannot check for enemies where you get up." },
         inviteDecline = { "Decline invites from strangers",
-            "The other player sees that you declined. Switch it off while you look for a group in chat." },
+            "Declines invites from anyone not a friend or guildmate; they see it. A whisper with them in the last 10 minutes lets it through." },
     }
     local tab
     for _, t in ipairs(PE.SETTINGS_TABS) do if t.id == "social" then tab = t end end

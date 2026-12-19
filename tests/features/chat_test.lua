@@ -1562,7 +1562,7 @@ test("chat: the card is called Quick Menu, with its line under it; the Chat card
     local c, PE = T.new({})
     local mod = PE:GetModule("chat")
     eq(mod.label, "Quick Menu")
-    eq(mod.desc, "Tap the PE button. Only the pieces you switch on appear.")
+    eq(mod.desc, "A small window that opens when you tap the PE button. Switch on the pieces you want in it.")
     eq(mod.noSwitch, true)
     local look = PE:GetModule("chatLook")
     eq(look.label, "Chat")
@@ -2671,7 +2671,7 @@ test("chat 0.29.0: chat background Off writes nothing and asks no reload", funct
     eq(c.env.ChatFrame1Background:GetAlpha(), 0.25)
     eq(chatReload(PE), nil)
     eq(PE.Chat.BoxShown(), false)
-    eq(darkRow(PE).help, "How dark the box behind chat text is: Light 25%, Medium 40%, Dark 60%. Needs a reload.")
+    eq(darkRow(PE).help, "How dark the box behind chat text is. Applies after a reload.")
 end)
 
 test("test_first_on_is_25_whatever_the_game_had", function()
@@ -3387,7 +3387,7 @@ test("chat 0.30.0: the keep row is Off, experimental, out of the setup guide, wi
     eq(row.experimental, true)
     eq(row.guide, false)
     eq(row.get(PE.modules.chatLook), 0)
-    eq(row.help, "Saves the last 100 lines of each chat window in your character's saved file, other players' messages included.")
+    eq(row.help, "Brings back up to the last 100 lines of each chat window after a reload or relog. Other players' messages are saved too.")
 end)
 
 test("test_save_at_logout_last_100_per_window", function()

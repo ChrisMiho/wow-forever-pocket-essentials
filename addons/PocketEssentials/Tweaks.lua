@@ -96,7 +96,7 @@ end
 PE:RegisterModule({
     key = "quietErrors",
     label = "Quiet red errors",
-    desc = "Hides the red fight messages (not enough energy, out of range, not ready). Inventory full, quest log full and You are dead still show.",
+    desc = "Hides red fight messages (no energy, out of range, not ready). Inventory full, quest log full and You are dead still show.",
     order = 95,
     tweak = true,
     experimental = true,
@@ -108,7 +108,7 @@ PE:RegisterModule({
 -- Smaller stun alert
 ---------------------------------------------------------------------------
 
-local STUN_STATUS = "Uses your Screen layout. Without it: Edit Mode, Loss of Control, Size."
+local STUN_STATUS = "Works only with Screen layout on. Without it, use the game's Edit Mode: Loss of Control, Size."
 
 local function Layout()
     local m = PE.ControllerLayout
@@ -122,7 +122,7 @@ end
 PE:RegisterModule({
     key = "smallStun",
     label = "Smaller stun alert",
-    desc = "Shrinks the box that pops up when you are stunned or feared to 70%. Needs the Screen layout and a reload.",
+    desc = "Shrinks the box that pops up when you are stunned or feared, to 70%. Needs the Screen layout. Applies after a reload.",
     order = 96,
     tweak = true,
     experimental = true,
@@ -176,7 +176,7 @@ end
 PE:RegisterModule({
     key = "noFightTips",
     label = "No tooltips in fights",
-    desc = "Closes the tooltip boxes the controller cursor keeps opening while you are fighting. Out of a fight they work as usual.",
+    desc = "Closes the tooltips the controller cursor keeps opening in a fight. Out of a fight they work as usual.",
     order = 97,
     tweak = true,
     experimental = true,

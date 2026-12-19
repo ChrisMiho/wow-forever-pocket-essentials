@@ -955,7 +955,7 @@ PE:RegisterModule({
 PE:RegisterModule({
     key = ACCEPT,
     label = "Accept invites from friends and guild",
-    desc = "Joins the group after 3 seconds. Not in a fight, and not if it would drop you from a queue.",
+    desc = "Joins after 3 seconds; decline on the game's box to stop it. Not in a fight, nor if it would drop you from a queue.",
     order = 121,
     tweak = true,
     experimental = true,
@@ -977,7 +977,7 @@ PE:RegisterModule({
 PE:RegisterModule({
     key = SUMMON,
     label = "Accept summons",
-    desc = "Only from a friend or guildmate in your group. Not in a fight, on a flight or in a dungeon.",
+    desc = "Accepts after 3 seconds, only from a friend or guildmate in your group. Not in a fight, on a flight or in a dungeon.",
     order = 122,
     tweak = true,
     experimental = true,
@@ -998,8 +998,8 @@ PE:RegisterModule({
 PE:RegisterModule({
     key = RES,
     label = "Accept resurrections",
-    desc = "Only from your group, never with resurrection sickness. Cannot see who is waiting where you get up. "
-        .. "You have at least 3 seconds to decline on the game's own box.",
+    desc = "Accepts from your group after a short wait; decline on the game's box to stop it. "
+        .. "It cannot check for enemies where you get up.",
     order = 123,
     tweak = true,
     experimental = true,
@@ -1020,7 +1020,7 @@ PE:RegisterModule({
 PE:RegisterModule({
     key = DECLINE,
     label = "Decline invites from strangers",
-    desc = "The other player sees that you declined. Switch it off while you look for a group in chat.",
+    desc = "Declines invites from anyone not a friend or guildmate; they see it. A whisper with them in the last 10 minutes lets it through.",
     order = 124,
     tweak = true,
     experimental = true,

@@ -1935,7 +1935,7 @@ local function CombinedProblem(self)
     local current = ReadCVar()
     local problem
     if current == nil then
-        problem = "This client has no combined bag."
+        problem = "This version of the game has no combined bag."
     elseif current ~= "1" then
         if opts and opts.cvarWant == "1" then
             problem = "Reload to switch to the combined bag."
@@ -1953,7 +1953,7 @@ local function CombinedProblem(self)
 end
 
 local function SorterStatus(self)
-    if not FindFrame() then return "This client has no combined bag." end
+    if not FindFrame() then return "This version of the game has no combined bag." end
     if not self:IsEnabled() then return OffStatus() end
     local problem = CombinedProblem(self)
     if problem then return problem end
@@ -1964,7 +1964,7 @@ local function SorterStatus(self)
 end
 
 local function WindowStatus(self)
-    if not FindFrame() then return "This client has no combined bag." end
+    if not FindFrame() then return "This version of the game has no combined bag." end
     if not self:IsEnabled() then return OffStatus() end
     local problem = CombinedProblem(self)
     if problem then return problem end
@@ -1986,6 +1986,7 @@ mod = PE:RegisterModule({
     -- whenever the tab shows. (toggle is kept for old saved values.)
     options = {
         { key = "showTab", label = "Sort button on the bag", toggle = true,
+          help = "A big Sort tab beside the bag. The \"I play with\" choice on the General tab also sets this.",
           choices = {
               { value = true, label = "Show" },
               { value = false, label = "Hide" },
@@ -2000,6 +2001,7 @@ mod = PE:RegisterModule({
               RefreshSortJump()
           end },
         { key = "sortKey", label = "Sort with a stick click", toggle = true,
+          help = "While the bag is open, press this stick in to sort.",
           choices = {
               { value = "l3", label = "Left stick" },
               { value = "r3", label = "Right stick" },
@@ -2050,7 +2052,7 @@ mod = PE:RegisterModule({
 win = PE:RegisterModule({
     key = "bagWindow",
     label = "Bigger bag",
-    desc = "A bigger bag window, with your bags in one row at the top.",
+    desc = "All your bags in one bigger window, with the bag icons in a row at the top.",
     order = 31,
     -- 0.9.0: an old iconRow ("Bag icons") may still be in a saved table; it
     -- is left there and not read (the row is always on with the feature).

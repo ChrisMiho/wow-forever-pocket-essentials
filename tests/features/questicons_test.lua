@@ -698,7 +698,7 @@ local function optionOf(PE, key)
     for _, o in ipairs(PE:GetModule("questIcons").options) do if o.key == key then return o end end
 end
 
-test("quest icons: the rows are in the spec's order, Blizzard blue quest haze just before Icon key", function()
+test("quest icons: the rows are in the spec's order, Blue quest areas just before Icon key", function()
     local c, PE = newIcons()
     local names = {}
     for _, o in ipairs(PE:GetModule("questIcons").options) do names[#names + 1] = o.key or o.label end
@@ -768,8 +768,8 @@ test("quest icons: /qd answers in the settings' words", function()
     eq(mod.opts.size, "xsmall", "the saved value of Tiny")
     eq(said("size large"), "Icon size: Large.")
     local hidden = mod.opts.hideHaze
-    eq(said("haze"), "Blizzard blue quest haze: " .. (hidden and "shown." or "hidden."))
-    eq(said("haze"), "Blizzard blue quest haze: " .. (hidden and "hidden." or "shown."))
+    eq(said("haze"), "Blue quest areas: " .. (hidden and "shown." or "hidden."))
+    eq(said("haze"), "Blue quest areas: " .. (hidden and "hidden." or "shown."))
     eq(said("cluster 0"), "Merge icons closer than: Off.")
     eq(said("spots all"), "Spots per objective: All.")
     check(not said("help"):find("xsmall", 1, true), "the usage line still says xsmall")
@@ -802,7 +802,7 @@ test("quest icons: the spec's labels; the haze is Hide / Show with Hide as hideH
     end
     eq(optionOf(PE, "show").label, "Show icons for")
     eq(labels("show"), { "tracked=Tracked", "focus=Focused", "all=All" })
-    eq(optionOf(PE, "hideHaze").label, "Blizzard blue quest haze")
+    eq(optionOf(PE, "hideHaze").label, "Blue quest areas")
     eq(labels("hideHaze"), { "true=Hide", "false=Show" })
     local key
     for _, o in ipairs(mod.options) do if o.label == "Icon key" then key = o end end

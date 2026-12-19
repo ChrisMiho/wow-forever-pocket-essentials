@@ -11,7 +11,7 @@ local KNOWN_FAILURES = {
 local OWN = "Forgot Growl -PE"
 local SHOT = " A screenshot now would help."
 local CHAT = {
-    notActive = "Your screen layout is not the active one." .. SHOT .. " Screen layout has a Use my layout button.",
+    notActive = "The Pocket Essentials layout is not the active one." .. SHOT .. " Screen layout has a Use the Pocket layout button.",
     notPlaced = "Your screen layout is the active one, but its pieces were not placed." .. SHOT,
     barMissing = "The slim bars are on, but your own bar is not showing." .. SHOT,
 }

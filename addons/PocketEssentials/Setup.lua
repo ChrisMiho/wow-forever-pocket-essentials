@@ -87,7 +87,7 @@ local SCREENS = {
     { id = "questIcons", title = "Quest icons",
       lines = { function()
           -- 0.24.0: says whether QuestieDB was found (0.26.0: always, the row is built in).
-          if PE.hasQuestieDB then return "Quest locations come from QuestieDB, which was found." end
+          if PE.hasQuestieDB then return "Quest locations come from QuestieDB, which is installed." end
           return "Quest locations come from QuestieDB, which was not found." .. PE.QUESTIE_TEXT.where
       end },
       cards = { { key = "questIcons", only = { "show", "Icons on", "size" } } } },
@@ -104,7 +104,7 @@ local SCREENS = {
                     .. "Mount square is in the settings." },
       cards = { { key = "chat" }, { key = "chatLook" } } },
     { id = "controller", title = "Screen layout",
-      lines = { "Made for playing with a controller. Needs the game's Gamepad UI.",
+      lines = { "Made for playing with a controller. Needs the game's Gamepad UI (Options, Controller, Enable Gamepad UI).",
                 "Its settings: Settings, Screen layout tab." },
       cards = { { key = "ctrlLayout", only = {} } } },
     { id = "layout", title = "Your screen", draw = "Layout",
@@ -399,7 +399,7 @@ function DRAW.Welcome(y, width)
         return list:ChoiceRow("I play with", {
             { label = "Touch controls", selected = touch, onClick = handlers.touch },
             { label = "Controller", selected = not touch, onClick = handlers.controller },
-        }, ix, iy, iw)
+        }, ix, iy, iw, PE.TEXT_PLAY_STYLE)
     end) + M.gap
     return list:Card(0, y, width, function(ix, iy, iw)
         local yy = iy

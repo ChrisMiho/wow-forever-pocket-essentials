@@ -12,7 +12,7 @@ local KNOWN_FAILURES = {
 
 local NAV_NAME = "PocketEssentialsNavButton"
 local HIDDEN = "(the game hides this message from addons)"
-local ONLY_OURS = "Only Pocket Essentials' own errors are listed while this is off."
+local ONLY_OURS = "Only Pocket Essentials' own errors are listed while Catch all errors is off."
 
 local function settingsPanel(c) return rawget(c.env, "PocketEssentialsSettingsPanel") end
 
@@ -319,7 +319,7 @@ end)
 test("popup: Hide sets scriptErrors to 0 and keeps the old value; Show and switching off put it back", function()
     local c, PE = on()
     openErrors(c, PE)
-    check(shownText(c, "Error popup") and shownText(c, "Hidden errors still show in this list."), "no popup row")
+    check(shownText(c, "Error popup") and shownText(c, "The game's own error box that pops up when something breaks. Hidden errors still go in the list below."), "no popup row")
     c:click(shownButtons(c, "Hide")[1])
     c:advance(0.2)
     eq(c.world.cvars.scriptErrors, "0")
@@ -594,7 +594,7 @@ test("viewer: the viewer's card is never taller than the window at Small, Medium
             check(shownButtons(c, "Clear all")[1], where .. ": no Clear all")
             -- From the top of the viewer's card (its filter row, or its dim line while Catch all
             -- errors is off) to the bottom of its buttons: no more than the window shows at once.
-            local first = shownButtons(c, "All")[1] or shownTexts(c, "Only Pocket Essentials' own errors are listed while this is off.")[1]
+            local first = shownButtons(c, "All")[1] or shownTexts(c, "Only Pocket Essentials' own errors are listed while Catch all errors is off.")[1]
             check(first, where .. ": no first line of the viewer")
             local _, _, cardTop = c._rect(first)
             for _, label in ipairs({ "< Previous", "Next >", "Clear all" }) do

@@ -312,7 +312,7 @@ test("test_real_screen_layout_card_rows", function()
     eq(count(c, SECTION), 1, "the heading is not drawn exactly once")
     eq(count(c, SECTION_LINE), 0, "a section title on the Screen layout tab")
     inOrder(c, { "Slim bars", "More settings", "Names on the bars", "Ranged timer", "Controls reminder",
-        "Step aside without the Gamepad UI", SECTION, "Debuffs drawn by the game", "Low-health colour",
+        "Pause without the Gamepad UI", SECTION, "Debuffs drawn by the game", "Low-health colour",
         "Fade teammates out of range", "Class colours" }, "screen layout")
     -- The list itself: the experimental rows last, in their order.
     local list = PE:NewListDrawer({ child = c.env.CreateFrame("Frame", nil, c.env.UIParent), navList = {} })

@@ -734,6 +734,8 @@ function Plan.CleanMax(v)
 end
 
 -- The Map size row's help line for v's look, shown only above its Plan.CleanMax.
+Plan.RELOAD_HELP = "Applies after a reload."
+
 function Plan.MapSizeHelp(v)
     return "Above " .. Plan.CleanMax(v) .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
 end
@@ -2377,8 +2379,8 @@ end
 
 local tostring, pcall = tostring, pcall
 
-local TEXT_OFF = "Needs a reload to switch on or off. Off brings back your own layout."
-local TEXT_USING = "Using your layout. Move the map, chat or frames in Edit Mode if you like."
+local TEXT_OFF = "Switching it on or off applies after a reload. Off brings back your own layout."
+local TEXT_USING = "The Pocket Essentials layout is in use. You can still move the map, chat or frames in Edit Mode."
 -- 0.26.0 (B2): followed by the name of ours and where the button is (Snap.Another).
 local TEXT_ANOTHER = "Another Edit Mode layout is active."
 local TEXT_NEEDS_GAMEPAD = "Needs the game's Gamepad UI (Options, Controller, Enable Gamepad UI)."
@@ -2395,7 +2397,7 @@ local CHAT_UPDATED = "The Screen layout was updated to the new arrangement (chan
 local TEXT_WAIT_FIGHT = "Updating the layout after this fight."
 local TEXT_WAIT_LAYOUTS = "Waiting for the game's layouts."
 -- Under the "Using" line while our spell pictures are off for a reason (PE.FaceBars:Status()).
-local TEXT_FACE_OFF = "Pocket Essentials' spell pictures are off: "
+local TEXT_FACE_OFF = "Pocket Essentials' spell panels are off: "
 local MAX_LAYOUTS = 5 -- per type (EditModeManagerConstantsDocumentation.lua, EditModeMaxLayoutsPerType)
 
 local mod
@@ -4172,8 +4174,8 @@ end
 -- is off: a player on mouse and keyboard keeps the layout the game came up with, and the mark
 -- stays, so a later login with the Gamepad UI on switches back. And it runs at two logins in a
 -- row at most (PE.charDB.ctrlBackRuns, raised by Snap.Back at a login, cleared here when a login
--- finds ours active, and by a tap on Use my layout or Start over): a game that comes up on
--- another layout a third time is left on it, the debug log says so, and the Use my layout row
+-- finds ours active, and by a tap on Use the Pocket layout or Start over): a game that comes up on
+-- another layout a third time is left on it, the debug log says so, and the Use the Pocket layout row
 -- puts ours back.
 Snap.NeedsSwitch = function()
     Snap.backFrom = nil
@@ -4212,7 +4214,7 @@ Snap.NeedsSwitch = function()
     if char and type(char.ctrlBackRuns) == "number" and char.ctrlBackRuns >= 2 then
         if PE.debugOn and Snap.backLeft ~= "limit" then
             PE:Debug("ctrlLayout", "layout: switched back at the last two logins and \"" .. tostring(name)
-                .. "\" is active again: left alone, Use my layout puts ours back")
+                .. "\" is active again: left alone, Use the Pocket layout puts ours back")
         end
         Snap.backLeft = "limit"
         return false
@@ -4258,7 +4260,7 @@ end
 -- (Snap.Back), so the next login tries again. A pick in Edit Mode turns it false all the same
 -- (second review of 0.26.0: the switch waiting for its reload is then the player's to drop; a
 -- switch-on and Start over refuse with Edit Mode open, so none of ours runs at that moment), and
--- the Use my layout row shows again.
+-- the Use the Pocket layout row shows again.
 Snap.Seen = function(ours)
     local char = CharDB()
     if not wanted or pending or not Snap.settled or not char or not ThisPrev() or not EditModeReady() then return end
@@ -4286,9 +4288,9 @@ Snap.Seen = function(ours)
                 -- What the next login does (Snap.NeedsSwitch's two limits).
                 local left = Snap.BackLeft()
                 PE:Debug("ctrlLayout", "layout: another layout is active now and Edit Mode was not open: "
-                    .. (left == "ui" and "the next login leaves it while the Gamepad UI is off; tap Use my layout"
-                        or left == "limit" and "the next login leaves it (switched back at the last two logins); tap Use my layout"
-                        or "the next login switches back, or tap Use my layout"))
+                    .. (left == "ui" and "the next login leaves it while the Gamepad UI is off; tap Use the Pocket layout"
+                        or left == "limit" and "the next login leaves it (switched back at the last two logins); tap Use the Pocket layout"
+                        or "the next login switches back, or tap Use the Pocket layout"))
             end
         end
     end
@@ -4651,7 +4653,7 @@ local function SwitchOn(given)
     -- 0.26.0 (B1): ours was asked for, so the character's mark says so, also while the game does
     -- not report it yet (Snap.Seen).
     CharDB().ctrlSeenOurs, Snap.keepSeen = true, true
-    Snap.mineAsked = true -- the Use my layout row does not offer it again while this waits for its reload
+    Snap.mineAsked = true -- the Use the Pocket layout row does not offer it again while this waits for its reload
     mod:RequestReload(RELOAD_REASON)
     if autoSwitch and not Snap.tapBack then PE:Print(CHAT_SWITCHED_ON) end
     -- The game may report the change only after the reload, so a re-read that
@@ -5734,7 +5736,7 @@ end
 --
 -- Snap.Back: makes ours the active layout again, with the remembered layout to go back to handed
 -- to SwitchOn so it stays the one remembered (as Snap.AsideBack does). byLogin: from the login
--- check (Settle, B1); else from a tap (the "Use my layout" row, or Start over, B2). As at a login
+-- check (Settle, B1); else from a tap (the "Use the Pocket layout" row, or Start over, B2). As at a login
 -- (autoSwitch) a refusal leaves the switch on and the usual chat line follows. With Edit Mode open
 -- nothing is written: the login check then waits for the next PLAYER_ENTERING_WORLD or
 -- EDIT_MODE_LAYOUTS_UPDATED (answer "wait"), a tap gets the "Close Edit Mode first." line.
@@ -5808,10 +5810,10 @@ end
 Snap.Another = function()
     if Snap.mineAsked then return "Your layout is switched on. " .. RELOAD_REASON end
     local name = Plan.own and Plan.own.name or Plan.NAME
-    return TEXT_ANOTHER .. " Tap Use my layout to go back to \"" .. tostring(name) .. "\"."
+    return TEXT_ANOTHER .. " Tap Use the Pocket layout to go back to \"" .. tostring(name) .. "\"."
 end
 
--- The "Use my layout" row (B2): drawn while the layout is on, the login check has run and ours
+-- The "Use the Pocket layout" row (B2): drawn while the layout is on, the login check has run and ours
 -- does not read as the active layout. Not drawn while a switch to ours waits for its reload
 -- (Snap.mineAsked, from SwitchOn until ours reads as active or another layout is picked in Edit
 -- Mode): the game may report that switch only after the reload. Reads only.
@@ -6139,7 +6141,9 @@ do
     -- 0.17.0: the slim bars (SlimBars.lua). The tooltip's spot is a piece of
     -- our Edit Mode layout, so a change rewrites that piece (out of a fight) and asks for the
     -- reload; the bars themselves start or stop with that reload (Snap.slimOn).
-    OPTIONS[#OPTIONS + 1] = { key = "slim", label = "Slim bars", choices = ON_OFF, OnChange = function()
+    OPTIONS[#OPTIONS + 1] = { key = "slim", label = "Slim bars", choices = ON_OFF,
+        help = "Thin bars of our own for you, your pet, your target and its target, in place of the game's. Applies after a reload.",
+        OnChange = function()
         local ok = RewritePieces(REWRITES.slim, "slim")
         if ok and not Snap.slimTold then
             Snap.slimTold = true
@@ -6152,7 +6156,8 @@ do
     -- in our layout (out of a fight) and the reload is asked for. What MapLook.lua draws (the
     -- mask, the edge, the words) follows the row at once.
     OPTIONS[#OPTIONS + 1] = { key = "mapLook", label = "Map look",
-        choices = { { value = 0, label = "Round" }, { value = 1, label = "Square, bigger" } }, OnChange = function()
+        choices = { { value = 0, label = "Round" }, { value = 1, label = "Square, bigger" } },
+        help = "The square map is bigger. The new size applies after a reload.", OnChange = function()
             if not RewritePieces(REWRITES.mapLook, "mapLook") then return end
             if PE.debugOn then
                 PE:Debug("ctrlLayout", "map look: the row is now " .. (Plan.MapLook(mod.opts) == 1 and "the square map" or "the round map")
@@ -6166,9 +6171,13 @@ do
     OPTIONS[#OPTIONS + 1] = { key = "mapSize", label = "Map size",
         number = { min = Plan.B25.map.min, max = Plan.B25.map.max, step = Plan.B25.map.step, suffix = "%",
             unit = "of normal", default = function(m) return Plan.MapSize(m.opts) or Plan.MapOf(m.opts).size end },
-        -- 0.29.0 (spec §3): only above the clean range, where the pieces beside the map stop making room.
-        -- The saved choice counts here, not the map on screen (that one follows the reload).
-        help = function(m) return Plan.MapSize(m.opts) > Plan.CleanMax(m.opts) and Plan.MapSizeHelp(m.opts) or nil end,
+        -- 0.29.0 (spec §3): the second sentence only above the clean range, where the pieces beside
+        -- the map stop making room. The saved choice counts here, not the map on screen (that one
+        -- follows the reload).
+        help = function(m)
+            if Plan.MapSize(m.opts) > Plan.CleanMax(m.opts) then return Plan.RELOAD_HELP .. " " .. Plan.MapSizeHelp(m.opts) end
+            return Plan.RELOAD_HELP
+        end,
         OnChange = function()
             local o = mod.opts
             if type(o) ~= "table" then return end
@@ -6180,17 +6189,21 @@ do
             end
         end }
     OPTIONS[#OPTIONS + 1] = { key = "panelSize", label = "Spell panel size", OnChange = LayoutRow("panelSize"),
+        help = "Applies after a reload.",
         number = { min = 80, max = 120, step = 10, default = Plan.PANEL_SIZE_DEFAULT, suffix = "%", unit = "of normal" } }
     -- Two of the four rows kept from the batch (their listeners are below).
     OPTIONS[#OPTIONS + 1] = { key = "b25Party", label = "Teammate boxes", choices = ON_OFF,
+        help = "Plain boxes for your party in the lower left, in place of the game's party frames. "
+            .. "They show health; tapping one does not target. Needs Slim bars.",
         OnChange = function() PE.Batch.Changed("b25Party") end }
     OPTIONS[#OPTIONS + 1] = { key = "b25Quests", label = "Hide the game's quest list", choices = ON_OFF,
+        help = "Hides the quest list in the top right. A timed quest still shows its timer there.",
         OnChange = function() PE.Batch.Changed("b25Quests") end }
     -- 0.25.0: which debuffs the target shows. Auto steps back when the game's large timer row is
     -- in use; On moves the large icons one row up, so the game's timers are written again (when
     -- that differs from what was last written).
     OPTIONS[#OPTIONS + 1] = { key = "debuffMode", label = "Your debuffs",
-        help = "Yours and your pet's on the target, above its bar. Auto hides them while the game's timers are there.",
+        help = "Debuffs you and your pet put on your target, above its bar. Auto: hidden while the game's Cooldown Manager icons sit there.",
         choices = { { value = 0, label = "Auto" }, { value = 1, label = "On" }, { value = 2, label = "Off" } },
         OnChange = function()
             local o = mod.opts
@@ -6210,7 +6223,7 @@ do
     -- 0.22.0 (spec item 8): the game's timers stand on the slim bars' spots, so without Slim bars
     -- the row places nothing and says so in its name.
     OPTIONS[#OPTIONS + 1] = { key = "b22Timers", label = "Place the game's timers", choices = ON_OFF,
-        help = "The game's cooldown and buff timers, placed around your bars.",
+        help = "Moves the game's Cooldown Manager icons and buff timers next to your slim bars.",
         value = function(m) if type(m.opts) == "table" and m.opts.slim ~= 1 then return "Needs Slim bars" end end,
         OnChange = function() PE.Batch.Changed("b22Timers") end }
     -- 0.18.0: arrange it yourself (Arrange.lua), Off by default. A change counts from the
@@ -6218,7 +6231,7 @@ do
     -- asks for (On: the saved offsets; Off: none) are rewritten, out of a fight, and the
     -- reload is asked for. What the session started with decides the rest (Snap.View).
     OPTIONS[#OPTIONS + 1] = { key = "arrange", label = "Arrange it yourself", choices = ON_OFF,
-        help = "On: the pieces you moved are used, from the next reload. Off: the built-in spots.",
+        help = "On: the pieces you moved are used. Off: the built-in spots. Applies after a reload.",
         OnChange = function()
         if not RewritePieces(Snap.ArrangeFilter, "arrange") then return end
         if mod.opts.arrange ~= 1 then Snap.ArrangeCall("Close", "the switch was set to Off") end
@@ -6248,9 +6261,11 @@ do
         Snap.ArrangeCall("Open")
     end }
     -- 0.26.0 (B2): drawn only while another Edit Mode layout than ours is active.
-    OPTIONS[#OPTIONS + 1] = { label = "Use my layout", button = "Use it", shown = function() return Snap.MineShown() end,
+    OPTIONS[#OPTIONS + 1] = { label = "Use the Pocket layout", button = "Use it", shown = function() return Snap.MineShown() end,
+        help = "Switches back to the Pocket Essentials layout after another one was picked in Edit Mode.",
         action = function() Snap.UseMine() end }
     OPTIONS[#OPTIONS + 1] = { label = "Rebuild the layout",
+        help = "Builds the Pocket Essentials layout again from the start. Changes you made to it in Edit Mode are lost. Tap twice.",
         button = function() return startOverUntil > 0 and Now() <= startOverUntil and "Tap again" or "Start over" end,
         action = function() StartOver() end }
     -- More settings: Show or Hide. `always`: one of its rows (Step aside) also counts while the
@@ -6265,7 +6280,7 @@ do
     -- them in fights. Off: our own icons as before. First in More settings, the nearest spot to the
     -- "Your debuffs" row above. No reload: the icons switch at once, or after a fight.
     OPTIONS[#OPTIONS + 1] = { key = "gameDebuffs", label = "Debuffs drawn by the game", shown = More,
-        help = "Your debuffs stay in fights: the game draws them in the same spot.",
+        help = "On: the game draws your debuffs on the target in the same spot, so they stay in fights. Off: ours, hidden in fights.",
         choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
         OnChange = function()
             local marks = PE.SlimMarks
@@ -6301,12 +6316,16 @@ do
         help = "Colours friendly players' health by class on your bars and team boxes.",
         choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
         OnChange = function() Snap.SlimCall("ClassColour") end }
-    OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("ranged") }
-    OPTIONS[#OPTIONS + 1] = { key = "mainHand", label = "Main hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("mainHand") }
-    OPTIONS[#OPTIONS + 1] = { key = "offHand", label = "Off hand timer", shown = More, choices = Plan.VISIBILITY, OnChange = LayoutRow("offHand") }
+    OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY,
+        help = "The game's bar that times your next ranged shot. Applies after a reload.", OnChange = LayoutRow("ranged") }
+    OPTIONS[#OPTIONS + 1] = { key = "mainHand", label = "Main hand timer", shown = More, choices = Plan.VISIBILITY,
+        help = "The game's bar that times your main-hand swings. Applies after a reload.", OnChange = LayoutRow("mainHand") }
+    OPTIONS[#OPTIONS + 1] = { key = "offHand", label = "Off hand timer", shown = More, choices = Plan.VISIBILITY,
+        help = "The game's bar that times your off-hand swings. Applies after a reload.", OnChange = LayoutRow("offHand") }
     -- 0.16.0: these two change no Edit Mode piece, so no rewrite and no reload: the
     -- screen is placed again (out of a fight) while the layout is on.
     OPTIONS[#OPTIONS + 1] = { key = "hints", label = "Controls reminder", shown = More, choices = ON_OFF,
+        help = "The game's box of controller button hints, in the top left corner.",
         OnChange = function()
             hintsTapped = true
             if wanted then SyncBars() end
@@ -6315,6 +6334,7 @@ do
     -- button are placed again (out of a fight).
     OPTIONS[#OPTIONS + 1] = { key = "raidHints", label = "Controls reminder in a raid", shown = More,
         choices = { { value = 0, label = "Off" }, { value = 1, label = "Under the raid frames" } },
+        help = "In a raid, the hint box is hidden (Off) or moves under the raid frames.",
         OnChange = function()
             if Plan.RaidShown(mod:View()) then hintsTapped = true end -- out of a raid nothing changes
             PE:RunOutOfCombat("raid:corner", Snap.RaidCorner)
@@ -6323,12 +6343,14 @@ do
     -- reads "Map buttons: Round map only" and a tap is only remembered for the round map.
     OPTIONS[#OPTIONS + 1] = { key = "mapButtons", label = "Map buttons", shown = More,
         choices = { { value = 0, label = "Hidden" }, { value = 1, label = "Shown" } },
+        help = "The tracking magnifier and the calendar beside the map's place name. Round map only.",
         value = function(m) if Plan.MapLook(m.opts) == 1 then return "Round map only" end end,
         OnChange = function() if wanted and Plan.MapLook(mod.opts) ~= 1 then SyncBars() end end }
     -- 0.24.0: step aside while the game's Gamepad UI is off (Core.lua). `always`: it counts for
     -- every screen part, with the layout Off too.
-    OPTIONS[#OPTIONS + 1] = { key = "b24StepAside", label = "Step aside without the Gamepad UI", shown = More, always = true,
-        help = "Hides Pocket Essentials' screen parts, on every tab, while the game's Gamepad UI is off.",
+    OPTIONS[#OPTIONS + 1] = { key = "b24StepAside", label = "Pause without the Gamepad UI", shown = More, always = true,
+        help = "While the game's Gamepad UI is off, these pause: Screen layout, Quick Menu, quest icons and arrow, "
+            .. "Bigger bag, Bag sorting and Menu background.",
         choices = ON_OFF, OnChange = function() PE.Batch.Changed("b24StepAside") end }
     -- 0.26.0 (B4): drawn only while the character's own layout is active and the shared one is
     -- still saved; two taps.
@@ -6440,7 +6462,7 @@ local defaults = DeepCopy(Plan.DEFAULTS)
 defaults.panelSize = Plan.PANEL_SIZE_DEFAULT
 defaults.prev = false -- the 0.11.0 file's single layout to go back to; read once, then false
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1 and A2): of the four settings kept from the batch
--- "Hide the game's quest list" and "Step aside without the Gamepad UI" start Off (On, the second
+-- "Hide the game's quest list" and "Pause without the Gamepad UI" start Off (On, the second
 -- would set Quest icons and Bags aside for a touch-only player), the other two On. The other
 -- switches are built in and have no saved value any more (Core.lua drops them).
 defaults.b25Party, defaults.b25Quests, defaults.b22Timers, defaults.b24StepAside = 1, 0, 1, 0
@@ -6450,7 +6472,7 @@ defaults.b25Party, defaults.b25Quests, defaults.b22Timers, defaults.b24StepAside
 mod = PE:RegisterModule({
     key = "ctrlLayout",
     label = "Screen layout",
-    desc = "Map bottom middle, a spell panel each side (hold LT or RT to swap), chat on the left above the PE button.",
+    desc = "Rearranges the screen for a controller: map at the bottom middle, a spell panel each side (hold LT or RT to swap).",
     order = 60,
     statusWhenOff = true,
     defaults = defaults,
@@ -6477,7 +6499,7 @@ mod = PE:RegisterModule({
         if pending then
             if PE:InCombat() then waitText = TEXT_WAIT_FIGHT elseif not EditModeReady() then waitText = TEXT_WAIT_LAYOUTS end
         elseif wanted and (#pendingRewrites > 0 or Snap.mineWaiting) and PE:InCombat() then
-            waitText = TEXT_WAIT_FIGHT -- an option change (or Use my layout) waiting for the fight to end
+            waitText = TEXT_WAIT_FIGHT -- an option change (or Use the Pocket layout) waiting for the fight to end
         end
         if not m:IsEnabled() then
             local lines = {}

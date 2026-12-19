@@ -76,15 +76,19 @@ local function help(c, PE)
     return drawn(c, "PocketEssentialsSettingsPanel")
 end
 
--- The button in the row of that label on the Help tab (the one at the row's height).
+-- The button in the row of that label on the Help tab (the one nearest the row's name; a row with
+-- a help line is taller than its button, so the name can stand above the button's top).
 local function rowButton(c, PE, label, text)
     local tops = help(c, PE)
     check(tops[label], "no row " .. label)
-    local got
+    local got, gap
     walk(c, rawget(c.env, "PocketEssentialsSettingsPanel"), function(w)
         if c._state(w).type == "Button" and w:IsVisible() and T.labelOf(w) == text then
             local _, _, top, bottom = c._rect(w)
-            if top and bottom and tops[label] <= top + 1 and tops[label] >= bottom - 1 then got = w end
+            if top and bottom then
+                local d = math.abs((top + bottom) / 2 - tops[label])
+                if gap == nil or d < gap then got, gap = w, d end
+            end
         end
     end)
     return got

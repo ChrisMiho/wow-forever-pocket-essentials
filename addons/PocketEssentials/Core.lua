@@ -1411,7 +1411,8 @@ PE.SCREEN_PARTS = {
 }
 PE.STEP_ASIDE_TEXT = "Pocket Essentials: the game's Gamepad UI is off, so the controller screen is put away."
     .. " Turn the Gamepad UI on to bring it back."
-PE.TEXT_STEPPED_ASIDE = "Stepped aside: the game's Gamepad UI is off. Turn it on to bring this back."
+PE.TEXT_STEPPED_ASIDE = "Paused: the game's Gamepad UI is off (Options, Controller, Enable Gamepad UI). "
+    .. "Set by \"Pause without the Gamepad UI\" (Screen layout tab, More settings)."
 
 local STEP_ROW = "b24StepAside"
 local STEP_KEY = "core:stepAside"

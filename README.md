@@ -25,7 +25,7 @@ stays off does nothing at all. No libraries.
   are (kill, loot, use, explore, turn in), one colour each, from QuestieDB's
   data. Show them for your tracked quests, the focused one or all of them;
   cap the spots per objective, merge icons that sit on top of each other,
-  pick the size, and hide Blizzard's blue quest haze. A Quest icon key page
+  pick the size, and hide the game's blue quest areas. A Quest icon key page
   explains the colours.
 - **Quest arrow:** points to the nearest objective of your focused quest, with
   the distance. It moves on as you finish parts, leaves spots you already

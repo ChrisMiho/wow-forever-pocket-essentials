@@ -628,7 +628,7 @@ test("layout: registered, off, with its defaults, a Controller tab and no work w
     local mod = PE:GetModule("ctrlLayout")
     check(mod ~= nil, "the feature did not register")
     eq(mod.label, "Screen layout")
-    eq(mod.desc, "Map bottom middle, a spell panel each side (hold LT or RT to swap), chat on the left above the PE button.")
+    eq(mod.desc, "Rearranges the screen for a controller: map at the bottom middle, a spell panel each side (hold LT or RT to swap).")
     eq(mod.order, 60)
     eq(mod.experimental, nil, "0.29.0: Screen layout is a full feature")
     eq(mod.statusWhenOff, true)
@@ -636,7 +636,7 @@ test("layout: registered, off, with its defaults, a Controller tab and no work w
     for k, v in pairs(PE.LayoutPlan.DEFAULTS) do eq(mod.defaults[k], v, "default " .. k) end
     eq(mod.defaults.prev, false)
     eq(mod.defaults.prevs, nil, "0.11.1's entries by name are only read")
-    eq(mod:status(), "Needs a reload to switch on or off. Off brings back your own layout.")
+    eq(mod:status(), "Switching it on or off applies after a reload. Off brings back your own layout.")
     -- 0.26.0: eight tabs; the tab keeps its id and reads "Screen layout". 0.29.0: Quick Menu
     -- comes before it.
     eq(PE.SETTINGS_TABS[6].id, "controller")
@@ -653,10 +653,10 @@ end)
 
 local NAME = "Pocket Essentials"
 local RELOAD = "Reload to finish the layout change."
-local USING = "Using your layout. Move the map, chat or frames in Edit Mode if you like."
--- 0.26.0 (B2): the line names ours and the Use my layout row (layoutlogin_test.lua).
-local ANOTHER = "Another Edit Mode layout is active. Tap Use my layout to go back to \"Pocket Essentials\"."
-local OFF_TEXT = "Needs a reload to switch on or off. Off brings back your own layout."
+local USING = "The Pocket Essentials layout is in use. You can still move the map, chat or frames in Edit Mode."
+-- 0.26.0 (B2): the line names ours and the Use the Pocket layout row (layoutlogin_test.lua).
+local ANOTHER = "Another Edit Mode layout is active. Tap Use the Pocket layout to go back to \"Pocket Essentials\"."
+local OFF_TEXT = "Switching it on or off applies after a reload. Off brings back your own layout."
 
 -- 0.26.0 (today's rules): the row b22OwnLayout is built in, so ours is this character's own
 -- layout, of the game's type Character (2 in the stand-in), named after the stand-in's character
@@ -674,7 +674,7 @@ local OVERLAP_ONE = "1 pair of pieces overlaps. Arrange the screen shows which, 
 -- Status lines joined as statusText joins them.
 local function statusLines(...) return table.concat({ ... }, "\n") end
 local USING_TODAY = statusLines(USING, OWN_LINE)
-local ANOTHER_OWN = "Another Edit Mode layout is active. Tap Use my layout to go back to \"" .. OWN .. "\"."
+local ANOTHER_OWN = "Another Edit Mode layout is active. Tap Use the Pocket layout to go back to \"" .. OWN .. "\"."
 
 -- With a new player's settings (row b22More built in, the quest tracker shown: b25Quests is Off for
 -- a new player) nothing overlaps: until the 0.26.0 hardening the focus frame stood over the quest
@@ -1114,7 +1114,7 @@ test("layout: on when the re-read does not show ours active yet stays on and ask
     eq(PE:IsModuleSavedOn("ctrlLayout"), true)
     eq(type(prev(PE)), "table")
     eq(reloadReason(PE), RELOAD)
-    -- Second review of 0.26.0: the status says the switch waits for its reload (not Use my layout).
+    -- Second review of 0.26.0: the status says the switch waits for its reload (not Use the Pocket layout).
     eq(statusText(PE), statusLines("Your layout is switched on. " .. RELOAD, OWN_LINE))
     c:assertClean()
 end)
@@ -1464,10 +1464,10 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     -- are gone; four batch rows stay under a new name; the rows after More settings show while it
     -- is open (cleanup_test.lua).
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
-        "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use my layout",
+        "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
         "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
-        "Controls reminder in a raid", "Map buttons", "Step aside without the Gamepad UI", "Remove the old shared layout" })
+        "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
     local n = size.number
     eq({ n.min, n.max, n.step, n.default, n.suffix }, { 80, 120, 10, 100, "%" })
@@ -2824,7 +2824,7 @@ end)
 -- whether the real bars were placed at that moment.
 ---------------------------------------------------------------------------
 
-local USING_LINE = "Using your layout. Move the map, chat or frames in Edit Mode if you like."
+local USING_LINE = "The Pocket Essentials layout is in use. You can still move the map, chat or frames in Edit Mode."
 
 local function faceStub(c, PE)
     local s = { calls = {}, reason = nil }
@@ -2968,10 +2968,10 @@ test("face: the status line says when and why the game's own spell bars are show
     -- 0.26.0: today's lines (USING_TODAY): the usual line and the own-layout line.
     eq(statusText(PE), USING_TODAY)
     face.reason = "the game's bars were not found"
-    eq(statusText(PE), statusLines(USING_LINE, "Pocket Essentials' spell pictures are off: the game's bars were not found.",
+    eq(statusText(PE), statusLines(USING_LINE, "Pocket Essentials' spell panels are off: the game's bars were not found.",
         OWN_LINE))
     face.reason = "they hit an error"
-    eq(statusText(PE), statusLines(USING_LINE, "Pocket Essentials' spell pictures are off: they hit an error.",
+    eq(statusText(PE), statusLines(USING_LINE, "Pocket Essentials' spell panels are off: they hit an error.",
         OWN_LINE))
     -- A status that raises or is not text: the usual lines only.
     face.statusFails = true
@@ -8796,10 +8796,10 @@ test("map size: above the look's Plan.CleanMax nothing shifts further, and the r
         local text = "Above " .. N .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
         for size = 50, 200, 10 do
             mod.opts.mapSize = size
-            eq(row.help(mod), size > N and text or nil, "look " .. look .. " " .. size .. "%")
+            eq(row.help(mod), size > N and ("Applies after a reload. " .. text) or "Applies after a reload.", "look " .. look .. " " .. size .. "%")
         end
         mod.opts.mapSize = nil
-        eq(row.help(mod), nil, "look " .. look .. ": the look's own size")
+        eq(row.help(mod), "Applies after a reload.", "look " .. look .. ": the look's own size")
     end
     mod.opts.mapLook = nil
     c:assertClean()
@@ -8885,9 +8885,9 @@ test("map size: a change in a fight waits, and the next login places the pieces 
     eq(Plan.BarSpots(view).bottom.y, 238, "the bottom anchor before the reload")
     eq(Plan.Rects(view).map, Plan.Rects({ mapLook = 0, mapSize = 70 }).map, "the map in the session's plan")
     mod.opts.mapSize = 120
-    eq(optRow(PE, "mapSize").help(mod), Plan.MapSizeHelp({ mapLook = 0 }), "the help line follows the saved 120% at once")
+    eq(optRow(PE, "mapSize").help(mod), "Applies after a reload. " .. Plan.MapSizeHelp({ mapLook = 0 }), "the help line follows the saved 120% at once")
     mod.opts.mapSize = 100
-    eq(optRow(PE, "mapSize").help(mod), nil, "100%: no help line")
+    eq(optRow(PE, "mapSize").help(mod), "Applies after a reload.", "100%: only the reload line")
     -- Counts from the reload: the next login places the pictures and the wheels for 100%.
     local c2, PE2 = OL.relogin(c)
     c2:advance(0.1)

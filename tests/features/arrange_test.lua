@@ -1770,7 +1770,7 @@ test("arrange review W2: with the spell pictures off the wheels' offset still ap
     end
     check(not seen["inner left diamond"] and not seen["outer right diamond"], "a spell panel is listed while the pictures are off")
     check(seen["LB targeting picture"] and seen["spell wheels"], "the other live pieces are gone")
-    check(windowText(c):find("Spell panels not listed: the spell pictures are off.", 1, true), "the window: " .. windowText(c))
+    check(windowText(c):find("Spell panels not listed: they are off.", 1, true), "the window: " .. windowText(c))
     check(noted(c, "the spell panels are not listed: the spell pictures are off"), "not in the log: " .. T.show(notes(c)))
     c:assertClean()
 end)
