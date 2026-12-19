@@ -1142,7 +1142,7 @@ end)
 ---------------------------------------------------------------------------
 
 local LAG = function(c2) c2.world.layoutsLag = true end
-local WAITS_RELOAD = "Your layout is switched on. " .. RELOAD
+local WAITS_RELOAD = "The Pocket layout is switched on. " .. RELOAD
 local PICKED = "another layout was picked in Edit Mode; it is left alone at the next login"
 
 test("a layout picked in Edit Mode while the switch back waits for its reload is the player's: the mark goes off and Use the Pocket layout shows", function()

@@ -1115,7 +1115,7 @@ test("layout: on when the re-read does not show ours active yet stays on and ask
     eq(type(prev(PE)), "table")
     eq(reloadReason(PE), RELOAD)
     -- Second review of 0.26.0: the status says the switch waits for its reload (not Use the Pocket layout).
-    eq(statusText(PE), statusLines("Your layout is switched on. " .. RELOAD, OWN_LINE))
+    eq(statusText(PE), statusLines("The Pocket layout is switched on. " .. RELOAD, OWN_LINE))
     c:assertClean()
 end)
 

@@ -2732,13 +2732,13 @@ mod = PE:RegisterModule({
     options = {
         PieceRow("talk", "Talk in", "Pick where to talk (Say, Party, Guild and so on), then type in the game's chat box."),
         PieceRow("quick", "Quick messages", "Hello, Bye and Handheld, one tap each."),
-        PieceRow("whispers", "Whispers", "Your last six whisperers. Tap one to whisper back."),
+        PieceRow("whispers", "Whispers", "The last six people you whispered with. Tap one to whisper them."),
         PieceRow("mount", "Mount square", "One tap gets you on or off your mount. Pick the mount in the Mount row.", { experimental = true }),
         { label = "Mount", value = MountValue, stepper = MountStepper, guide = false, experimental = true,
           help = "The mount the square uses." },
         { key = "scale", label = "Window size",
           number = { min = SCALE_MIN, max = SCALE_MAX, step = 10, default = SCALE_DEFAULT, suffix = "%", unit = "of normal" } },
-        C28Row({ key = "c28Fight", label = "Chat fight notice", help = "If you pick where to talk during a fight, a note on screen says A opens chat once the fight ends." }),
+        C28Row({ key = "c28Fight", label = "Chat fight notice", help = "With the Gamepad UI on: if you pick where to talk during a fight, a note says A opens chat once the fight ends." }),
     },
 
     -- The setup guide's switch on this card (Setup.lua): Yes is Talk in, Whispers and Quick

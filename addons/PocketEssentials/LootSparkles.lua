@@ -177,7 +177,7 @@ end
 mod = PE:RegisterModule({
     key = KEY,
     label = "Loot sparkles",
-    desc = "Things you can loot or use sparkle, even on the lowest graphics. Switching it off needs a full game restart.",
+    desc = "Things you can loot or use sparkle, even on the lowest graphics. After switching it off, the sparkle stays until you restart the game.",
     order = 80,
     -- The restart line stays on the card while the feature is off.
     statusWhenOff = true,

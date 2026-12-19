@@ -2848,7 +2848,7 @@ local function Begin(byTap)
     PE:RunOutOfCombat("ctrlLayout:settle", Settle)
 end
 
-local TEXT_AUTO_FAILED = "This character could not be switched to your layout. It tries again at the next login."
+local TEXT_AUTO_FAILED = "This character could not be switched to the Pocket layout. It tries again at the next login."
 
 -- After a tap: switches the feature back off after a refusal, once OnEnable has
 -- returned. From a login check (autoSwitch) the switch is account-wide and other
@@ -5808,7 +5808,7 @@ end
 -- While a switch to ours waits for its reload (Snap.mineAsked; the row is not drawn) it says so
 -- (second review of 0.26.0).
 Snap.Another = function()
-    if Snap.mineAsked then return "Your layout is switched on. " .. RELOAD_REASON end
+    if Snap.mineAsked then return "The Pocket layout is switched on. " .. RELOAD_REASON end
     local name = Plan.own and Plan.own.name or Plan.NAME
     return TEXT_ANOTHER .. " Tap Use the Pocket layout to go back to \"" .. tostring(name) .. "\"."
 end
@@ -6194,7 +6194,7 @@ do
     -- Two of the four rows kept from the batch (their listeners are below).
     OPTIONS[#OPTIONS + 1] = { key = "b25Party", label = "Teammate boxes", choices = ON_OFF,
         help = "Plain boxes for your party in the lower left, in place of the game's party frames. "
-            .. "They show health; tapping one does not target. Needs Slim bars.",
+            .. "Tapping one does not target. Needs Slim bars.",
         OnChange = function() PE.Batch.Changed("b25Party") end }
     OPTIONS[#OPTIONS + 1] = { key = "b25Quests", label = "Hide the game's quest list", choices = ON_OFF,
         help = "Hides the quest list in the top right. A timed quest still shows its timer there.",
@@ -6262,7 +6262,7 @@ do
     end }
     -- 0.26.0 (B2): drawn only while another Edit Mode layout than ours is active.
     OPTIONS[#OPTIONS + 1] = { label = "Use the Pocket layout", button = "Use it", shown = function() return Snap.MineShown() end,
-        help = "Switches back to the Pocket Essentials layout after another one was picked in Edit Mode.",
+        help = "Switches back to the Pocket Essentials layout while another Edit Mode layout is active.",
         action = function() Snap.UseMine() end }
     OPTIONS[#OPTIONS + 1] = { label = "Rebuild the layout",
         help = "Builds the Pocket Essentials layout again from the start. Changes you made to it in Edit Mode are lost. Tap twice.",
