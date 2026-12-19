@@ -3920,6 +3920,14 @@ Behind the scenes about 2,200 lines of old test switches are gone.
 
 ### 44. Version 0.30.0: quests that hand themselves in, the Social tab, chat kept over a reload, and a graphics card
 
+**0.30.1 (2026-12-19).** Test 44 is run with 0.30.1, which is 0.30.0 with the settings
+regrouped and nothing else: on each tab the proven helpers first, then a section titled
+**Experimental** with the ones not yet proven on the handheld (Social and Combat start
+with it), and inside a proven card its experimental rows last, under a small
+**Experimental** heading. Nothing switches on or off and no saved setting changes. While
+you play, glance at each tab once: every card and row from 0.30.0 should still be there,
+only in a new place.
+
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
 once, then play for as long as you like, and the files come back. The Debug log is on by

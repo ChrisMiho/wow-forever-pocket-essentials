@@ -111,14 +111,16 @@ test("tweak row is one line: label, Experimental at the start of the help line, 
     eq(#mine, 1, "the row should have exactly one switch")
     eq(#other, 1, "the second row should have exactly one switch")
     eq(mine[1].peSwitchState, "off")
-    -- At the bottom: the heading is below the last full card's name, then the rows in list order.
+    -- At the bottom: the heading is below the last full card's name, then the rows.
+    -- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): the experimental row is in the
+    -- Experimental section's own Small tweaks card, below the proven one.
     check(order["Quest arrow"] and order["Small tweaks"], "texts missing")
     check(order["Small tweaks"] > order["Quest arrow"], "the Small tweaks card is not below the full cards")
-    check(order["Stand-in tweak"] > order["Small tweaks"], "the first row is not under the heading")
-    check(order["Second stand-in"] > order["Stand-in tweak"], "the rows are not in list order")
+    check(order["Second stand-in"] > order["Small tweaks"], "the proven row is not under the heading")
+    check(order["Stand-in tweak"] > order["Second stand-in"], "the experimental row is not below the proven one")
     local _, _, top1 = c._rect(mine[1])
     local _, _, top2 = c._rect(other[1])
-    check(top2 < top1, "the second row's switch is not below the first one's")
+    check(top1 < top2, "the experimental row's switch is not below the proven one's")
     -- The switch works: On saves, the row shows On.
     c:click(mine[1])
     c:advance(0.2)
@@ -289,13 +291,31 @@ test("test_chat_tab_rows", function()
     local order = {}
     for i, t in ipairs(shownTexts(c)) do order[t] = order[t] or i end
     local last = 0
-    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Mount square", "Mount", "Window size" }) do
+    -- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): Mount square (experimental) last.
+    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Mount", "Window size", "Mount square" }) do
         local at
         for t, i in pairs(order) do if t == label or t:sub(1, #label + 1) == label .. ":" then at = (at and math.min(at, i)) or i end end
         check(at, "the Quick Menu tab has no row " .. label)
         check(at > last, label .. " is out of order")
         last = at
     end
+    -- On the screen, the card's Experimental heading between Window size and Mount square.
+    local tops = {}
+    walkAll(c, settingsPanel(c), function(w)
+        for _, r in ipairs(c._state(w).regions) do
+            local st = c._state(r)
+            local name = st.text and st.text:match("^(Window size)") or st.text
+            if st.type == "FontString" and r:IsVisible()
+                    and (name == "Experimental" or name == "Mount square" or name == "Window size") then
+                local _, _, top = c._rect(r)
+                check(not tops[name], "more than one " .. name)
+                tops[name] = top
+            end
+        end
+    end)
+    check(tops["Experimental"] and tops["Window size"] and tops["Mount square"], "the heading or a row is missing")
+    check(tops["Window size"] > tops["Experimental"] and tops["Experimental"] > tops["Mount square"],
+        "the Experimental heading is not between Window size and Mount square")
     check(not hasText(c, "Chat text size") and not hasText(c, "Chat background"), "the game's chat rows are on the Quick Menu tab")
     check(not hasText(c, "Chat stuck check"), "the stuck check still has a row")
     c:assertClean()

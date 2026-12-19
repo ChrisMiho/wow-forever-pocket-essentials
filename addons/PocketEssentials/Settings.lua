@@ -425,9 +425,11 @@ end
 -- feature is on. A row with `always = true` is also drawn while the feature
 -- is not on (it must not need the feature). A row with `guide = false` is
 -- drawn in the settings only: the setup guide leaves it out. Rows show in
--- list order. Each row is a table of one of these kinds; any of them may
--- have help = "text", a grey line under the row name (0.29.0: or a
--- function(mod) -> text or nil, for a line shown only at times), and experimental =
+-- list order (0.30.1: rows marked experimental after the others, under an
+-- "Experimental" heading; Drawer:OptionList, Drawer:Options). Each row is a
+-- table of one of these kinds; any of them may have help = "text", a grey
+-- line under the row name (0.29.0: or a function(mod) -> text or nil, for a
+-- line shown only at times), and experimental =
 -- true, the orange word at the start of that line (0.28.0):
 --   choices: { key, label, choices = { { value, label }, ... }, OnChange }
 --            a segmented choice; the tapped part is saved as mod.opts[key].
@@ -609,18 +611,53 @@ function Drawer:OptionList(mod, opts)
             rows[#rows + 1] = opt
         end
     end
+    -- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): rows marked experimental = true
+    -- after all the others; each group keeps its order. Same rows, same count.
+    local trial = {}
+    local n = 0
+    for _, opt in ipairs(rows) do
+        if opt.experimental == true then
+            trial[#trial + 1] = opt
+        else
+            n = n + 1
+            rows[n] = opt
+        end
+    end
+    for i, opt in ipairs(trial) do rows[n + i] = opt end
     return rows
 end
 
+-- 0.30.1: the heading drawn before a card's first experimental row (not part of OptionList).
+local EXPERIMENTAL_HEADING = { heading = "Experimental" }
+
 -- The option rows of a feature, innerWidth being the inner width of the
 -- card. Returns the new y.
+-- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): before the first experimental row,
+-- the heading "Experimental", only when the card's module is not experimental itself (that card
+-- already sits in the tab's Experimental section). The controller's scroll range of that row's
+-- buttons starts at the heading, so the heading comes into view with them.
 function Drawer:Options(mod, x, y, innerWidth, opts)
+    local headed = mod.experimental == true
     for _, opt in ipairs(self:OptionList(mod, opts)) do
+        local headingTop, mark
+        if not headed and opt.experimental == true then
+            headed = true
+            headingTop = y
+            local ok, nextY = PE:Safe(mod.key, self.OptionRow, self, mod, EXPERIMENTAL_HEADING, x, y, innerWidth)
+            if ok and type(nextY) == "number" then y = nextY end
+            mark = #self.navList
+        end
         local ok, nextY = PE:Safe(mod.key, self.OptionRow, self, mod, opt, x, y, innerWidth)
         if ok and type(nextY) == "number" then
             y = nextY
         else
             y = max(y, self.lowest) + M.gap
+        end
+        if mark then
+            for i = mark + 1, #self.navList do
+                local btn = self.navList[i]
+                if type(btn.peScrollTop) == "number" then btn.peScrollTop = min(btn.peScrollTop, headingTop) end
+            end
         end
     end
     return y
@@ -799,7 +836,55 @@ end
 
 -- Tabs whose Small tweaks card was logged this session (spec §8 debug line).
 local tweakLogged = {}
+-- 0.30.1: tabs whose Experimental section was logged this session.
+local experimentalLogged = {}
 
+local TEXT_EXPERIMENTAL = "New, and not yet proven on the handheld. Off until you switch them on."
+
+-- Feature cards, each on its own: one that fails is logged against its
+-- feature and the rest of the page is still drawn below it. Returns the new y.
+local function DrawCards(mods, y, width)
+    for _, mod in ipairs(mods) do
+        local ok, nextY = PE:Safe(mod.key, list.FeatureCard, list, mod, 0, y, width)
+        if ok and type(nextY) == "number" then
+            y = nextY + M.gap
+        else
+            y = max(y, list.lowest) + M.gap
+        end
+    end
+    return y
+end
+
+-- A Small tweaks card: one compact row per tweak module. Not drawn when
+-- there is none. Returns the new y.
+local function DrawTweaks(mods, y, width)
+    if #mods == 0 then return y end
+    local bottom = list:Card(0, y, width, function(ix, iy, iw)
+        local yy = iy + list:Text("font", "Small tweaks", ix, iy, iw, COLOR.title) + M.gap * 0.5
+        for i, mod in ipairs(mods) do
+            if i > 1 then
+                list:Divider(ix, yy - M.gap * 0.5, iw)
+            end
+            local ok, nextY = PE:Safe(mod.key, list.TweakRow, list, mod, ix, yy, iw)
+            if ok and type(nextY) == "number" then yy = nextY else yy = max(yy, list.lowest) + M.gap end
+        end
+        return yy
+    end)
+    return bottom + M.gap
+end
+
+-- 0.30.1: the title of a tab's Experimental section, a grey line and a divider. Returns the new y.
+local function DrawSectionTitle(y, width)
+    y = y + list:Text("font", "Experimental", 0, y, width, COLOR.title) + M.gap * 0.2
+    y = y + list:Text("small", TEXT_EXPERIMENTAL, 0, y, width, COLOR.small)
+    list:Divider(0, y + M.gap * 0.5, width)
+    return y + M.gap * 1.5
+end
+
+-- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): a tab draws its heading card, the
+-- cards and Small tweaks rows of modules not marked experimental, then (only when it has any) the
+-- Experimental section with the cards and Small tweaks rows of the experimental ones. Each group
+-- keeps the order of the tab's lists.
 local function BuildFeatureTab(t, width)
     local y = 0
     if t.heading then
@@ -811,48 +896,51 @@ local function BuildFeatureTab(t, width)
             return yy + M.gap
         end) + M.gap
     end
-    local drawn = 0
     local tweakKeys = {}
     for _, key in ipairs(t.tweaks or {}) do tweakKeys[key] = true end
+    local cards, trialCards = {}, {}
     for _, key in ipairs(t.features or {}) do
         local mod = not tweakKeys[key] and PE:GetModule(key)
         if mod then
-            drawn = drawn + 1
-            -- Each card on its own: one that fails is logged against its
-            -- feature and the rest of the page is still drawn below it.
-            local ok, nextY = PE:Safe(key, list.FeatureCard, list, mod, 0, y, width)
-            if ok and type(nextY) == "number" then
-                y = nextY + M.gap
-            else
-                y = max(y, list.lowest) + M.gap
-            end
+            local into = mod.experimental == true and trialCards or cards
+            into[#into + 1] = mod
         end
     end
-    -- The Small tweaks card: one compact row per registered tweak module.
-    local tweakMods = {}
+    local tweakMods, trialTweaks = {}, {}
     for _, key in ipairs(t.tweaks or {}) do
         local mod = PE:GetModule(key)
-        if mod and mod.tweak then tweakMods[#tweakMods + 1] = mod end
-    end
-    if #tweakMods > 0 then
-        drawn = drawn + #tweakMods
-        -- Spec §8, "Debug log lines": once per tab per session.
-        if PE.debugOn and not tweakLogged[t.id] then
-            tweakLogged[t.id] = true
-            PE:Debug("settings", t.id .. " tweaks " .. #tweakMods .. " rows")
+        if mod and mod.tweak then
+            local into = mod.experimental == true and trialTweaks or tweakMods
+            into[#into + 1] = mod
         end
-        local bottom = list:Card(0, y, width, function(ix, iy, iw)
-            local yy = iy + list:Text("font", "Small tweaks", ix, iy, iw, COLOR.title) + M.gap * 0.5
-            for i, mod in ipairs(tweakMods) do
-                if i > 1 then
-                    list:Divider(ix, yy - M.gap * 0.5, iw)
-                end
-                local ok, nextY = PE:Safe(mod.key, list.TweakRow, list, mod, ix, yy, iw)
-                if ok and type(nextY) == "number" then yy = nextY else yy = max(yy, list.lowest) + M.gap end
+    end
+    local tweakCount = #tweakMods + #trialTweaks
+    local drawn = #cards + #trialCards + tweakCount
+    -- Spec §8, "Debug log lines": once per tab per session.
+    if tweakCount > 0 and PE.debugOn and not tweakLogged[t.id] then
+        tweakLogged[t.id] = true
+        PE:Debug("settings", t.id .. " tweaks " .. tweakCount .. " rows")
+    end
+    if #trialCards + #trialTweaks > 0 and PE.debugOn and not experimentalLogged[t.id] then
+        experimentalLogged[t.id] = true
+        PE:Debug("settings", t.id .. " experimental " .. #trialCards .. " cards " .. #trialTweaks .. " tweak rows")
+    end
+    y = DrawCards(cards, y, width)
+    y = DrawTweaks(tweakMods, y, width)
+    if #trialCards + #trialTweaks > 0 then
+        local top = y
+        y = DrawSectionTitle(y, width)
+        local mark = #list.navList
+        y = DrawCards(trialCards, y, width)
+        y = DrawTweaks(trialTweaks, y, width)
+        -- The first button the controller lands on in the section brings the title into view too.
+        for i = mark + 1, #list.navList do
+            local btn = list.navList[i]
+            if type(btn.peScrollTop) == "number" then
+                btn.peScrollTop = min(btn.peScrollTop, top)
+                break
             end
-            return yy
-        end)
-        y = bottom + M.gap
+        end
     end
     if drawn == 0 then
         y = y + list:Text("font", "This part of the addon did not load. See Settings, Help tab.", 0, y, width) + M.gap

@@ -4,6 +4,29 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.1] - 2026-12-19
+
+Fifty-first test build: 0.30.0 with its settings regrouped, nothing else. **Not yet
+tested on a device.** Spec `docs/superpowers/specs/2026-12-19-0.30.1-experimental-sections.md`;
+device test `docs/TESTING.md` 44. This is a test build: the Debug log switches itself on.
+
+### Settings
+
+- **An Experimental section on every tab.** The helpers that have passed a test on the
+  handheld come first. Below them, under the title **Experimental**, come the ones that
+  have not yet, with the line "New, and not yet proven on the handheld. Off until you
+  switch them on." The Social and Combat tabs start with it, since all their switches are
+  new. A tab with nothing new has no such section.
+- **Experimental rows last inside a card.** In a proven card, rows still marked
+  Experimental (for example the four new rows under Screen layout's More settings, or
+  Mount square on the Quick Menu card) now sit at the bottom of the card under a small
+  **Experimental** heading.
+- Nothing is hidden, nothing switches on or off, and no saved setting changes. The orange
+  "Experimental" word stays on each new card and row. The General and Help tabs and the
+  setup guide look as before.
+- Debug log: once per tab per session, a line such as
+  `settings: quests experimental 1 cards 3 tweak rows`.
+
 ## [0.30.0] - 2026-12-17
 
 Fiftieth test build: the 0.30.0 round, built on top of 0.29.0, so one download

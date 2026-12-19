@@ -89,7 +89,9 @@ stays off does nothing at all. No libraries.
 - **Setup guide:** the first time you log in, a few short screens explain each
   helper and carry its switch and choices. Open it again any time.
 - **Settings:** one window, a tab per area, a green dot on the ones that are
-  on, big switches. Works by touch, or with the d-pad, A and B.
+  on, big switches. Works by touch, or with the d-pad, A and B. On each tab
+  the proven helpers come first; the ones not yet proven on the handheld sit
+  below them under **Experimental**.
 - **Move on screen:** nudge the quest arrow, the chat prompt and the PE
   button with big arrow buttons or the d-pad. No dragging.
 - **Help tab:** if something of ours goes wrong, it shows what happened in
