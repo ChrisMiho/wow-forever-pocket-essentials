@@ -202,6 +202,18 @@ local OVERRIDES = { "friendlyTargetingBar", "hostileTargetingBar", "shortcutsBar
 -- A diamond's four spots in press order (left, up, right, down), in steps of dx and dy.
 local SPOT_NAMES = { "left", "up", "right", "down" } -- the same order, for the debug log
 local SPOT_STEPS = { { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 } }
+-- 0.30.2 (spec 2026-12-20-0.30.2-button-style.md): the row "Button style" at Switch. A controller
+-- in Switch style has A on the right, B at the bottom, X on top and Y on the left, and sends each
+-- button by its letter, so the game's button "A down" is pressed with the right-hand button. The
+-- face half's four pictures are then drawn where the hand presses: for the game's button in press
+-- order (X, Y, B, A) the spot it is drawn at (up, left, down, right). The d-pad half never changes.
+local SWITCH_SPOT = { 2, 1, 4, 3 }
+-- True when the layout asks for the Switch style (ControllerLayout.lua sets Plan.buttons before
+-- the first Start). Read once, at Build: a change counts from the next reload.
+local function SwitchStyle()
+    local plan = PE.LayoutPlan
+    return type(plan) == "table" and plan.buttons == 1
+end
 local EVENTS = { "ACTIONBAR_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_STATE",
     "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "UPDATE_POSSESS_BAR" }
 
@@ -784,6 +796,9 @@ local function Build(size)
         Face.backingRects[side] = r
     end
     local w, h = 2 * face.dx + face.button, 2 * face.dy + face.button
+    local switch = SwitchStyle()
+    Face.switchStyle = switch or nil
+    if PE.debugOn then PE:Debug(KEY, "button style: " .. (switch and "Switch (A right, B down, X up, Y left)" or "Xbox")) end
     for gi, def in ipairs(GROUPS) do
         local g = { def = def, halves = {}, pics = {}, tags = {} }
         for half = 1, 2 do
@@ -794,10 +809,13 @@ local function Build(size)
             hf:SetFrameLevel(holder:GetFrameLevel() + 2) -- the pictures above the frames that take a tap
             hf:Hide()
             g.halves[half] = hf
-            for q, step in ipairs(SPOT_STEPS) do
-                local pic = MakePicture(hf, step[1] * face.dx, step[2] * face.dy, face.button, q, half == 1)
+            for q in ipairs(SPOT_STEPS) do
+                -- at: the spot this button's picture is drawn at (its own, or the Switch style's).
+                local at = (half == 2 and switch) and SWITCH_SPOT[q] or q
+                local step = SPOT_STEPS[at]
+                local pic = MakePicture(hf, step[1] * face.dx, step[2] * face.dy, face.button, at, half == 1)
                 if not pic then return false, TEXT_NO_COOLDOWN end
-                pic.panel, pic.spot = def.key, SPOT_NAMES[q] .. (half == 1 and " dpad" or " face")
+                pic.panel, pic.spot = def.key, SPOT_NAMES[at] .. (half == 1 and " dpad" or " face")
                 g.pics[(half - 1) * 4 + q] = pic
             end
             if def.tag then

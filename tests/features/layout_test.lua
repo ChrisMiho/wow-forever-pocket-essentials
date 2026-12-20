@@ -1463,7 +1463,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     -- headings and "Turn all" rows, "Buff timer bars", "Mark a test section" and "Save a snapshot"
     -- are gone; four batch rows stay under a new name; the rows after More settings show while it
     -- is open (cleanup_test.lua).
-    eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Teammate boxes", "Hide the game's quest list",
+    eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
         "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
@@ -9105,6 +9105,40 @@ test("PE button: a button the player placed keeps its exact spot on screen", fun
     eq({ ax, ay }, { hx, hy }, "an Arrange move of the chat moved the button's default")
     nearSpot(spot(c4, PE4), { 17, hy, sz, sz }, "the button with Arrange On")
     c4:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.2 (spec 2026-12-20-0.30.2-button-style.md): Button style
+---------------------------------------------------------------------------
+
+test("button style: Xbox by default; nothing is asked of the pictures and a tap back and forth before the layout is on asks no reload", function()
+    local c, PE = layoutClient({}, 3)
+    local m = PE:GetModule("ctrlLayout")
+    eq(m.opts.buttonStyle, 0)
+    eq(optRow(PE, "buttonStyle").guide, false, "not a screen of the setup guide")
+    choose(c, PE, "buttonStyle", 1)
+    eq(reloadReason(PE), nil, "no pictures yet: no reload")
+    switchOn(c, PE)
+    eq(PE.LayoutPlan.buttons, 1, "the style chosen before the first start counts")
+    eq(PE.FaceBars.switchStyle, true)
+    c:assertClean()
+end)
+
+test("button style: a saved Switch draws the pictures so at login; a change after that asks for a reload and redraws nothing", function()
+    local c, PE = layoutClient({}, 3, { saved = { options = { ctrlLayout = { buttonStyle = 1 } } } })
+    switchOn(c, PE)
+    eq(PE.LayoutPlan.buttons, 1)
+    eq(PE.FaceBars.switchStyle, true)
+    local c2, PE2 = onClient()
+    eq(PE2.LayoutPlan.buttons, nil, "Xbox: the plan says nothing")
+    eq(PE2.FaceBars.switchStyle, nil)
+    local saves = #c2:callsTo("C_EditMode.SaveLayouts")
+    choose(c2, PE2, "buttonStyle", 1)
+    eq(reloadReason(PE2), RELOAD)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), saves, "the game's layout is not written")
+    eq(PE2.FaceBars.switchStyle, nil, "the pictures stay until the reload")
+    eq(PE2.LayoutPlan.buttons, nil)
+    c2:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

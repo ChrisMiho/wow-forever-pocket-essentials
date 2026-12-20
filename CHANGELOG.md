@@ -4,6 +4,23 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.2] - 2026-12-20
+
+Fifty-second test build: 0.30.1 with one new setting for controllers in Switch style. **Not yet
+tested on a device.** Spec `docs/superpowers/specs/2026-12-20-0.30.2-button-style.md`. This is
+a test build: the Debug log switches itself on.
+
+### Added
+
+- **Button style** (Screen layout tab, under Spell panel size): **Xbox** or **Switch**. A
+  controller in Switch style has A on the right, B at the bottom, X on top and Y on the left,
+  and the game still reads A as the bottom button, so each spell picture sat one place away
+  from the button that casts it. With **Switch** the four face-button pictures of every spell
+  panel are drawn where the hand presses. The d-pad pictures do not move. Xbox is the default
+  and draws everything as before. Applies after a reload.
+- Only the pictures move. Which button casts which spell is the game's doing and is not
+  changed, and nothing is written to the game's layout or key bindings.
+
 ## [0.30.1] - 2026-12-19
 
 Fifty-first test build: 0.30.0 with its settings regrouped and reworded, nothing else. **Not yet

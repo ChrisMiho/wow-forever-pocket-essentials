@@ -280,6 +280,9 @@ Plan.look = nil
 -- 0.22.0: the Spell panel size of this session the same way (nil: 100%), for the two lifts of the
 -- large spell panels (Plan.PanelLift, Plan.SlimLift) when they are asked with no options. Set by Snap.View.
 Plan.size = nil
+-- 0.30.2: 1 while the row "Button style" was at Switch when the spell pictures were first started
+-- this session, else nil. FaceBars.lua reads it once, when it builds the pictures.
+Plan.buttons = nil
 
 -- The map look: 1 Square, 0 Round. v: an options table decides for itself (mapLook 1 is
 -- Square, anything else Round); any other v (a Spell panel size, nil) means the session's.
@@ -3617,6 +3620,7 @@ local onFaceOff  -- made once: FaceBars.lua's safety net turned the pictures off
 -- The Spell panel size the bars and the pictures use this session: read at the first
 -- placement, then kept (the pictures are built once). A change rewrites the frames and
 -- asks for a reload, after which all of them are at the new size together.
+local sessionButtons -- 0.30.2: the Button style of this session (0 Xbox, 1 Switch), kept the same way
 local sessionSize
 local function SessionSize()
     if not sessionSize then sessionSize = Plan.PanelSize(mod and mod.opts) end
@@ -3628,6 +3632,8 @@ local function StartFace()
     if not face then return end
     -- The bars go to full size once our pictures are off (PlaceNow), out of a fight.
     onFaceOff = onFaceOff or PE:Wrap("ctrlLayout", function() if wanted then SyncBars() end end)
+    if sessionButtons == nil then sessionButtons = (mod and type(mod.opts) == "table" and mod.opts.buttonStyle == 1) and 1 or 0 end
+    Plan.buttons = sessionButtons == 1 and 1 or nil
     local ok, started, why = PE:Safe("ctrlLayout", start, face, onFaceOff, SessionSize())
     if ok and not started and PE.debugOn then
         PE:Debug("ctrlLayout", "spell pictures not shown: " .. tostring(why))
@@ -6191,6 +6197,21 @@ do
     OPTIONS[#OPTIONS + 1] = { key = "panelSize", label = "Spell panel size", OnChange = LayoutRow("panelSize"),
         help = "Applies after a reload.",
         number = { min = 80, max = 120, step = 10, default = Plan.PANEL_SIZE_DEFAULT, suffix = "%", unit = "of normal" } }
+    -- 0.30.2 (spec 2026-12-20-0.30.2-button-style.md): where the four face buttons' pictures are
+    -- drawn. The pictures are built once a session, so a change counts from the next reload.
+    OPTIONS[#OPTIONS + 1] = { key = "buttonStyle", label = "Button style",
+        choices = { { value = 0, label = "Xbox" }, { value = 1, label = "Switch" } },
+        guide = false,
+        help = "Switch: for a controller with A on the right and X on top. The spell pictures move to match. Applies after a reload.",
+        OnChange = function()
+            local now = (type(mod.opts) == "table" and mod.opts.buttonStyle == 1) and 1 or 0
+            if PE.debugOn then
+                PE:Debug("ctrlLayout", "button style: the row is now " .. (now == 1 and "Switch" or "Xbox")
+                    .. (sessionButtons == nil and "; the pictures are not built yet" or "; the pictures follow the next reload"))
+            end
+            -- Pictures already built this session at the other style: only a reload redraws them.
+            if sessionButtons ~= nil and now ~= sessionButtons then mod:RequestReload(RELOAD_REASON) end
+        end }
     -- Two of the four rows kept from the batch (their listeners are below).
     OPTIONS[#OPTIONS + 1] = { key = "b25Party", label = "Teammate boxes", choices = ON_OFF,
         help = "Plain boxes for your party in the lower left, in place of the game's party frames. "
@@ -6460,6 +6481,7 @@ end
 
 local defaults = DeepCopy(Plan.DEFAULTS)
 defaults.panelSize = Plan.PANEL_SIZE_DEFAULT
+defaults.buttonStyle = 0 -- 0.30.2: 0 Xbox, 1 Switch (the row "Button style")
 defaults.prev = false -- the 0.11.0 file's single layout to go back to; read once, then false
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1 and A2): of the four settings kept from the batch
 -- "Hide the game's quest list" and "Pause without the Gamepad UI" start Off (On, the second

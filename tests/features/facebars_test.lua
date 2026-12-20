@@ -1986,4 +1986,51 @@ test("faces 0.25: with Text at 16, the LB + LT and RB + RT prompts' text is 16 a
     end
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.2 (spec 2026-12-20-0.30.2-button-style.md): Button style
+---------------------------------------------------------------------------
+
+-- Where picture n of group g is drawn, in steps from its half's centre: { -1, 0 } is left.
+local function stepOf(PE, Face, g, n)
+    local _, _, _, x, y = pic(Face, g, n).frame:GetPoint(1)
+    local F = PE.LayoutPlan.FACE
+    return { x / F.dx, y / F.dy }
+end
+local LEFT, UP, RIGHT, DOWN = { -1, 0 }, { 0, 1 }, { 1, 0 }, { 0, -1 }
+
+test("button style: Xbox (the default) draws every picture at the game's own spot", function()
+    local c, PE, Face = started()
+    eq(Face.switchStyle, nil)
+    for g = 1, #Face.view do
+        for h = 0, 1 do
+            eq({ stepOf(PE, Face, g, h * 4 + 1), stepOf(PE, Face, g, h * 4 + 2), stepOf(PE, Face, g, h * 4 + 3), stepOf(PE, Face, g, h * 4 + 4) },
+                { LEFT, UP, RIGHT, DOWN }, "group " .. g .. " half " .. (h + 1))
+        end
+    end
+    c:assertClean()
+end)
+
+test("button style: Switch draws the face half where the hand presses (A right, B down, X up, Y left); the d-pad half stays", function()
+    local c, PE, Face = new()
+    PE:SetDebug(true)
+    PE.LayoutPlan.buttons = 1
+    check(Face:Start() == true, "Start failed")
+    eq(Face.switchStyle, true)
+    for g = 1, #Face.view do
+        -- The d-pad: left, up, right, down, as ever.
+        eq({ stepOf(PE, Face, g, 1), stepOf(PE, Face, g, 2), stepOf(PE, Face, g, 3), stepOf(PE, Face, g, 4) }, { LEFT, UP, RIGHT, DOWN }, "d-pad " .. g)
+        -- The face buttons in the game's press order X, Y, B, A.
+        eq({ stepOf(PE, Face, g, 5), stepOf(PE, Face, g, 6), stepOf(PE, Face, g, 7), stepOf(PE, Face, g, 8) }, { UP, LEFT, DOWN, RIGHT }, "face " .. g)
+        -- Each picture still copies the same real button, and no two share a spot.
+        eq(pic(Face, g, 8).spot, "right face")
+        eq(pic(Face, g, 5).spot, "up face")
+    end
+    -- The style is read when the pictures are built: a later change draws nothing anew.
+    PE.LayoutPlan.buttons = nil
+    Face:Stop()
+    check(Face:Start() == true, "second Start failed")
+    eq(stepOf(PE, Face, 1, 8), RIGHT, "built once")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

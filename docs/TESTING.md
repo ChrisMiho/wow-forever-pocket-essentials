@@ -3931,6 +3931,12 @@ does, and renames four rows: **Pause without the Gamepad UI** (was Step aside wi
 Gamepad UI), **Frame rate limit** (was Frame cap), **Blue quest areas** (was Blizzard blue
 quest haze) and **Use the Pocket layout** (was Use my layout). Say if any line is unclear.
 
+**0.30.2 (2026-12-20).** For a controller in Switch style (A on the right, X on top): on the
+Screen layout tab set **Button style** to **Switch** and reload. Then press each face button
+once, with nothing held, with LT held and with RT held: the spell picture that answers should
+be the one in the same place as the button pressed. At **Xbox** (the default) nothing differs
+from 0.30.1. Spec `docs/superpowers/specs/2026-12-20-0.30.2-button-style.md`.
+
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
 once, then play for as long as you like, and the files come back. The Debug log is on by
