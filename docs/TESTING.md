@@ -3960,6 +3960,14 @@ the fight tap **Save results** (the Probe button). Send `PocketProbe.lua`;
 `scripts/read-probe.sh <file>` shows the results. Spec
 `docs/superpowers/specs/2026-12-21-probe-check-everything.md`.
 
+**0.30.4 (2026-12-21, same download).** General tab: **Show experimental features** is Off; the
+Experimental sections are gone except for what you have switched on. Switch it On: everything is
+back. Mount square is no longer marked Experimental. Pull a mob and open the Quick Menu: the
+channel and whisper buttons are dimmed and the headings say "after the fight"; tap Say: a note
+says to try again when the fight ends, and chat does not open. After the fight open the Quick
+Menu again, tap Say, press A: chat opens. Spec
+`docs/superpowers/specs/2026-12-21-0.30.4-experimental-switch-and-fight-picks.md`.
+
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
 once, then play for as long as you like, and the files come back. The Debug log is on by

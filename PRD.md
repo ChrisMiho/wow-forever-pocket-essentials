@@ -154,6 +154,12 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**0.30.4, Show experimental features and chat picks refused in a fight, built 2026-12-21, not yet
+tested on a device** (branch `round-0.30.3`, with probe 0.10.0 "Check everything"): a General tab
+switch hides the unproven features (one already on stays visible), Mount square is proven, and a
+Quick Menu pick in a fight is refused with a note instead of lending A after it. Spec
+`docs/superpowers/specs/2026-12-21-0.30.4-experimental-switch-and-fight-picks.md`.
+
 **0.30.3, chat picks always set the channel and Battle.net whispers, built 2026-12-21, not yet tested on a device**
 (branch `round-0.30.3`, on top of 0.30.2, which carries 0.30.1's settings regrouping and the
 Switch-style Button style): the test switch **Chat: A only** is gone. The second player's 12-20

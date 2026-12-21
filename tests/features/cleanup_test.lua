@@ -271,6 +271,7 @@ end)
 
 test("rows: with the layout on the tab draws the main rows; More settings opens and closes the rest", function()
     local c, PE = layoutClient(nil, { "ctrlLayout" })
+    PE.db.ui.showExperimental = 1 -- 0.30.4: every row drawn, as in 0.30.3
     eq(PE:GetModuleState("ctrlLayout"), "on")
     PE:OpenSettings("controller")
     c:advance(0.2)

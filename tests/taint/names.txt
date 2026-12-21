@@ -594,6 +594,7 @@ CheckWaitingFight	-
 Child	-
 Chime	-
 ChipFor	-
+ChoiceOffValue	-
 ChoiceRow	-
 ChoiceWidth	-
 Choices	-
@@ -851,6 +852,7 @@ Fight	-
 FightButtonCombat	-
 FightList	-
 FightLook	-
+FightNote	-
 FightOver	-
 FightSummary	-
 FightSync	-
@@ -1362,6 +1364,8 @@ MissingNeed	-
 Modern	-
 ModuleBlockedReason	-
 ModuleLabel	-
+ModuleOnNow	-
+ModuleShown	-
 Money	-
 More	-
 MoreActive	-
@@ -1931,6 +1935,7 @@ RoundButton	-
 Row	-
 RowName	-
 RowOn	-
+RowOnNow	-
 RowSet	-
 RowStops	-
 RowY	-
@@ -2048,6 +2053,7 @@ SetQuestBlobOutsideAlpha	-
 SetQuestBlobRingAlpha	-
 SetQuestBlobRingScalar	-
 SetScrollChild	-
+SetShowExperimental	-
 SetSpriteSheetCell	-
 SetSquare	-
 SetStage	-
@@ -2118,6 +2124,7 @@ Showable	-
 Shown	-
 ShownChildren	-
 ShownFrame	-
+ShowsExperimental	-
 ShowsNow	-
 Side	-
 SideText	-
@@ -2262,6 +2269,7 @@ SyncPieces	-
 SyncScale	-
 TEXT_DEBUG_FIRST	-
 TEXT_PLAY_STYLE	-
+TEXT_SHOW_EXPERIMENTAL	-
 TICK	-
 TOP_Y	-
 TabById	-
@@ -2657,7 +2665,6 @@ bySource	-
 bye	-
 byte	-
 c	-
-c28Fight	-
 c28Quick	-
 c28Trace	-
 call	-
@@ -3451,6 +3458,7 @@ shots	-
 shouldExpand	-
 show	-
 showEmptyBars	-
+showExperimental	-
 showTab	-
 shown	-
 side	-

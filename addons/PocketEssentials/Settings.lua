@@ -589,6 +589,70 @@ function Drawer:OptionRow(mod, opt, x, y, innerWidth)
     return y
 end
 
+---------------------------------------------------------------------------
+-- 0.30.4 (spec 2026-12-21-0.30.4-experimental-switch-and-fight-picks.md §1): Show experimental
+-- features, a row of the General tab (PE.db.ui.showExperimental, 1 = On, default Off). While it
+-- is Off, experimental cards, rows and Small tweaks lines are not drawn, except one that is On
+-- right now. It only decides what is drawn: nothing is switched on or off by it.
+---------------------------------------------------------------------------
+
+function PE:ShowsExperimental()
+    local ui = self.db and self.db.ui
+    return type(ui) == "table" and ui.showExperimental == 1
+end
+
+-- A module is On now while its switch is saved On, or while it runs.
+local function ModuleOnNow(mod)
+    return PE:IsModuleSavedOn(mod.key) or PE:GetModuleState(mod.key) == "on"
+end
+
+-- The Off value of a choices row: the choice labelled "Off", else the module's default for the
+-- row's key, else the first choice.
+local function ChoiceOffValue(mod, opt)
+    local choices = opt.choices
+    if type(choices) == "function" then
+        local ok, got = pcall(choices, mod)
+        choices = ok and got or nil
+    end
+    choices = type(choices) == "table" and choices or {}
+    for _, choice in ipairs(choices) do
+        if type(choice) == "table" and choice.label == "Off" then return choice.value, true end
+    end
+    if opt.key ~= nil and type(mod.defaults) == "table" and mod.defaults[opt.key] ~= nil then
+        return mod.defaults[opt.key], true
+    end
+    if type(choices[1]) == "table" then return choices[1].value, true end
+    return nil, false
+end
+
+-- A row is On now when its value is not its Off / default value. A row with no value of its own
+-- (a button, a stepper the feature keeps itself) is never On now.
+local function RowOnNow(mod, opt)
+    if IsChoiceRow(opt) then
+        local off, known = ChoiceOffValue(mod, opt)
+        if not known then return false end
+        local current = CurrentChoice(mod, opt)
+        if current == nil then return false end
+        return current ~= off
+    elseif IsNumberRow(opt) then
+        local saved = type(mod.opts) == "table" and mod.opts[opt.key] or nil
+        if saved == nil then return false end
+        local d = opt.number.default
+        if type(d) == "function" then
+            local ok, got = pcall(d, mod)
+            d = ok and got or nil
+        end
+        return saved ~= d
+    end
+    return false
+end
+
+-- Whether a module's card or Small tweaks line is drawn on its tab.
+local function ModuleShown(mod)
+    if mod.experimental ~= true or PE:ShowsExperimental() then return true end
+    return ModuleOnNow(mod)
+end
+
 -- The rows of a feature to draw. opts: { only = { keys }, setup = bool,
 -- onlyAlways = bool }. A row without a key is picked in `only` by its label. Without onlyAlways, it follows the feature's state:
 -- all rows while it is on, only `always` rows while it is not.
@@ -601,13 +665,17 @@ function Drawer:OptionList(mod, opts)
         only = {}
         for _, k in ipairs(opts.only) do only[k] = true end
     end
+    -- 0.30.4: with Show experimental features Off, a proven card's experimental rows are left out
+    -- unless On now (an experimental card that is drawn keeps all its rows; the setup guide too).
+    local hideTrial = not opts.setup and mod.experimental ~= true and not PE:ShowsExperimental()
     local rows = {}
     for _, opt in ipairs(type(mod.options) == "table" and mod.options or {}) do
         if type(opt) == "table"
             and (not onlyAlways or opt.always == true)
             and (type(opt.shown) ~= "function" or opt.shown(mod) == true) -- 0.25.0: a row that shows only while something holds
             and (not only or (opt.key ~= nil and only[opt.key]) or (opt.key == nil and opt.label ~= nil and only[opt.label]))
-            and not (opts.setup and (opt.page ~= nil or opt.guide == false)) then
+            and not (opts.setup and (opt.page ~= nil or opt.guide == false))
+            and not (hideTrial and opt.experimental == true and not RowOnNow(mod, opt)) then
             rows[#rows + 1] = opt
         end
     end
@@ -838,6 +906,11 @@ end
 local tweakLogged = {}
 -- 0.30.1: tabs whose Experimental section was logged this session.
 local experimentalLogged = {}
+-- 0.30.4: tabs whose hidden experimental count was logged this session.
+local hiddenLogged = {}
+
+-- 0.30.4: a tab whose every feature is experimental and hidden.
+local TEXT_NOTHING_SHOWN = "Nothing here yet. Switch on Show experimental features on the General tab to see more."
 
 local TEXT_EXPERIMENTAL = "New, and not yet proven on the handheld. Off until you switch them on."
 
@@ -898,10 +971,14 @@ local function BuildFeatureTab(t, width)
     end
     local tweakKeys = {}
     for _, key in ipairs(t.tweaks or {}) do tweakKeys[key] = true end
+    -- 0.30.4: experimental ones hidden by Show experimental features Off (ModuleShown).
+    local hidden = 0
     local cards, trialCards = {}, {}
     for _, key in ipairs(t.features or {}) do
         local mod = not tweakKeys[key] and PE:GetModule(key)
-        if mod then
+        if mod and not ModuleShown(mod) then
+            hidden = hidden + 1
+        elseif mod then
             local into = mod.experimental == true and trialCards or cards
             into[#into + 1] = mod
         end
@@ -909,7 +986,9 @@ local function BuildFeatureTab(t, width)
     local tweakMods, trialTweaks = {}, {}
     for _, key in ipairs(t.tweaks or {}) do
         local mod = PE:GetModule(key)
-        if mod and mod.tweak then
+        if mod and mod.tweak and not ModuleShown(mod) then
+            hidden = hidden + 1
+        elseif mod and mod.tweak then
             local into = mod.experimental == true and trialTweaks or tweakMods
             into[#into + 1] = mod
         end
@@ -920,6 +999,10 @@ local function BuildFeatureTab(t, width)
     if tweakCount > 0 and PE.debugOn and not tweakLogged[t.id] then
         tweakLogged[t.id] = true
         PE:Debug("settings", t.id .. " tweaks " .. tweakCount .. " rows")
+    end
+    if hidden > 0 and PE.debugOn and not hiddenLogged[t.id] then
+        hiddenLogged[t.id] = true
+        PE:Debug("settings", t.id .. " hides " .. hidden .. " experimental (Show experimental features Off)")
     end
     if #trialCards + #trialTweaks > 0 and PE.debugOn and not experimentalLogged[t.id] then
         experimentalLogged[t.id] = true
@@ -942,7 +1025,9 @@ local function BuildFeatureTab(t, width)
             end
         end
     end
-    if drawn == 0 then
+    if drawn == 0 and hidden > 0 then
+        y = y + list:Text("font", TEXT_NOTHING_SHOWN, 0, y, width) + M.gap
+    elseif drawn == 0 then
         y = y + list:Text("font", "This part of the addon did not load. See Settings, Help tab.", 0, y, width) + M.gap
     end
     return y
@@ -985,6 +1070,15 @@ function PE:SetPlayStyle(touch)
     self:RefreshSettings()
 end
 
+PE.TEXT_SHOW_EXPERIMENTAL = "Shows the features that are not yet proven on the handheld. "
+    .. "A feature you already switched on always shows."
+
+-- Saves Show experimental features (1 = On, 0 = Off) and redraws the window.
+function PE:SetShowExperimental(on)
+    self:SetUISetting("showExperimental", on and 1 or 0)
+    if self.debugOn then self:Debug("settings", "show experimental " .. (on and "on" or "off")) end
+end
+
 local function Items(choices, current, pick)
     local items = {}
     for i, choice in ipairs(choices) do
@@ -1012,6 +1106,13 @@ local function BuildGeneral(width)
             { value = true, label = "Touch controls" },
             { value = false, label = "Controller" },
         }, PE:UsesTouch(), function(v) PE:SetPlayStyle(v) end), ix, yy, iw, PE.TEXT_PLAY_STYLE)
+        -- 0.30.4 (spec 2026-12-21-0.30.4-experimental-switch-and-fight-picks.md §1): only decides
+        -- what the tabs draw; not in the setup guide.
+        yy = list:ChoiceRow("Show experimental features", Items({
+            { value = 0, label = "Off" },
+            { value = 1, label = "On" },
+        }, PE:ShowsExperimental() and 1 or 0, function(v) PE:SetShowExperimental(v == 1) end), ix, yy, iw,
+            PE.TEXT_SHOW_EXPERIMENTAL)
         return yy
     end) + M.gap
     y = list:Card(0, y, width, function(ix, iy, iw)

@@ -557,16 +557,16 @@ end
 --   Chat trace (c28Trace)          each step of the game's chat box in the Debug log, and every
 --                                  "Interface action failed" call from a pick until 10 s after
 --                                  the box closes (Core.lua PE:OnBlockedAction)
---   Chat fight notice (c28Fight)   a pick in a fight shows our prompt; A is lent at the fight's
---                                  end only if the pick is at most 30 s old and the box is closed
+--   Chat fight notice (c28Fight)   removed in 0.30.4 (spec 2026-12-21-0.30.4-experimental-switch-
+--                                  and-fight-picks.md §3): a pick in a fight is now refused with a
+--                                  note (Chat.FightNote), nothing is lent after the fight
 --   Chat stuck check               1 s after the box closes, one look: does the game's controller
 --                                  code still hold the chat window? Then the window offers
 --                                  Fix chat (reload). It never reloads by itself. 0.29.0 (spec
 --                                  §5): no row; on while a piece that opens chat is on.
 --   Chat: A only (c28AOnly)        a test switch: the tap lent A but set no chat type. Removed in
 --                                  0.30.3: with it On, Say went to the last channel used.
--- 0.29.0: Chat trace is on the Help tab (Chat.HelpRows below), the fight notice
--- on the Quick Menu card. Nothing registers while its row, or every piece that opens chat
+-- 0.29.0: Chat trace is on the Help tab (Chat.HelpRows below). Nothing registers while its row, or every piece that opens chat
 -- (Talk in, Whispers, Quick messages), is Off. The EventRegistry callbacks
 -- (ChatFrameEditBox.lua:389, 394, 407, 415, 558; dispatched by secureexecuterange,
 -- CallbackRegistry.lua:204-213) only read: no Show, Hide, focus or binding in them. Every
@@ -587,7 +587,6 @@ C28 = {
     told = false,        -- the stuck chat line was said this session
 }
 
-local FIGHT_FRESH = 30         -- seconds a pick in a fight stays good for lending A at its end
 local STUCK_LOOK = 1           -- seconds after the box closes for the stuck look
 local WATCH_AFTER = 10         -- seconds after the box closes that refused steps are still logged
 local HIDE_EVENT = "ChatFrame.OnEditBoxHide"
@@ -1759,13 +1758,16 @@ local function DoRefresh()
     end
 
     local used = 0
+    -- 0.30.4: opened in a fight (Gamepad UI), the channel and whisper buttons are dimmed and the
+    -- headings say why; a tap gives the fight note (TargetClicked).
+    local inFight = PE:GamepadUI() and PE:InCombat()
     if talk then
         y = PartTop()
-        PlaceText(talkText, "Talk in", y, contentWidth, COLOR_HEAD)
+        PlaceText(talkText, inFight and "Talk in: after the fight" or "Talk in", y, contentWidth, COLOR_HEAD)
         y = y + head
         for i = 1, #targets do
             local btn = TargetButton(i)
-            PlaceChip(btn, targets[i].label, i, y)
+            PlaceChip(btn, targets[i].label, i, y, inFight and "disabled" or nil)
             btn.peChatTarget, btn.peChatEntry = targets[i], nil
         end
         y = y + GridHeight(#targets)
@@ -1784,7 +1786,7 @@ local function DoRefresh()
 
     if whisper then
         y = PartTop()
-        PlaceText(whispersText, "Whispers", y, contentWidth, COLOR_HEAD)
+        PlaceText(whispersText, inFight and "Whispers: after the fight" or "Whispers", y, contentWidth, COLOR_HEAD)
         y = y + head
         if #shown == 0 then
             PlaceText(emptyText, "No whispers yet.", y, contentWidth, COLOR_DIM)
@@ -1800,13 +1802,15 @@ local function DoRefresh()
                     -- 0.30.3: the name token for this login; greyed while the friend is not found.
                     tokens = tokens or BN.Tokens()
                     local token = tokens[tostring(entry.battleTag):lower()]
-                    if token then
+                    if token and not inFight then
                         PlaceChip(btn, token .. BN.MARK, i, y, entry.unanswered and "warn" or "normal")
+                    elseif token then
+                        PlaceChip(btn, token .. BN.MARK, i, y, "disabled")
                     else
                         PlaceChip(btn, Escape(BN.Short(entry.battleTag)) .. BN.MARK, i, y, "disabled")
                     end
                 else
-                    PlaceChip(btn, Escape(entry.name), i, y, entry.unanswered and "warn" or "normal")
+                    PlaceChip(btn, Escape(entry.name), i, y, inFight and "disabled" or (entry.unanswered and "warn" or "normal"))
                 end
                 btn.peChatTarget, btn.peChatEntry = nil, entry
                 if entry.unanswered then SetDot(btn, true) end
@@ -1863,6 +1867,20 @@ local function StillThere(target)
     return false
 end
 
+-- 0.30.4: the note for a pick in a fight: our prompt for 4 s and one chat line.
+Chat.fightNoteSerial = 0
+function Chat.FightNote()
+    if PE.debugOn then PE:Debug("chat", "pick in a fight: refused, nothing set") end
+    mod:Safe(PromptShow, nil, "In a fight", "Try again when it ends")
+    Chat.fightNoteSerial = Chat.fightNoteSerial + 1
+    local serial = Chat.fightNoteSerial
+    mod:After(4, function()
+        -- Only our note: a prompt shown since (a pick after the fight) is left alone.
+        if serial == Chat.fightNoteSerial and not typeKeyArmed then PromptHide("fight note over") end
+    end)
+    mod:Print("In a fight: chat from the Quick Menu works again after it.")
+end
+
 local function TargetClicked(btn)
     local entry, target = btn.peChatEntry, btn.peChatTarget
     if not (entry or target) then return end
@@ -1884,6 +1902,14 @@ local function TargetClicked(btn)
         panel:Hide()
         if PE.debugOn then PE:Debug("chat", "refused: in a fight") end
         mod:Print("Not during a fight. Open chat the usual way, or try again afterwards.")
+        return
+    end
+    -- 0.30.4 (spec 2026-12-21-0.30.4-experimental-switch-and-fight-picks.md §3): with the Gamepad
+    -- UI, a pick in a fight is refused with a note. No chat type is set, nothing is lent, nothing
+    -- waits for the fight's end.
+    if PE:GamepadUI() and PE:InCombat() then
+        panel:Hide()
+        Chat.FightNote()
         return
     end
     -- 0.30.3: a Battle.net friend is looked up again on the tap (the token is for this login).
@@ -1919,59 +1945,6 @@ local function TargetClicked(btn)
         lent = TypeKeyArm(name)
         if lent then
             mod:Print("Chat is set to " .. name .. ". Press A to type.")
-        elseif PE:GamepadUI() and PE:InCombat() then
-            -- 0.25.0: bindings cannot change in a fight, so A is
-            -- lent when it ends. Two picks in one fight share the key: the last one wins.
-            -- 0.28.0, row "Chat fight notice": our prompt says so on screen (our own frame,
-            -- fine in a fight), and at the fight's end A is lent only for a pick at most
-            -- FIGHT_FRESH seconds old.
-            local notice = C28.RowOn("c28Fight")
-            local pickedAt = Now()
-            mod:Print("Chat is set to " .. name .. ". In a fight: A types once the fight ends.")
-            if notice then mod:Safe(PromptShow, name, "In a fight", "A will open chat when it ends") end
-            if PE.debugOn then PE:Debug("chat", "in a fight, A waits") end
-            PE:RunOutOfCombat("chat:lendA", function()
-                -- Every piece that opens chat switched Off in the fight: nothing is lent (final review
-                -- finding 11).
-                if not (mod:IsEnabled() and OpensChat()) then
-                    PromptHide("fight over, no chat piece on")
-                    if PE.debugOn then PE:Debug("chat", "fight over, no chat piece is on, A not lent") end
-                    return
-                end
-                -- The Gamepad UI asked again: it may have gone off in the fight.
-                if not PE:GamepadUI() then
-                    if notice then PromptHide("fight over") end
-                    if PE.debugOn then PE:Debug("chat", "fight over, the Gamepad UI is off, A not lent") end
-                    return
-                end
-                local util = ChatFrameUtil
-                if type(util) ~= "table" then
-                    if notice then PromptHide("fight over, no chat box") end
-                    return
-                end
-                local choose, active = util.ChooseBoxForSend, util.GetActiveWindow
-                if type(choose) ~= "function" or type(active) ~= "function" then
-                    if notice then PromptHide("fight over, no chat box") end
-                    return
-                end
-                -- Open (the player opened it): nothing to lend. Still closed: A is needed.
-                if choose() == active() then
-                    if notice then PromptHide("fight over, box open") end
-                    if PE.debugOn then PE:Debug("chat", "fight over, box open, A not lent") end
-                    return
-                end
-                if notice then
-                    local age = floor(Now() - pickedAt + 0.5)
-                    if age > FIGHT_FRESH then
-                        PromptHide("fight over, pick too old")
-                        if PE.debugOn then PE:Debug("chat", "fight over, pick too old (" .. age .. " s), A not lent") end
-                        return
-                    end
-                end
-                local armed = TypeKeyArm(name)
-                if not armed and notice then PromptHide("fight over, A not lent") end
-                if PE.debugOn then PE:Debug("chat", armed and "fight over, A lent" or "fight over, A could not be lent") end
-            end)
         else
             mod:Print("Chat is set to " .. name .. ". Open chat to type your message.")
         end
@@ -3002,12 +2975,12 @@ mod = PE:RegisterModule({
         PieceRow("talk", "Talk in", "Pick where to talk (Say, Party, Guild and so on), then type in the game's chat box."),
         PieceRow("quick", "Quick messages", "Hello, Bye and Handheld, one tap each."),
         PieceRow("whispers", "Whispers", "The last six people you whispered with. Tap one to whisper them."),
-        PieceRow("mount", "Mount square", "One tap gets you on or off your mount. Pick the mount in the Mount row.", { experimental = true }),
-        { label = "Mount", value = MountValue, stepper = MountStepper, guide = false, experimental = true,
+        -- 0.30.4: Mount square and its Mount row are proven (confirmed on the device, 2026-12-21).
+        PieceRow("mount", "Mount square", "One tap gets you on or off your mount. Pick the mount in the Mount row."),
+        { label = "Mount", value = MountValue, stepper = MountStepper, guide = false,
           help = "The mount the square uses." },
         { key = "scale", label = "Window size",
           number = { min = SCALE_MIN, max = SCALE_MAX, step = 10, default = SCALE_DEFAULT, suffix = "%", unit = "of normal" } },
-        C28Row({ key = "c28Fight", label = "Chat fight notice", help = "With the Gamepad UI on: if you pick where to talk during a fight, a note says A opens chat once the fight ends." }),
     },
 
     -- The setup guide's switch on this card (Setup.lua): Yes is Talk in, Whispers and Quick

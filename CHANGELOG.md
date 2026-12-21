@@ -4,6 +4,33 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.4] - 2026-12-21
+
+Fifty-fourth test build: 0.30.3 with a tidier settings window and a simpler rule for chat in a
+fight. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-21-0.30.4-experimental-switch-and-fight-picks.md`. Same download
+as probe 0.10.0. This is a test build: the Debug log switches itself on.
+
+### Added
+
+- **Show experimental features** (General tab), Off to start. While Off, the features not yet
+  proven on the handheld are hidden on every tab, so only the proven ones are offered. A
+  feature you already switched on always stays visible, so nothing runs without a row to turn it
+  off. On shows everything as before. This row switches nothing on or off by itself.
+
+### Changed
+
+- **Mount square** and its **Mount** row are proven (used on the device) and no longer marked
+  Experimental.
+- **Chat in a fight** (Gamepad UI on): a tap on a channel or a whisper name during a fight now
+  does nothing but say so ("In a fight / Try again when it ends", and one chat line). Opened in
+  a fight, the Quick Menu dims those buttons. Nothing waits for the fight's end any more, so no
+  button is lent to chat after a fight you may have forgotten about.
+
+### Removed
+
+- The row **Chat fight notice** (its saved value is ignored).
+
 ## [0.30.3] - 2026-12-21
 
 Fifty-third test build: 0.30.2 with three chat changes. **Not yet tested on a device.** Specs

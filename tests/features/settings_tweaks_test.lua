@@ -90,6 +90,7 @@ end)
 
 test("tweak row is one line: label, Experimental at the start of the help line, one switch, under a Small tweaks heading", function()
     local c, PE = T.new({})
+    PE.db.ui.showExperimental = 1 -- 0.30.4: experimental lines drawn, as in 0.30.3
     addTweak(PE, { key = "tTest", experimental = true })
     addTweak(PE, { key = "tTest2", label = "Second stand-in", desc = "The second row." })
     PE:OpenSettings("quests")
@@ -267,6 +268,7 @@ end)
 
 test("test_chat_tab_rows", function()
     local c, PE = T.new({})
+    PE.db.ui.showExperimental = 1 -- 0.30.4: Chat background is experimental
     PE:OpenSettings("chat")
     c:advance(0.2)
     check(hasText(c, "Chat text size"), "no Chat text size on the Chat tab")
@@ -291,32 +293,16 @@ test("test_chat_tab_rows", function()
     local order = {}
     for i, t in ipairs(shownTexts(c)) do order[t] = order[t] or i end
     local last = 0
-    -- 0.30.1 (spec 2026-12-19-0.30.1-experimental-sections.md): Mount square (experimental) last, with
-    -- its Mount row (experimental too) right under it.
-    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Window size", "Mount square", "Mount" }) do
+    -- 0.30.4: Mount square and its Mount row are proven, so they keep their place in the card's
+    -- order (after Whispers), and the card has no Experimental heading any more.
+    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Mount square", "Mount", "Window size" }) do
         local at
         for t, i in pairs(order) do if t == label or t:sub(1, #label + 1) == label .. ":" then at = (at and math.min(at, i)) or i end end
         check(at, "the Quick Menu tab has no row " .. label)
         check(at > last, label .. " is out of order")
         last = at
     end
-    -- On the screen, the card's Experimental heading between Window size and Mount square.
-    local tops = {}
-    walkAll(c, settingsPanel(c), function(w)
-        for _, r in ipairs(c._state(w).regions) do
-            local st = c._state(r)
-            local name = st.text and st.text:match("^(Window size)") or st.text
-            if st.type == "FontString" and r:IsVisible()
-                    and (name == "Experimental" or name == "Mount square" or name == "Window size") then
-                local _, _, top = c._rect(r)
-                check(not tops[name], "more than one " .. name)
-                tops[name] = top
-            end
-        end
-    end)
-    check(tops["Experimental"] and tops["Window size"] and tops["Mount square"], "the heading or a row is missing")
-    check(tops["Window size"] > tops["Experimental"] and tops["Experimental"] > tops["Mount square"],
-        "the Experimental heading is not between Window size and Mount square")
+    check(not hasText(c, "Experimental"), "an Experimental heading on the Quick Menu card")
     check(not hasText(c, "Chat text size") and not hasText(c, "Chat background"), "the game's chat rows are on the Quick Menu tab")
     check(not hasText(c, "Chat stuck check"), "the stuck check still has a row")
     c:assertClean()

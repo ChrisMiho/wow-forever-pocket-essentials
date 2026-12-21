@@ -543,6 +543,7 @@ test("test_reading_text_is_experimental", function()
     local c, PE = readStart(100)
     local mod = PE:GetModule("readText")
     eq(mod.experimental, true)
+    PE.db.ui.showExperimental = 1 -- 0.30.4: drawn as in 0.30.3
     PE:OpenSettings("quests")
     c:advance(0.2)
     local found = false

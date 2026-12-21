@@ -12,6 +12,13 @@ local SECTION_LINE = "New, and not yet proven on the handheld. Off until you swi
 local TAG = "   |cffff9a33Experimental|r"
 local ON_OFF = { { value = 0, label = "Off" }, { value = 1, label = "On" } }
 
+-- 0.30.4: these tests are about the drawing with Show experimental features On (as in 0.30.3).
+local function newAll(opts)
+    local c, PE = T.new(opts)
+    PE.db.ui.showExperimental = 1
+    return c, PE
+end
+
 local function settingsPanel(c) return rawget(c.env, "PocketEssentialsSettingsPanel") end
 
 local function walkAll(c, w, fn, seen)
@@ -96,7 +103,7 @@ end
 ---------------------------------------------------------------------------
 
 test("test_tab_draws_proven_then_experimental_section", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     local t = tabById(PE, "gameFixes")
     t.features = { "pA", "eA", "pB", "eB" }
     t.tweaks = { "tE", "tP" }
@@ -115,7 +122,7 @@ test("test_tab_draws_proven_then_experimental_section", function()
 end)
 
 test("test_all_experimental_tab_starts_with_the_section", function()
-    local c, PE = T.new({ saved = { setup = "skipped", enabled = { eA = true } } })
+    local c, PE = newAll({ saved = { setup = "skipped", enabled = { eA = true } } })
     local t = tabById(PE, "combat")
     t.features = { "eA" }
     t.tweaks = { "tE" }
@@ -135,7 +142,7 @@ test("test_all_experimental_tab_starts_with_the_section", function()
 end)
 
 test("test_tab_with_no_experimental_module_has_no_section", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     local t = tabById(PE, "vendors")
     t.features = { "pA" }
     t.tweaks = { "tP" }
@@ -154,7 +161,7 @@ test("test_tab_with_no_experimental_module_has_no_section", function()
 end)
 
 test("test_did_not_load_line_still_shows_with_nothing_drawn", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     local t = tabById(PE, "vendors")
     t.features = { "missingOne" }
     t.tweaks = nil
@@ -180,7 +187,7 @@ local function keys(rows)
 end
 
 test("test_option_list_puts_experimental_rows_last", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     local list = drawer(c, PE)
     local mod = { key = "standIn", options = {
         { key = "r1" }, { key = "e1", experimental = true }, { key = "r2" },
@@ -215,7 +222,7 @@ local function onButtonOf(c, label)
 end
 
 test("test_options_heading_before_first_experimental_row", function()
-    local c, PE = T.new({ saved = { setup = "skipped", enabled = { pX = true, pY = true } } })
+    local c, PE = newAll({ saved = { setup = "skipped", enabled = { pX = true, pY = true } } })
     local t = tabById(PE, "vendors")
     t.features = { "pX", "pY" }
     t.tweaks = nil
@@ -246,7 +253,7 @@ test("test_options_heading_before_first_experimental_row", function()
 end)
 
 test("test_options_no_heading_when_only_hidden_rows_are_experimental", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     local t = tabById(PE, "vendors")
     t.features = { "pX" }
     t.tweaks = nil
@@ -266,7 +273,7 @@ end)
 ---------------------------------------------------------------------------
 
 test("test_real_quests_tab_sections", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     open(c, PE, "quests")
     inOrder(c, { "Quest icons", "Quest arrow", "Small tweaks", "Quest XP preview", SECTION, SECTION_LINE }, "quests")
     local section = topOf(c, SECTION)
@@ -280,7 +287,7 @@ test("test_real_quests_tab_sections", function()
 end)
 
 test("test_real_social_and_combat_start_with_the_section", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     for _, id in ipairs({ "social", "combat" }) do
         open(c, PE, id)
         local section = topOf(c, SECTION)
@@ -298,7 +305,7 @@ end)
 
 test("test_real_screen_layout_card_rows", function()
     -- The Gamepad UI on, no saved Edit Mode layouts, the layout on (as cleanup_test.lua).
-    local c, PE = T.new({ gamepadUI = true, on = { "ctrlLayout" }, setup = function(cl)
+    local c, PE = newAll({ gamepadUI = true, on = { "ctrlLayout" }, setup = function(cl)
         cl.world.layouts = { layouts = {}, activeLayout = 3 }
     end })
     local mod = PE:GetModule("ctrlLayout")
@@ -325,7 +332,7 @@ test("test_real_screen_layout_card_rows", function()
 end)
 
 test("test_debug_line_once_per_tab", function()
-    local c, PE = T.new({})
+    local c, PE = newAll({})
     PE:SetDebug(true)
     open(c, PE, "quests")
     open(c, PE, "bags")

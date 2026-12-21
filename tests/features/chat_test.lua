@@ -548,16 +548,16 @@ test("chat: prompt: no frame made by Chat.lua has an OnUpdate script", function(
     check(owner:GetScript("OnUpdate") == nil, "key owner has OnUpdate after hiding")
 end)
 
--- Same rule: nothing is opened, so a tap is fine during a fight too.
-test("chat: with the Gamepad UI on, a tap during a fight still sets the chat type", function()
+-- 0.30.4 (spec 2026-12-21-0.30.4-experimental-switch-and-fight-picks.md §3): a tap during a
+-- fight sets nothing; it says to try again after the fight.
+test("chat: with the Gamepad UI on, a tap during a fight sets no chat type", function()
     local c = T.new({ on = { "chat" }, gamepadUI = true })
     local PE = c.PE
     openPicker(c, PE)
     c:enterCombat()
     c:click(buttonLabelled(c, "Say"))
     c:advance(0.2)
-    eq(#chatCalls(c), 1)
-    eq(chatCalls(c)[1].name, "ChatFrame1EditBox:SetChatType")
+    eq(#chatCalls(c), 0)
     c:leaveCombat()
 end)
 
@@ -857,7 +857,7 @@ test("chat 0.30.3: Clear marks clears a Battle.net friend's mark and keeps the f
     eq(whispers(PE)[1].unanswered, false)
 end)
 
-test("chat 0.30.3: a Battle.net pick in a fight (Gamepad UI) lends A at the fight's end, set to the friend", function()
+test("chat 0.30.4: a Battle.net pick in a fight (Gamepad UI) is refused; nothing lent after the fight", function()
     local c = T.new({ on = { "chat" }, gamepadUI = true, setup = function(cl)
         cl.world.social.bnet = { { battleTag = "Tim#1234", token = "|Kq7|k" } }
     end })
@@ -866,11 +866,11 @@ test("chat 0.30.3: a Battle.net pick in a fight (Gamepad UI) lends A at the figh
     openPicker(c, PE)
     c:enterCombat()
     c:click(buttonLabelled(c, BNLABEL))
-    eq(c.chatBox.chatType, "BN_WHISPER")
-    eq(c.chatBox.tellTarget, "|Kq7|k")
+    eq(#c:callsTo("ChatFrame1EditBox:SetTellTarget"), 0, "a friend was set in the fight")
     local owner = rawget(c.env, "PocketEssentialsChatKeyOwner")
     c:leaveCombat()
-    check(c._state(owner).bindings ~= nil, "A not lent after the fight")
+    c:advance(2)
+    eq(c._state(owner).bindings, nil, "A lent after the fight")
     eq(#PE.errors, 0)
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
@@ -2210,76 +2210,9 @@ local function hasLine(c, text)
     return false
 end
 
-test("chat fight: a pick in a fight says so in chat and lends A when the fight ends", function()
-    local c, PE, owner = fightChat()
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    check(saidLine(c, "In a fight: A types once the fight ends."), "no chat line: " .. table.concat(T.chatLines(c), " / "))
-    eq(c._state(owner).bindings, nil)
-    check(hasLine(c, "in a fight, A waits"), "no waits line")
-    c:leaveCombat()
-    check(c._state(owner).bindings ~= nil, "A not lent")
-    check(hasLine(c, "fight over, A lent"), "no lent line")
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
-test("chat fight: the box opened before the fight ends lends nothing", function()
-    local c, PE, owner = fightChat()
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    c.env.ChatFrameUtil.OpenChat(nil, c.chatFrame)
-    c:leaveCombat()
-    eq(c._state(owner).bindings, nil)
-    check(hasLine(c, "fight over, box open, A not lent"), "no box open line")
-    check(not hasLine(c, "fight over, A lent"), "lent anyway")
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
-test("chat fight: two picks in one fight lend once, for the last one", function()
-    local c, PE, owner = fightChat()
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    openPicker(c, PE)
-    c:click(buttonLabelled(c, "Yell"))
-    c:leaveCombat()
-    local lent = 0
-    for _, line in ipairs(debugLines(c, "chat")) do
-        if line == "fight over, A lent" then lent = lent + 1 end
-    end
-    eq(lent, 1)
-    local _, lines = promptLines(c)
-    eq(lines, { "Press A to type", "Chat is set to Yell" })
-end)
 
 -- Final review Minor 8: at the fight's end the Gamepad UI is asked again, and a lend that fails
 -- says so (0.29.0: the "Chat in a fight" switch is built in, so only the Gamepad UI can have gone).
-test("chat fight: the Gamepad UI turned Off in the fight lends nothing at its end, and says why", function()
-    local c, PE, owner = fightChat()
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    c.world.gamepadUI = false
-    c:leaveCombat()
-    eq(c._state(owner).bindings, nil)
-    check(hasLine(c, "fight over, the Gamepad UI is off, A not lent"), "no Gamepad UI Off line")
-    check(not hasLine(c, "fight over, A lent"), "lent anyway")
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
-test("chat fight: a lend that fails at the fight's end says so", function()
-    local c, PE, owner = fightChat()
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    c.env.SetOverrideBinding = function() error("refused") end
-    c:leaveCombat()
-    check(hasLine(c, "fight over, A could not be lent"), "no failed line")
-    check(not hasLine(c, "fight over, A lent"), "lent anyway")
-end)
-
 ---------------------------------------------------------------------------
 -- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1): the four chat rows on the Chat card, all Off.
 ---------------------------------------------------------------------------
@@ -2328,6 +2261,60 @@ local function promptWith(c, title)
     return nil, {}
 end
 
+-- 0.30.4 (spec 2026-12-21-0.30.4-experimental-switch-and-fight-picks.md §3): a pick in a fight is
+-- refused with a note; nothing is set, nothing is lent, nothing waits for the fight's end.
+test("chat 0.30.4: a pick in a fight is refused with a note; nothing set, nothing lent, nothing waits", function()
+    local c, PE, owner = fightChat()
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, "Say"))
+    eq(#c:callsTo("ChatFrame1EditBox:SetChatType"), 0, "a chat type was set in the fight")
+    eq(c._state(owner).bindings, nil, "A lent in the fight")
+    local f, lines = promptWith(c, "In a fight")
+    check(f and f:IsShown(), "no note on screen")
+    eq(lines, { "In a fight", "Try again when it ends" })
+    check(saidLine(c, "In a fight: chat from the Quick Menu works again after it."), table.concat(T.chatLines(c), " / "))
+    check(hasLine(c, "pick in a fight: refused, nothing set"), table.concat(debugLines(c, "chat"), " / "))
+    c:advance(4.2)
+    check(not f:IsShown(), "the note stayed")
+    c:leaveCombat()
+    c:advance(2)
+    eq(c._state(owner).bindings, nil, "A lent after the fight")
+    eq(#c:callsTo("ChatFrame1EditBox:SetChatType"), 0)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.30.4: the Quick Menu opened in a fight dims the channels and whispers; after it they work", function()
+    local c, PE, owner = fightChat()
+    c:whisperIn("Ann", "hi")
+    c:enterCombat()
+    openPicker(c, PE)
+    local say = buttonLabelled(c, "Say")
+    eq(say.peStyle, "disabled")
+    eq(buttonLabelled(c, "Ann").peStyle, "disabled")
+    c:click(buttonLabelled(c, "Ann"))
+    eq(#c:callsTo("ChatFrame1EditBox:SetTellTarget"), 0, "a whisper was set in the fight")
+    c:leaveCombat()
+    c:advance(1)
+    openPicker(c, PE)
+    eq(buttonLabelled(c, "Say").peStyle, "normal")
+    c:click(buttonLabelled(c, "Say"))
+    check(c._state(owner).bindings ~= nil, "A not lent out of the fight")
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.30.4: a fight starting while A is lent gives A back", function()
+    local c, PE, owner = fightChat()
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Say"))
+    check(c._state(owner).bindings ~= nil, "A not lent")
+    c:enterCombat()
+    eq(c._state(owner).bindings, nil, "A kept in the fight")
+    c:leaveCombat()
+    c:advance(2)
+    eq(c._state(owner).bindings, nil, "A lent again after the fight")
+end)
+
 local function lineLike(c, pattern)
     for _, line in ipairs(debugLines(c, "chat")) do
         if line:find(pattern) then return line end
@@ -2351,7 +2338,7 @@ test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup gui
         end
         return out
     end
-    eq(c28Of(PE.modules.chat), { "c28Fight" })
+    eq(c28Of(PE.modules.chat), {}, "0.30.4: the fight notice row is gone")
     eq(c28Of(PE.modules.chatLook), { "chatDark" })
     local help = {}
     for i, opt in ipairs(PE.Chat.HelpRows) do
@@ -2364,7 +2351,7 @@ test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup gui
     c:advance(0.2)
     local labels = {}
     for _, t in ipairs(settingsTexts(c)) do labels[t] = true end
-    check(labels["Chat fight notice"], "no Chat fight notice on the Quick Menu tab")
+    check(not labels["Chat fight notice"], "the Chat fight notice row is still on the Quick Menu tab")
     check(not labels["Chat stuck check"], "the stuck check still has a row")
 end)
 
@@ -2471,59 +2458,6 @@ test("chat 0.28.0: trace: a refused step long after the box closed is not logged
     c:advance(11)
     c.env.DisplayInterfaceActionBlockedMessage()
     check(not lineLike(c, "refused a controller step"), "logged outside the watch")
-end)
-
-test("chat 0.28.0: fight pick lends A when fresh", function()
-    local c, PE, owner = rows28({ "c28Fight" }, function(cl) cl.world.group = "party" end)
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Party"))
-    local f, lines = promptWith(c, "In a fight")
-    check(f and f:IsShown(), "no fight prompt")
-    eq(lines, { "In a fight", "A will open chat when it ends" })
-    c:advance(20)
-    c:leaveCombat()
-    check(c._state(owner).bindings ~= nil, "A not lent")
-    local _, after = promptWith(c, "Press A to type")
-    eq(after, { "Press A to type", "Chat is set to Party" })
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
-test("chat 0.28.0: fight pick too old lends nothing", function()
-    local c, PE, owner = rows28({ "c28Fight" }, function(cl) cl.world.group = "party" end)
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Party"))
-    c:advance(41)
-    c:leaveCombat()
-    eq(c._state(owner).bindings, nil)
-    check(hasLine(c, "fight over, pick too old (41 s), A not lent"), table.concat(debugLines(c, "chat"), " / "))
-    local f = promptWith(c, "In a fight")
-    check(not (f and f:IsShown()), "fight prompt still up")
-end)
-
-test("chat 0.28.0: fight pick with box open", function()
-    local c, PE, owner = rows28({ "c28Fight" })
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    c.env.ChatFrameUtil.OpenChat(nil, c.chatFrame)
-    c:leaveCombat()
-    eq(c._state(owner).bindings, nil)
-    check(hasLine(c, "fight over, box open, A not lent"), "no box open line")
-    local f = promptWith(c, "In a fight")
-    check(not (f and f:IsShown()), "fight prompt still up")
-end)
-
-test("chat 0.28.0: fight notice Off keeps the 0.25.0 behaviour (no notice, no age limit)", function()
-    local c, PE, owner = rows28()
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    check(promptWith(c, "In a fight") == nil, "a fight prompt with the row Off")
-    c:advance(41)
-    c:leaveCombat()
-    check(c._state(owner).bindings ~= nil, "A not lent")
 end)
 
 local function fixChip(c)
@@ -2703,28 +2637,6 @@ test("chat 0.28.0: stuck look skipped while the chat menu is open", function()
     check(hasLine(c, "stuck look skipped: chat menu open"), table.concat(debugLines(c, "chat"), " / "))
     check(not lineLike(c, "^STUCK"), "judged stuck with the menu open")
     eq(PE.Chat.IsStuck(), false)
-end)
-
-test("chat 0.30.3: a saved A only On in a fight gives the usual wording", function()
-    local c, PE = rows28({ "c28AOnly" })
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    check(saidLine(c, "Chat is set to Say. In a fight"), table.concat(T.chatLines(c), " / "))
-    check(not saidLine(c, "A only"), "A only wording in a fight")
-    c:leaveCombat()
-end)
-
-test("chat 0.28.0: fight notice hides when the chat box cannot be read at the fight's end", function()
-    local c, PE, owner = rows28({ "c28Fight" })
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Say"))
-    rawset(c.env.ChatFrameUtil, "GetActiveWindow", nil)
-    c:leaveCombat()
-    local f = promptWith(c, "In a fight")
-    check(not (f and f:IsShown()), "fight prompt still up")
-    eq(c._state(owner).bindings, nil)
 end)
 
 ---------------------------------------------------------------------------
@@ -3132,21 +3044,6 @@ test("chat 0.28.0: Chat picker Off in a fight with the background never used log
 end)
 
 -- Final review finding 11.
-test("chat 0.28.0: Chat picker Off in a fight hides the fight notice and lends no A at its end", function()
-    local c, PE, owner = rows28({ "c28Fight" }, function(cl) cl.world.group = "party" end)
-    openPicker(c, PE)
-    c:enterCombat()
-    c:click(buttonLabelled(c, "Party"))
-    local f = promptWith(c, "In a fight")
-    check(f and f:IsShown(), "no fight prompt")
-    PE:SetModuleEnabled("chat", false)
-    check(not f:IsShown(), "the fight prompt stays up with the Quick Menu off")
-    c:leaveCombat()
-    eq(c._state(owner).bindings, nil, "A lent with the Quick Menu off")
-    check(hasLine(c, "fight over, no chat piece is on, A not lent"), table.concat(debugLines(c, "chat"), " / "))
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
 ---------------------------------------------------------------------------
 -- Final review finding 13: the 0.28.0 chat rows with the game's Gamepad UI off.
 ---------------------------------------------------------------------------
@@ -3198,7 +3095,7 @@ test("chat 0.28.0, Gamepad UI off: quick messages still send", function()
     eq(#PE.errors, 0)
 end)
 
-test("chat 0.28.0, Gamepad UI off: the fight notice steps aside without errors", function()
+test("chat 0.28.0, Gamepad UI off: a saved fight notice and A only step aside without errors", function()
     local c, PE, owner = rows28NoPad({ "c28AOnly", "c28Fight" }, function(cl) cl.world.group = "party" end)
     tapLabel(c, PE, "Party")
     eq(c._state(owner).bindings, nil, "A lent without the Gamepad UI")
