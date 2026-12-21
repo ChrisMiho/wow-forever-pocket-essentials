@@ -106,7 +106,7 @@ GitHub download includes it.
 ### On a handheld (from GitHub)
 
 1. On the project's GitHub **Releases** page, download
-   `wow-forever-pocket-essentials.zip` from the newest release.
+   `wow-forever-pocket-essentials-<version>.zip` from the newest release.
 2. Extract it into the game's `Interface/AddOns` folder (on the Retroid Pocket
    6 we use Droid Deck's file access). You should end up with two folders side
    by side: `PocketEssentials` and `QuestieDB`. Do not rename either.
@@ -151,9 +151,9 @@ scripts/check.sh      # LuaJIT syntax check plus a comment-wording check
 scripts/test.sh       # offline tests: API check, QuestieDB, feature rules, smoke test
 scripts/check-questiedb-latest.sh  # newest QuestieDB release vs the pinned one; tests it if newer
 scripts/audit-api.sh  # full check of game names against Blizzard's source (~45 s)
-scripts/build.sh      # dist/wow-forever-pocket-essentials.zip (GitHub bundle)
+scripts/build.sh      # dist/wow-forever-pocket-essentials-<version>.zip (GitHub bundle)
                       # dist/PocketEssentials-<version>.zip (CurseForge, addon only)
-                      # dist/PocketProbe.zip (a test-only addon that records what the game allows)
+                      # dist/PocketProbe-<version>.zip (a test-only addon that records what the game allows)
 ```
 
 There is no game client off the device, so the tests run the addon against a

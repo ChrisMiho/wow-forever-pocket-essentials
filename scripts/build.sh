@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/wow-forever-pocket-essentials.zip with every addon folder at the zip root,
+# Builds dist/wow-forever-pocket-essentials-<version>.zip with every addon folder at the zip root,
 # ready to extract straight into the game's Interface/AddOns folder. It also builds
 # dist/PocketEssentials-<version>.zip (the addon alone) for CurseForge.
 #
@@ -8,7 +8,7 @@
 #   QuestieDB         (downloaded unmodified from its official GitHub release,
 #                      cached in vendor/, not committed)
 #
-# When probe/PocketProbe is there it also builds dist/PocketProbe.zip: the
+# When probe/PocketProbe is there it also builds dist/PocketProbe-<probe version>.zip: the
 # restriction probe, a separate addon for testing (docs/TESTING.md). It holds
 # the PocketProbe folder alone and is never part of the two zips above.
 set -euo pipefail
@@ -95,12 +95,16 @@ for dir in "$stage"/*/; do
 done
 
 # --- Zip ------------------------------------------------------------------------
-out="$PWD/dist/wow-forever-pocket-essentials.zip"
+# The version is in every zip's name (owner, 2026-12-21): a release never holds two files of
+# the same name for different builds. The old unversioned names are removed so they cannot be
+# picked up by mistake.
+rm -f "$PWD/dist/wow-forever-pocket-essentials.zip" "$PWD/dist/PocketProbe.zip"
+out="$PWD/dist/wow-forever-pocket-essentials-$version.zip"
 mkdir -p dist
 rm -f "$out"
 (cd "$stage" && zip -qr -X "$out" . -x '*.DS_Store')
 
-echo "Built dist/wow-forever-pocket-essentials.zip ($(du -h "$out" | cut -f1)) with:"
+echo "Built dist/wow-forever-pocket-essentials-$version.zip ($(du -h "$out" | cut -f1)) with:"
 for dir in "$stage"/*/; do
     echo "  $(basename "$dir")  $(du -sh "$dir" | cut -f1)"
 done
@@ -123,9 +127,14 @@ done
 
 # --- The restriction probe (testing only, its own zip) ----------------------------
 probe_dir=probe/PocketProbe
-probe_out="$PWD/dist/PocketProbe.zip"
-rm -f "$probe_out"
 if [ -f "$probe_dir/PocketProbe.toc" ]; then
+    probe_version="$(sed -n 's/^## Version:[[:space:]]*//p' "$probe_dir/PocketProbe.toc" | tr -d '\r' | sed 's/[[:space:]]*$//')"
+    if [ -z "$probe_version" ]; then
+        echo "error: PocketProbe.toc has no ## Version line" >&2
+        exit 1
+    fi
+    probe_out="$PWD/dist/PocketProbe-$probe_version.zip"
+    rm -f "$probe_out"
     probe_stage="$(mktemp -d "${TMPDIR:-/tmp}/pe-probe.XXXXXX")"
     trap 'rm -rf "$stage" "$probe_stage"' EXIT
     mkdir "$probe_stage/PocketProbe"
@@ -144,7 +153,7 @@ if [ -f "$probe_dir/PocketProbe.toc" ]; then
     done < "$probe_dir/PocketProbe.toc"
     (cd "$probe_stage" && zip -qr -X "$probe_out" PocketProbe -x '*.DS_Store' '__MACOSX/*')
 
-    echo "Built dist/PocketProbe.zip ($(du -h "$probe_out" | cut -f1)), the restriction probe: for testing, not for players"
+    echo "Built dist/PocketProbe-$probe_version.zip ($(du -h "$probe_out" | cut -f1)), the restriction probe: for testing, not for players"
 fi
 
 echo "Build kind: $build_kind"

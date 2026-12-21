@@ -1188,7 +1188,7 @@ scenarios[#scenarios + 1] = { name = "6 zip contents", run = function()
     version = version and version:gsub("%s+$", "")
     local zips = {
         { path = root .. "/dist/PocketEssentials-" .. tostring(version) .. ".zip", toc = "PocketEssentials/PocketEssentials.toc" },
-        { path = root .. "/dist/wow-forever-pocket-essentials.zip", toc = "PocketEssentials/PocketEssentials.toc" },
+        { path = root .. "/dist/wow-forever-pocket-essentials-" .. tostring(version) .. ".zip", toc = "PocketEssentials/PocketEssentials.toc" },
     }
     for _, z in ipairs(zips) do
         local name = z.path:match("[^/]+$")
