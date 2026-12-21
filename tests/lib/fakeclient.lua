@@ -830,6 +830,13 @@ function Client.new(opts)
 
     -- Textures and lines
     function METHODS:SetColorTexture(r, g, b, a)
+        -- As on the device (probe 0.10.0 found it): numbers, or one color table; anything else raises.
+        if type(r) == "table" and g == nil then
+            r, g, b, a = r.r, r.g, r.b, a or r.a
+        end
+        if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then
+            error("bad argument #1 to 'SetColorTexture' (Usage: self:SetColorTexture(color [, a]))", 2)
+        end
         local st = St(self)
         st.color, st.texture = { r, g, b, a or 1 }, nil
     end

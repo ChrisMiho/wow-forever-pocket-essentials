@@ -361,7 +361,8 @@ local checkButton = NewButton(panel, "PocketProbeCheckButton", function()
     P.CheckButton()
     if panel:IsShown() then Refresh() end
 end)
-local CARD = { none = "Check everything", out = "Check again", fight = "Save results", done = "Start over" }
+-- (Not named CARD: that is the tabs' colour above.)
+local CHECK_LABELS = { none = "Check everything", out = "Check again", fight = "Save results", done = "Start over" }
 
 local details = NewText(panel, "small")
 details:SetJustifyV("TOP")
@@ -830,7 +831,7 @@ end
 local function ShowCard()
     local stage = P.CheckStage and P.CheckStage() or nil
     local busy = (P.Busy and P.Busy()) or (P.CheckCountingDown and P.CheckCountingDown()) or false
-    SetButton(checkButton, CARD[stage or "none"] or CARD.none, stage == "fight" and "on" or "normal", busy)
+    SetButton(checkButton, CHECK_LABELS[stage or "none"] or CHECK_LABELS.none, stage == "fight" and "on" or "normal", busy)
     FitLabel(checkButton, m.checkW - m.gap * 0.5)
 end
 

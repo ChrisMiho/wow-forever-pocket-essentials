@@ -31,6 +31,13 @@ as probe 0.10.0. This is a test build: the Debug log switches itself on.
 
 - The row **Chat fight notice** (its saved value is ignored).
 
+### Probe 0.10.1 (same release, PocketProbe.zip replaced)
+
+- Fixed: the probe window showed only the Errors tab and nothing else. A name clash in 0.10.0
+  (the Check everything button's labels took the name of the tabs' colour) made drawing the
+  second tab fail on the device. The offline stand-in for `SetColorTexture` now refuses what the
+  game refuses, so the tests catch this.
+
 ## [0.30.3] - 2026-12-21
 
 Fifty-third test build: 0.30.2 with three chat changes. **Not yet tested on a device.** Specs
