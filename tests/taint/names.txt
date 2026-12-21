@@ -335,6 +335,7 @@ text	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:341
 tooltip	Blizzard_CharacterCreate/Camelot/Blizzard_CharacterCreate.lua:101
 up	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:972
 update	Blizzard_Channels/Classic/ChannelRoster.lua:143
+AGAIN	-
 ARRANGE	-
 ARRANGEMENT	-
 AcceptBlocked	-
@@ -438,6 +439,7 @@ Away	-
 B25	-
 B25On	-
 BEAT	-
+BLANK	-
 BNConnected	-
 BNGetNumFriends	-
 Back	-
@@ -2049,9 +2051,12 @@ SetPanelSize	-
 SetPiece	-
 SetPlayStyle	-
 SetQuestBlobInsideAlpha	-
+SetQuestBlobInsideTexture	-
 SetQuestBlobOutsideAlpha	-
+SetQuestBlobOutsideTexture	-
 SetQuestBlobRingAlpha	-
 SetQuestBlobRingScalar	-
+SetQuestBlobRingTexture	-
 SetScrollChild	-
 SetShowExperimental	-
 SetSpriteSheetCell	-
@@ -2064,9 +2069,12 @@ SetSwipeColor	-
 SetSwipeTexture	-
 SetSwitch	-
 SetTaskBlobInsideAlpha	-
+SetTaskBlobInsideTexture	-
 SetTaskBlobOutsideAlpha	-
+SetTaskBlobOutsideTexture	-
 SetTaskBlobRingAlpha	-
 SetTaskBlobRingScalar	-
+SetTaskBlobRingTexture	-
 SetTexCoord	-
 SetThisPrev	-
 SetToAlpha	-
@@ -2267,6 +2275,7 @@ SyncFrame	-
 SyncIcons	-
 SyncPieces	-
 SyncScale	-
+TEXTURES	-
 TEXT_DEBUG_FIRST	-
 TEXT_PLAY_STYLE	-
 TEXT_SHOW_EXPERIMENTAL	-
@@ -3180,6 +3189,9 @@ other	-
 otherErrors	-
 ours	-
 out	-
+outAgain	-
+outBlank	-
+outTiny	-
 out_of_combo_points	-
 out_of_energy	-
 out_of_focus	-

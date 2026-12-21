@@ -523,7 +523,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.10.1")
+    eq(db.probe, "0.10.2")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1153,7 +1153,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.10.1")
+    eq(db.probe, "0.10.2")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1442,11 +1442,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.10.1" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.10.2" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.10.1")
+    check(titleText, "titled Pocket Probe 0.10.2")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -3768,7 +3768,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.10.1", perf = { on = true, runs = {
+    local saved = { probe = "0.10.2", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -6084,22 +6084,21 @@ test("Check everything out of a fight: the out list whatever Risky says, then st
     c:advance(5)
     eq(db.options.risky, false)
     eq(P.CheckStage(), nil)
-    -- The list: Run all safe's list, the risky actions after it (the chat box ones last of
-    -- those), then the trials that pop the error box.
+    -- The list: Run all safe's list without the trials that pop the error box (probe 0.10.2),
+    -- then the risky actions (the chat box ones last of those).
     local list, at = ids(P.CheckOutList())
     local _, safeAt = ids(P.SafeList(false))
-    for id in pairs(safeAt) do check(at[id], id .. " from Run all safe is missing") end
+    for id in pairs(safeAt) do
+        if not P.trialById[id].last then check(at[id], id .. " from Run all safe is missing") end
+    end
     for _, id in ipairs({ "chat.open", "chat.focus", "chat.close", "bag.toggle", "bars.fade", "exp.platealpha", "exp.errors", "exp.font" }) do
         check(at[id], id .. " (risky) is missing")
     end
     check(at["bag.toggle"] < at["chat.open"] and at["exp.font"] < at["chat.open"], "the chat box trials come after the other risky ones")
-    local lastRisky, firstLast = 0, math.huge
-    for i, id in ipairs(list) do
-        local t = P.trialById[id]
-        if t.risky then lastRisky = math.max(lastRisky, i) end
-        if t.last then firstLast = math.min(firstLast, i) end
+    -- Probe 0.10.2: the trials that raise a test error on purpose are not in it.
+    for _, id in ipairs(list) do
+        check(not P.trialById[id].last, id .. " (it pops the error box) is in Check everything")
     end
-    check(lastRisky < firstLast, "the error-box trials come last")
     for _, id in ipairs(list) do
         local t = P.trialById[id]
         check(not t.vendor and t.kind ~= "guided" and not t.event and not t.callTest, id .. " cannot run in this pass")

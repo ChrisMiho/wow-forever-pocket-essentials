@@ -154,6 +154,10 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**0.30.5, minimap outline test switches, built 2026-12-21, not yet tested on a device** (branch
+`round-0.30.3`, with probe 0.10.2): three experimental switches under Blue quest areas to find what
+removes the outline the minimap keeps. Spec `docs/superpowers/specs/2026-12-21-0.30.5-minimap-outline-tests.md`.
+
 **0.30.4, Show experimental features and chat picks refused in a fight, built 2026-12-21, not yet
 tested on a device** (branch `round-0.30.3`, with probe 0.10.0 "Check everything"): a General tab
 switch hides the unproven features (one already on stays visible), Mount square is proven, and a

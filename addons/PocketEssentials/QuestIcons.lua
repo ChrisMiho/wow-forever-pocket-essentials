@@ -39,6 +39,11 @@ local DEFAULTS = {
     size = "medium",  -- "small" | "medium" | "large"
     cluster = 2,      -- merge spawns closer than this many % of the map; 0 = off
     spots = 5,        -- most spots drawn per objective; 0 = all
+    -- 0.30.5 (spec 2026-12-21-0.30.5-minimap-outline-tests.md): three test switches for the minimap
+    -- outline that stays with Blue quest areas at Hide. Experimental, Off.
+    outAgain = false, -- set the minimap values again 5 s and 15 s later
+    outTiny = false,  -- 0.001 instead of 0
+    outBlank = false, -- the game's blank picture for the blob pictures
 }
 
 -- Icon sizes in pixels on a 720p screen (a 6 inch 720p screen has about ten
@@ -525,22 +530,60 @@ local function RestoreWorldMapHaze()
     SetWorldMapHaze(nil, false)
 end
 
+-- 0.30.5: the outline tests (one table: the file is near Lua's 200 locals).
+local OUT = {
+    BLANK = "Interface\\Common\\Spacer", -- the game's own blank picture (TooltipDataRules.lua:223)
+    TEXTURES = { "SetQuestBlobInsideTexture", "SetQuestBlobOutsideTexture", "SetQuestBlobRingTexture",
+        "SetTaskBlobInsideTexture", "SetTaskBlobOutsideTexture", "SetTaskBlobRingTexture" },
+    AGAIN = { 5, 15 },
+    serial = 0,
+    told = false,
+}
+
 local function ZeroMinimapBlobs()
     local mm = Minimap
     if type(mm) ~= "table" then return end
+    local value = Opt("outTiny") and 0.001 or 0
     for i = 1, #BLOB_SETTINGS do
         local entry = BLOB_SETTINGS[i]
         local setter = mm[entry[1]]
-        if type(setter) == "function" and pcall(setter, mm, entry[2]) then
+        if type(setter) == "function" and pcall(setter, mm, value) then
             if PE.debugOn and not blobsZeroed then PE:Debug(KEY, "minimap haze hidden") end
             blobsZeroed = true
         end
+    end
+    if Opt("outBlank") then
+        for _, name in ipairs(OUT.TEXTURES) do
+            local setter = mm[name]
+            if type(setter) == "function" then pcall(setter, mm, OUT.BLANK) end
+        end
+    end
+    if PE.debugOn and not OUT.told then
+        OUT.told = true
+        local on = {}
+        if Opt("outAgain") then on[#on + 1] = "set again" end
+        if Opt("outTiny") then on[#on + 1] = "tiny values" end
+        if Opt("outBlank") then on[#on + 1] = "blank pictures" end
+        PE:Debug(KEY, "outline tests: " .. (#on > 0 and table.concat(on, ", ") or "none"))
     end
 end
 
 -- Sets the minimap haze settings again, only while they should be hidden.
 local function ReapplyMinimapHaze()
-    if active and Opt("hideHaze") then ZeroMinimapBlobs() end
+    if not (active and Opt("hideHaze")) then return end
+    ZeroMinimapBlobs()
+    -- 0.30.5, Outline test: set again. The latest call wins: older timers do nothing.
+    if Opt("outAgain") then
+        OUT.serial = OUT.serial + 1
+        local serial = OUT.serial
+        for _, seconds in ipairs(OUT.AGAIN) do
+            mod:After(seconds, function()
+                if serial ~= OUT.serial or not (active and Opt("hideHaze") and Opt("outAgain")) then return end
+                ZeroMinimapBlobs()
+                if PE.debugOn then PE:Debug(KEY, "outline test: set again (" .. seconds .. " s)") end
+            end)
+        end
+    end
 end
 
 -- The "Reload now" prompt is only shown while the minimap haze is hidden but
@@ -1010,7 +1053,15 @@ end
 local function ApplyOption(key)
     if not active then return end
     if PE.debugOn then PE:Debug(KEY, "option " .. tostring(key) .. " = " .. tostring(Opt(key))) end
-    if key == "hideHaze" then
+    if key == "outAgain" or key == "outTiny" or key == "outBlank" then
+        -- 0.30.5: On applies now; Off needs a reload (the game's values cannot be read back).
+        OUT.told = false
+        if Opt(key) then
+            ReapplyMinimapHaze()
+        elseif blobsZeroed and mod.RequestReload then
+            mod:RequestReload("Reload to undo the outline test on the minimap.")
+        end
+    elseif key == "hideHaze" then
         if Opt("hideHaze") then ZeroMinimapBlobs() end
         UpdateReloadPrompt()
         RefreshWorldMap(true) -- hides or restores the haze on the world map
@@ -1153,6 +1204,7 @@ end
 ---------------------------------------------------------------------------
 
 local HIDE_SHOW = { { value = true, label = "Hide" }, { value = false, label = "Show" } }
+local OFF_ON_BOOL = { { value = false, label = "Off" }, { value = true, label = "On" } }
 
 local function OptionChanged(key)
     return function() ApplyOption(key) end
@@ -1209,6 +1261,17 @@ mod = PE:RegisterModule({
         -- Hide is hideHaze = true (the saved values are the same as before).
         { key = "hideHaze", label = "Blue quest areas", choices = HIDE_SHOW, OnChange = OptionChanged("hideHaze"),
           help = "The game's blue shading over quest areas, on the map and minimap. Showing it again on the minimap needs a reload." },
+        -- 0.30.5 (spec 2026-12-21-0.30.5-minimap-outline-tests.md): test switches for the outline the
+        -- minimap keeps; they act only while Blue quest areas is at Hide.
+        { key = "outAgain", label = "Outline test: set again", choices = OFF_ON_BOOL, experimental = true, guide = false,
+          OnChange = OptionChanged("outAgain"),
+          help = "Test for the minimap outline: hides the quest areas again 5 and 15 seconds later. Off needs a reload." },
+        { key = "outTiny", label = "Outline test: tiny values", choices = OFF_ON_BOOL, experimental = true, guide = false,
+          OnChange = OptionChanged("outTiny"),
+          help = "Test for the minimap outline: almost invisible instead of fully invisible. Off needs a reload." },
+        { key = "outBlank", label = "Outline test: blank pictures", choices = OFF_ON_BOOL, experimental = true, guide = false,
+          OnChange = OptionChanged("outBlank"),
+          help = "Test for the minimap outline: swaps the quest area pictures for the game's blank one. Off needs a reload." },
         -- Opens the Quest Icon Key page of the settings (Back returns to the tab).
         -- `page`: the setup guide leaves this row out.
         { label = "Icon key", button = "Open", page = "key", action = function() PE:OpenSettings("key") end },

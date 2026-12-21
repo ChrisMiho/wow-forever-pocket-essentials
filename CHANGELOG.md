@@ -4,6 +4,27 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.5] - 2026-12-21
+
+Fifty-fifth test build: 0.30.4 with three test switches for the minimap outline, and probe
+0.10.2. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-21-0.30.5-minimap-outline-tests.md`. This is a test build: the
+Debug log switches itself on.
+
+### Added
+
+- **Outline test** switches on the Quests tab, under Blue quest areas (Experimental, Off; seen
+  only with Show experimental features On): **set again** (the minimap's quest areas are hidden
+  again 5 and 15 seconds later), **tiny values** (almost invisible instead of fully invisible),
+  **blank pictures** (the quest area pictures swapped for the game's own blank one). They are
+  there to find which one removes the pale outline the minimap keeps around quest areas with
+  Blue quest areas at Hide. Off needs a reload.
+
+### Probe 0.10.2
+
+- Check everything leaves out the two trials that raise a test error on purpose, so it no
+  longer pops the game's error box. They still run from their own rows.
+
 ## [0.30.4] - 2026-12-21
 
 Fifty-fourth test build: 0.30.3 with a tidier settings window and a simpler rule for chat in a

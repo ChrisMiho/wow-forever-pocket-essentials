@@ -3968,6 +3968,11 @@ says to try again when the fight ends, and chat does not open. After the fight o
 Menu again, tap Say, press A: chat opens. Spec
 `docs/superpowers/specs/2026-12-21-0.30.4-experimental-switch-and-fight-picks.md`.
 
+**0.30.5 (2026-12-21).** Settings → General → Show experimental features On. Quests tab, under
+Blue quest areas (at Hide): turn on one **Outline test** at a time, reload, look at a quest area
+on the minimap, and say which one makes the pale outline go (or none). Turn the others Off
+between tries (Off needs a reload). Spec `docs/superpowers/specs/2026-12-21-0.30.5-minimap-outline-tests.md`.
+
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
 once, then play for as long as you like, and the files come back. The Debug log is on by

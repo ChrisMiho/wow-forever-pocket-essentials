@@ -52,6 +52,13 @@ local INDIRECT = {
     { "global", "DisplayInterfaceActionBlockedMessage", "Core.lua", "BLOCKED_MESSAGE_FN" },
     { "method", "OnMapChanged", "QuestIcons.lua", '"OnMapChanged"' },
     { "method", "OnCanvasScaleChanged", "QuestIcons.lua", '"OnCanvasScaleChanged"' },
+    -- 0.30.5: the outline test's blank pictures (QuestIcons.lua OUT.TEXTURES, called as mm[name]).
+    { "method", "SetQuestBlobInsideTexture", "QuestIcons.lua", '"SetQuestBlobInsideTexture"' },
+    { "method", "SetQuestBlobOutsideTexture", "QuestIcons.lua", '"SetQuestBlobOutsideTexture"' },
+    { "method", "SetQuestBlobRingTexture", "QuestIcons.lua", '"SetQuestBlobRingTexture"' },
+    { "method", "SetTaskBlobInsideTexture", "QuestIcons.lua", '"SetTaskBlobInsideTexture"' },
+    { "method", "SetTaskBlobOutsideTexture", "QuestIcons.lua", '"SetTaskBlobOutsideTexture"' },
+    { "method", "SetTaskBlobRingTexture", "QuestIcons.lua", '"SetTaskBlobRingTexture"' },
     -- Real widget methods whose names we also define on our own objects (so by-name exclusion skips them).
     { "method", "RegisterEvent", "Core.lua", "eventFrame.RegisterEvent" },
     { "method", "UnregisterEvent", "Core.lua", "eventFrame.UnregisterEvent" },

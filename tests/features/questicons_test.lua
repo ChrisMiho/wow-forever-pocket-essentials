@@ -440,6 +440,58 @@ test("quest icons: the world map's blue area is hidden while on and put back whe
     eq(c.blobPin:GetAlpha(), 1)
 end)
 
+-- 0.30.5 (spec 2026-12-21-0.30.5-minimap-outline-tests.md): the three outline test switches.
+local function blob(c, name) return c._state(c.env.Minimap).blob and c._state(c.env.Minimap).blob[name] end
+local function blobTex(c, name) return c._state(c.env.Minimap).blobTex and c._state(c.env.Minimap).blobTex[name] end
+
+test("quest icons 0.30.5: the outline test rows are experimental, Off, out of the guide", function()
+    local c, PE = newIcons()
+    local mod = PE:GetModule("questIcons")
+    for _, key in ipairs({ "outAgain", "outTiny", "outBlank" }) do
+        local opt
+        for _, o in ipairs(mod.options) do if o.key == key then opt = o end end
+        check(opt, "no row " .. key)
+        eq(opt.experimental, true, key)
+        eq(opt.guide, false, key)
+        eq(mod.opts[key] or false, false, key .. " is not Off")
+    end
+    eq(blob(c, "SetQuestBlobOutsideAlpha"), 0, "0 with the tests Off")
+    eq(blobTex(c, "SetQuestBlobOutsideTexture"), nil, "a picture set with the tests Off")
+end)
+
+test("quest icons 0.30.5: tiny values and blank pictures; Off asks for a reload", function()
+    local c, PE = newIcons()
+    setOpt(PE, "outTiny", true)
+    eq(blob(c, "SetQuestBlobOutsideAlpha"), 0.001)
+    eq(blob(c, "SetTaskBlobRingScalar"), 0.001)
+    setOpt(PE, "outBlank", true)
+    for _, n in ipairs({ "SetQuestBlobInsideTexture", "SetQuestBlobOutsideTexture", "SetQuestBlobRingTexture",
+            "SetTaskBlobInsideTexture", "SetTaskBlobOutsideTexture", "SetTaskBlobRingTexture" }) do
+        eq(blobTex(c, n), "Interface\\Common\\Spacer", n)
+    end
+    setOpt(PE, "outTiny", false)
+    check(#PE.reloadReasons > 0, "no reload asked after a test went Off")
+    c:assertClean("outline tests")
+end)
+
+test("quest icons 0.30.5: set again sets the values again 5 s and 15 s later; nothing with the haze shown", function()
+    local c, PE = newIcons()
+    setOpt(PE, "outAgain", true)
+    local function count() return #c:callsTo("Minimap:SetQuestBlobOutsideAlpha") end
+    local n = count()
+    c:advance(5.2)
+    eq(count(), n + 1, "not set again at 5 s")
+    c:advance(10.2)
+    eq(count(), n + 2, "not set again at 15 s")
+    c:advance(30)
+    eq(count(), n + 2, "set again with nothing new")
+    setOpt(PE, "hideHaze", false)
+    setOpt(PE, "outTiny", true)
+    c:advance(20)
+    eq(count(), n + 2, "set with Blue quest areas shown")
+    c:assertClean("set again")
+end)
+
 ---------------------------------------------------------------------------
 -- Tapping an icon
 ---------------------------------------------------------------------------
@@ -702,7 +754,8 @@ test("quest icons: the rows are in the spec's order, Blue quest areas just befor
     local c, PE = newIcons()
     local names = {}
     for _, o in ipairs(PE:GetModule("questIcons").options) do names[#names + 1] = o.key or o.label end
-    eq(names, { "show", "Icons on", "size", "cluster", "spots", "hideHaze", "Icon key" })
+    -- 0.30.5: the three outline test rows right under Blue quest areas.
+    eq(names, { "show", "Icons on", "size", "cluster", "spots", "hideHaze", "outAgain", "outTiny", "outBlank", "Icon key" })
 end)
 
 test("quest icons: Icon size starts with Tiny (the old Extra small), 18 px on the map and 11 on the minimap", function()

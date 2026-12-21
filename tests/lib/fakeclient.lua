@@ -86,6 +86,9 @@ local M_EDITBOX = list("SetText GetText IsEnabled SetFont GetFont SetFontObject 
 local M_MESSAGEFRAME = list("AddMessage SetFont GetFont SetFontObject")
 local M_MINIMAP = list([[GetZoom SetMaskTexture SetQuestBlobInsideAlpha SetQuestBlobOutsideAlpha SetQuestBlobRingAlpha
     SetQuestBlobRingScalar SetTaskBlobInsideAlpha SetTaskBlobOutsideAlpha SetTaskBlobRingAlpha SetTaskBlobRingScalar]])
+-- 0.30.5: the blob pictures (MinimapFrameAPIDocumentation.lua, TextureAsset).
+local M_MINIMAP_TEX = list([[SetQuestBlobInsideTexture SetQuestBlobOutsideTexture SetQuestBlobRingTexture
+    SetTaskBlobInsideTexture SetTaskBlobOutsideTexture SetTaskBlobRingTexture]])
 -- FrameAPICooldownDocumentation.lua (SetCooldown is added to each Cooldown frame by
 -- CreateFrame below, so that a call is recorded rather than raising).
 local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge SetSwipeTexture SetSwipeColor SetCountdownFont")
@@ -112,7 +115,7 @@ local TYPE_METHODS = {
     ScrollFrame = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_SCROLLFRAME),
     EditBox = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_EDITBOX),
     ScrollingMessageFrame = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_MESSAGEFRAME),
-    Minimap = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_MINIMAP),
+    Minimap = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_MINIMAP, M_MINIMAP_TEX),
     Cooldown = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_COOLDOWN),
     AuraContainer = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME),
     StatusBar = concat(M_OBJECT, M_SCRIPT_REGION, M_FRAME, M_STATUSBAR),
@@ -1140,6 +1143,14 @@ function Client.new(opts)
         end
     end
     for _, n in ipairs(M_MINIMAP) do if n ~= "GetZoom" and n ~= "SetMaskTexture" then BlobSetter(n) end end
+    for _, n in ipairs(M_MINIMAP_TEX) do
+        METHODS[n] = function(self, asset)
+            if type(asset) ~= "string" and type(asset) ~= "number" then error(n .. "(): texture asset expected", 2) end
+            St(self).blobTex = St(self).blobTex or {}
+            W[self].blobTex[n] = asset
+            Log("Minimap:" .. n, asset)
+        end
+    end
     -- MinimapFrameAPIDocumentation.lua:141 (0.19.0, the square map): the asset is kept as
     -- rec.mask and every call goes into c.calls. world.maskRefused: it raises.
     function METHODS:SetMaskTexture(asset)

@@ -874,7 +874,8 @@ local function CheckOutList()
     for _, t in ipairs(P.trials) do
         if passable(t) and errorBox(t) then list[#list + 1] = t; listed[t.id] = true end
     end
-    for _, t in ipairs(last) do list[#list + 1] = t end
+    -- Probe 0.10.2: the trials marked last (they raise a test error on purpose and pop the game's
+    -- error box) are left out; they still run from their own rows and from Run all safe.
     return list
 end
 P.CheckOutList = CheckOutList
