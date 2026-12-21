@@ -420,6 +420,7 @@ Ask	-
 AskGuided	-
 AskLists	-
 AskReload	-
+At	-
 AtStage	-
 AtlasOf	-
 AttachNav	-
@@ -477,6 +478,7 @@ Beat	-
 BeginClean	-
 BeginPulse	-
 BigWaiting	-
+BindWord	-
 Blizzard	-
 Blizzard_WorldMap	-
 BlockStack	-
@@ -562,6 +564,7 @@ ChallengeMode	-
 ChangeTextSize	-
 Changed	-
 Channel	-
+ChannelFrame	-
 ChannelLabel	-
 ChannelList	-
 CharDB	-
@@ -575,10 +578,19 @@ ChatWindows	-
 CheapestJunk	-
 CheckAccept	-
 CheckAllRanges	-
+CheckButton	-
+CheckCountingDown	-
+CheckEverything	-
+CheckFight	-
+CheckFightList	-
 CheckHandIn	-
+CheckOutList	-
 CheckQuestieDB	-
 CheckRange	-
+CheckSave	-
+CheckStage	-
 CheckState	-
+CheckWaitingFight	-
 Child	-
 Chime	-
 ChipFor	-
@@ -694,6 +706,7 @@ CurrentBox	-
 CurrentChoice	-
 CurrentHandler	-
 CurrentTextSize	-
+CurveConstants	-
 Custom	-
 CustomAuraContainerTemplate	-
 CutName	-
@@ -908,6 +921,7 @@ GameOn	-
 GamePoints	-
 GameRowOn	-
 GameSizes	-
+GameTooltip	-
 GameVersion	-
 Gamepad	-
 GamepadBagBar	-
@@ -1127,12 +1141,14 @@ InitDB	-
 InitData	-
 InputDeviceIconSetManager	-
 InputDeviceInterfaceType	-
+InputFunctionBindingButton	-
 InputFunctionBindingButton_	-
 Instance	-
 InvitePending	-
 InviteStillOpen	-
 IsAddOnLoaded	-
 IsAddOnRestrictionActive	-
+IsChatTrial	-
 IsChoiceRow	-
 IsCooldownViewerAvailable	-
 IsDesaturated	-
@@ -1187,6 +1203,7 @@ KeyOwner	-
 Kill	-
 Kind	-
 KindMark	-
+KindWord	-
 Known	-
 KnownByName	-
 LabelText	-
@@ -1625,6 +1642,7 @@ PocketEssentialsChatFontSmall	-
 PocketEssentialsChatFontTitle	-
 PocketEssentialsChatKeyOwner	-
 PocketEssentialsChatPanel	-
+PocketEssentialsDB	-
 PocketEssentialsDebuffNumbers	-
 PocketEssentialsFace	-
 PocketEssentialsFont	-
@@ -1640,6 +1658,7 @@ PocketProbe	-
 PocketProbeAutoButton	-
 PocketProbeBigMessage	-
 PocketProbeButton	-
+PocketProbeCheckButton	-
 PocketProbeCleanButton	-
 PocketProbeCloseButton	-
 PocketProbeEscapeWindow	-
@@ -1937,6 +1956,7 @@ SameSpot	-
 Sample	-
 Save	-
 SaveAll	-
+SaveWhenFree	-
 Saved	-
 SavedCount	-
 SavedId	-
@@ -2030,6 +2050,7 @@ SetQuestBlobRingScalar	-
 SetScrollChild	-
 SetSpriteSheetCell	-
 SetSquare	-
+SetStage	-
 SetStatusBarTexture	-
 SetSuperTrackedQuestID	-
 SetSweep	-
@@ -2075,6 +2096,7 @@ Shoulders	-
 ShowBar	-
 ShowBig	-
 ShowBox	-
+ShowCard	-
 ShowCastLook	-
 ShowDistance	-
 ShowEmpty	-
@@ -2264,6 +2286,7 @@ TargetBar	-
 TargetButton	-
 TargetColour	-
 TargetFrame	-
+TargetPlate	-
 TargetState	-
 TargetThere	-
 TargetWord	-
@@ -2334,6 +2357,7 @@ TypeKeyArm	-
 TypeKeyDisarm	-
 U	-
 UI	-
+UIErrorsFrame	-
 UIParent	-
 UIScale	-
 UISpecialFrames	-
@@ -2378,6 +2402,7 @@ UpdateLevel	-
 UpdateLife	-
 UpdateLogoutWatch	-
 UpdateMinimap	-
+UpdateProbeButton	-
 UpdateQuest	-
 UpdateReloadPrompt	-
 UpdateTemplate	-
@@ -2509,6 +2534,7 @@ anchor	-
 anchorInfo	-
 anchorPoints	-
 announcement	-
+another	-
 answer	-
 answered	-
 app	-
@@ -2667,14 +2693,17 @@ chatKeep	-
 chatLook	-
 chatPrompt	-
 chatStuck	-
+chatStyle	-
 chatType	-
 chatY	-
 check	-
+checkW	-
 child	-
 choices	-
 choose	-
 circleBar	-
 classColour	-
+classic	-
 clean	-
 clear	-
 cleared	-
@@ -2686,6 +2715,7 @@ closed	-
 cluster	-
 clutter	-
 coinText	-
+collected	-
 color	-
 column	-
 combat	-
@@ -2797,6 +2827,7 @@ entries	-
 entry	-
 enum	-
 error	-
+errorBox	-
 errors	-
 event	-
 events	-
@@ -2857,6 +2888,7 @@ gained	-
 game	-
 gameDebuffs	-
 gameFixes	-
+gamepad	-
 gamepadUI	-
 gap	-
 gate	-
@@ -2881,6 +2913,7 @@ glyphFill	-
 gmatch	-
 gold	-
 good	-
+gp	-
 graphics	-
 graphicsGroundClutter	-
 graphicsLiquidDetail	-
@@ -2919,6 +2952,7 @@ hideHaze	-
 hints	-
 hintsWas	-
 hold	-
+holds	-
 hook	-
 hooksecurefunc	-
 horde	-
@@ -2934,6 +2968,7 @@ hyperlink	-
 i	-
 icon	-
 id	-
+im	-
 impossible	-
 inGroup	-
 inGuild	-
@@ -2959,9 +2994,11 @@ invited	-
 ipairs	-
 isActive	-
 isComplete	-
+isGamepadMenuOpen	-
 isHeader	-
 isLocked	-
 isSelected	-
+isUIFocused	-
 issecretvalue	-
 issecurevariable	-
 itemID	-
@@ -2979,6 +3016,7 @@ labelW	-
 large	-
 last	-
 lastAt	-
+lastFn	-
 lastPopup	-
 later	-
 layout	-
@@ -2987,6 +3025,7 @@ layoutName	-
 layoutType	-
 layouts	-
 le_game_err_	-
+letters	-
 level	-
 light	-
 lighter	-
@@ -3037,6 +3076,7 @@ menuBg	-
 menuLift	-
 message	-
 messageMax	-
+meta	-
 mid	-
 min	-
 minH	-
@@ -3132,6 +3172,7 @@ order	-
 other	-
 otherErrors	-
 ours	-
+out	-
 out_of_combo_points	-
 out_of_energy	-
 out_of_focus	-
@@ -3219,6 +3260,7 @@ place	-
 placed	-
 plain	-
 plate	-
+plates	-
 player	-
 point	-
 points	-
@@ -3291,6 +3333,7 @@ raidGraphicsSpellDensity	-
 raidGraphicsViewDistance	-
 raidHints	-
 raidTex	-
+raised	-
 ran	-
 rangeFade	-
 ranged	-
@@ -3393,6 +3436,7 @@ set	-
 seterrorhandler	-
 setmetatable	-
 setter	-
+setting	-
 settings	-
 setup	-
 shadowMode	-
@@ -3472,6 +3516,7 @@ step	-
 stepDim	-
 stepper	-
 steps	-
+stickyType	-
 stillPending	-
 stop	-
 stopped	-
@@ -3521,6 +3566,7 @@ tex	-
 text16	-
 texture	-
 that	-
+there	-
 thumb	-
 tick	-
 tile	-

@@ -255,6 +255,148 @@ Add({
 })
 
 ---------------------------------------------------------------------------
+-- Probe 0.10.0 (spec 2026-12-21-probe-check-everything.md): two snapshots, read only, for
+-- Check everything. Notes hold our own words only: the game's strings (chat types, binding
+-- actions, frame names) are matched against fixed lists and named by those.
+---------------------------------------------------------------------------
+
+local CHAT_KINDS = { "SAY", "YELL", "PARTY", "RAID", "GUILD", "OFFICER", "WHISPER", "BN_WHISPER",
+    "CHANNEL", "INSTANCE_CHAT", "EMOTE" }
+
+local function KindWord(v)
+    if IsSecret(v) then return "secret" end
+    if v == nil then return "none" end
+    for _, k in ipairs(CHAT_KINDS) do if v == k then return k end end
+    return "other"
+end
+
+local function YesNo(v)
+    if IsSecret(v) then return "secret" end
+    if v == nil then return "?" end
+    return v and "yes" or "no"
+end
+
+-- What a controller button does, in our words: "open chat", "chat footer", "ours", "none", "other".
+local function BindWord(key)
+    local get = Find("GetBindingAction")
+    if type(get) ~= "function" then return "?" end
+    local ok, action = pcall(get, key, true)
+    if not ok then return "?" end
+    if IsSecret(action) then return "secret" end
+    if action == nil or action == "" then return "none" end
+    if action == "OPENCHAT" or (type(action) == "string" and action:find("OPENCHAT", 1, true)) then return "open chat" end
+    if type(action) == "string" and action:find("InputFunctionBindingButton", 1, true) then return "game footer" end
+    if type(action) == "string" and action:find("PocketProbe", 1, true) then return "probe" end
+    if type(action) == "string" and action:find("PocketEssentials", 1, true) then return "pocket essentials" end
+    return "other"
+end
+
+Add({
+    id = "snap.chat", area = "Chat box", label = "Snapshot: the chat box and the controller around it",
+    kind = "value", noRow = true,
+    needs = { "ChatFrameUtil.ChooseBoxForSend", "ChatFrameUtil.GetActiveWindow" },
+    read = function(c)
+        local box = SendBox()
+        c:add("box", box)
+        local frame = box and box.chatFrame
+        local cvar = Find("C_CVar.GetCVar")
+        if type(cvar) == "function" then
+            local ok, style = pcall(cvar, "chatStyle")
+            if ok then
+                c:add("chatStyle", style)
+                if not IsSecret(style) then
+                    c:note("chat style " .. ((style == "im" and "im") or (style == "classic" and "classic") or "other"))
+                end
+            end
+        end
+        local gp = Find("C_GamePad.IsEnabled")
+        if type(gp) == "function" then
+            local ok, on = pcall(gp)
+            if ok then c:add("gamepad", on); c:note("gamepad " .. YesNo(on)) end
+        end
+        if box then
+            local t, st
+            if Has(box, "GetChatType") then t = box:GetChatType() end
+            if Has(box, "GetStickyType") then st = box:GetStickyType() end
+            c:add("chatType", t); c:add("stickyType", st)
+            c:note("type " .. KindWord(t) .. ", sticky " .. KindWord(st))
+            c:note("shown " .. YesNo(Shown(box)))
+            local hasFocus
+            if Has(box, "HasFocus") then hasFocus = box:HasFocus() end
+            c:add("focus", hasFocus); c:note("focus " .. YesNo(hasFocus))
+            local n
+            if Has(box, "GetNumLetters") then n = box:GetNumLetters() end
+            c:add("letters", n)
+            if not IsSecret(n) and type(n) == "number" then c:note("typed " .. (n > 0 and "yes" or "no")) end
+        end
+        local active = ActiveBox()   -- never secret (ActiveBox drops a secret answer)
+        c:note("active box " .. ((active == nil and "none") or (active == box and "this one") or "another"))
+        local lastFn = Find("ChatFrameUtil.GetLastActiveWindow")
+        if type(lastFn) == "function" then
+            local ok, last = pcall(lastFn)
+            if ok and not IsSecret(last) then c:note("last active " .. ((last == nil and "none") or (last == box and "this one") or "another")) end
+        end
+        local manager = Find("GamepadMode.FrameControlsManager")
+        if type(manager) == "table" then
+            local list = manager.shownFrames
+            if type(list) == "table" and not IsSecret(list) then
+                local held = false
+                for _, f in ipairs(list) do if not IsSecret(f) and f == frame then held = true end end
+                c:note("controller holds chat " .. YesNo(held) .. ", " .. #list .. " frames listed")
+            end
+            local focused = manager.focusedFrame
+            c:note("controller focus " .. ((focused == nil and "none") or (IsSecret(focused) and "secret")
+                or (focused == frame and "chat") or "another frame"))
+            c:note("controller UI focused " .. YesNo(manager.isUIFocused))
+        else
+            c:note("no controller manager")
+        end
+        if type(frame) == "table" then
+            local footer = frame.footer
+            local up
+            if type(footer) == "table" then up = footer.isShown end
+            c:note("chat footer up " .. YesNo(up))
+            c:note("chat menu open " .. YesNo(frame.isGamepadMenuOpen))
+        end
+        local channels = Find("ChannelFrame")
+        if Has(channels, "IsShown") then c:note("channels window " .. YesNo(Shown(channels))) end
+        c:note("A " .. BindWord("PAD1") .. ", X " .. BindWord("PAD3") .. ", B " .. BindWord("PAD2"))
+    end,
+})
+
+Add({
+    id = "snap.setup", area = "Chat box", label = "Snapshot: the setup (Pocket Essentials, screen, controller)",
+    kind = "value", noRow = true,
+    read = function(c)
+        local loaded = Find("C_AddOns.IsAddOnLoaded")
+        if type(loaded) == "function" then
+            local ok, on = pcall(loaded, "PocketEssentials")
+            if ok then c:add("pe", on); c:note("Pocket Essentials loaded " .. YesNo(on)) end
+        end
+        local meta = Find("C_AddOns.GetAddOnMetadata")
+        if type(meta) == "function" then
+            local ok, v = pcall(meta, "PocketEssentials", "Version")
+            -- Our own version numbers only: digits and dots.
+            if ok and type(v) == "string" and not IsSecret(v) and v:match("^[%d%.]+$") then c:note("Pocket Essentials " .. v) end
+        end
+        local peDB = Find("PocketEssentialsDB")
+        if type(peDB) == "table" and type(peDB.options) == "table" then
+            local layout = peDB.options.ctrlLayout
+            if type(layout) == "table" then
+                c:note("button style " .. ((layout.buttonStyle == 1 and "Switch") or "Xbox"))
+            end
+            local chat = peDB.options.chat
+            if type(chat) == "table" then c:note("chat trace " .. ((chat.c28Trace == 1) and "on" or "off")) end
+        end
+        local w, h = UIParent and UIParent:GetWidth(), UIParent and UIParent:GetHeight()
+        if type(w) == "number" and type(h) == "number" then c:note(string.format("screen %dx%d", w, h)) end
+        local scale = UIParent and UIParent:GetEffectiveScale()
+        if type(scale) == "number" then c:note(string.format("ui scale %.2f", scale)) end
+        c:add("screen", w)
+    end,
+})
+
+---------------------------------------------------------------------------
 -- Our own windows
 ---------------------------------------------------------------------------
 

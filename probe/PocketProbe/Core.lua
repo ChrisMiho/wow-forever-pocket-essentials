@@ -196,7 +196,7 @@ local type, tostring, pairs, ipairs, pcall, select = type, tostring, pairs, ipai
 local tconcat, tremove = table.concat, table.remove
 
 P.name = ADDON_NAME or "PocketProbe"
-P.VERSION = "0.9.0"          -- used when the game cannot read the TOC's version line
+P.VERSION = "0.10.0"          -- used when the game cannot read the TOC's version line
 -- An action trial returns this when nothing refused it but it could not see
 -- whether it worked; it is stored as it is (never as "allowed").
 P.CANT_TELL = "can't tell"
@@ -370,6 +370,12 @@ function P.InitDB()
     if type(saved.clean.index) ~= "number" then saved.clean.index = 0 end
     saved.clean.running = saved.clean.running == true
     if type(saved.pressIndex) ~= "number" then saved.pressIndex = 0 end
+    -- Probe 0.10.0 (spec 2026-12-21-probe-check-everything.md): the steps of Check everything.
+    -- stage: nil (not started), "out" (step 1 done and saved), "fight" (the fight check ran,
+    -- not yet saved), "done" (saved after the fight).
+    if type(saved.check) ~= "table" then saved.check = {} end
+    local stage = saved.check.stage
+    if stage ~= "out" and stage ~= "fight" and stage ~= "done" then saved.check.stage = nil end
     for _, key in ipairs({ "situations", "results", "details", "log", "spoiled", "last", "guided" }) do
         if type(saved[key]) ~= "table" then saved[key] = {} end
     end

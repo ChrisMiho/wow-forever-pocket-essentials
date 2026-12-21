@@ -20,6 +20,16 @@ switches itself on.
   The friend is remembered by BattleTag in this character's own saved file, so they are still
   there after a reload or a new login. A friend no longer on your Battle.net friends list, or
   while Battle.net is not connected, is drawn greyed and a tap only says so.
+- **Probe 0.10.0** (testing addon only, `PocketProbe.zip`): **Check everything**. The probe
+  window opens on one button in its title bar. Out of a fight, one tap runs every safe trial,
+  then the risky ones (the chat box trials last), and saves by itself (the game reloads once).
+  Then, in any fight, the round Fight button runs the fight trials, chat box included; after the
+  fight the Probe button reads **Save results**. New trials: two snapshots (the chat box and the
+  game's controller around it; the setup) and an **Experimental** area that checks the game calls
+  behind the features still marked Experimental (free bag slots, mount list, chat background,
+  low-health colour, range fade, class colours, nameplates, quiet red errors, no tooltips in
+  fights, reading text, queue alert, graphics settings, stun alert). Results from 0.9.0 are
+  cleared once, as for every new probe version.
 - **Chat trace writes much more** (Help tab, Report a problem; Debug log on). One frame after each
   chat box step it writes what the chat box and the game's controller code look like (channel
   kind, focus, which window the controller has focused, what A and X do, whether the Send footer

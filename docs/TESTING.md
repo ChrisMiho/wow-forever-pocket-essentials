@@ -3953,6 +3953,12 @@ Chat deep trace (same build): switch **Chat trace** On (Help tab, Report a probl
 usual. When chat stops sending: tap the PE button, then **Flag this**, then reload, and send the
 saved file the same day. `read-log.sh <file> --grep "chat:"`; the `STUCK SIGN` and `after` lines
 around the Flag line show where it sticks. Spec `docs/superpowers/specs/2026-12-21-chat-deep-trace.md`.
+Probe 0.10.0 (same download, `PocketProbe.zip`): open the probe (the Probe button under the XP
+bar, or `/probe`), press A or tap **Check everything** out of a fight and wait: the game reloads
+by itself when step 1 is done. Then pull a mob and tap the round amber **Fight** button. After
+the fight tap **Save results** (the Probe button). Send `PocketProbe.lua`;
+`scripts/read-probe.sh <file>` shows the results. Spec
+`docs/superpowers/specs/2026-12-21-probe-check-everything.md`.
 
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up

@@ -596,7 +596,9 @@ end
 -- (known to be refused in a fight), last (they pop the game's error box) or
 -- manual, and without the vendor trials; with Risky on, the risky trials
 -- marked fight come last.
-local function FightList()
+-- forceRisky (probe 0.10.0, Check everything): the risky fight trials come last whatever the
+-- Risky switch says.
+local function FightList(forceRisky)
     local list, listed = {}, {}
     local function add(t)
         if not listed[t.id] then
@@ -611,7 +613,7 @@ local function FightList()
     for _, t in ipairs(SafeList(false)) do
         if not t.fight and not t.noFight and not t.last and not t.manual then add(t) end
     end
-    if RiskyOn() then
+    if forceRisky == true or RiskyOn() then
         for _, t in ipairs(P.trials) do
             if t.fight and t.risky and passable(t) then add(t) end
         end
@@ -631,13 +633,12 @@ local function PassOver(p)
     local done = p and p.onDone
     if not done then return end
     p.onDone = nil
-    local ok, err = pcall(done)
+    local ok, err = pcall(done, p)
     if not ok then Log("error in the probe: " .. P.Plain(err)) end
 end
 
 local function FinishPass(p)
     pass = nil
-    PassOver(p)
     if p.full then
         completed[p.doneKey] = true
         local s = db.situations[p.key]
@@ -650,6 +651,8 @@ local function FinishPass(p)
     else
         SetStatus("pass done — " .. Covered())
     end
+    -- Probe 0.10.0: after the pass's own status, so an onDone's words (Check everything) stay.
+    PassOver(p)
     if pendingFull then
         pendingFull = false
         TryFull()
@@ -694,7 +697,6 @@ NextStep = function(p)
     if p.ran then changed = not facts.lockdown end
     if changed then
         pass = nil
-        PassOver(p)
         Log("pass stopped: the situation changed")
         if p.ran then
             Log("fight tests stopped, the fight ended: " .. tconcat(p.ran, ", "), LIST_LOG)
@@ -702,6 +704,7 @@ NextStep = function(p)
         else
             SetStatus("situation changed")
         end
+        PassOver(p)
         After(FIGHT_DELAY, TryFull)
         return
     end
@@ -812,6 +815,192 @@ local function RunFightTests(opts)
     return true
 end
 
+---------------------------------------------------------------------------
+-- Probe 0.10.0 (spec 2026-12-21-probe-check-everything.md): Check everything. Step 1, out of a
+-- fight: Run all safe's list, the risky trials last (whatever the Risky switch says, the chat
+-- box ones at the very end) and the trials that pop the error box after them; then a save
+-- (reload) by itself. Step 2, in a fight: the round Fight button runs the fight list with the
+-- risky fight trials; Save results reloads once the fight is over. db.check.stage keeps where
+-- the steps are (Core.lua).
+---------------------------------------------------------------------------
+
+local SAVE_DELAY = 3        -- seconds between "Saving" and the reload
+
+local function InFight()
+    local _, facts = P.Situation("press")
+    return facts.lockdown and true or false
+end
+
+local function CheckStage()
+    return db and type(db.check) == "table" and db.check.stage or nil
+end
+P.CheckStage = CheckStage
+
+local function SetStage(stage)
+    if not db then return end
+    if type(db.check) ~= "table" then db.check = {} end
+    db.check.stage = stage
+    db.check[(stage or "reset") .. "At"] = (type(time) == "function" and time()) or 0
+    Log("check: stage " .. tostring(stage or "reset"))
+    if P.UpdateProbeButton then P.UpdateProbeButton() end
+    if P.UpdateFightButton then P.UpdateFightButton() end
+end
+
+-- The round Fight button shows in a fight while step 1 is done and step 2 is not.
+function P.CheckWaitingFight()
+    return CheckStage() == "out"
+end
+
+local function IsChatTrial(t) return type(t.id) == "string" and t.id:find("^chat%.") ~= nil end
+
+local function CheckOutList()
+    local list, last, listed = {}, {}, {}
+    for _, t in ipairs(SafeList(false)) do
+        listed[t.id] = true
+        if t.last then last[#last + 1] = t else list[#list + 1] = t end
+    end
+    -- Risky trials of the Errors area (err.chain) pop the error box: with the last ones, after the chat.
+    local function errorBox(t) return t.area == "Errors" end
+    local function passable(t)
+        return not listed[t.id] and t.risky and t.kind == "action" and not t.vendor and not t.event
+            and not t.callTest and t.kind ~= "guided"
+    end
+    for _, t in ipairs(P.trials) do
+        if passable(t) and not IsChatTrial(t) and not errorBox(t) then list[#list + 1] = t; listed[t.id] = true end
+    end
+    for _, t in ipairs(P.trials) do
+        if passable(t) and IsChatTrial(t) then list[#list + 1] = t; listed[t.id] = true end
+    end
+    for _, t in ipairs(P.trials) do
+        if passable(t) and errorBox(t) then list[#list + 1] = t; listed[t.id] = true end
+    end
+    for _, t in ipairs(last) do list[#list + 1] = t end
+    return list
+end
+P.CheckOutList = CheckOutList
+
+-- Step 2's list: the fight list with its risky trials, then the chat snapshot and the chat box
+-- trials (not marked fight, so the ordinary Fight tests stay as they were), the chat ones last.
+local CHECK_FIGHT_EXTRA = { "snap.chat", "chat.type", "chat.open", "chat.focus", "chat.close" }
+function P.CheckFightList()
+    local list, listed = {}, {}
+    -- The chat snapshot first: a short fight still gets it.
+    local snap = P.trialById["snap.chat"]
+    if snap then list[1] = snap; listed[snap.id] = true end
+    for _, t in ipairs(FightList(true)) do
+        list[#list + 1] = t
+        listed[t.id] = true
+    end
+    for _, id in ipairs(CHECK_FIGHT_EXTRA) do
+        local t = P.trialById[id]
+        if t and not listed[id] then list[#list + 1] = t; listed[id] = true end
+    end
+    return list
+end
+
+-- A save, out of a fight only: in one it waits for the fight's end.
+local saveWaiting = false
+local countdown = nil       -- the serial of step 1's pending save, while its 3 s run
+local countdownSerial = 0
+function P.CheckCountingDown() return countdown ~= nil end
+local function SaveWhenFree(why)
+    if InFight() then
+        saveWaiting = true
+        SetStatus("Saving after this fight.")
+        return
+    end
+    saveWaiting = false
+    countdown = nil
+    Log("check: saving (" .. why .. ")")
+    Reload()
+end
+P.CheckSaveWhenFree = SaveWhenFree
+
+local function CheckEverything()
+    -- A recording (Pocket Essentials loaded) pauses for the pass, as for the Fight button.
+    local why = Refusal(true)
+    if why then return SetStatus(why) end
+    if InFight() then return SetStatus("Check everything: out of a fight first.") end
+    TakeOver("Check everything takes over")
+    local paused = P.PerfPause and P.PerfPause() or false
+    local list = CheckOutList()
+    StartPass("press", list, true, true, "check everything", nil, function(p)
+        if paused and P.PerfResume then P.PerfResume() end
+        if type(p) == "table" and p.pos > #p.list then
+            SetStage("out")
+            SetStatus("Step 1 done. Saving: the game reloads in " .. SAVE_DELAY .. " s.")
+            countdownSerial = countdownSerial + 1
+            local serial = countdownSerial
+            countdown = serial
+            After(SAVE_DELAY, function()
+                if countdown ~= serial then return end
+                countdown = nil
+                -- A fight started meanwhile: no reload at all (the stage is kept and the game saves
+                -- at logout); the fight check can run in this very fight.
+                if InFight() then
+                    Log("check: step 1's save skipped, a fight started")
+                    SetStatus("Step 1 done. In this fight: tap the round Fight button.")
+                    return
+                end
+                SaveWhenFree("step 1")
+            end)
+        else
+            SetStatus("Step 1 was cut short (a fight started?): tap Check everything again.")
+        end
+    end)
+end
+
+-- Step 2, from the round Fight button (Perf.lua): opts.onDone is that button's.
+local function CheckFight(opts)
+    opts = type(opts) == "table" and opts or {}
+    local why = Refusal(opts.duringRecording == true)
+    if why then
+        SetStatus(why)
+        return false
+    end
+    if not InFight() then
+        SetStatus("The fight check runs in a fight: start one, then tap Fight.")
+        return false
+    end
+    TakeOver("the fight check takes over")
+    local outer = opts.onDone
+    StartPass("press", P.CheckFightList(), false, true, "check everything: fight", true, function(p)
+        local cut = type(p) == "table" and p.pos <= #p.list
+        local run = type(p) == "table" and p.run or 0
+        if cut then
+            -- The fight ended first: step 2 stays open, so the round button shows in the next fight.
+            Log("check: the fight check was cut short after " .. run .. " trials")
+            SetStatus("The fight ended before the fight check finished (" .. run .. " run): tap the round Fight button in a longer fight.")
+            if P.UpdateFightButton then P.UpdateFightButton() end
+        else
+            SetStage("fight")
+            SetStatus("Fight check done: " .. run .. " run. Tap Save results after the fight.")
+        end
+        if outer then pcall(outer) end
+    end)
+    return true
+end
+P.CheckFight = CheckFight
+
+local function CheckSave()
+    if CheckStage() == "fight" then SetStage("done") end
+    SaveWhenFree("save results")
+end
+
+-- The card's button (Panel.lua): what it does follows the stage.
+local function CheckButton()
+    local stage = CheckStage()
+    if stage == "fight" then return CheckSave() end
+    if countdown then return SetStatus("Saving in a moment: wait for the reload.") end
+    if stage == "done" then
+        saveWaiting = false
+        SetStage(nil)
+        return SetStatus("Started over: tap Check everything.")
+    end
+    CheckEverything()
+end
+P.CheckEverything, P.CheckSave, P.CheckButton = CheckEverything, CheckSave, CheckButton
+
 -- One trial, straight from its Run button.
 local function RunOne(trial)
     if type(trial) ~= "table" then return end
@@ -844,6 +1033,8 @@ local PutBack               -- below, with the guided trials
 local function Stop()
     local old = pass
     pass = nil
+    -- Probe 0.10.0: Stop also calls off Check everything's pending save (the stage is kept).
+    countdown, saveWaiting = nil, false
     PassOver(old)
     pendingFull, pendingVendor = false, false
     CancelAllGuided("stopped")
@@ -1441,7 +1632,23 @@ local function TogglePanel()
     if P.TogglePanel then P.TogglePanel() end
 end
 
-probeButton:SetScript("OnClick", Guard(TogglePanel))
+-- Probe 0.10.0: while the fight check waits to be saved, the Probe button is Save results.
+function P.UpdateProbeButton()
+    local saving = CheckStage() == "fight"
+    probeButton.label:SetText(saving and "Save results" or "Probe")
+    if saving then
+        probeButton:SetSize(180, 48)
+        probeButton.label:SetTextColor(1, 0.7, 0.1)
+    else
+        probeButton:SetSize(120, 48)
+        probeButton.label:SetTextColor(1, 0.82, 0)
+    end
+end
+
+probeButton:SetScript("OnClick", Guard(function()
+    if CheckStage() == "fight" then return CheckSave() end
+    TogglePanel()
+end))
 stopButton:SetScript("OnClick", Guard(Stop))
 nextButton:SetScript("OnClick", Guard(function()
     -- A trial still waiting for a vendor window is skipped.
@@ -1489,11 +1696,21 @@ local handlers = {}
 function handlers.ADDON_LOADED(name)
     if db or Str(name) ~= P.name then return end
     db = P.InitDB()
+    P.UpdateProbeButton()
     cleanHold = db.clean.running
     if cleanHold then
         SetStatus("clean trials: the next one runs in a moment")
     else
-        SetStatus("idle — " .. Covered() .. (AutoOn() and "" or " (tap Probe)"))
+        local stage = CheckStage()
+        if stage == "out" then
+            SetStatus("Step 1 saved. Start a fight and tap the round Fight button.")
+        elseif stage == "fight" then
+            SetStatus("The fight check is not saved yet: tap Save results.")
+        elseif stage == "done" then
+            SetStatus("All done: send PocketProbe.lua.")
+        else
+            SetStatus("Out of a fight: tap Check everything. Then in a fight: the round Fight button.")
+        end
     end
 end
 
@@ -1516,6 +1733,7 @@ function handlers.PLAYER_REGEN_DISABLED()
 end
 function handlers.PLAYER_REGEN_ENABLED()
     GuidedFightEnd()
+    if saveWaiting then After(FIGHT_DELAY, function() if saveWaiting then SaveWhenFree("after the fight") end end) end
     After(FIGHT_DELAY, TryFull)
     After(FIGHT_DELAY, RetryHeld)
     if P.OnCombat then P.OnCombat(false) end

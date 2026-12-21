@@ -503,7 +503,9 @@ local function passTrials(db)
         -- Guided and "info" trials (bars.park, bars.prompts) only run from the panel too,
         -- and so do the three cooldown trials (probe 0.6.0).
         if not t.id:find("^vendor%.") and t.id ~= "val.whisper" and t.area ~= "Errors" and t.area ~= "Graphics"
-            and t.kind ~= "guided" and t.kind ~= "info" and not t.id:find("^cd%.") then
+            and t.kind ~= "guided" and t.kind ~= "info" and not t.id:find("^cd%.")
+            -- Probe 0.10.0: not tried without an enemy target (none in an ordinary pass).
+            and t.id ~= "exp.platealpha" then
             out[#out + 1] = t
         end
     end
@@ -521,7 +523,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.9.0")
+    eq(db.probe, "0.10.0")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -578,7 +580,8 @@ test("nothing runs by itself in 0.3.0: Auto starts off, the listeners still reco
 end)
 
 local RISKY = { "chat.open", "chat.openframe", "chat.focus", "chat.close", "bag.toggle", "layout.set",
-    "bars.move", "bars.scale", "layout.save", "bars.alpha", "bars.park", "bars.fade", "bars.fadecast", "aura.ignore" }
+    "bars.move", "bars.scale", "layout.save", "bars.alpha", "bars.park", "bars.fade", "bars.fadecast", "aura.ignore",
+    "exp.platealpha", "exp.errors", "exp.font" } -- the last three: probe 0.10.0, Experimental.lua
 
 test("with the risky switch off (the default) a pass leaves the risky trials out", function()
     local c, P, db = new()
@@ -1103,7 +1106,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     end
     c.env.DisplayInterfaceActionBlockedMessage()
     noErrors(c)
-    eq(db.spoiled[KEY_AUTO], "aura.blizzard", "the last trial of the pass")
+    eq(db.spoiled[KEY_AUTO], "exp.stun", "the last trial of the pass (probe 0.10.0: Experimental.lua's last value)")
     eq(cell(db, "after.InteractUnit", KEY_AUTO), "forbidden")
     eq(cell(db, "after.ClearTarget", KEY_AUTO), "forbidden")
     eq(cell(db, "after.message", KEY_AUTO), "blocked")
@@ -1117,7 +1120,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     eq(entries, 1, "one detail entry per refused function and situation")
     local d = detail(db, "after.InteractUnit")
     eq(d.result, "forbidden"); eq(d.func, "InteractUnit()"); eq(d.situation, KEY_AUTO)
-    eq(d.message, "seen 60 times this session; first seen after: aura.blizzard")
+    eq(d.message, "seen 60 times this session; first seen after: exp.stun")
     check(type(d.stack) == "string" and d.stack ~= "", "stack kept")
     eq(countLog(db, "after.InteractUnit: forbidden"), 1, "one log line on first sight")
     local summaries = countLog(db, "more refusal")
@@ -1132,7 +1135,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     local c2, P2 = new({ saved = saved, setup = function(cl) rawset(cl.env, "UnitName", nil) end })
     eq(#saved.trials, trialCount + 3)
     c2:fire("ADDON_ACTION_FORBIDDEN", "PocketProbe", "InteractUnit()")
-    eq(saved.spoiled[KEY_AUTO], "aura.blizzard / no trial yet")
+    eq(saved.spoiled[KEY_AUTO], "exp.stun / no trial yet")
     eq(#saved.trials, trialCount + 3)
     eq(detail(saved, "after.InteractUnit").message, "seen 1 time this session; first seen after: no trial yet")
     noErrors(c2)
@@ -1150,7 +1153,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.9.0")
+    eq(db.probe, "0.10.0")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1359,7 +1362,7 @@ test("details stop at 400 and the log at 2000", function()
     c:click(button(c, "PocketProbeRunAllButton")); c:advance(40)
     noErrors(c)
     eq(#db.details, 400)
-    eq(db.details[400].trial, "read.names", "newest last")
+    eq(db.details[400].trial, "exp.stun", "newest last (probe 0.10.0: Experimental.lua's last value)")
     check(db.details[1].at ~= "old 1", "oldest dropped")
     check(#db.log <= 2000, "log has " .. #db.log .. " lines")
     check(#db.log >= 1700, "the log drops its oldest lines in blocks, not everything")
@@ -1439,11 +1442,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.9.0" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.10.0" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.9.0")
+    check(titleText, "titled Pocket Probe 0.10.0")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -1463,7 +1466,8 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     -- Every trial, and the two rows of probe 0.7.0 (Watch my next fights, Clear saved results).
     local rowless = 0
     for _, t in ipairs(db.trials) do if P.trialById[t.id] and P.trialById[t.id].noRow then rowless = rowless + 1 end end
-    eq(rowless, 6, "the six buff trials have no row")
+    -- Probe 0.10.0: also the 14 Experimental trials and the two snapshots (the tabs are full).
+    eq(rowless, 22, "the six buff trials, the 14 Experimental trials and the two snapshots have no row")
     eq(total, #db.trials + 2 - rowless, "every other trial is on a tab")
     for _, rec in ipairs(c:frames()) do
         check(rec.type ~= "ScrollFrame" or not rec.addonFile or not rec.addonFile:find("Panel", 1, true), "the panel made a scroll frame")
@@ -2655,8 +2659,9 @@ test("Fight tests: the list has the fight trials first and nothing known to be r
     local c2, P2 = new({ saved = riskySaved() })
     c2:advance(5)
     local list2 = ids(P2.FightList())
-    eq(list2[#list2 - 1], "bars.alpha"); eq(list2[#list2], "bars.fade")
-    eq(#list2, #list + 2, "only the two risky fight trials are added")
+    -- Probe 0.10.0: Experimental.lua's risky fight trial (exp.platealpha) comes after them, in file order.
+    eq(list2[#list2 - 2], "bars.alpha"); eq(list2[#list2 - 1], "bars.fade"); eq(list2[#list2], "exp.platealpha")
+    eq(#list2, #list + 3, "only the three risky fight trials are added")
     noErrors(c); noErrors(c2)
 end)
 
@@ -3468,8 +3473,13 @@ test("recorder: without Pocket Essentials nothing starts, shows or ticks, and th
     eq(P.Recording(), false)
     P.RunOne(P.trialById["own.show"])
     eq(cell(db, "own.show", KEY_PRESS), "allowed")
-    pad(c, "UP"); pad(c, "UP")
-    eq(P.Nav.zone, "tabs", "Up from the first tab wraps as in 0.5.0")
+    -- Probe 0.10.0: the panel opens on the Check everything button (the card); Down goes to the
+    -- tabs and Up from the first tab goes back to the card.
+    eq(P.Nav.zone, "card", "opens on Check everything")
+    pad(c, "DOWN")
+    eq(P.Nav.zone, "tabs")
+    pad(c, "UP")
+    eq(P.Nav.zone, "card", "Up from the first tab goes to the card")
     noErrors(c)
 end)
 
@@ -3758,7 +3768,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.9.0", perf = { on = true, runs = {
+    local saved = { probe = "0.10.0", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -3892,14 +3902,19 @@ test("recorder: the probe window reaches Stop with the d-pad", function()
     local shown = 0
     for _, tab in ipairs(P.panelTabs) do if tab:IsShown() then shown = shown + 1 end end
     eq(shown, 12)
-    -- Up to the tabs, Up again from the first tab to the recording button, A stops.
-    pad(c, "UP")
-    eq(P.Nav.zone, "tabs")
-    pad(c, "UP")
+    -- Probe 0.10.0: the panel opens on the card (Check everything); Right goes to the recording
+    -- button, Down from there to the tabs, Up from the first tab back to the card; A stops.
+    eq(P.Nav.zone, "card")
+    pad(c, "RIGHT")
     eq(P.Nav.zone, "top"); eq(P.Nav.Target(), rec)
     pad(c, "DOWN")
     eq(P.Nav.zone, "tabs")
     pad(c, "UP")
+    eq(P.Nav.zone, "card")
+    pad(c, "RIGHT")
+    pad(c, "LEFT")
+    eq(P.Nav.zone, "card", "Left from the recording button goes to the card")
+    pad(c, "RIGHT")
     pad(c, "A")
     eq(P.Recording(), false, "A on the recording button stops the recording")
     eq(rec.ppLabel:GetText(), "Start recording")
@@ -5866,6 +5881,415 @@ test("the new trials are manual only, on the Graphics and Game calls tabs, and n
     eq(P.trialById["gfx.list"].area, "Graphics")
     eq(P.trialById["call.repair"].area, "Game calls")
     noErrors(c)
+end)
+
+---------------------------------------------------------------------------
+-- probe 0.10.0: Experimental trials (Experimental.lua)
+---------------------------------------------------------------------------
+
+-- id -> kind, fight, risky, as the spec's table says.
+local EXP = {
+    { "exp.bagfree", "value", true, false }, { "exp.mount", "value", true, false },
+    { "exp.chatalpha", "action", false, false }, { "exp.hp", "action", true, false },
+    { "exp.range", "action", true, false }, { "exp.class", "value", true, false },
+    { "exp.plates", "value", true, false }, { "exp.platealpha", "action", true, true },
+    { "exp.errors", "action", false, true }, { "exp.tooltip", "action", true, false },
+    { "exp.font", "action", false, true }, { "exp.queue", "value", true, false },
+    { "exp.graphics", "value", false, false }, { "exp.stun", "value", false, false },
+}
+
+-- A world with something for each trial to read: two mounts, one battleground slot, the
+-- graphics settings, a saved layout holding the stun piece, and (opts.target) an enemy target
+-- with a nameplate (opts.target = "friend": a target that cannot be attacked).
+local function expClient(opts)
+    opts = opts or {}
+    local saved = opts.saved or { options = { auto = false, risky = opts.risky ~= false } }
+    local c, P, db = new({ saved = saved, auto = false, setup = function(cl)
+        local w = cl.world
+        w.mounts = { { id = 7, name = "Good Horse" }, { id = 9, name = "Slow Horse" } }
+        w.battlefields = { { status = "queued", expires = 0 } }
+        for _, name in ipairs({ "graphicsGroundClutter", "graphicsViewDistance", "graphicsShadowQuality", "maxFPS" }) do
+            w.cvars[name] = "3"
+        end
+        w.layouts = { activeLayout = 4, layouts = { { layoutName = "Mine", layoutType = 1,
+            systems = { { system = 28, systemIndex = nil, settings = { { setting = 0, value = 2 } } } } } } }
+        if opts.target then
+            w.units.target = { level = 12, health = 300, healthMax = 400, attackable = opts.target ~= "friend" }
+        end
+        if opts.setup then opts.setup(cl) end
+    end })
+    c:advance(5)
+    if opts.target then c:addNameplate("target") end
+    return c, P, db
+end
+
+test("Experimental: the 14 trials are declared in their own area with the spec's kind, fight and risky", function()
+    local c, P, db = expClient()
+    for _, e in ipairs(EXP) do
+        local t = P.trialById[e[1]]
+        check(t, e[1] .. " is not declared")
+        eq(t.area, "Experimental", e[1])
+        eq(t.kind, e[2], e[1] .. " kind")
+        eq(t.fight and true or false, e[3], e[1] .. " fight")
+        eq(t.risky and true or false, e[4], e[1] .. " risky")
+        check(not t.manual, e[1] .. " runs in the passes")
+        if not e[3] then check(t.noFight, e[1] .. " is kept out of the fight list") end
+    end
+    noErrors(c)
+end)
+
+test("Experimental out of a fight: each trial records a result, and every write is put back", function()
+    local fontSets = {}
+    local c, P, db = expClient({ target = true, setup = function(cl)
+        for _, name in ipairs({ "QuestFont", "QuestFontNormalSmall", "MailTextFontNormal" }) do
+            local obj = cl.env[name]
+            local base = obj.SetFont
+            rawset(obj, "SetFont", function(self, file, size, flags)
+                fontSets[#fontSets + 1] = { name = name, file = file, size = size, flags = flags }
+                return base(self, file, size, flags)
+            end)
+        end
+    end })
+    local plateFrame = c.env.C_NamePlate.GetNamePlateForUnit("target").UnitFrame
+    local plateAlphas = {}
+    local baseAlpha = plateFrame.SetAlpha
+    rawset(plateFrame, "SetAlpha", function(self, a) plateAlphas[#plateAlphas + 1] = a return baseAlpha(self, a) end)
+    local fontsBefore = {}
+    for _, name in ipairs({ "QuestFont", "QuestFontNormalSmall", "MailTextFontNormal" }) do
+        fontsBefore[name] = { c.env[name]:GetFont() }
+    end
+    local errKind = c.env.LE_GAME_ERR_OUT_OF_RANGE
+    for _, e in ipairs(EXP) do
+        runOne(P, e[1])
+        c:advance(1)
+        check(cell(db, e[1], KEY_PRESS), "no result for " .. e[1] .. " (" .. tostring(P.status) .. ")")
+    end
+    noErrors(c)
+    for _, id in ipairs({ "exp.bagfree", "exp.mount", "exp.class", "exp.plates", "exp.queue", "exp.graphics", "exp.stun" }) do
+        eq(cell(db, id, KEY_PRESS), "readable", id)
+    end
+    for _, id in ipairs({ "exp.chatalpha", "exp.hp", "exp.range", "exp.platealpha", "exp.errors", "exp.tooltip", "exp.font" }) do
+        eq(cell(db, id, KEY_PRESS), "allowed", id .. ": " .. tostring(db.last[id].message))
+    end
+    -- Chat background: saved back with the value read (the game's default 0.25 here).
+    local saves = c:callsTo("SetChatWindowAlpha")
+    eq(#saves, 1, "one save")
+    eq(saves[1].args[1], 1); eq(saves[1].args[2], 0.25)
+    eq(c.chatAlphas[1], 0.25)
+    -- Nameplate: half, then the value it had.
+    eq(#plateAlphas, 2); eq(plateAlphas[1], 0.5); eq(plateAlphas[2], 1)
+    eq(plateFrame:GetAlpha(), 1)
+    -- Quiet red errors: off, then straight back on; the game's list is as it was.
+    local types = c:callsTo("UIErrorsFrame:SetMessageTypeEnabled")
+    eq(#types, 2)
+    eq(types[1].args[1], errKind); eq(types[1].args[2], false)
+    eq(types[2].args[1], errKind); eq(types[2].args[2], true)
+    eq(c.env.BLACK_LISTED_MESSAGE_TYPES[errKind], false)
+    -- Tooltip: shown on our frame, hidden again.
+    eq(#c:callsTo("GameTooltip:SetOwner"), 1)
+    eq(c.tooltip.shown, false)
+    -- Reading text: each font set with exactly what it read, and unchanged.
+    eq(#fontSets, 3)
+    for _, f in ipairs(fontSets) do
+        local b = fontsBefore[f.name]
+        eq(f.file, b[1], f.name); eq(f.size, b[2], f.name); eq(f.flags, b[3], f.name)
+        eq(select(2, c.env[f.name]:GetFont()), b[2], f.name .. " size")
+    end
+    check(db.last["exp.stun"].message:find("holds the stun alert piece, size setting 2", 1, true), db.last["exp.stun"].message)
+    check(db.last["exp.mount"].message:find("mounts=2", 1, true), db.last["exp.mount"].message)
+    check(db.last["exp.graphics"].message:find("graphicsViewDistance 3;", 1, true), db.last["exp.graphics"].message)
+    check(db.last["exp.graphics"].message:find("raidGraphicsSSAO not on this client", 1, true), db.last["exp.graphics"].message)
+    -- Nothing from the game's world (mount names) is saved.
+    local text = savedText(db)
+    check(not text:find("Good Horse", 1, true), "a mount name was saved")
+end)
+
+test("Experimental in a fight: the fight-marked trials run in Fight tests; the risky one only with Risky on", function()
+    local c, P, db = expClient({ risky = false, target = true })
+    local _, at = ids(P.FightList())
+    for _, e in ipairs(EXP) do
+        if e[3] and not e[4] then check(at[e[1]], e[1] .. " is not in the fight list")
+        else check(not at[e[1]], e[1] .. " is in the fight list with Risky off") end
+    end
+    openPanel(c)
+    c:enterCombat(); c:advance(2)
+    c:click(button(c, "PocketProbeFightButton"))
+    c:advance(60)
+    noErrors(c)
+    for _, e in ipairs(EXP) do
+        if e[3] and not e[4] then check(cell(db, e[1], KEY_FIGHT_PRESS), "no fight result for " .. e[1]) end
+    end
+    for _, id in ipairs({ "exp.platealpha", "exp.errors", "exp.font", "exp.chatalpha", "exp.graphics", "exp.stun" }) do
+        check(not db.results[id], id .. " ran in the fight tests")
+    end
+    -- Risky on: the plate fade comes last and runs in the fight too.
+    local c2, P2, db2 = expClient({ target = true })
+    local list2 = ids(P2.FightList())
+    eq(list2[#list2], "exp.platealpha")
+    openPanel(c2)
+    c2:enterCombat(); c2:advance(2)
+    c2:click(button(c2, "PocketProbeFightButton"))
+    c2:advance(90)
+    noErrors(c2)
+    eq(cell(db2, "exp.platealpha", KEY_FIGHT_PRESS), "allowed")
+    check(not db2.results["exp.errors"] and not db2.results["exp.font"], "a risky non-fight trial ran in the fight")
+    eq(c2.env.C_NamePlate.GetNamePlateForUnit("target").UnitFrame:GetAlpha(), 1, "the plate is put back")
+end)
+
+test("Experimental: risky trials wait for Risky; the plate fade is not tried without an enemy target", function()
+    local c, P, db = expClient({ risky = false, target = true })
+    for _, id in ipairs({ "exp.platealpha", "exp.errors", "exp.font" }) do
+        runOne(P, id); c:advance(1)
+        check(not db.results[id], id .. " ran with Risky off")
+    end
+    eq(#c:callsTo("UIErrorsFrame:SetMessageTypeEnabled"), 0)
+    -- No target, then a friendly one: nothing is tried, nothing is written.
+    for _, which in ipairs({ false, "friend" }) do
+        local c2, P2, db2 = expClient({ target = which })
+        local plate = which and c2.env.C_NamePlate.GetNamePlateForUnit("target")
+        runOne(P2, "exp.platealpha"); c2:advance(1)
+        check(not db2.results["exp.platealpha"], "tried with target " .. tostring(which))
+        check(P2.status:find("not tried", 1, true), tostring(P2.status))
+        if plate then eq(plate.UnitFrame:GetAlpha(), 1) end
+        noErrors(c2)
+    end
+    noErrors(c)
+end)
+
+test("Experimental: a secret answer is recorded as secret without an error; a refused save is not tried again", function()
+    local c, P, db = expClient({ setup = function(cl)
+        local s = cl:secret(5)
+        rawset(cl.env.C_Container, "CalculateTotalNumberOfFreeBagSlots", function() return s end)
+        cl.world.unitSecret = true
+        rawset(cl.env, "SetChatWindowAlpha", function() cl.saveTries = (cl.saveTries or 0) + 1 error("refused") end)
+    end })
+    for _, id in ipairs({ "exp.bagfree", "exp.hp", "exp.class", "exp.chatalpha" }) do runOne(P, id); c:advance(1) end
+    noErrors(c)
+    eq(cell(db, "exp.bagfree", KEY_PRESS), "secret")
+    eq(cell(db, "exp.hp", KEY_PRESS), "allowed", "a hidden health value is taken by SetAlpha")
+    check(db.last["exp.hp"].message:find("player 0-1 secret", 1, true), db.last["exp.hp"].message)
+    eq(cell(db, "exp.chatalpha", KEY_PRESS), "no effect")
+    eq(c.saveTries, 1, "the refused save was tried once")
+    check(not savedText(db):find("^5$"), "the hidden number was saved")
+end)
+
+---------------------------------------------------------------------------
+-- probe 0.10.0: Check everything (Run.lua; the card's button on the panel, the round Fight button)
+---------------------------------------------------------------------------
+
+local function checkButton(c) return button(c, "PocketProbeCheckButton") end
+
+test("Check everything out of a fight: the out list whatever Risky says, then stage out and one reload 3 s later", function()
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    eq(db.options.risky, false)
+    eq(P.CheckStage(), nil)
+    -- The list: Run all safe's list, the risky actions after it (the chat box ones last of
+    -- those), then the trials that pop the error box.
+    local list, at = ids(P.CheckOutList())
+    local _, safeAt = ids(P.SafeList(false))
+    for id in pairs(safeAt) do check(at[id], id .. " from Run all safe is missing") end
+    for _, id in ipairs({ "chat.open", "chat.focus", "chat.close", "bag.toggle", "bars.fade", "exp.platealpha", "exp.errors", "exp.font" }) do
+        check(at[id], id .. " (risky) is missing")
+    end
+    check(at["bag.toggle"] < at["chat.open"] and at["exp.font"] < at["chat.open"], "the chat box trials come after the other risky ones")
+    local lastRisky, firstLast = 0, math.huge
+    for i, id in ipairs(list) do
+        local t = P.trialById[id]
+        if t.risky then lastRisky = math.max(lastRisky, i) end
+        if t.last then firstLast = math.min(firstLast, i) end
+    end
+    check(lastRisky < firstLast, "the error-box trials come last")
+    for _, id in ipairs(list) do
+        local t = P.trialById[id]
+        check(not t.vendor and t.kind ~= "guided" and not t.event and not t.callTest, id .. " cannot run in this pass")
+    end
+    openPanel(c)
+    c:click(checkButton(c))
+    untilIdle(c, P)
+    noErrors(c)
+    eq(cell(db, "chat.open", KEY_PRESS), "allowed", "a risky trial ran with Risky off")
+    eq(cell(db, "own.show", KEY_PRESS), "allowed")
+    eq(P.CheckStage(), "out")
+    eq(db.check.stage, "out")
+    eq(c.reloads, 0, "the reload waits 3 s")
+    check(P.status:find("^Step 1 done%. Saving"), "status: " .. tostring(P.status))
+    eq(countLog(db, "check: stage out"), 1)
+    c:advance(3.2)
+    eq(c.reloads, 1, "one reload")
+    c:advance(10)
+    eq(c.reloads, 1, "only one")
+end)
+
+test("Check everything in a fight: says so, runs nothing, keeps the stage, no reload", function()
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    c:enterCombat(); c:advance(2)
+    P.CheckButton()
+    eq(P.status, "Check everything: out of a fight first.")
+    c:advance(10)
+    eq(next(db.results), nil, "nothing ran")
+    eq(P.CheckStage(), nil)
+    eq(c.reloads, 0)
+    noErrors(c)
+end)
+
+test("Check everything: a fight starting during step 1 cuts it; stage unchanged, tap again, no reload", function()
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    P.CheckButton()
+    c:advance(1)
+    check(P.Busy(), "step 1 is running")
+    c:enterCombat()
+    c:advance(30)
+    check(not P.Busy(), "the pass stopped")
+    check(P.status:find("tap Check everything again", 1, true), "status: " .. tostring(P.status))
+    eq(P.CheckStage(), nil)
+    eq(countLog(db, "check: stage"), 0, "no stage was set")
+    c:leaveCombat(); c:advance(10)
+    eq(c.reloads, 0)
+    noErrors(c)
+end)
+
+test("Check everything with a recording running: it runs (the recording pauses and goes on)", function()
+    local c, P, db = newPerf()
+    c:advance(5)
+    eq(P.Recording(), true)
+    P.CheckButton()
+    check(P.Busy(), "not refused: " .. tostring(P.status))
+    untilIdle(c, P)
+    noErrors(c)
+    eq(P.CheckStage(), "out")
+    eq(P.Recording(), true, "the recording goes on")
+    eq(cell(db, "own.show", KEY_PRESS), "allowed")
+end)
+
+test("Check everything step 2: the round Fight button shows in a fight, runs the fight list, then Save results", function()
+    local saved = { options = { auto = false }, check = { stage = "out" } }
+    local c, P, db = new({ saved = saved, auto = false })
+    c:advance(5)
+    eq(P.CheckStage(), "out", "the stage survives the reload")
+    local f = floatFight(c)
+    check(not f:IsShown(), "hidden out of a fight")
+    -- The fight list: the ordinary one with its risky fight trials, then the chat ones.
+    local list, at = ids(P.CheckFightList())
+    local _, fightAt = ids(P.FightList(true))
+    for id in pairs(fightAt) do check(at[id], id .. " from the fight list is missing") end
+    check(at["snap.chat"] and at["chat.type"], "the chat snapshot and chat type are in it")
+    eq(table.concat(list, " ", #list - 2), "chat.open chat.focus chat.close", "the chat box trials come last")
+    c:enterCombat(); c:advance(1)
+    check(f:IsShown(), "shown in the fight")
+    c:click(f)
+    check(P.Busy(), "the fight check runs: " .. tostring(P.status))
+    untilIdle(c, P)
+    noErrors(c)
+    eq(P.CheckStage(), "fight")
+    eq(cell(db, "exp.bagfree", KEY_FIGHT_PRESS), "readable")
+    check(cell(db, "chat.open", KEY_FIGHT_PRESS), "the chat box trial ran in the fight")
+    eq(button(c, "PocketProbeButton").label:GetText(), "Save results")
+    -- Save results in the fight: waits for its end.
+    c:click(button(c, "PocketProbeButton"))
+    eq(c.reloads, 0, "no reload in a fight")
+    eq(P.status, "Saving after this fight.")
+    c:advance(5)
+    eq(c.reloads, 0)
+    c:leaveCombat()
+    eq(c.reloads, 0, "not inside the fight's end either")
+    c:advance(1.5)
+    eq(c.reloads, 1, "saved once the fight is over")
+    eq(P.CheckStage(), "done")
+end)
+
+test("Check everything: Save results out of a fight reloads at once; Start over after done", function()
+    local c, P, db = new({ saved = { options = { auto = false }, check = { stage = "fight" } }, auto = false })
+    c:advance(5)
+    eq(button(c, "PocketProbeButton").label:GetText(), "Save results")
+    c:click(button(c, "PocketProbeButton"))
+    eq(c.reloads, 1)
+    eq(P.CheckStage(), "done")
+    -- The next load: done; the card's button starts over and runs nothing.
+    local c2, P2, db2 = new({ saved = { options = { auto = false }, check = { stage = "done" } }, auto = false })
+    c2:advance(5)
+    eq(button(c2, "PocketProbeButton").label:GetText(), "Probe")
+    P2.CheckButton()
+    eq(P2.CheckStage(), nil)
+    eq(P2.status, "Started over: tap Check everything.")
+    check(not P2.Busy(), "nothing runs")
+    eq(next(db2.results), nil)
+    eq(c2.reloads, 0)
+    noErrors(c); noErrors(c2)
+end)
+
+test("Check everything step 2: the snapshot comes first; a fight that ends early leaves step 2 open", function()
+    local c, P, db = new({ saved = { options = { auto = false }, check = { stage = "out" } }, auto = false })
+    c:advance(5)
+    eq(P.CheckFightList()[1].id, "snap.chat", "the chat snapshot first")
+    local f = floatFight(c)
+    c:enterCombat(); c:advance(1)
+    c:click(f)
+    c:advance(2)
+    check(P.Busy(), "still running")
+    c:leaveCombat()
+    c:advance(10)
+    check(not P.Busy(), "the pass stopped")
+    eq(P.CheckStage(), "out", "step 2 stays open")
+    check(P.status:find("tap the round Fight button in a longer fight", 1, true), "status: " .. tostring(P.status))
+    check(cell(db, "snap.chat", KEY_FIGHT_PRESS), "the snapshot was recorded")
+    eq(button(c, "PocketProbeButton").label:GetText(), "Probe")
+    eq(c.reloads, 0)
+    c:enterCombat(); c:advance(1)
+    check(f:IsShown(), "the round button shows again in the next fight")
+    noErrors(c)
+end)
+
+test("Check everything: during the save countdown the button waits; a fight starting in it cancels the reload", function()
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    P.CheckButton()
+    untilIdle(c, P)
+    eq(P.CheckStage(), "out")
+    check(P.CheckCountingDown(), "counting down")
+    P.CheckButton()
+    eq(P.status, "Saving in a moment: wait for the reload.")
+    check(not P.Busy(), "no second pass")
+    c:enterCombat()
+    c:advance(4)
+    eq(c.reloads, 0, "no reload in the fight")
+    check(P.status:find("In this fight: tap the round Fight button", 1, true), "status: " .. tostring(P.status))
+    c:leaveCombat(); c:advance(10)
+    eq(c.reloads, 0, "no reload after the fight either")
+    eq(P.CheckStage(), "out")
+    noErrors(c)
+end)
+
+test("Check everything: Stop calls off step 1's save", function()
+    local c, P = new({ auto = false })
+    c:advance(5)
+    P.CheckButton()
+    untilIdle(c, P)
+    check(P.CheckCountingDown(), "counting down")
+    P.Stop()
+    c:advance(5)
+    eq(c.reloads, 0)
+    eq(P.CheckStage(), "out")
+    noErrors(c)
+end)
+
+test("Check everything: with no stage the round Fight button stays hidden in a fight; Fight tests are unchanged", function()
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    c:enterCombat(); c:advance(1)
+    check(not floatFight(c):IsShown(), "not shown in normal play")
+    c:leaveCombat()
+    -- The ordinary Fight tests list has no chat box trials, with Risky off or on.
+    local _, at = ids(P.FightList())
+    local c2, P2 = new({ saved = riskySaved() })
+    c2:advance(5)
+    local _, at2 = ids(P2.FightList())
+    for _, id in ipairs({ "chat.open", "chat.focus", "chat.close" }) do
+        check(not at[id] and not at2[id], id .. " is in the ordinary fight list")
+    end
+    noErrors(c); noErrors(c2)
 end)
 
 ---------------------------------------------------------------------------

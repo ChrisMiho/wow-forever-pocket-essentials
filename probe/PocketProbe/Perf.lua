@@ -916,7 +916,9 @@ function P.PerfResume()
     end
 end
 
+-- Probe 0.10.0: also while Check everything waits for its fight step (Run.lua).
 local function Armed()
+    if P.CheckWaitingFight and P.CheckWaitingFight() then return true end
     return P.WatchArmed ~= nil and P.WatchArmed() == true
 end
 
@@ -993,7 +995,14 @@ fight:SetScript("OnClick", Guard(function()
     fightBusy = true
     FightLook()
     local ok, started = false, false
-    if P.RunFightTests then
+    local checking = P.CheckWaitingFight and P.CheckWaitingFight()
+    if checking and P.CheckFight then
+        ok, started = pcall(P.CheckFight, { duringRecording = true, onDone = PassDone })
+        if not ok then
+            Log("error in the probe: " .. P.Plain(started))
+            started = P.Busy and P.Busy() or false
+        end
+    elseif P.RunFightTests then
         ok, started = pcall(P.RunFightTests, { duringRecording = true, onDone = PassDone })
         if not ok then
             Log("error in the probe: " .. P.Plain(started))

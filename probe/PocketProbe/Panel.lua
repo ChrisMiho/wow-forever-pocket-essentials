@@ -353,6 +353,16 @@ for i = 1, POOL_ROWS do
     rows[i] = r
 end
 
+-- Probe 0.10.0 (spec 2026-12-21-probe-check-everything.md): the Check everything button in the
+-- title bar, beside the title; the status line beside it says what to do next (Run.lua). The
+-- button's job follows the stage (Run.lua, P.CheckButton). In the title bar, so the trial rows
+-- keep their room and every area still fits the tabs.
+local checkButton = NewButton(panel, "PocketProbeCheckButton", function()
+    P.CheckButton()
+    if panel:IsShown() then Refresh() end
+end)
+local CARD = { none = "Check everything", out = "Check again", fight = "Save results", done = "Start over" }
+
 local details = NewText(panel, "small")
 details:SetJustifyV("TOP")
 details:SetWordWrap(true)
@@ -599,9 +609,17 @@ local function Layout()
     UseFont(title, "title")
     title:ClearAllPoints()
     title:SetPoint("LEFT", panel, "TOPLEFT", m.pad, -(border + bar / 2))
-    title:SetWidth(m.w * 0.32)
+    -- Probe 0.10.0: the title is shorter, Check everything sits beside it, the status after it
+    -- (two lines at most: it carries the next step).
+    local titleW = m.w * 0.17
+    title:SetWidth(titleW)
+    m.checkW = m.button * 4.6
+    Place(checkButton, panel, m.pad + titleW + m.gap, border + m.gap * 0.5, m.checkW, m.button)
+    local statusX = m.pad + titleW + m.gap + m.checkW + m.gap
     statusLine:ClearAllPoints()
-    statusLine:SetPoint("LEFT", panel, "TOPLEFT", m.pad + m.w * 0.32 + m.gap, -(border + bar / 2))
+    statusLine:SetPoint("LEFT", panel, "TOPLEFT", statusX, -(border + bar / 2))
+    statusLine:SetWordWrap(true)
+    statusLine:SetMaxLines(2)
     local statusEnd = closeX
     if RecordingOffered() then
         local recordW, textW = m.button * 3.6, m.button * 3.4
@@ -617,7 +635,7 @@ local function Layout()
         recordButton:Hide()
         recordText:Hide()
     end
-    statusLine:SetWidth(max(statusEnd - m.gap - (m.pad + m.w * 0.32 + m.gap), 10))
+    statusLine:SetWidth(max(statusEnd - m.gap - statusX, 10))
     -- The content area under the title bar.
     m.cx, m.cy = m.pad, border + bar + m.gap
     m.cw, m.ch = m.w - 2 * m.pad, m.h - m.cy - m.pad
@@ -809,6 +827,13 @@ local function ShowRecording()
     Color(recordText, on and { 1, 0.35, 0.3 } or DIM)
 end
 
+local function ShowCard()
+    local stage = P.CheckStage and P.CheckStage() or nil
+    local busy = (P.Busy and P.Busy()) or (P.CheckCountingDown and P.CheckCountingDown()) or false
+    SetButton(checkButton, CARD[stage or "none"] or CARD.none, stage == "fight" and "on" or "normal", busy)
+    FitLabel(checkButton, m.checkW - m.gap * 0.5)
+end
+
 local function ShowFooter()
     local db = P.db
     local o = db and db.options or {}
@@ -849,6 +874,7 @@ Refresh = function()
     ShowRows()
     ShowFooter()
     ShowRecording()
+    ShowCard()
     if Nav then Nav.Draw() end
 end
 P.RefreshPanel = Refresh
@@ -898,6 +924,7 @@ end
 -- The frame in focus, or nil.
 function Nav.Target()
     if Nav.zone == "top" then return recordButton end
+    if Nav.zone == "card" then return checkButton end
     if Nav.zone == "tabs" then return tabs[selectedPage] end
     if Nav.zone == "rows" then
         local stops = RowStops(selectedRow)
@@ -937,8 +964,8 @@ local function Move(key)
                 Nav.zone = "footer"
                 return
             end
-            if key == "UP" and selectedPage == 1 and recordButton:IsShown() then
-                Nav.zone = "top"
+            if key == "UP" and selectedPage == 1 then
+                Nav.zone = "card"
                 return
             end
             selectedPage = (selectedPage - 1 + (key == "UP" and -1 or 1)) % n + 1
@@ -946,8 +973,18 @@ local function Move(key)
         elseif key == "RIGHT" and nRows > 0 then
             Nav.zone, Nav.sub = "rows", 1
         end
+    elseif zone == "card" then
+        if key == "DOWN" then
+            Nav.zone = "tabs"
+        elseif key == "RIGHT" and recordButton:IsShown() then
+            Nav.zone = "top"
+        end
     elseif zone == "top" then
-        if key == "DOWN" or not recordButton:IsShown() then Nav.zone = "tabs" end
+        if key == "DOWN" or not recordButton:IsShown() then
+            Nav.zone = "tabs"
+        elseif key == "LEFT" then
+            Nav.zone = "card"
+        end
     elseif zone == "rows" then
         if key == "UP" then
             if selectedRow > 1 then selectedRow = selectedRow - 1 end
@@ -1050,7 +1087,8 @@ end
 
 panel:SetScript("OnShow", Guard(function()
     Layout()
-    Nav.zone, Nav.sub, Nav.foot = nil, 1, 1
+    -- Probe 0.10.0: the panel opens on the Check everything button, so A starts it.
+    Nav.zone, Nav.sub, Nav.foot = "card", 1, 1
     Refresh()
     Nav.Arm()
 end))
@@ -1063,6 +1101,7 @@ end))
 -- For the offline tests.
 P.panelTabs, P.panelRows, P.panelFooter, P.panelSizes = tabs, rows, footer, m
 P.panelRecordText = recordText
+P.panelCheckButton = checkButton
 
 function P.TogglePanel()
     if panel:IsShown() then panel:Hide() else panel:Show() end
