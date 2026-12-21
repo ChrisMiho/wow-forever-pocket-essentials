@@ -322,16 +322,16 @@ test("test_chat_tab_rows", function()
     c:assertClean()
 end)
 
-test("test_help_has_trace_and_a_only", function()
+test("test_help_has_trace_no_a_only", function()
     local c, PE = T.new({})
     PE:OpenSettings("help")
     c:advance(0.2)
     check(hasText(c, "Report a problem"), "no Report a problem card")
     check(hasText(c, "Chat trace"), "no Chat trace row on the Help tab")
-    check(hasText(c, "Chat: A only"), "no Chat: A only row on the Help tab")
+    -- 0.30.3: the A only row is gone (spec 2026-12-21-0.30.3-chat-picks-set-the-channel.md).
+    check(not hasText(c, "Chat: A only"), "the Chat: A only row is still on the Help tab")
+    check(not hasText(c, "Press A, then X"), "the A only help line is still there")
     check(hasText(c, "For testing"), "no For testing heading over the test rows")
-    check(hasText(c, "A test for chat problems. With the Gamepad UI on, a pick sets no channel: press A, then X to choose it in the game's chat box."),
-        "the A only row's help line is wrong")
     check(not hasText(c, "Test:"), "a help line still starts with Test:")
     -- On saves the row, from the Help tab, with no Quick Menu piece on.
     -- The On button on the Chat trace row: the one nearest the row's name, top to top.

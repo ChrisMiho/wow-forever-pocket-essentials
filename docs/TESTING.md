@@ -3937,6 +3937,23 @@ once, with nothing held, with LT held and with RT held: the spell picture that a
 be the one in the same place as the button pressed. At **Xbox** (the default) nothing differs
 from 0.30.1. Spec `docs/superpowers/specs/2026-12-20-0.30.2-button-style.md`.
 
+**0.30.3 (2026-12-21).** The Help tab's test switch **Chat: A only** is gone, so a tap on Say,
+Party, Guild or Yell in the Quick Menu always sets that channel. In the Quick Menu, Talk in:
+tap **Guild**, press A, type, send. Tap **Say** and send. Reply to a Battle.net friend's whisper
+with the game's own Reply, then tap **Say** again and send: that message must go out in Say
+("says:"), not to the friend. Send two or three in a row each time and say if a later one
+does not go. `read-log.sh <file> --grep "chat:"` shows `picked Say` with no "A only" line.
+Spec `docs/superpowers/specs/2026-12-21-0.30.3-chat-picks-set-the-channel.md`.
+Battle.net whispers (same build): have a Battle.net friend whisper you. The Quick Menu lists
+them at the top of the whispers with a blue BN, the mark and the badge. Tap them, press A, type,
+send: the friend gets it ("To <name>:"). Then tap **Say** and send: it goes to Say. Reload: the
+friend is still listed and a tap still reaches them. Say if the button shows a code like
+`|Kq12|k` instead of the name. Spec `docs/superpowers/specs/2026-12-21-battle-net-whispers.md`.
+Chat deep trace (same build): switch **Chat trace** On (Help tab, Report a problem) and play as
+usual. When chat stops sending: tap the PE button, then **Flag this**, then reload, and send the
+saved file the same day. `read-log.sh <file> --grep "chat:"`; the `STUCK SIGN` and `after` lines
+around the Flag line show where it sticks. Spec `docs/superpowers/specs/2026-12-21-chat-deep-trace.md`.
+
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
 once, then play for as long as you like, and the files come back. The Debug log is on by

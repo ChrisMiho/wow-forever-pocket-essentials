@@ -13,6 +13,7 @@ Arrange	Blizzard_SharedXML/TableBuilder.lua:290
 Attach	Blizzard_FrameEffects/EffectFactory.lua:21
 BackFillMessage	Blizzard_SharedXML/ScrollingMessageFrame.lua:20
 Begin	Blizzard_BoostTutorial/Blizzard_Tutorial.lua:10
+Bind	Blizzard_GamepadSharedUtility/InputBindingStack/InputActionBinding.lua:21
 Build	Blizzard_CombatLogBase/CombatLogUtil.lua:165
 Cancel	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseBuyDialog.lua:272
 Check	Blizzard_BoostTutorial/Blizzard_TutorialRangeManager.lua:55
@@ -51,6 +52,7 @@ GetActionCooldown	Blizzard_DeprecatedActionBar/Deprecated_ActionBar.lua:26
 GetActiveBar	Blizzard_GamepadActionBars/PageUnit.lua:542
 GetActiveFrame	Blizzard_GamepadSharedUtility/FrameControlsManager.lua:834
 GetActiveInputDeviceIconSet	Blizzard_SharedXML/Shared/InputIcons/InputDeviceIconSetManager.lua:58
+GetActiveWindow	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua:511
 GetAtlas	Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRankBar.lua:75
 GetAttribute	Blizzard_DebugTools/Blizzard_TableInspectorAttributeDataProvider.lua:121
 GetAuraDuration	Blizzard_AuraContainer/Blizzard_AuraButton.lua:121
@@ -74,6 +76,7 @@ GetID	Blizzard_BuffFrame/BuffFrame.lua:1417
 GetInfo	Blizzard_GarrisonUI/Mainline/Blizzard_AdventuresPuck.lua:479
 GetItemInfo	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSharedTemplates.lua:349
 GetLabel	Blizzard_Gamepad/UI/Radials/GamepadRadial.lua:1087
+GetLastActiveWindow	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua:515
 GetLayouts	Blizzard_EditMode/Shared/EditModeManager.lua:1061
 GetLeft	Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua:26
 GetManager	Blizzard_GuildRename/Blizzard_GuildRename.lua:367
@@ -98,6 +101,7 @@ GetScrollTarget	Blizzard_SharedXML/Shared/Scroll/ScrollBox.lua:106
 GetSetting	Blizzard_Settings_Shared/Blizzard_SettingControls.lua:271
 GetShownBar	Blizzard_StatusTrackingBar/Shared/StatusTrackingManager.lua:268
 GetStatusBarTexture	Blizzard_DamageMeter/DamageMeterEntry.lua:11
+GetStickyType	Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:22
 GetSuperTrackedQuestID	Blizzard_FrameXMLUtil/Mainline/Blizzard_QuestSuperTracking.lua:66
 GetText	Blizzard_Menu/MenuTemplates.lua:727
 GetTexture	Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookItem.lua:137
@@ -361,6 +365,7 @@ After	-
 AfterFailedCall	-
 AfterKey	-
 AfterRestart	-
+AfterStep	-
 Aftermath	-
 Afterwards	-
 Ag	-
@@ -431,7 +436,9 @@ AutoReason	-
 Away	-
 B25	-
 B25On	-
+BEAT	-
 BNConnected	-
+BNGetNumFriends	-
 Back	-
 BackFill	-
 BackFromMove	-
@@ -466,6 +473,7 @@ BattleNet	-
 BattleNetOn	-
 BattleNetWhy	-
 BattlegroundWaiting	-
+Beat	-
 BeginClean	-
 BeginPulse	-
 BigWaiting	-
@@ -682,6 +690,7 @@ CreateSwitch	-
 CreateText	-
 CreateTexture	-
 Current	-
+CurrentBox	-
 CurrentChoice	-
 CurrentHandler	-
 CurrentTextSize	-
@@ -728,6 +737,7 @@ DeclineGroup	-
 DeclineStep	-
 DecodeIdMap	-
 DeepCopy	-
+DeepOn	-
 Def	-
 Default	-
 DefaultOnOnce	-
@@ -750,7 +760,10 @@ DoneKey	-
 Down	-
 DpadGlyph	-
 DrawArrow	-
+DrawCards	-
 DrawPortrait	-
+DrawSectionTitle	-
+DrawTweaks	-
 Drop	-
 DropAuraRead	-
 DropBatchKeys	-
@@ -795,6 +808,7 @@ Essentials	-
 Evaluate	-
 EventNeeded	-
 Exists	-
+Experimental	-
 Explore	-
 ExternalEventURLButton	-
 FACE	-
@@ -912,6 +926,7 @@ GateOpen	-
 GatherTargets	-
 General	-
 Geometry	-
+GetAccountInfoByID	-
 GetActionCooldownDuration	-
 GetActiveQuests	-
 GetAddOnMemoryUsage	-
@@ -952,6 +967,7 @@ GetMoney	-
 GetMountIDs	-
 GetNamePlates	-
 GetNumGuildMembers	-
+GetNumLetters	-
 GetNumQuestChoices	-
 GetNumQuestLogEntries	-
 GetNumQuestWatches	-
@@ -1111,6 +1127,7 @@ InitDB	-
 InitData	-
 InputDeviceIconSetManager	-
 InputDeviceInterfaceType	-
+InputFunctionBindingButton_	-
 Instance	-
 InvitePending	-
 InviteStillOpen	-
@@ -1168,6 +1185,7 @@ Key	-
 KeyFocusIs	-
 KeyOwner	-
 Kill	-
+Kind	-
 KindMark	-
 Known	-
 KnownByName	-
@@ -1242,6 +1260,7 @@ Look	-
 Loose	-
 Loot	-
 LossOfControl	-
+LostLook	-
 Lots	-
 Low	-
 LowRowOn	-
@@ -1250,6 +1269,7 @@ LowerMapFrame	-
 Lowest	-
 MANA	-
 MAP_CLEAR	-
+MARK	-
 MARKER	-
 MARKS	-
 MESSAGE_MAX	-
@@ -2206,6 +2226,7 @@ SwitchAllOff	-
 SwitchHandler	-
 SwitchOff	-
 SwitchOn	-
+SwitchStyle	-
 Switches	-
 SwordsShown	-
 Sync	-
@@ -2218,6 +2239,7 @@ SyncIcons	-
 SyncPieces	-
 SyncScale	-
 TEXT_DEBUG_FIRST	-
+TEXT_PLAY_STYLE	-
 TICK	-
 TOP_Y	-
 TabById	-
@@ -2226,6 +2248,7 @@ TabIsOn	-
 TabShowable	-
 TabWanted	-
 TabWidth	-
+TagOf	-
 TagSize	-
 TagText	-
 TaintText	-
@@ -2283,6 +2306,7 @@ ToggleOption	-
 ToggleSettings	-
 ToggleStep	-
 ToggleTwins	-
+Tokens	-
 Tooltip	-
 TooltipSpot	-
 Top	-
@@ -2447,6 +2471,7 @@ Written	-
 WroteNow	-
 WroteSet	-
 WroteWhole	-
+Xbox	-
 YN	-
 Yards	-
 Yell	-
@@ -2463,6 +2488,7 @@ abs	-
 absent	-
 accepted	-
 account	-
+accountName	-
 act	-
 actionBars	-
 actionButtons	-
@@ -2570,6 +2596,9 @@ barStep	-
 bars	-
 base	-
 batch	-
+battleTag	-
+beatSerial	-
+beating	-
 bg	-
 big	-
 bigFace	-
@@ -2591,6 +2620,7 @@ buffIconsW	-
 buffs	-
 build	-
 button	-
+buttonStyle	-
 buttons	-
 bx	-
 by	-
@@ -2601,7 +2631,6 @@ bySource	-
 bye	-
 byte	-
 c	-
-c28AOnly	-
 c28Fight	-
 c28Quick	-
 c28Trace	-
@@ -3358,6 +3387,7 @@ selX	-
 selY	-
 select	-
 sellJunk	-
+sent	-
 session	-
 set	-
 seterrorhandler	-

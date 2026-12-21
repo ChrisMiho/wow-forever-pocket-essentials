@@ -228,13 +228,14 @@ function Client.new(opts)
             C_GuildInfo C_SummonInfo C_DeathInfo C_InstanceEncounter C_GameRules C_LFGList]],
         namespace = [[C_FriendList.IsFriend C_FriendList.GetNumFriends C_FriendList.GetFriendInfoByIndex
             C_FriendList.ShowFriends C_BattleNet.GetAccountInfoByGUID C_BattleNet.GetFriendNumGameAccounts
+            C_BattleNet.GetAccountInfoByID C_BattleNet.GetFriendAccountInfo
             C_BattleNet.GetFriendGameAccountInfo C_GuildInfo.GuildRoster C_SummonInfo.ConfirmSummon
             C_SummonInfo.GetSummonConfirmSummoner C_SummonInfo.GetSummonConfirmAreaName C_SummonInfo.GetSummonReason
             C_SummonInfo.GetSummonConfirmTimeLeft C_SummonInfo.IsSummonSkippingStartExperience
             C_DeathInfo.GetSelfResurrectOptions C_InstanceEncounter.IsEncounterInProgress C_GameRules.IsHardcoreActive
             C_LFGList.HasActiveEntryInfo C_LFGList.GetApplications C_LFGList.GetApplicationInfo]],
         event = [[DUEL_REQUESTED DUEL_FINISHED CONFIRM_SUMMON CANCEL_SUMMON RESURRECT_REQUEST PLAYER_ALIVE PLAYER_UNGHOST
-            FRIENDLIST_UPDATE GUILD_ROSTER_UPDATE]],
+            FRIENDLIST_UPDATE GUILD_ROSTER_UPDATE CHAT_MSG_BN_WHISPER CHAT_MSG_BN_WHISPER_INFORM]],
         enum = [[Enum.SummonReason.Spell]],
     }) do
         for name in names:gmatch("%S+") do snap[kind][name] = true end
@@ -4137,7 +4138,9 @@ function Client.new(opts)
     -- world.social = {
     --   friends    { { name, guid } }: the friends list (C_FriendList)
     --   guild      { { name, guid } }: the guild roster (world.guild must name a guild for IsInGuild)
-    --   bnet       { { guid, accounts = { { characterName, realmName } } } }: Battle.net friends
+    --   bnet       { { guid, accounts = { { characterName, realmName } }, battleTag, token } }: Battle.net
+    --              friends; account ID = the index; battleTag defaults to "Friend<i>#1234", token (the
+    --              accountName, a |K string in the game) to "|Kq<i>|k" (0.30.3, Chat.lua)
     --   bnConnected  BNConnected()'s answer
     --   answer     true: C_FriendList.ShowFriends / C_GuildInfo.GuildRoster bring their update event
     --              0.1 s later; false: the list never answers
@@ -4235,6 +4238,19 @@ function Client.new(opts)
                     if b.guid == guid then return { bnetAccountID = i, accountName = "Friend#" .. i, isFriend = true } end
                 end
                 return nil
+            end,
+            -- 0.30.3 (Chat.lua, Battle.net whispers): BNetAccountInfo, BattleNetDocumentation.lua:100, 148.
+            GetAccountInfoByID = function(id)
+                local b = SW().bnet[id]
+                if not b then return nil end
+                return { bnetAccountID = id, accountName = b.token or ("|Kq" .. id .. "|k"),
+                    battleTag = b.battleTag or ("Friend" .. id .. "#1234"), isFriend = true }
+            end,
+            GetFriendAccountInfo = function(i)
+                local b = SW().bnet[i]
+                if not b then return nil end
+                return { bnetAccountID = i, accountName = b.token or ("|Kq" .. i .. "|k"),
+                    battleTag = b.battleTag or ("Friend" .. i .. "#1234"), isFriend = true }
             end,
             GetFriendNumGameAccounts = function(i)
                 local b = SW().bnet[i]
@@ -5561,6 +5577,25 @@ function Client:standUp()
     w.units.player.dead = false
     w.popups.RESURRECT, w.popups.RESURRECT_NO_SICKNESS, w.popups.RESURRECT_NO_TIMER = nil, nil, nil
     self:fire("PLAYER_ALIVE")
+end
+
+-- 0.30.3: a Battle.net whisper from / to Battle.net friend number id (world.social.bnet[id]):
+-- CHAT_MSG_BN_WHISPER(_INFORM), the payload of ChatInfoDocumentation.lua:1086-1111 (arg 2 the name
+-- token, arg 13 bnSenderID). opts.secretID: arg 13 is a secret.
+function Client:bnWhisperIn(id, text, opts)
+    self:_bnWhisper("CHAT_MSG_BN_WHISPER", id, text or "hi", opts)
+end
+
+function Client:bnWhisperOut(id, text, opts)
+    self:_bnWhisper("CHAT_MSG_BN_WHISPER_INFORM", id, text or "hello", opts)
+end
+
+function Client:_bnWhisper(event, id, text, opts)
+    self.lineID = (self.lineID or 0) + 1
+    local b = self.world.social.bnet[id] or {}
+    local token = b.token or ("|Kq" .. id .. "|k")
+    local sender = (opts and opts.secretID) and self:secret(id) or id
+    self:fire(event, text, token, "", "", token, "", 0, 0, "", 0, self.lineID, "", sender, false, false, false, false)
 end
 
 function Client:whisperOut(to, text, guid)

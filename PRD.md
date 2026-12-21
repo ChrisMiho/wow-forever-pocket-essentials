@@ -154,6 +154,15 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**0.30.3, chat picks always set the channel and Battle.net whispers, built 2026-12-21, not yet tested on a device**
+(branch `round-0.30.3`, on top of 0.30.2, which carries 0.30.1's settings regrouping and the
+Switch-style Button style): the test switch **Chat: A only** is gone. The second player's 12-20
+saved file showed it On, so Say picks went to a Battle.net friend. Spec
+`docs/superpowers/specs/2026-12-21-0.30.3-chat-picks-set-the-channel.md`. Same build: Battle.net
+whispers in the Quick Menu, saved by BattleTag (`docs/superpowers/specs/2026-12-21-battle-net-whispers.md`). And a
+deep chat trace inside the Chat trace row, to map the stuck chat (`docs/superpowers/specs/2026-12-21-chat-deep-trace.md`).
+Device steps in `docs/TESTING.md` under 44 ("0.30.3").
+
 **0.30.0, automation with guard rules, built 2026-12-17, not yet tested on a device** (branch
 `round-0.30.0`, on top of 0.29.0, so one download carries both): nine automation rules (above) and
 a shared guard (`Auto.lua`); **Auto turn-in** and **Auto accept quests** (the first never picks a

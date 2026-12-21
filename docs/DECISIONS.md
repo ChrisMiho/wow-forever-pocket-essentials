@@ -387,6 +387,9 @@ instruction ("without asking questions, apply polish"). Spec
   then removed after review because it could show a confidently wrong arrow.
 - **Battle.net whispers** in the chat picker. Only ordinary character
   whispers are listed. Battle.net could not be checked on this client.
+  (Built in 0.30.3, 2026-12-21: the second player's file showed Battle.net
+  whispers on Forever; saved by BattleTag, see
+  `docs/superpowers/specs/2026-12-21-battle-net-whispers.md`.)
 - **"Hide Blizzard's numbered quest pins"** (an option in the old QuestDots).
   Removed: the game's controller map cursor would still react to the hidden
   pins.

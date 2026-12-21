@@ -730,10 +730,9 @@ test("chat: an old shared whisper list is removed at login and not shown", funct
     eq(rawget(c2.env, "PocketEssentialsDB").options.chat.whispers, nil, "the old list stayed with chat off")
 end)
 
--- DECISIONS "What was left out": "Battle.net whispers ... Only ordinary character whispers are listed";
--- Chat.lua header: only the two character-whisper events are used. (The stand-in has no
--- CHAT_MSG_BN_WHISPER event to fire, so what is checked is that nothing listens for one.)
-test("chat: only the two character-whisper events are listened for (no Battle.net whisper events)", function()
+-- 0.30.3 (spec 2026-12-21-battle-net-whispers.md): the two character-whisper events and the two
+-- Battle.net ones, nothing else.
+test("chat: the character and the Battle.net whisper events are listened for", function()
     local c, PE = newChat()
     local listened = {}
     for _, rec in ipairs(c:frames()) do
@@ -743,7 +742,151 @@ test("chat: only the two character-whisper events are listened for (no Battle.ne
             end
         end
     end
-    eq(listened, { CHAT_MSG_WHISPER = true, CHAT_MSG_WHISPER_INFORM = true })
+    eq(listened, { CHAT_MSG_WHISPER = true, CHAT_MSG_WHISPER_INFORM = true,
+        CHAT_MSG_BN_WHISPER = true, CHAT_MSG_BN_WHISPER_INFORM = true })
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.3: Battle.net whispers (spec 2026-12-21-battle-net-whispers.md)
+---------------------------------------------------------------------------
+
+local function bnChat(friends)
+    return newChat(function(c) c.world.social.bnet = friends or { { battleTag = "Tim#1234", token = "|Kq7|k" } } end)
+end
+
+local BNLABEL = "|Kq7|k |cff82c5ffBN|r"
+
+test("chat 0.30.3: a Battle.net whisper lists the friend, marked, with the badge; the BattleTag is saved, never the token", function()
+    local c, PE = bnChat()
+    c:whisperIn("Ann", "hi")
+    c:bnWhisperIn(1)
+    eq(openPicker(c, PE).whispers, { BNLABEL, "Ann" })
+    eq(badge(c, PE), "2")
+    local e = whispers(PE)[1]
+    eq(e.bn, true)
+    eq(e.battleTag, "Tim#1234")
+    eq(e.name, "Tim#1234")
+    eq(e.unanswered, true)
+    for _, entry in ipairs(whispers(PE)) do
+        for k, v in pairs(entry) do
+            check(not tostring(v):find("|K", 1, true), "a token was saved in " .. k)
+        end
+    end
+end)
+
+test("chat 0.30.3: tapping a Battle.net friend sets a Battle.net whisper to the friend's token", function()
+    local c, PE = bnChat()
+    c:bnWhisperIn(1)
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, BNLABEL))
+    eq(c:callsTo("ChatFrame1EditBox:SetTellTarget")[1].args[1], "|Kq7|k")
+    eq(c:callsTo("ChatFrame1EditBox:SetChatType")[1].args[1], "BN_WHISPER")
+    eq(c.chatBox.chatType, "BN_WHISPER")
+    check(not panelOf(c):IsShown(), "the picker did not close after a tap")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3: a reply to a Battle.net friend clears the mark; the same friend is listed once", function()
+    local c, PE = bnChat()
+    c:bnWhisperIn(1)
+    c:bnWhisperIn(1)
+    c:bnWhisperOut(1)
+    eq(#whispers(PE), 1)
+    eq(whispers(PE)[1].unanswered, false)
+    eq(badge(c, PE), nil)
+end)
+
+test("chat 0.30.3: after a reload a saved Battle.net friend is found again by BattleTag, with this login's token", function()
+    local saved = { version = 1, enabled = { chat = true }, ui = { size = "medium", hubPos = "LEFT" }, errors = {} }
+    local savedChar = { chatWhispers = { { bn = true, battleTag = "Tim#1234", name = "Tim#1234", unanswered = true, time = 5 } } }
+    local c, PE = T.new({ saved = saved, savedChar = savedChar, setup = function(cl)
+        cl.world.social.bnet = { { battleTag = "Other#1", token = "|Kq1|k" }, { battleTag = "tim#1234", token = "|Kq99|k" } }
+    end })
+    eq(badge(c, PE), "1")
+    eq(openPicker(c, PE).whispers, { "|Kq99|k |cff82c5ffBN|r" })
+    c:click(buttonLabelled(c, "|Kq99|k |cff82c5ffBN|r"))
+    eq(c.chatBox.tellTarget, "|Kq99|k")
+    eq(c.chatBox.chatType, "BN_WHISPER")
+end)
+
+test("chat 0.30.3: a saved friend no longer on the friends list is greyed and a tap says so, addressing nobody", function()
+    local saved = { version = 1, enabled = { chat = true }, ui = { size = "medium", hubPos = "LEFT" }, errors = {} }
+    local savedChar = { chatWhispers = { { bn = true, battleTag = "Gone#42", name = "Gone#42", unanswered = false, time = 5 } } }
+    local c, PE = T.new({ saved = saved, savedChar = savedChar })
+    local label = "Gone |cff82c5ffBN|r"
+    eq(openPicker(c, PE).whispers, { label })
+    local btn = buttonLabelled(c, label)
+    eq(btn.peStyle, "disabled")
+    c:click(btn)
+    eq(#c:callsTo("ChatFrame1EditBox:SetTellTarget"), 0)
+    eq(#c:callsTo("ChatFrame1EditBox:SetChatType"), 0)
+    local said = false
+    for _, line in ipairs(T.chatLines(c)) do
+        if line:find("That Battle.net friend cannot be reached right now", 1, true) then said = true end
+    end
+    check(said, table.concat(T.chatLines(c), " / "))
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3: Battle.net not connected: saved friends are greyed, no error", function()
+    local saved = { version = 1, enabled = { chat = true }, ui = { size = "medium", hubPos = "LEFT" }, errors = {} }
+    local savedChar = { chatWhispers = { { bn = true, battleTag = "Tim#1234", name = "Tim#1234", unanswered = false, time = 5 } } }
+    local c, PE = T.new({ saved = saved, savedChar = savedChar, setup = function(cl)
+        cl.world.social.bnet = { { battleTag = "Tim#1234", token = "|Kq7|k" } }
+        cl.world.social.bnConnected = false
+    end })
+    eq(openPicker(c, PE).whispers, { "Tim |cff82c5ffBN|r" })
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3: a Battle.net whisper with a secret sender ID is skipped", function()
+    local c, PE = bnChat()
+    c:bnWhisperIn(1, "hi", { secretID = true })
+    eq(#whispers(PE), 0)
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3: Clear marks clears a Battle.net friend's mark and keeps the friend", function()
+    local c, PE = bnChat()
+    c:bnWhisperIn(1)
+    eq(badge(c, PE), "1")
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Clear marks"))
+    eq(badge(c, PE), nil)
+    eq(#whispers(PE), 1)
+    eq(whispers(PE)[1].unanswered, false)
+end)
+
+test("chat 0.30.3: a Battle.net pick in a fight (Gamepad UI) lends A at the fight's end, set to the friend", function()
+    local c = T.new({ on = { "chat" }, gamepadUI = true, setup = function(cl)
+        cl.world.social.bnet = { { battleTag = "Tim#1234", token = "|Kq7|k" } }
+    end })
+    local PE = c.PE
+    c:bnWhisperIn(1)
+    openPicker(c, PE)
+    c:enterCombat()
+    c:click(buttonLabelled(c, BNLABEL))
+    eq(c.chatBox.chatType, "BN_WHISPER")
+    eq(c.chatBox.tellTarget, "|Kq7|k")
+    local owner = rawget(c.env, "PocketEssentialsChatKeyOwner")
+    c:leaveCombat()
+    check(c._state(owner).bindings ~= nil, "A not lent after the fight")
+    eq(#PE.errors, 0)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.30.3: the Debug log holds no BattleTag, token or text for Battle.net whispers", function()
+    local c, PE = bnChat()
+    PE:SetDebug(true)
+    c:bnWhisperIn(1, "secret words")
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, BNLABEL))
+    local all = table.concat(rawget(c.env, "PocketEssentialsDB").debug.lines, "\n")
+    check(all:find("Battle.net whisper noted (incoming)", 1, true), "no noted line")
+    check(all:find("tapped: Battle.net whisper", 1, true), "no tapped line")
+    for _, bad in ipairs({ "Tim", "|Kq7", "secret words" }) do
+        check(not all:find(bad, 1, true), "the Debug log holds " .. bad)
+    end
 end)
 
 -- The debug log's lines for one feature, without the time and the feature's name.
@@ -2193,7 +2336,7 @@ local function lineLike(c, pattern)
 end
 
 -- 0.29.0 (spec §4, §5): the fight notice on the Quick Menu card, the background on the Chat card,
--- both experimental and out of the guide; trace and A only on the Help tab; no stuck check row.
+-- both experimental and out of the guide; trace on the Help tab (A only gone in 0.30.3); no stuck check row.
 test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup guide", function()
     local c, PE = rows28()
     local function c28Of(mod)
@@ -2216,7 +2359,7 @@ test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup gui
         eq(opt.experimental, false, opt.c28)
         eq(opt.get(PE.modules.chat), 0, opt.c28 .. " is not Off")
     end
-    eq(help, { "c28Trace", "c28AOnly" })
+    eq(help, { "c28Trace" })
     PE:OpenSettings("quickmenu")
     c:advance(0.2)
     local labels = {}
@@ -2428,18 +2571,109 @@ test("chat 0.28.0: clean hide", function()
     check(fixChip(c) == nil, "Fix chat chip on a clean hide")
 end)
 
-test("chat 0.28.0: A only sets no type", function()
+-- 0.30.3 (spec 2026-12-21-chat-deep-trace.md): the deep trace inside Chat trace.
+local function deepLines(c)
+    local out = {}
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line:find("^after ") or line:find("^now: ") or line:find("^STUCK SIGN") then out[#out + 1] = line end
+    end
+    return out
+end
+
+test("chat 0.30.3 deep trace: a pick, A and a send give after lines with the snapshot, no text", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    local after = lineLike(c, "^after .*: t=")
+    check(after, table.concat(debugLines(c, "chat"), " / "))
+    check(after:find("t=SAY/", 1, true) and after:find(" f=y ", 1, true) and after:find(" held=y ", 1, true), after)
+    c:sendChat("my secret words")
+    c:advance(0.05)
+    -- Sent, focus lost and hidden in one frame share one line, named after the last.
+    check(lineLike(c, "^after box hidden %(%+2 more%): t=SAY/.* f=n "), table.concat(debugLines(c, "chat"), " / "))
+    for _, line in ipairs(debugLines(c, "chat")) do
+        check(#line < 190, "a long line: " .. line)
+        check(not line:find("secret words", 1, true), "chat text in the log")
+    end
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3 deep trace: the once-a-second look writes only changes and stops when chat is not in use", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(3.2)
+    local n = #deepLines(c)
+    c:advance(3)
+    eq(#deepLines(c), n, "lines written with nothing changed")
+    c.closeChat()
+    c:advance(10)
+    local m = #deepLines(c)
+    local before = #c._timers
+    c:advance(10)
+    eq(#deepLines(c), m, "the looks went on after chat was closed")
+    eq(#c._timers, before, "a timer still runs")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3 deep trace: STUCK SIGN lines when the controller keeps the chat window", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.world.chatStuck = true
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.closeChat()
+    c:advance(1.1)
+    check(lineLike(c, "^STUCK SIGN: lost 1 s ago"), table.concat(debugLines(c, "chat"), " / "))
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    check(lineLike(c, "^STUCK SIGN: focus came back"), table.concat(debugLines(c, "chat"), " / "))
+    eq(T.chatLines(c)[1] == nil or not T.chatLines(c)[1]:find("STUCK", 1, true), true, "a stuck sign said in chat")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3 deep trace: with Chat trace Off nothing of it runs", function()
+    local c, PE = rows28({})
+    tapLabel(c, PE, "Say")
+    c.world.chatStuck = true
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.closeChat()
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(5)
+    eq(deepLines(c), {})
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.3 deep trace: Chat trace switched Off stops the looks", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(1.5)
+    PE.modules.chat.opts.c28Trace = 0
+    PE.Chat.RowsChanged()
+    local n = #deepLines(c)
+    c.world.chatStuck = true
+    c.closeChat()
+    c:advance(10)
+    eq(#deepLines(c), n)
+end)
+
+-- 0.30.3 (spec 2026-12-21-0.30.3-chat-picks-set-the-channel.md): the A only row is gone; a value
+-- saved by 0.28.0 to 0.30.2 is not read, so every pick sets its channel.
+test("chat 0.30.3: a saved A only On still sets the channel", function()
     local c, PE, owner = rows28({ "c28AOnly" }, function(cl) cl.world.group = "party" end)
     c:whisperIn("Somebody-Camelot", "hi")
     tapLabel(c, PE, "Party")
     eq(c._state(owner).bindings ~= nil, true, "A not lent")
-    local f, lines = promptWith(c, "Press A, then X to pick the channel")
-    check(f and f:IsShown(), "no A only prompt")
+    local f = promptWith(c, "Press A to type")
+    check(f and f:IsShown(), "no usual prompt")
+    check(promptWith(c, "Press A, then X to pick the channel") == nil, "the A only prompt is back")
+    eq(calledNamed(c, "ChatFrame1EditBox:SetChatType"), 1, "Party did not set the chat type")
     openPicker(c, PE)
     c:click(buttonLabelled(c, "Somebody"))
-    for _, name in ipairs({ "ChatFrame1EditBox:SetChatType", "ChatFrame1EditBox:SetTellTarget", "ChatFrame1EditBox:SetChannelTarget" }) do
-        eq(calledNamed(c, name), 0, name)
-    end
+    eq(calledNamed(c, "ChatFrame1EditBox:SetTellTarget"), 1, "the whisper did not set its target")
+    check(not lineLike(c, "A only"), "an A only line in the Debug log")
+    check(not saidLine(c, "A only"), "an A only line in chat")
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
@@ -2471,13 +2705,13 @@ test("chat 0.28.0: stuck look skipped while the chat menu is open", function()
     eq(PE.Chat.IsStuck(), false)
 end)
 
-test("chat 0.28.0: A only in a fight says A only in chat", function()
+test("chat 0.30.3: a saved A only On in a fight gives the usual wording", function()
     local c, PE = rows28({ "c28AOnly" })
     openPicker(c, PE)
     c:enterCombat()
     c:click(buttonLabelled(c, "Say"))
-    check(saidLine(c, "Chat: A only is on. In a fight"), table.concat(T.chatLines(c), " / "))
-    check(not saidLine(c, "Chat is set to Say"), "the usual wording with A only")
+    check(saidLine(c, "Chat is set to Say. In a fight"), table.concat(T.chatLines(c), " / "))
+    check(not saidLine(c, "A only"), "A only wording in a fight")
     c:leaveCombat()
 end)
 
@@ -2964,12 +3198,10 @@ test("chat 0.28.0, Gamepad UI off: quick messages still send", function()
     eq(#PE.errors, 0)
 end)
 
-test("chat 0.28.0, Gamepad UI off: A only and the fight notice step aside without errors", function()
+test("chat 0.28.0, Gamepad UI off: the fight notice steps aside without errors", function()
     local c, PE, owner = rows28NoPad({ "c28AOnly", "c28Fight" }, function(cl) cl.world.group = "party" end)
     tapLabel(c, PE, "Party")
     eq(c._state(owner).bindings, nil, "A lent without the Gamepad UI")
-    check(promptWith(c, "Press A, then X to pick the channel") == nil
-        or not promptWith(c, "Press A, then X to pick the channel"):IsShown(), "A only prompt without the Gamepad UI")
     openPicker(c, PE)
     c:enterCombat()
     c:click(buttonLabelled(c, "Party"))
@@ -3155,16 +3387,19 @@ end)
 test("test_whisper_events_only_with_whispers_piece", function()
     local c, PE, isReg = qmClient({ "talk" })
     check(not isReg("CHAT_MSG_WHISPER") and not isReg("CHAT_MSG_WHISPER_INFORM"), "whisper events with Whispers off")
+    check(not isReg("CHAT_MSG_BN_WHISPER") and not isReg("CHAT_MSG_BN_WHISPER_INFORM"), "Battle.net whisper events with Whispers off")
     c:whisperIn("Ann", "hi")
     eq(whispers(PE), {}, "a whisper was noted with Whispers off")
     eq(badge(c, PE), nil)
     setPiece(c, PE, "whispers", true)
     check(isReg("CHAT_MSG_WHISPER") and isReg("CHAT_MSG_WHISPER_INFORM"), "no whisper events with Whispers on")
+    check(isReg("CHAT_MSG_BN_WHISPER") and isReg("CHAT_MSG_BN_WHISPER_INFORM"), "no Battle.net whisper events with Whispers on")
     c:whisperIn("Bob", "hi")
     eq(savedList(PE), { { name = "Bob", unanswered = true } })
     eq(badge(c, PE), "1")
     setPiece(c, PE, "whispers", false)
     check(not isReg("CHAT_MSG_WHISPER") and not isReg("CHAT_MSG_WHISPER_INFORM"), "whisper events stay after Whispers off")
+    check(not isReg("CHAT_MSG_BN_WHISPER") and not isReg("CHAT_MSG_BN_WHISPER_INFORM"), "Battle.net whisper events stay after Whispers off")
     eq(badge(c, PE), nil, "the badge stays with Whispers off")
     c:whisperIn("Cy", "hi")
     eq(#whispers(PE), 1, "a whisper was noted after Whispers went off")

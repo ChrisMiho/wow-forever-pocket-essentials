@@ -428,7 +428,7 @@ local EVENT_ORDER = {
     "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "INPUT_DEVICE_INTERFACE_TRANSITION",
     "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_UPDATE_RESTING",
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "CVAR_UPDATE",
-    "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM",
+    "CHAT_MSG_WHISPER", "CHAT_MSG_WHISPER_INFORM", "CHAT_MSG_BN_WHISPER", "CHAT_MSG_BN_WHISPER_INFORM",
     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "LUA_WARNING",
     -- 0.26.0 (scenario 8, today's rows with the Gamepad UI on): the slim bars, their marks, the
     -- face bars and the team boxes.
@@ -479,6 +479,12 @@ local function fireWorldEvent(c, event)
         c:fire(event, "outlineModeShowLootEffectWhenDisabled", "0")
     elseif event == "CHAT_MSG_WHISPER" then c:whisperIn("Thrall-Camelot", "hello")
     elseif event == "CHAT_MSG_WHISPER_INFORM" then c:whisperOut("Thrall-Camelot", "hi back")
+    elseif event == "CHAT_MSG_BN_WHISPER" then
+        c.world.social.bnet[1] = c.world.social.bnet[1] or { battleTag = "Tim#1234", token = "|Kq7|k" }
+        c:bnWhisperIn(1, "hello")
+    elseif event == "CHAT_MSG_BN_WHISPER_INFORM" then
+        c.world.social.bnet[1] = c.world.social.bnet[1] or { battleTag = "Tim#1234", token = "|Kq7|k" }
+        c:bnWhisperOut(1, "hi back")
     -- Another addon's block: ours would be a real problem (and is logged as one).
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         c:fire(event, "SomeOtherAddon", "CastSpellByName")
@@ -576,7 +582,7 @@ end
 -- scenario 8 (this same walk with today's rows and the Gamepad UI on from the start: gamepad).
 -- 0.28.0 rows, set On before their feature is switched on (spec 2026-12-15-0.28.0-qol.md, Offline
 -- tests: the smoke walk with everything on). Chat: the card's rows (opts[key] = 1) and Chat background
--- (opts.chatDark, a percent); "Chat: A only" is left Off, it changes what a tap in the picker does.
+-- (opts.chatDark, a percent). ("Chat: A only" was removed in 0.30.3.)
 -- Screen layout, More settings: saved 1 in its options (gameDebuffs needs the Slim bars, so it
 -- runs in scenario 8; lowTint and rangeFade run where the slim bars and party boxes do).
 -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): Talk in, Whispers and Quick messages are

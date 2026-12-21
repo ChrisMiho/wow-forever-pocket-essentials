@@ -4,6 +4,38 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.3] - 2026-12-21
+
+Fifty-third test build: 0.30.2 with three chat changes. **Not yet tested on a device.** Specs
+`docs/superpowers/specs/2026-12-21-0.30.3-chat-picks-set-the-channel.md`,
+`docs/superpowers/specs/2026-12-21-battle-net-whispers.md` and
+`docs/superpowers/specs/2026-12-21-chat-deep-trace.md`. This is a test build: the Debug log
+switches itself on.
+
+### Added
+
+- **Battle.net whispers in the Quick Menu.** A Battle.net friend who whispers you (or whom you
+  whisper) is listed with the other whisperers, with a blue **BN** after the name, the same
+  mark and the same badge. A tap sets a Battle.net whisper to that friend; press A and type.
+  The friend is remembered by BattleTag in this character's own saved file, so they are still
+  there after a reload or a new login. A friend no longer on your Battle.net friends list, or
+  while Battle.net is not connected, is drawn greyed and a tap only says so.
+- **Chat trace writes much more** (Help tab, Report a problem; Debug log on). One frame after each
+  chat box step it writes what the chat box and the game's controller code look like (channel
+  kind, focus, which window the controller has focused, what A and X do, whether the Send footer
+  is up, whether anything is typed), once a second while chat is in use (only when something
+  changed), and a `STUCK SIGN` line when the controller keeps the chat window after it lost the
+  focus. Never the text or names. Nothing of it runs while Chat trace is Off.
+
+### Fixed
+
+- **The Say button sent to a Battle.net friend.** The Help tab's test switch **Chat: A only**
+  (from 0.28.0) stopped a tap in the Quick Menu from setting the channel, so the message went to
+  the last channel used, such as a Battle.net whisper you had just replied to. Its prompt also
+  said X picks the channel, but the chat box's X opens the Chat Channels window, which cannot
+  switch to Say. The switch is gone: Say, Party, Guild, Yell and the whisper names always set
+  their channel, even if the switch was saved On.
+
 ## [0.30.2] - 2026-12-20
 
 Fifty-second test build: 0.30.1 with one new setting for controllers in Switch style. **Not yet
