@@ -3973,6 +3973,16 @@ Blue quest areas (at Hide): turn on one **Outline test** at a time, reload, look
 on the minimap, and say which one makes the pale outline go (or none). Turn the others Off
 between tries (Off needs a reload). Spec `docs/superpowers/specs/2026-12-21-0.30.5-minimap-outline-tests.md`.
 
+**0.30.6 (2026-12-22).** Focus a walking turn-in (Horde: Rexxar, quest 6601 "Ascension..."; or
+any quest in the scan list `docs/superpowers/ideas/2026-12-22-quest-scan-walkers.md`): the world
+map shows the route as a line with one icon, the minimap a trail of dots, the arrow points at the
+nearest part. Focus a dungeon step (e.g. 6602): the arrow says "Inside Blackrock Spire" while it
+points at Blackrock Mountain. With seven or more buffs, none sits on the chat's typing line.
+Screen layout: tap Arrange twice (reload) and the move window opens by itself; "Back to the
+built-in spots" twice puts everything back. Quick Menu (Show experimental features On, Dungeon
+reset On): outside a dungeon tap Reset dungeons, answer the game's box with A. Spec
+`docs/superpowers/specs/2026-12-22-0.30.6-walking-npcs-and-buff-row.md`.
+
 Not yet tested on a device. One build on top of 0.29.0, so it also carries test 43's
 steps that are still open. Like tests 41 to 43 there is no checklist to walk: you set up
 once, then play for as long as you like, and the files come back. The Debug log is on by

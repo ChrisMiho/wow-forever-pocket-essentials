@@ -28,6 +28,16 @@ local ADDON_NAME, PE = ...
 --     this zone" over "Head to <zone>" (the zone with most of its places;
 --     the quest's name if the zone name cannot be read).
 --   * It has no known place at all: no arrow; "No map data for this quest".
+--     Not at the first look, though: a quest just taken (or focused before
+--     the quest data has read it) has no places until QuestData's next
+--     rebuild. The first time a quest shows no place the arrow asks for one
+--     rebuild (QD:RequestRebuild, which always ends in a "quests" callback),
+--     hides, and says "No map data" only if the quest still has no place
+--     after that callback. Once per focused quest; no timer of our own.
+--   * A pin with `inside` (the target is in a dungeon; the pin sits on the
+--     dungeon's entrance): the quest line gets a second line, "Inside
+--     <dungeon>" in light blue (the map icon's wording and colour), and the
+--     quest name is kept to one line.
 --   * No quest focused: no arrow; the text asks you to focus one. With
 --     restHide on (the default) the block is hidden while you rest in a city
 --     or inn (IsResting), checked again on PLAYER_UPDATE_RESTING, which is
@@ -89,6 +99,7 @@ local MIN_AIM_YARDS = 3             -- closer than this the direction is noise; 
 local ANGLE_STEPS = 180             -- the arrow turns in 2-degree steps
 local STEP = 2 * math.pi / ANGLE_STEPS
 local TITLE_MAX = 52                -- longer quest names are cut (two lines of about 32)
+local INSIDE_TITLE_MAX = 26         -- ... one line (after "Quest: "), with "Inside <dungeon>" under it
 local MAX_FAILURES = 5              -- the driver stops itself after this many errors in a row
 local TURN_ENTER = math.rad(150)    -- "Turn around" shows when the objective is further round than this...
 local TURN_LEAVE = math.rad(135)    -- ... and goes again below this
@@ -117,6 +128,8 @@ local COLOR_ARROW = { 1, 0.82, 0 }
 local COLOR_HERE = { 0.35, 1, 0.45 }
 -- Colour codes for the quest line: dim gold (.85, .72, .35), white, grey (.84).
 local CODE_PREFIX, CODE_NAME, CODE_GREY = "|cffd9b859", "|cffffffff", "|cffd6d6d6"
+-- "Inside <dungeon>": light blue (.5, .8, 1), as on the map icon's label (QuestIcons.lua LabelText).
+local CODE_INSIDE = "|cff80ccff"
 local ARROW_TEXTURE = "Interface\\AddOns\\PocketEssentials\\Icons\\arrow"
 
 -- Fallback drawing: the arrow pointing up, as fractions of half its length: x1, y1, x2, y2.
@@ -149,7 +162,12 @@ local S = {
     aside = {},                         -- spots set aside after being reached: [PosKey] = GetTime() they come back
     asideQuest = nil, asideMap = nil,   -- the quest and map the set-aside spots belong to
     dbgArrow = false,                   -- debug log: the last "driver" line said an arrow is showing
+    wait = false,                       -- this pick found no place yet and waits for a rebuild
+    waited = nil,                       -- the quest a first-rebuild wait was asked for (once per quest)
+    waiting = false,                    -- that wait's "quests" callback has not come yet
+    waitBuild = 0,                      -- QuestData's rebuild count when that wait began
 }
+local WAIT_FALLBACK = 2                 -- seconds: a wait whose rebuild never ends (it failed) ends by itself
 local lines = {}
 local gx1, gy1, gx2, gy2 = {}, {}, {}, {}   -- line end points before turning, in UI units
 
@@ -283,10 +301,11 @@ local function ZoneName(mapID)
     return name
 end
 
--- Names that fit on two lines are kept whole; longer ones end in "...".
-local function Shorten(text)
-    if #text <= TITLE_MAX then return text end
-    local n = TITLE_MAX - 3
+-- Names that fit on two lines (or within `limit` letters) are kept whole; longer ones end in "...".
+local function Shorten(text, limit)
+    limit = limit or TITLE_MAX
+    if #text <= limit then return text end
+    local n = limit - 3
     -- do not cut a multi-byte letter in half
     while n > 1 do
         local b = strbyte(text, n + 1)
@@ -298,8 +317,15 @@ local function Shorten(text)
 end
 
 -- The quest line: the prefix in dim gold, then the name (shortened) in white.
-local function Line(prefix, name)
-    return CODE_PREFIX .. prefix .. "|r" .. CODE_NAME .. Shorten(name) .. "|r"
+local function Line(prefix, name, limit)
+    return CODE_PREFIX .. prefix .. "|r" .. CODE_NAME .. Shorten(name, limit) .. "|r"
+end
+
+-- The dungeon a pin's target is inside (the pin is its entrance), or nil.
+local function InsideName(pin)
+    local inside = pin.inside
+    if type(inside) == "string" and inside ~= "" then return inside end
+    return nil
 end
 
 local function QuestTitle(questID)
@@ -311,7 +337,12 @@ end
 local function TitleFor(pin)
     local title = pin.title
     if type(title) ~= "string" or title == "" then title = QuestTitle(pin.questID) end
-    return Line(pin.kind == "turnin" and "Turn in: " or "Quest: ", title)
+    local prefix = pin.kind == "turnin" and "Turn in: " or "Quest: "
+    local inside = InsideName(pin)
+    if not inside then return Line(prefix, title) end
+    -- Two lines: the name on one, the dungeon under it. "|" is doubled so a name cannot add codes.
+    return Line(prefix, title, INSIDE_TITLE_MAX) .. "\n" .. CODE_INSIDE .. "Inside "
+        .. Shorten((inside:gsub("|", "||")), INSIDE_TITLE_MAX) .. "|r"
 end
 
 local function SetTitle(title)
@@ -365,7 +396,11 @@ local function Pick(pins, px, py, width, height, old)
         nearest, nearestD2, skipped, count = Nearest(pins, px, py, width, height, nil)
     end
     local pin, why = nearest, nil
-    if old then
+    if old and old.route then
+        -- 0.30.6 review: a walking NPC's road. The nearest spot on it, picked again each time, with no
+        -- margin and nothing set aside, so walking along the road never leads away or back along it.
+        pin = nearest
+    elseif old then
         local same = SameSpot(pins, old)
         if not same then
             why = "spot changed: objective finished or spot gone"
@@ -390,9 +425,13 @@ end
 
 local function PointingText(tracked, pin, playerMap, choices, skipped)
     local what = pin.obj and (" objective " .. pin.obj) or (pin.kind == "turnin" and " turn-in" or "")
+    local inside = InsideName(pin)
     return "pointing at quest " .. tracked .. what .. " spot " .. format("%.1f,%.1f", pin.x * 100, pin.y * 100)
         .. " on map " .. playerMap .. " (nearest of " .. choices .. ", " .. skipped .. " set aside)"
+        .. (inside and (", the entrance of " .. inside) or "")
 end
+
+local Evaluate   -- below: decides whether the driver runs (the first-rebuild wait's fallback calls it)
 
 local function Select(playerMap, px, py)
     S.selectDue = false
@@ -408,6 +447,7 @@ local function Select(playerMap, px, py)
 
     local pin = nil
     S.noFocus = not tracked
+    S.wait = false
     if not tracked then
         SetMessage("No quest focused", CODE_GREY .. "Focus one in your quest log|r")
         -- While it is hidden for resting the "hidden" line says so; this one would alternate with it.
@@ -434,6 +474,24 @@ local function Select(playerMap, px, py)
                 local zone = ZoneName(BusiestMap(byMap))
                 SetMessage("Outside this zone", zone and Line("Head to ", zone) or Line("Quest: ", title))
                 if PE.debugOn then DebugState("text only: quest " .. tracked .. " has no spot on map " .. playerMap) end
+            elseif S.waited ~= tracked or S.waiting then
+                -- Maybe not read yet: wait for one rebuild before saying so (header).
+                if S.waited ~= tracked then
+                    S.waited, S.waiting = tracked, true
+                    S.waitBuild = QD:GetRebuildCount()
+                    QD:RequestRebuild()
+                    -- A rebuild that fails sends no callback: the wait then ends by itself, once.
+                    if C_Timer and C_Timer.After then
+                        pcall(C_Timer.After, WAIT_FALLBACK, PE:Wrap(KEY, function()
+                            if not (S.ready and S.waiting and S.waited == tracked) then return end
+                            S.waiting = false
+                            if PE.debugOn then PE:Debug(KEY, "waited " .. WAIT_FALLBACK .. " s for quest " .. tracked .. ": no rebuild came") end
+                            Evaluate()
+                        end))
+                    end
+                end
+                S.wait, S.msgBig = true, nil
+                if PE.debugOn then DebugState("waiting: quest " .. tracked .. " has no spot yet, the quest data looks again") end
             else
                 SetMessage("No map data for this quest", Line("Quest: ", title))
                 if PE.debugOn then DebugState("text only: quest " .. tracked .. " has no known location") end
@@ -448,7 +506,8 @@ local function Select(playerMap, px, py)
         S.tx, S.ty = pin.x, pin.y
         S.force = true
         -- The same spot rebuilt as a new table keeps "Here" and the distance shown.
-        if not (old and pin.x == old.x and pin.y == old.y and pin.obj == old.obj and pin.kind == old.kind) then
+        if not (old and pin.x == old.x and pin.y == old.y and pin.obj == old.obj and pin.kind == old.kind
+                and pin.inside == old.inside) then
             S.here = false
             S.distCode = nil
             SetTitle(TitleFor(pin))
@@ -517,10 +576,13 @@ local function ShowDistance(dist)
     end
     if PE.debugOn and here ~= S.here then PE:Debug(KEY, here and "arrived at the spot" or "left the spot") end
     if S.here and not here then
-        -- Reached and left: lead on to a spot not reached yet (the next pick skips this one).
-        S.aside[PosKey(S.tx, S.ty)] = GetTime() + ASIDE_SECONDS
         S.selectDue = true
-        if PE.debugOn then PE:Debug(KEY, "spot set aside for " .. ASIDE_SECONDS .. " s after being reached") end
+        if not (S.pin and S.pin.route) then
+            -- Reached and left: lead on to a spot not reached yet (the next pick skips this one).
+            -- A spot on a walking NPC's road is never set aside (0.30.6 review).
+            S.aside[PosKey(S.tx, S.ty)] = GetTime() + ASIDE_SECONDS
+            if PE.debugOn then PE:Debug(KEY, "spot set aside for " .. ASIDE_SECONDS .. " s after being reached") end
+        end
     end
     S.here = here
     local code
@@ -778,6 +840,8 @@ local function Update()
                 S.display:Show()
             end
             StopDriver(nil, true)
+        elseif S.wait then
+            StopDriver("wait")      -- the "quests" callback after the rebuild starts it again
         else
             StopDriver("notarget")
         end
@@ -865,7 +929,7 @@ local function InInstance()
 end
 
 -- Decides whether the driver should be running at all.
-local function Evaluate()
+function Evaluate()
     if not S.ready or S.why == "failed" then return end
     if InInstance() then
         StopDriver("instance")
@@ -881,6 +945,9 @@ end
 local function OnData(reason)
     if reason == "arrow" then return end    -- our own pin, nothing to choose again
     if not S.ready then return end
+    -- The wait ends with a rebuild that finished after it began (so it read the quest); a "quests"
+    -- callback for Blizzard's tracker alone (QuestData's watch timer) does not end it.
+    if reason == "quests" and S.waiting and QD:GetRebuildCount() > S.waitBuild then S.waiting = false end
     S.tracked = QD:GetTrackedQuest()
     Evaluate()                  -- restarts a stopped driver, or asks a running one to choose again
 end
@@ -982,6 +1049,7 @@ mod = PE:RegisterModule({
         S.titleText:SetText("")
         SetTop("", false)
         S.distCode, S.distLabel, S.here, S.turn, S.noFocus = nil, nil, false, false, false
+        S.waited, S.waiting, S.wait = nil, false, false
         SetBoxShown(true)
         S.ready = true
         Evaluate()
@@ -1005,6 +1073,7 @@ mod = PE:RegisterModule({
         S.acquired = false
         S.pin, S.pinMap, S.map, S.tracked, S.msgBig = nil, nil, nil, nil, nil
         S.turn, S.noFocus = false, false
+        S.waited, S.waiting, S.wait = nil, false, false
         S.why, S.failReason = nil, nil
         wipe(S.aside)
         S.asideQuest, S.asideMap = nil, nil

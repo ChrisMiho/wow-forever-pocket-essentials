@@ -1193,11 +1193,16 @@ test("questie 0.24: row On, the Quest arrow On, a QuestieDB that refuses contrac
     c:assertClean()
 end)
 
-test("questie 0.24: row On, QuestieDB found: no chat line; the log says QuestieDB 1.1.7 found, contract 5", function()
+-- The version is the one the run loaded (the pinned release, or PE_QUESTIEDB_ZIP's for a look ahead).
+test("questie 0.24: row On, QuestieDB found: no chat line; the log says which QuestieDB was found and its contract", function()
     local c, PE = T.new({ saved = questieSaved(true, { questIcons = true, questArrow = true }), quest = true })
     eq(linesWith(c, "QuestieDB addon"), 0)
     eq(linesWith(c, "newer QuestieDB"), 0)
-    eq(#debugLines(c, "questie: QuestieDB 1.1.7 found, contract 5"), 1)
+    local found = 0
+    for _, line in ipairs(debugLines(c, "questie: QuestieDB ")) do
+        if line:find("questie: QuestieDB [%d%.]+ found, contract %d+$") then found = found + 1 end
+    end
+    eq(found, 1)
     eq(#debugLines(c, "questie: warned"), 0)
     eq((PE:QuestieDBState()), "found")
     c:assertClean()

@@ -740,7 +740,7 @@ end
 Plan.RELOAD_HELP = "Applies after a reload."
 
 function Plan.MapSizeHelp(v)
-    return "Above " .. Plan.CleanMax(v) .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
+    return "Above " .. Plan.CleanMax(v) .. "%, the map covers nearby pieces. Tap Arrange the screen to move them."
 end
 
 -- Whether piece `key` has a saved offset in use for v (as Plan.Offset takes it).
@@ -3874,7 +3874,7 @@ Snap.ArrangeBack = function()
     end
     if Snap.RewritePieces(Snap.ArrangeFilter, nil) and Snap.lastWrite and Snap.lastWrite.ok then
         PE:Print(older and "The Screen layout has a new built-in arrangement. Open the settings and tap Reload now to finish."
-            or "Arrange it yourself is Off: the pieces you had moved go back. Open the settings and tap Reload now to finish.")
+            or "Arranging is off: the pieces you had moved go back. Open the settings and tap Reload now to finish.")
     end
 end
 
@@ -3976,7 +3976,8 @@ SyncBars = function()
         Snap.LogActive() -- 0.22.0: the layout active at login, once (Debug log on only)
         local ours = wanted and IsOursActive()
         Snap.Seen(ours) -- 0.26.0 (B1): the character's mark, once the login check has settled
-        if ours then PlaceNow() else RestoreNow() end
+        -- 0.30.6 (review): asked before PlaceNow, so none of its early returns can skip it.
+        if ours then Snap.OpenAfterReload() PlaceNow() else RestoreNow() end
     end)
 end
 
@@ -6110,6 +6111,184 @@ Snap.ArmEnd = function()
     mod:After(START_OVER_SECONDS + 0.1, function() mod:RefreshPanel() end)
 end
 
+-- 0.30.6 (spec §6): the two taps of "Arrange the screen" and "Back to the built-in spots". A first
+-- tap arms its button for Snap.ARM_SECONDS and says what the second does; a second tap in that
+-- time does it and reloads (PE:ReloadNow, straight from the tap). In a fight neither arms nor
+-- acts. Snap.armed: { which = "arrange" or "reset", untilT = GetTime() }, or nil.
+Snap.ARM_SECONDS = 5
+Snap.TEXT_ARM = {
+    arrange = "Arranging needs one reload: tap again to reload and start.",
+    reset = "Tap again to put every piece back.",
+    fight = "In a fight: try again when it ends.",
+}
+Snap.Armed = function(which)
+    local a = Snap.armed
+    return type(a) == "table" and a.which == which and Now() <= a.untilT
+end
+-- The first tap: arms `which` and says so; true when this tap was the second one (and disarms).
+Snap.SecondTap = function(which)
+    if Snap.Armed(which) then
+        Snap.armed = nil
+        return true
+    end
+    Snap.armed = { which = which, untilT = Now() + Snap.ARM_SECONDS }
+    PE:Print(Snap.TEXT_ARM[which])
+    mod:RefreshPanel()
+    -- One timer for each first tap, nothing that repeats: the button reads as before once the time is up.
+    mod:After(Snap.ARM_SECONDS + 0.1, function() mod:RefreshPanel() end)
+    return false
+end
+-- Both buttons refuse in a fight and with Edit Mode open (the pieces could not be written).
+Snap.TapRefused = function()
+    if PE:InCombat() then
+        Snap.armed = nil
+        PE:Print(Snap.TEXT_ARM.fight)
+        mod:RefreshPanel()
+        return true
+    end
+    if EditModeOpen() then
+        Snap.armed = nil
+        rowNote = TEXT_EDIT_MODE
+        mod:RefreshPanel()
+        return true
+    end
+    return false
+end
+-- 0.30.6 (review): `arrange` is each character's own (PE.charDB.ctrlArrangeOn, 0 or 1), so one
+-- character's Arrange or Reset never turns arranging on or off for the others (their own moves
+-- keep applying). Carried over once: the account's value as 0.30.5 left it is kept in
+-- opts.arrangeWas (marked at the first login with this version, never changed after), and a
+-- character with no value of its own takes that. For the session the character's value stands in
+-- the options' `arrange` too, so every reader of the options (Snap.View, Snap.Carry, Plan.Pending,
+-- Snap.ArrangeBack, RewritePieces) sees this character's value without a change of its own; the
+-- next login of any character puts its own value there again. Not loaded (no PE.charDB): the
+-- options' value stands for the session.
+Snap.ArrangeStart = function()
+    local opts = mod.opts
+    if type(opts) ~= "table" then return end
+    if opts.arrangeWas == nil then opts.arrangeWas = opts.arrange == 1 and 1 or 0 end
+    local char = CharDB()
+    if not char then return end
+    if char.ctrlArrangeOn ~= 0 and char.ctrlArrangeOn ~= 1 then
+        char.ctrlArrangeOn = opts.arrangeWas == 1 and 1 or 0
+        if PE.debugOn then PE:Debug("ctrlLayout", "arrange: this character takes the account's value: " .. char.ctrlArrangeOn) end
+    end
+    opts.arrange = char.ctrlArrangeOn
+    -- The window to open after Arrange's reload (Snap.OpenAfterReload): 1 the tap set it, 2 this
+    -- login is its one chance. Still 2 at the next login: it could not open, so it is dropped.
+    if char.ctrlArrangeOpen == 2 then
+        char.ctrlArrangeOpen = nil
+        if PE.debugOn then PE:Debug("ctrlLayout", "arrange: the window could not open after the reload; not tried again") end
+    elseif char.ctrlArrangeOpen ~= nil then
+        char.ctrlArrangeOpen = 2
+    end
+end
+-- This character's value set: saved for this character and for the session's options.
+Snap.SetArrange = function(v)
+    mod.opts.arrange = v
+    local char = CharDB()
+    if char then char.ctrlArrangeOn = v end
+end
+Snap.TEXT_ARM.failed = "The Screen layout could not be written, so nothing changed. See Settings, Help tab."
+-- The second tap of either: `arrange` becomes `value` and the Edit Mode pieces whose offset in our
+-- layout is not what it asks for are written (RewritePieces: out of a fight, so now; nothing when
+-- none differs). Only the options' `arrange` changes before the write (the plan reads it there;
+-- the session's view, Snap.view, is never touched); a write that fails puts it back, changes
+-- nothing saved and asks no reload. done(): what is saved once the write went through. Then the reload.
+Snap.WriteAndReload = function(value, what, done)
+    local old = mod.opts.arrange
+    mod.opts.arrange = value
+    if #Plan.Pending(mod.opts) > 0 then
+        Snap.lastWrite = nil
+        local asked = RewritePieces(Snap.ArrangeFilter, "arrange")
+        if not (asked and Snap.lastWrite and Snap.lastWrite.ok) then
+            mod.opts.arrange = old
+            applied.arrange = old
+            if PE.debugOn then
+                PE:Debug("ctrlLayout", "arrange: " .. what .. ": not written ("
+                    .. tostring(Snap.lastWrite and Snap.lastWrite.why or "refused") .. "); nothing changed, no reload")
+            end
+            if asked then PE:Print(Snap.TEXT_ARM.failed) end
+            mod:RefreshPanel()
+            return false
+        end
+    end
+    Snap.SetArrange(value)
+    if done then done() end
+    if PE.debugOn then PE:Debug("ctrlLayout", "arrange: " .. what .. "; reloading") end
+    PE:ReloadNow()
+    return true
+end
+Snap.ArrangeTap = function()
+    Snap.View()
+    if Snap.arrangeOn == true and mod.opts.arrange == 1 then
+        Snap.armed = nil
+        if PE:InCombat() then PE:Print(Snap.TEXT_ARM.fight) return end
+        Snap.ArrangeCall("Open")
+        return
+    end
+    if Snap.TapRefused() or not Snap.SecondTap("arrange") then return end
+    Snap.WriteAndReload(1, "switched on, the window opens after the reload", function()
+        -- the window opens by itself after the reload (Snap.OpenAfterReload)
+        local char = CharDB()
+        if char then char.ctrlArrangeOpen = 1 end
+    end)
+end
+-- This character's moves are cleared: its live pieces' (charOffsets) and the Edit Mode pieces' of
+-- the layout this session uses (mod.opts.offsets: this character's own layout's, or the shared
+-- layout's when this character uses that one, Snap.OwnStart). Other characters' own moves, and
+-- their own `arrange`, are kept. Saved as new empty tables once the write went through: the
+-- session's view keeps the tables it holds, so nothing on screen moves before the reload.
+Snap.ResetTap = function()
+    if Snap.TapRefused() or not Snap.SecondTap("reset") then return end
+    local removed = 0
+    local char = CharDB()
+    local store = type(char) == "table" and type(char.ctrlArrange) == "table" and char.ctrlArrange or nil
+    for _, t in ipairs({ mod.opts.offsets, store and store.offsets or false }) do
+        if type(t) == "table" then for _ in pairs(t) do removed = removed + 1 end end
+    end
+    Snap.WriteAndReload(0, "back to the built-in spots, " .. removed .. " saved moves removed", function()
+        if type(mod.opts.offsets) == "table" then mod.opts.offsets = {} end
+        if store and type(store.offsets) == "table" then store.offsets = {} end
+        if char then char.ctrlArrangeOpen = nil end
+    end)
+end
+-- After the reload asked for by Arrange's second tap: the move window opens once, by itself.
+-- Asked from SyncBars whenever our layout is the active one, before PlaceNow (none of its early
+-- returns skips it); once a session. The mark (PE.charDB.ctrlArrangeOpen) is kept until the window
+-- really opened: in a fight half a second after the reload it waits for the fight's end, once
+-- (PE:RunOutOfCombat); not ready (the bars not placed), it stays and the next login drops it
+-- (Snap.ArrangeStart). No chat line when it cannot open.
+Snap.OpenAfterReload = function()
+    local char = CharDB()
+    if Snap.openAsked or not char or char.ctrlArrangeOpen == nil then return end
+    Snap.View()
+    if Snap.arrangeOn ~= true then
+        char.ctrlArrangeOpen = nil -- the reload did not switch it on: nothing to open
+        return
+    end
+    Snap.openAsked = true
+    if PE.debugOn then PE:Debug("ctrlLayout", "arrange: the window opens after the reload") end
+    local function Try()
+        if not wanted or CharDB() ~= char or char.ctrlArrangeOpen == nil then return end
+        if Snap.ArrangeCall("IsOpen") == true then char.ctrlArrangeOpen = nil return end
+        local ready, why = mod:ArrangeReady()
+        if not ready then
+            if PE.debugOn then PE:Debug("ctrlLayout", "arrange: the window did not open after the reload: " .. tostring(why)) end
+            return
+        end
+        if Snap.ArrangeCall("Open") == true then char.ctrlArrangeOpen = nil end
+    end
+    mod:After(0.5, function()
+        if PE:InCombat() then
+            if PE.debugOn then PE:Debug("ctrlLayout", "arrange: the window opens when the fight ends") end
+            PE:RunOutOfCombat("ctrlLayout:arrangeOpen", Try)
+        else
+            Try()
+        end
+    end)
+end
+
 local function StartOver()
     local now = Now()
     if startOverUntil == 0 or now > startOverUntil then
@@ -6247,40 +6426,20 @@ do
         help = "Moves the game's Cooldown Manager icons and buff timers next to your slim bars.",
         value = function(m) if type(m.opts) == "table" and m.opts.slim ~= 1 then return "Needs Slim bars" end end,
         OnChange = function() PE.Batch.Changed("b22Timers") end }
-    -- 0.18.0: arrange it yourself (Arrange.lua), Off by default. A change counts from the
-    -- next reload: the Edit Mode pieces whose offset in our layout is not what the new value
-    -- asks for (On: the saved offsets; Off: none) are rewritten, out of a fight, and the
-    -- reload is asked for. What the session started with decides the rest (Snap.View).
-    OPTIONS[#OPTIONS + 1] = { key = "arrange", label = "Arrange it yourself", choices = ON_OFF,
-        help = "On: the pieces you moved are used. Off: the built-in spots. Applies after a reload.",
-        OnChange = function()
-        if not RewritePieces(Snap.ArrangeFilter, "arrange") then return end
-        if mod.opts.arrange ~= 1 then Snap.ArrangeCall("Close", "the switch was set to Off") end
-        if PE.debugOn then
-            PE:Debug("ctrlLayout", "arrange: the switch is now " .. tostring(mod.opts.arrange) .. "; it counts from the next reload")
-        end
-        if not Snap.arrangeTold then
-            Snap.arrangeTold = true
-            PE:Print("Arrange it yourself counts from the next reload.")
-        end
-    end }
+    -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §6): the row "Arrange it yourself"
+    -- is gone. Its saved key `arrange` stays (what the session began with still decides: Snap.View)
+    -- and is set by the two buttons below, each two taps out of a fight; only the second tap
+    -- reloads (Snap.ArrangeTap, Snap.ResetTap).
     -- (0.20.0: the row "Arrange: spell wheels" that stood here is gone; the piece is always
     -- in the Arrange window. See Snap.Carry.)
-    OPTIONS[#OPTIONS + 1] = { label = "Arrange the screen", button = "Arrange",
-        help = "Opens the window where you move the pieces. Needs Arrange it yourself On.",
-        action = function()
-        Snap.View()
-        if Snap.arrangeOn ~= true then
-            PE:Print(mod.opts.arrange == 1 and "Arrange it yourself starts with the next reload. Tap Reload now first."
-                or "Switch on Arrange it yourself first, then reload.")
-            return
-        end
-        if mod.opts.arrange ~= 1 then
-            PE:Print("Arrange it yourself is Off from the next reload.")
-            return
-        end
-        Snap.ArrangeCall("Open")
-    end }
+    OPTIONS[#OPTIONS + 1] = { label = "Arrange the screen",
+        help = "Opens the window where you move the pieces. The first time it needs one reload: tap twice.",
+        button = function() return Snap.Armed("arrange") and "Tap again" or "Arrange" end,
+        action = function() Snap.ArrangeTap() end }
+    OPTIONS[#OPTIONS + 1] = { label = "Back to the built-in spots",
+        help = "Puts every piece you moved back in its own spot, for this character, and reloads. Tap twice.",
+        button = function() return Snap.Armed("reset") and "Tap again" or "Reset" end,
+        action = function() Snap.ResetTap() end }
     -- 0.26.0 (B2): drawn only while another Edit Mode layout than ours is active.
     OPTIONS[#OPTIONS + 1] = { label = "Use the Pocket layout", button = "Use it", shown = function() return Snap.MineShown() end,
         help = "Switches back to the Pocket Essentials layout while another Edit Mode layout is active.",
@@ -6583,6 +6742,7 @@ mod = PE:RegisterModule({
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.SeenStart() -- 0.26.0 (B1): the character's mark, before anything can write it
         Snap.OwnStart() -- 0.22.0 (a layout for each character): before anything reads the options
+        Snap.ArrangeStart() -- 0.30.6 (review): this character's own `arrange`, before Carry reads it
         -- 0.20.0: values saved for rows that are gone (the "Part: ..." rows) are removed.
         for _, key in ipairs(Plan.GONE) do self.opts[key] = nil end
         Snap.Carry() -- offsets saved for the older built-in arrangement, and the old wheels switch
@@ -7064,8 +7224,8 @@ Snap.ArrangeBuild = function()
 
     function mod:ArrangeReady()
         Snap.View()
-        if Snap.arrangeOn ~= true then return false, "Arrange it yourself was off when this session began" end
-        if mod.opts.arrange ~= 1 then return false, "Arrange it yourself is Off from the next reload" end
+        if Snap.arrangeOn ~= true then return false, "arranging was off when this session began" end
+        if mod.opts.arrange ~= 1 then return false, "arranging is off from the next reload" end
         if not wanted then return false, "the Screen layout is off" end
         if not placed then return false, "the Screen layout is not placed (another Edit Mode layout is active?)" end
         return true

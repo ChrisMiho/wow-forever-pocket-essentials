@@ -209,6 +209,9 @@ local function oldSpot(offset)
         rec.offsetsWritten = rec.offsetsWritten or {}
         rec.offsetsWritten["focus frame"] = { x = offset.x, y = offset.y }
         rawget(b.env, "PocketEssentialsDB").options.ctrlLayout.arrange = 1
+        -- 0.30.6: before it `arrange` was the account's only; this character takes it at the next login.
+        rawget(b.env, "PocketEssentialsDB").options.ctrlLayout.arrangeWas = nil
+        charDB(b).ctrlArrangeOn = nil
     end
     return b
 end

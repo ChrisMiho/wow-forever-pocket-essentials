@@ -90,6 +90,12 @@ local KNOWN_PINS = {
     -- Quest 55 "Morbent Fel", kill: objectives {{{1200, ...}}}; Npc 1200
     -- "Morbent Fel" spawns {[10] = {{16.9, 33.4}}}; area 10 Duskwood = uiMap 1431.
     { quest = 55, complete = false, map = 1431, x = 0.169, y = 0.334, kind = "slay", target = "Morbent Fel" },
+    -- 0.30.6 walking NPCs. Quest 6601 "Ascension..." (Horde), turn in: finishedBy {{10182}}; Npc 10182
+    -- "Rexxar" spawns {[405] = {{55.31, 68.51}}} in QuestieDB 1.1.16 (1.1.7: {{54, 2}}; area 405 Desolace = uiMap 1443), still a pin, and
+    -- waypoints [405] = { 118 points from 54.15, 2.81 to 42.56, 97.36 } (QuestieDB 1.1.16; 1.1.7: 117 from 42.44, 97.05): a route
+    -- that starts at its first point.
+    { quest = 6601, complete = true, map = 1443, x = 0.5531, y = 0.6851, kind = "turnin", target = "Rexxar" },
+    { quest = 6601, complete = true, map = 1443, x = 0.5415, y = 0.0281, kind = "turnin", target = "Rexxar", route = true },
 }
 
 local function describePins(byMap)
@@ -106,7 +112,8 @@ end
 local function checkKnownPin(want, byMap, where)
     for _, p in ipairs(byMap[want.map] or {}) do
         if type(p.x) == "number" and type(p.y) == "number" and math.abs(p.x - want.x) < 1e-4
-            and math.abs(p.y - want.y) < 1e-4 and p.kind == want.kind and p.target == want.target then
+            and math.abs(p.y - want.y) < 1e-4 and p.kind == want.kind and p.target == want.target
+            and (want.route == nil or (type(p.route) == "table") == want.route) then
             return
         end
     end
@@ -259,7 +266,11 @@ local function runPersona(persona)
     table.sort(sorted)
 
     local known = {}
-    for _, k in ipairs(KNOWN_PINS) do known[k.quest .. (k.complete and "c" or "l")] = k end
+    for _, k in ipairs(KNOWN_PINS) do
+        local key = k.quest .. (k.complete and "c" or "l")
+        known[key] = known[key] or {}
+        table.insert(known[key], k)
+    end
     local knownSeen = 0
 
     local counts = { quests = #sorted, with_pins = 0, inlog_with_pins = 0, complete_with_pins = 0,
@@ -277,8 +288,7 @@ local function runPersona(persona)
             guarded(where, S.runTimers)
             checkErrors(PE, where)
             local byMap = guarded(where, QD.GetPinsForQuest, QD, id)
-            local want = known[id .. (complete and "c" or "l")]
-            if want then
+            for _, want in ipairs(known[id .. (complete and "c" or "l")] or {}) do
                 checkKnownPin(want, byMap, where)
                 knownSeen = knownSeen + 1
             end
@@ -326,9 +336,15 @@ local function runPersona(persona)
                 for mapID, list in pairs(byMap) do
                     local kept = 0
                     for _, p in ipairs(list) do
-                        if p.extra then sawExtra = true else kept = kept + 1 end
+                        if p.extra then
+                            sawExtra = true
+                            if p.route then fail(where .. ": a route spot on map " .. mapID .. " was marked extra") end
+                        elseif not p.route then
+                            kept = kept + 1
+                        end
                     end
-                    -- At most LIMIT unmarked pins per objective (each objective is one group).
+                    -- At most LIMIT unmarked pins per objective (each objective is one group);
+                    -- route spots (walking NPCs, 0.30.6) are exempt from the limit.
                     local g = groups[id .. ":" .. mapID] or 0
                     if kept > LIMIT * g then
                         fail(where .. ": map " .. mapID .. " has " .. kept .. " unmarked pins from " .. g .. " objectives")

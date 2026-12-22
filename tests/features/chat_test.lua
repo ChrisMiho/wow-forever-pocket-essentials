@@ -3388,7 +3388,7 @@ end)
 
 test("test_login_line_names_the_pieces", function()
     local c = carried(true, { c28Quick = 1 }, true)
-    check(lineLike(c, "^quick menu: pieces talk=1 whispers=1 quick=1 mount=0$"), table.concat(debugLines(c, "chat"), " / "))
+    check(lineLike(c, "^quick menu: pieces talk=1 whispers=1 quick=1 mount=0 reset=0$"), table.concat(debugLines(c, "chat"), " / "))
 end)
 
 test("test_piece_switched_in_a_fight_waits", function()

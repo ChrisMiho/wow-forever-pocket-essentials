@@ -14,6 +14,10 @@
 -- quest-area pin rewrites GameTooltip every frame while the pointer rests
 -- inside a quest area.
 --
+-- 0.30.6, walking NPCs (spots with a `route`, QuestData.lua): the world map draws
+-- each route as lines in the icon's colour under our icons, with one icon at
+-- its middle spot; the minimap draws every route spot as a small dot.
+--
 -- Nothing here touches protected frames, so nothing waits for combat to end.
 -- The only Blizzard frame changed is the world map's quest-area pin, and only
 -- with SetAlpha; its old alpha is remembered and put back.
@@ -102,6 +106,29 @@ for i = 1, #KIND_ORDER do
                    color = STYLE[kind].color, desc = KIND_DESC[kind] }
 end
 PE.QuestIconKey = iconKey
+
+-- 0.30.6 routes of walking NPCs (one table: the file is near Lua's 200 locals).
+local RT = {
+    DOT = ICON_PATH .. "circle", -- the minimap's route dots
+    DOT_SCALE = 0.5,              -- a dot is this much of an icon's size
+    LINE_PX = 3,                  -- line thickness on the world map, pixels on a 720p screen
+    LINE_ALPHA = 0.85,
+    LINE_MAX = 600,               -- most route lines drawn on the world map at once
+    TURNIN = { 1, 0.82, 0 },      -- the hand-in "?" is a picture in its own colours: lines in its yellow
+    lines = {}, shown = 0,        -- pooled lines, and how many are in use
+    queued = {}, nq = 0,          -- routes to draw in the running world map refresh
+    -- 0.30.6 review: the minimap draws its icons first and the route dots after, with their own cap,
+    -- so dots never take an icon's place under MINI_MAX.
+    DOT_MAX = 30,                 -- most route dots on the minimap at once
+    dotPin = {}, dotX = {}, dotY = {}, -- scratch: the dots found while placing the icons
+}
+
+-- The colour of a route of this kind.
+function RT.Color(kind)
+    if kind == "turnin" then return RT.TURNIN end
+    local style = STYLE[kind] or STYLE.event
+    return style.color
+end
 
 local BLOB_TEMPLATE = "QuestBlobPinTemplate" -- Blizzard_SharedMapDataProviders/QuestBlobDataProvider.xml
 
@@ -426,18 +453,20 @@ local function HidePin(f)
     end
 end
 
--- size and hit (the tap area) are in the frame's own units.
-local function StylePin(f, d, size, hit)
+-- size and hit (the tap area) are in the frame's own units. dot: a route dot (minimap, 0.30.6).
+local function StylePin(f, d, size, hit, dot)
     if f.data ~= d then
         if label and label.owner == f then HideLabel() end
         f.data = d
     end
     local kind = STYLE[d.kind] and d.kind or "event"
-    if f.kind ~= kind then
-        f.kind = kind
+    local look = dot and ("dot " .. kind) or kind
+    if f.kind ~= look then
+        f.kind = look
         local style = STYLE[kind]
-        f.tex:SetTexture(style.tex)
-        f.tex:SetVertexColor(style.color[1], style.color[2], style.color[3])
+        local color = dot and RT.Color(kind) or style.color
+        f.tex:SetTexture(dot and RT.DOT or style.tex)
+        f.tex:SetVertexColor(color[1], color[2], color[3])
     end
     if f.size ~= size or f.hit ~= hit then
         f.size, f.hit = size, hit
@@ -645,6 +674,84 @@ local function RescaleMapPins(canvas, scale, width, height)
         local d = p and p.data
         if d then PlaceMapPin(p, d, canvas, scale, width, height) end
     end
+    RT.Rescale(scale, width, height)
+end
+
+-- Route lines (0.30.6). They sit on one frame of ours over the map canvas, as
+-- our icons do, one level under them. Positions are in canvas units, so zooming
+-- only changes their thickness.
+function RT.Hide(from)
+    local lines = RT.lines
+    for i = from or 1, RT.shown do
+        local line = lines[i]
+        if line then line:Hide() end
+    end
+    RT.shown = (from or 1) - 1
+    if RT.shown < 0 then RT.shown = 0 end
+end
+
+-- Draws the routes queued by the running refresh (RT.queued), then forgets the queue.
+function RT.Draw(canvas, scale, width, height, level)
+    local n = 0
+    if RT.nq > 0 and RT.frame == nil then
+        local f = CreateFrame("Frame", nil, canvas)
+        f:SetAllPoints(canvas)
+        RT.frame = type(f.CreateLine) == "function" and f or false -- false: this client cannot draw lines
+    end
+    local frame = RT.frame
+    if frame and RT.nq > 0 then
+        if level then frame:SetFrameLevel(max(level - 1, 1)) end
+        local thick = Px(RT.LINE_PX) * scale
+        for q = 1, RT.nq do
+            local r = RT.queued[q]
+            local color = RT.Color(r.kind)
+            local paths = type(r.paths) == "table" and r.paths or EMPTY
+            for pi = 1, #paths do
+                local path = paths[pi]
+                for i = 3, #path - 1, 2 do
+                    if n >= RT.LINE_MAX then break end
+                    local x1, y1, x2, y2 = path[i - 2], path[i - 1], path[i], path[i + 1]
+                    if IsNumber(x1) and IsNumber(y1) and IsNumber(x2) and IsNumber(y2) then
+                        n = n + 1
+                        local line = RT.lines[n]
+                        if not line then
+                            line = frame:CreateLine(nil, "ARTWORK")
+                            RT.lines[n] = line
+                        end
+                        line:SetColorTexture(color[1], color[2], color[3], RT.LINE_ALPHA)
+                        line:SetThickness(thick)
+                        line:SetStartPoint("TOPLEFT", frame, x1 * width, -y1 * height)
+                        line:SetEndPoint("TOPLEFT", frame, x2 * width, -y2 * height)
+                        line.x1, line.y1, line.x2, line.y2 = x1, y1, x2, y2
+                        line:Show()
+                    end
+                end
+            end
+        end
+    end
+    for q = 1, RT.nq do RT.queued[q] = nil end
+    RT.nq = 0
+    RT.Hide(n + 1)
+    RT.shown = n
+    RT.scale, RT.width, RT.height = scale, width, height
+    return n
+end
+
+-- Zooming: the same lines, a new thickness (and new places if the canvas changed size).
+function RT.Rescale(scale, width, height)
+    if RT.shown == 0 or not RT.frame then return end
+    local moved = RT.width ~= width or RT.height ~= height
+    if RT.scale == scale and not moved then return end
+    RT.scale, RT.width, RT.height = scale, width, height
+    local thick = Px(RT.LINE_PX) * scale
+    for i = 1, RT.shown do
+        local line = RT.lines[i]
+        line:SetThickness(thick)
+        if moved then
+            line:SetStartPoint("TOPLEFT", RT.frame, line.x1 * width, -line.y1 * height)
+            line:SetEndPoint("TOPLEFT", RT.frame, line.x2 * width, -line.y2 * height)
+        end
+    end
 end
 
 -- Does nothing unless the world map is open.
@@ -671,6 +778,7 @@ local function RefreshWorldMap(force)
         HideMapPins(1)
         mapShown = 0
         mapState.list = nil
+        RT.Hide()
         return
     end
     local scale = MapScale(canvas)
@@ -688,7 +796,15 @@ local function RefreshWorldMap(force)
     local n = 0
     for i = 1, #list do
         local d = list[i]
-        if ValidPin(d) and (all or set[d.questID]) and (not d.extra or d == arrowPin) then
+        -- A route (0.30.6) shows one icon, at its middle spot; its lines are drawn after the loop.
+        local route = ValidPin(d) and d.route
+        -- The arrow's target on a road gets an icon too (0.30.6 review), so it can be seen.
+        if ValidPin(d) and (all or set[d.questID]) and (not d.extra or d == arrowPin)
+            and (not route or route.mid == d or d == arrowPin) then
+            if route and route.mid == d then
+                RT.nq = RT.nq + 1
+                RT.queued[RT.nq] = route
+            end
             n = n + 1
             local p = mapPins[n]
             if not p then
@@ -707,8 +823,10 @@ local function RefreshWorldMap(force)
     end
     HideMapPins(n + 1)
     mapShown = n
+    local lines = RT.Draw(canvas, scale, width, height, level)
     if PE.debugOn then
         PE:Debug(KEY, "world map shows map " .. PE.Plain(mapID) .. ": " .. n .. " icons"
+            .. (lines > 0 and (", " .. lines .. " route lines") or "")
             .. (n >= MAP_MAX and (", " .. (CountShown(list) - n) .. " cut by the cap of " .. MAP_MAX) or ""))
     end
 end
@@ -911,7 +1029,8 @@ local function UpdateMinimap()
     local list, worldW, worldH = miniList, miniW, miniH
     local all, set = showAll, showSet
     local square = miniSquare
-    local n = 0
+    local n, nd = 0, 0
+    local dotPin, dotX, dotY = RT.dotPin, RT.dotX, RT.dotY
 
     for i = 1, #list do
         local d = list[i]
@@ -922,6 +1041,9 @@ local function UpdateMinimap()
             local distSq = dx * dx + dy * dy
             local alpha = 1
             local show
+            -- 0.30.6: a route spot is a dot; only its middle spot is kept on the rim, as an icon.
+            local route = d.route
+            local rim = d.kind == "turnin" and (not route or route.mid == d)
             if square then
                 -- 0.19.0, the square map: inside while both distances are within the half-width;
                 -- a hand-in spot beyond it is slid along its direction to the square's edge.
@@ -929,19 +1051,25 @@ local function UpdateMinimap()
                 -- so the same rule holds for the turned dx, dy.
                 local far = max(abs(dx), abs(dy))
                 show = far <= edge
-                if not show and d.kind == "turnin" then
+                if not show and rim then
                     local k = edge / far
                     dx, dy, alpha, show = dx * k, dy * k, 0.6, true
                 end
             else
                 show = distSq <= edgeSq
-                if not show and d.kind == "turnin" then
+                if not show and rim then
                     -- keep hand-in spots on the rim so the direction is visible
                     local k = edge / sqrt(distSq)
                     dx, dy, alpha, show = dx * k, dy * k, 0.6, true
                 end
             end
-            if show then
+            if show and route and alpha == 1 then
+                -- A dot: placed after the icons (below), as long as there is room for dots.
+                if nd < RT.DOT_MAX then
+                    nd = nd + 1
+                    dotPin[nd], dotX[nd], dotY[nd] = d, dx, dy
+                end
+            elseif show and n < MINI_MAX then
                 n = n + 1
                 local p = miniPins[n]
                 if not p then
@@ -949,7 +1077,8 @@ local function UpdateMinimap()
                     miniPins[n] = p
                 end
                 local isTracked = all and trackedID ~= nil and d.questID == trackedID
-                StylePin(p, d, isTracked and big or size, hit)
+                local drawn = isTracked and big or size
+                StylePin(p, d, drawn, hit)
                 local level = (isTracked or d.kind == "turnin") and baseLevel + 1 or baseLevel
                 if p.level ~= level then
                     p.level = level
@@ -961,9 +1090,32 @@ local function UpdateMinimap()
                 end
                 p:SetPoint("CENTER", mm, "CENTER", dx, dy) -- replaces the one point it has
                 ShowPin(p)
-                if n >= MINI_MAX then break end
             end
+            if n >= MINI_MAX and nd >= RT.DOT_MAX then break end
         end
+    end
+    for k = 1, nd do
+        local d = dotPin[k]
+        dotPin[k] = nil
+        n = n + 1
+        local p = miniPins[n]
+        if not p then
+            p = CreatePin(mm, "mini")
+            miniPins[n] = p
+        end
+        local isTracked = all and trackedID ~= nil and d.questID == trackedID
+        StylePin(p, d, (isTracked and big or size) * RT.DOT_SCALE, hit, true)
+        local level = (isTracked or d.kind == "turnin") and baseLevel + 1 or baseLevel
+        if p.level ~= level then
+            p.level = level
+            p:SetFrameLevel(level)
+        end
+        if p.alpha ~= 1 then
+            p.alpha = 1
+            p:SetAlpha(1)
+        end
+        p:SetPoint("CENTER", mm, "CENTER", dotX[k], dotY[k])
+        ShowPin(p)
     end
     for i = n + 1, miniShown do
         local p = miniPins[i]
@@ -1002,7 +1154,11 @@ local function OnDataChanged(reason)
     arrowPin = QD:GetArrowPin()
     if reason == "arrow" then
         -- Only a surplus spot being shown or hidden changes what is drawn.
-        if (type(oldArrow) == "table" and oldArrow.extra) or (type(arrowPin) == "table" and arrowPin.extra) then
+        -- 0.30.6 review: so is a road spot (other than the road's middle), which gets an icon on the world map.
+        local function Drawn(pin)
+            return type(pin) == "table" and (pin.extra or (pin.route and pin.route.mid ~= pin))
+        end
+        if Drawn(oldArrow) or Drawn(arrowPin) then
             last.x = nil
             acc = MINI_INTERVAL
             RefreshWorldMap(true)
@@ -1157,6 +1313,7 @@ local function HideEverything()
         mapPins[i].data = nil
     end
     mapShown = 0
+    RT.Hide()
     for i = 1, #miniPins do
         HidePin(miniPins[i])
         miniPins[i].data = nil

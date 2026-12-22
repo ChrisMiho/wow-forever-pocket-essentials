@@ -4142,6 +4142,27 @@ function Client.new(opts)
         return false, "none"
     end)
 
+    -- 0.30.6 part 5 (Chat.lua, Dungeon reset): the player portrait menu's reset
+    -- (UnitPopupSharedButtonMixins.lua:1189-1215): StaticPopup_Show (StaticPopup.lua:309) opens
+    -- the game's box (world.popups[which] = true, read by StaticPopup_Visible) and is noted in
+    -- c.calls; UnitIsGroupLeader (UnitDocumentation.lua:2039) answers world.groupLeader for
+    -- "player"; ResetInstances (InstanceDocumentation.lua:195, run by the box's Yes,
+    -- GameDialogDefs.lua:657-666) is noted only, so a test can see the addon never calls it.
+    for _, name in ipairs({ "StaticPopup_Show", "UnitIsGroupLeader", "ResetInstances" }) do snap.global[name] = true end
+    if rawget(env, "StaticPopup_Show") == nil then
+        Global("StaticPopup_Show", function(which)
+            if type(which) == "string" then world.popups = world.popups or {} world.popups[which] = true end
+            return "StaticPopup1"
+        end, true)
+    end
+    if rawget(env, "UnitIsGroupLeader") == nil then
+        Global("UnitIsGroupLeader", function(unit)
+            return unit == "player" and world.group ~= "none" and world.groupLeader == true
+        end)
+    end
+    if rawget(env, "ResetInstances") == nil then Global("ResetInstances", function() end, true) end
+    -- end 0.30.6 part 5
+
     -----------------------------------------------------------------------
     -- 0.30.0 (Social.lua): who the player knows, and the requests other players send. Built from
     -- the generated docs (FriendListDocumentation.lua, BattleNetDocumentation.lua,

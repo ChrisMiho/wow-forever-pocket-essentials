@@ -992,4 +992,219 @@ test("quest icons square: without the map look file the map counts as round", fu
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.6 walking NPCs (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, section 1)
+---------------------------------------------------------------------------
+
+-- Quest 6601 (Horde) is handed in to Rexxar, who walks the Desolace road (map 1443).
+local WALKER, DESOLACE = 6601, 1443
+local DESOLACE_W, DESOLACE_H = 4495.8, 2997.9
+
+local function walkerSpec(pos)
+    return { quests = { { id = WALKER, complete = true } }, focus = WALKER, watched = {}, pos = pos,
+        after = function(c)
+            c.world.maps[DESOLACE] = { name = "Desolace", width = DESOLACE_W, height = DESOLACE_H }
+        end }
+end
+
+-- Our route lines on the world map: the shown lines of our frame on the canvas.
+local function routeLines(c)
+    local rec = c:find(function(r) return r.addonFile == "QuestIcons.lua" and r.type == "Frame" and r.parent == c.worldMapCanvas end)
+    local out = {}
+    for _, line in ipairs(rec and rec.regions or {}) do
+        if c._state(line).type == "Line" and line:IsVisible() then out[#out + 1] = line end
+    end
+    return out, rec and rec.frame
+end
+
+local function theRoute(PE)
+    for _, p in ipairs(PE.QuestData:GetPinsForQuest(WALKER)[DESOLACE] or {}) do
+        if p.route then return p.route end
+    end
+end
+
+local function expectedLines(route)
+    local n = 0
+    for _, path in ipairs(route.paths) do n = n + #path / 2 - 1 end
+    return n
+end
+
+test("walking npc: the world map draws the road as lines under one icon, in the hand-in yellow", function()
+    local c, PE = newIcons(walkerSpec())
+    local route = theRoute(PE)
+    check(route, "test data: quest 6601 has no route on Desolace")
+    openMap(c, DESOLACE)
+    local icons = iconsOn(c, c.worldMapCanvas)
+    -- One icon for the route (its middle spot) and one for his spawn at 54, 2.
+    eq(#icons, 2, "icons on Desolace")
+    local atMid = false
+    for _, icon in ipairs(icons) do
+        local fx, fy = mapFraction(c, icon)
+        if math.abs(fx - route.mid.x) < 1e-5 and math.abs(fy - route.mid.y) < 1e-5 then atMid = true end
+    end
+    check(atMid, "no icon at the route's middle spot")
+    local lines, frame = routeLines(c)
+    eq(#lines, expectedLines(route), "route lines")
+    check(#lines >= 20, "only " .. #lines .. " lines")
+    local st = c._state(lines[1])
+    local col = st.color
+    check(col and col[1] == 1 and math.abs(col[2] - 0.82) < 1e-6 and col[3] == 0, "line colour " .. T.show(col))
+    local p1 = st.startPoint
+    eq(p1[1], "TOPLEFT")
+    check(rawequal(p1[2], frame), "a line is not anchored to our own frame")
+    local fx, fy = p1[3] / c.worldMapCanvas:GetWidth(), -p1[4] / c.worldMapCanvas:GetHeight()
+    check(math.abs(fx - route.paths[1][1]) < 1e-6 and math.abs(fy - route.paths[1][2]) < 1e-6, "the first line starts elsewhere")
+    check(frame:GetFrameLevel() < icons[1]:GetFrameLevel(), "the lines are not under the icons")
+    c:assertClean("route lines")
+end)
+
+test("walking npc: zooming changes only the lines' thickness; Map icons off and switching off hide them", function()
+    local c, PE = newIcons(walkerSpec())
+    openMap(c, DESOLACE)
+    local lines = routeLines(c)
+    local before = c._state(lines[1]).thickness
+    local start = c._state(lines[1]).startPoint[3]
+    c:zoomWorldMap(2)
+    c:advance(0.1)
+    local after = c._state(lines[1]).thickness
+    check(after < before, "the line did not get thinner on the zoomed canvas: " .. before .. " -> " .. after)
+    eq(c._state(lines[1]).startPoint[3], start, "a line moved on zoom")
+    local mod, opt = PE:GetModule("questIcons"), iconsOnRow(PE)
+    opt.set(mod, "mini")
+    opt.OnChange(mod, "mini")
+    c:advance(0.1)
+    eq(#routeLines(c), 0, "lines with icons on the Minimap only")
+    opt.set(mod, "both")
+    opt.OnChange(mod, "both")
+    c:advance(0.1)
+    check(#routeLines(c) > 0, "the lines did not come back")
+    PE:SetModuleEnabled("questIcons", false)
+    c:advance(0.1)
+    eq(#routeLines(c), 0, "lines after switching the feature off")
+    c:assertClean("route lines off")
+end)
+
+test("walking npc: a quest without walkers draws no lines (negative case)", function()
+    local c = newIcons()
+    openMap(c)
+    eq(#routeLines(c), 0, "route lines on Elwynn")
+    c:assertClean("no walkers")
+end)
+
+test("walking npc: the minimap shows the road as small dots; only one rim icon when far away", function()
+    -- On the road: a route spot in the middle of Desolace.
+    local _, PE0 = newIcons(walkerSpec())
+    local route = theRoute(PE0)
+    local mid = route.mid
+    local c, PE = newIcons(walkerSpec({ map = DESOLACE, x = mid.x, y = mid.y }))
+    c:advance(0.5)
+    local icons = iconsOn(c, c.minimap)
+    local full = PE.UI:Px(18)
+    local dots = 0
+    for _, icon in ipairs(icons) do
+        if icon:GetAlpha() == 1 then   -- (his spawn far north sits on the rim at 0.6)
+            dots = dots + 1
+            check(math.abs(icon:GetWidth() - full * 0.5) < 1e-6, "a dot is " .. icon:GetWidth() .. " wide, not half an icon")
+            local tex = c._state(c._state(icon).regions[1]).texture
+            check(tostring(tex):find("circle", 1, true), "a dot uses " .. tostring(tex))
+        end
+    end
+    check(dots >= 3, "only " .. dots .. " dots near the player")
+    -- Far from the road (north-west corner of Desolace): no dot, at most the spawn and the route's middle on the rim.
+    local c2 = newIcons(walkerSpec({ map = DESOLACE, x = 0.02, y = 0.02 }))
+    c2:advance(0.5)
+    local rim = iconsOn(c2, c2.minimap)
+    local spawnNear = 0
+    for _, icon in ipairs(rim) do if icon:GetAlpha() == 1 then spawnNear = spawnNear + 1 end end
+    check(#rim - spawnNear <= 2, #rim - spawnNear .. " rim icons (the spawn and the route's middle at most)")
+    for _, icon in ipairs(rim) do
+        local tex = c2._state(c2._state(icon).regions[1]).texture
+        check(not tostring(tex):find("circle", 1, true), "a dot sits on the rim")
+    end
+    c:assertClean("minimap dots")
+end)
+
+-- 0.30.6 review, finding 2: route dots never take an icon's place on the minimap. Rexxar's road is made 60
+-- single spots round the player (60 dots in the disc), and the quest is also handed in to a second, standing
+-- NPC beside the player, listed after Rexxar: its icon shows, and at most 30 dots do.
+test("walking npc 0.30.6 review: route dots have their own cap on the minimap and never push an icon out", function()
+    local OTHER = 990002
+    local L, saved = nil, {}
+    local function swap(tbl, field, fn)
+        saved[#saved + 1] = { tbl, field, tbl[field] }
+        local real = tbl[field]
+        tbl[field] = function(id) return fn(id, real) end
+    end
+    local ok, err = pcall(function()
+        local spec = walkerSpec({ map = DESOLACE, x = 0.5, y = 0.5 })
+        local after = spec.after
+        spec.after = function(c)
+            after(c)
+            L = rawget(c.env, "LibQuestieDB")
+            swap(L.Quest, "finishedBy", function(id, real)
+                if id == WALKER then return { { 10182, OTHER } } end
+                return real(id)
+            end)
+            swap(L.Npc, "spawns", function(id, real)
+                if id == OTHER then return { [405] = { { 50.05, 50.05 } } } end
+                return real(id)
+            end)
+            swap(L.Npc, "waypoints", function(id, real)
+                if id == 10182 then
+                    local paths = {}
+                    for i = 1, 60 do paths[i] = { { 49.97 + i * 0.001, 50.0 } } end
+                    return { [405] = paths }
+                end
+                if id == OTHER then return nil end
+                return real(id)
+            end)
+        end
+        local c, PE = newIcons(spec)
+        c:advance(0.5)
+        local full = PE.UI:Px(18)
+        local dots, standing = 0, 0
+        for _, icon in ipairs(iconsOn(c, c.minimap)) do
+            if math.abs(icon:GetWidth() - full * 0.5) < 1e-6 then
+                dots = dots + 1
+            elseif icon:GetAlpha() == 1 then
+                standing = standing + 1
+            end
+        end
+        eq(standing, 1, "the standing NPC's icon beside the player")
+        eq(dots, 30, "route dots on the minimap")
+        c:assertClean("dot cap")
+    end)
+    for i = #saved, 1, -1 do saved[i][1][saved[i][2]] = saved[i][3] end
+    if not ok then error(err, 0) end
+end)
+
+-- 0.30.6 review, finding 4: when the arrow points at a spot of the road other than its middle, the world map
+-- draws an icon there too; when it points elsewhere again, the icon goes.
+test("walking npc 0.30.6 review: the arrow's spot on a road gets its own icon on the world map", function()
+    local c, PE = newIcons(walkerSpec())
+    local route = theRoute(PE)
+    local spot
+    for _, p in ipairs(PE.QuestData:GetPinsForQuest(WALKER)[DESOLACE]) do
+        if p.route and p ~= route.mid then spot = p break end
+    end
+    check(spot, "test data: no road spot other than the middle")
+    openMap(c, DESOLACE)
+    eq(#iconsOn(c, c.worldMapCanvas), 2, "icons before")
+    PE.QuestData:SetArrowPin(spot)
+    c:advance(0.1)
+    local icons = iconsOn(c, c.worldMapCanvas)
+    eq(#icons, 3, "icons with the arrow on the road")
+    local at = false
+    for _, icon in ipairs(icons) do
+        local fx, fy = mapFraction(c, icon)
+        if math.abs(fx - spot.x) < 1e-5 and math.abs(fy - spot.y) < 1e-5 then at = true end
+    end
+    check(at, "no icon at the arrow's spot")
+    eq(#routeLines(c), expectedLines(route), "the road is drawn once")
+    PE.QuestData:SetArrowPin(nil)
+    c:advance(0.1)
+    eq(#iconsOn(c, c.worldMapCanvas), 2, "icons after")
+    c:assertClean("arrow spot")
+end)
+
 return { known = KNOWN_FAILURES }

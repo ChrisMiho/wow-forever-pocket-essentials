@@ -384,6 +384,7 @@ ReloadUI	addons/PocketEssentials/Core.lua	clean	Blizzard_SharedXML/InterfaceUtil
 ReloadUI	probe/PocketProbe/Run.lua	clean	Blizzard_SharedXML/InterfaceUtil.lua:1 calls C_UI.Reload(); no write (used only when C_UI.Reload is missing)
 Remove	addons/PocketEssentials/ControllerLayout.lua	engine	never called: the string is a button label (the row "Remove the old shared layout")
 Reset	addons/PocketEssentials/Arrange.lua	ours	Arrange's own Reset (Arrange.lua), set and called as Arrange["Reset"]; the other string is a button label
+Reset	addons/PocketEssentials/ControllerLayout.lua	engine	only the word "Reset", the label of the Back to the built-in spots button (0.30.6); never called
 Reset	addons/PocketEssentials/Move.lua	engine	never called by this name: the string is a button label (the button runs Move.lua's own local Reset)
 Reset	addons/PocketEssentials/Settings.lua	engine	never called: the string is a button label (the Help tab's row "Start as a new player" runs the local ResetTapped, which calls PE:StartAsNew)
 ResetAll	addons/PocketEssentials/Arrange.lua	ours	Arrange's own ResetAll (Arrange.lua), set and called as Arrange["ResetAll"]
@@ -428,6 +429,7 @@ SetDuration	*	engine	Animation widget method on the addon's own animations
 SetDurationCooldown	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_CustomAuraButton.lua:159: writes self.durationCooldown and gives our Cooldown the secret Cooldown and Shown aspects (and forbids re-parenting it), then UpdateAuraDisplay; on one of the buttons of the aura box SlimMarks.lua made, from our initializeFrame (Blizzard_AuraContainerFrameProviders.lua:75-80), reached through the button's secure delegate (Blizzard_CustomAuraButton.xml:7, secureDelegates)
 SetEditModePreviewEnabled	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_ManagedAuraContainer.lua:49: writes self.editModePreviewEnabled = false and rebuilds when the source changes; on the aura box SlimMarks.lua made itself from CustomAuraContainerTemplate for your debuffs (0.28.0, option gameDebuffs), reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates)
 SetEndPoint	addons/PocketEssentials/QuestArrow.lua	engine	Line widget method on the addon's own lines
+SetEndPoint	addons/PocketEssentials/QuestIcons.lua	engine	Line widget method on our own route lines (0.30.6, walking NPCs); the Lua SetEndPoint in MixinUtil.lua belongs to another mixin
 SetFlowLayoutAnchorPoint	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_AuraContainerFlowLayout.lua:19: writes the anchor point into the container's own flow layout and marks it dirty; on the aura box SlimMarks.lua made itself from CustomAuraContainerTemplate for your debuffs (0.28.0, option gameDebuffs), reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates)
 SetFlowLayoutGrowthDirection	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_AuraContainerFlowLayout.lua:31: writes the growth directions into the container's own flow layout and marks it dirty; on the aura box SlimMarks.lua made itself from CustomAuraContainerTemplate for your debuffs (0.28.0, option gameDebuffs), reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates)
 SetFlowLayoutMaximumLineSize	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_AuraContainerFlowLayout.lua:59: writes the line size into the container's own flow layout and marks it dirty; on the aura box SlimMarks.lua made itself from CustomAuraContainerTemplate for your debuffs (0.28.0, option gameDebuffs), reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates)
@@ -481,6 +483,7 @@ SetShown	addons/PocketEssentials/Settings.lua	ours	disc:SetShown (UI.lua, UI:Cre
 SetSize	*	engine	widget method, called only on the addon's own frames and textures
 SetSize	addons/PocketEssentials/QuestArrow.lua	ours	local SetSize in QuestArrow.lua; the other calls are the engine method on our own frames
 SetStartPoint	addons/PocketEssentials/QuestArrow.lua	engine	Line widget method on the addon's own lines
+SetStartPoint	addons/PocketEssentials/QuestIcons.lua	engine	Line widget method on our own route lines (0.30.6, walking NPCs); the Lua SetStartPoint in MixinUtil.lua belongs to another mixin
 SetStatus	*	ours	P.SetStatus and the local SetStatus of probe/PocketProbe/Run.lua
 SetStatusBarColor	addons/PocketEssentials/SlimBars.lua	engine	StatusBar widget method on the addon's own status bars (the Lua function of this name is the damage meter entry's, Blizzard_DamageMeter/DamageMeterEntry.lua:357)
 SetStatusBarColor	addons/PocketEssentials/SlimMarks.lua	engine	StatusBar widget method on the addon's own pet power strip (the Lua function of this name is the damage meter entry's, Blizzard_DamageMeter/DamageMeterEntry.lua:357)
@@ -495,6 +498,7 @@ SetTextColor	*	engine	Font and FontString widget method on the addon's own font 
 SetTextSize	*	ours	local SetTextSize in Chat.lua
 SetTexture	*	engine	Texture widget method on the addon's own textures (in FaceBars.lua the name is also given to hooksecurefunc on the game buttons' textures: hooked, never called)
 SetThickness	addons/PocketEssentials/QuestArrow.lua	engine	Line widget method on the addon's own lines
+SetThickness	addons/PocketEssentials/QuestIcons.lua	engine	Line widget method on our own route lines (0.30.6); the Lua SetThickness is PowerDependencyLineMixin's
 SetTitle	*	ours	panel:SetTitle (UI.lua, on the addon's own windows) and the local SetTitle of QuestArrow.lua
 SetTop	*	ours	local SetTop in QuestArrow.lua
 SetType	addons/PocketEssentials/SlimBars.lua	engine	method of the game's curve object (an engine userdata with no Lua mixin); Blizzard_Communities/ClubFinder.lua:798 is an unrelated SetType of its own; called only on our own curve
@@ -535,6 +539,7 @@ Start	addons/PocketEssentials/TeamBoxes.lua	ours	Team["Start"] is defined here (
 Start	probe/PocketProbe/Errors.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 Start	probe/PocketProbe/Trials.lua	engine	never called: the string is a button label
+StaticPopup_Show	addons/PocketEssentials/Chat.lua	writes-known	Blizzard_StaticPopup/StaticPopup.lua:309 StaticPopup_Show("CONFIRM_RESET_INSTANCES"): writes the chosen dialog frame's fields (which, dialogInfo, data, timeleft, hideOnEscape and the like, :405-415), which every later show rewrites; no protected call in it. Its Yes runs ResetInstances(), not a protected function (addons call it directly on Forever). 0.30.6, Reset dungeons, out of a fight only
 StaticPopup_Visible	addons/PocketEssentials/Alerts.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 StaticPopup_Visible	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 StaticPopup_Visible	addons/PocketEssentials/Social.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write

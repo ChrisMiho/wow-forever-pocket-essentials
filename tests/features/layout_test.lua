@@ -1464,7 +1464,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     -- are gone; four batch rows stay under a new name; the rows after More settings show while it
     -- is open (cleanup_test.lua).
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
-        "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use the Pocket layout",
+        "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
         "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" })
@@ -8793,7 +8793,7 @@ test("map size: above the look's Plan.CleanMax nothing shifts further, and the r
         end
         -- The help line names the look's own ceiling.
         mod.opts.mapLook = look
-        local text = "Above " .. N .. "%, the map covers nearby pieces. Switch on Arrange it yourself to move them."
+        local text = "Above " .. N .. "%, the map covers nearby pieces. Tap Arrange the screen to move them."
         for size = 50, 200, 10 do
             mod.opts.mapSize = size
             eq(row.help(mod), size > N and ("Applies after a reload. " .. text) or "Applies after a reload.", "look " .. look .. " " .. size .. "%")

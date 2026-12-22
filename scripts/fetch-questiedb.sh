@@ -12,8 +12,8 @@
 # (older releases also shipped a byte-identical _Camelot TOC).
 set -euo pipefail
 
-QUESTIEDB_VERSION="1.1.7"
-QUESTIEDB_SHA256="516ae36419d5ac7c9876b8775233babd11a7039e984b711d3afacaddad04e171"
+QUESTIEDB_VERSION="1.1.16"
+QUESTIEDB_SHA256="5fb4d92bb1d91a44e9946adcf6d2025582769d33146f4de4086bc76ff2159bd0"
 
 cd "$(dirname "$0")/.."
 

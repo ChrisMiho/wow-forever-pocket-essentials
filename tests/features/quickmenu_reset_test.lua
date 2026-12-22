@@ -1,0 +1,253 @@
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md §5): the Quick Menu's fifth piece,
+-- "Dungeon reset" (Chat.lua, DR). One button, Reset dungeons, that opens the game's own box
+-- (StaticPopup_Show("CONFIRM_RESET_INSTANCES")) only when the game itself would offer the reset
+-- (outside an instance; in a group only for the leader) and not in a fight. Never ResetInstances.
+local T = ...
+local test, eq, check = T.test, T.eq, T.check
+
+local POPUP = "CONFIRM_RESET_INSTANCES"
+
+local function panelOf(c) return rawget(c.env, "PocketEssentialsChatPanel") end
+
+local function walk(c, w, fn, seen)
+    seen = seen or {}
+    if seen[w] then return end
+    seen[w] = true
+    fn(w)
+    local st = c._state(w)
+    for _, ch in ipairs(st.children) do walk(c, ch, fn, seen) end
+    if st.scrollChild then walk(c, st.scrollChild, fn, seen) end
+end
+
+local function resetRow(PE)
+    for _, opt in ipairs(PE.modules.chat.options) do
+        if opt.label == "Dungeon reset" then return opt end
+    end
+    error("no Quick Menu row Dungeon reset", 2)
+end
+
+local function debugLines(c)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local at = line:find(" chat: ", 1, true)
+        if at and at <= 14 then out[#out + 1] = line:sub(at + 7) end
+    end
+    return out
+end
+
+local function hasLine(c, text)
+    for _, l in ipairs(debugLines(c)) do if l == text then return true end end
+    return false
+end
+
+-- A client with the Debug log on and the given pieces switched on through their rows.
+local function client(pieces)
+    local c, PE = T.new({ saved = { debug = { on = true } } })
+    for _, name in ipairs(pieces or { "reset" }) do
+        PE.Chat.SetPiece(name, true)
+        c:advance(0.1)
+    end
+    return c, PE
+end
+
+local function tapHub(c, PE)
+    c:click(PE.Hub.button)
+    c:advance(0.2)
+end
+
+local function shownTexts(c)
+    local out = {}
+    walk(c, panelOf(c), function(w)
+        for _, r in ipairs(c._state(w).regions) do
+            local st = c._state(r)
+            if st.type == "FontString" and r:IsVisible() and st.text and st.text ~= "" then out[st.text] = r end
+        end
+    end)
+    return out
+end
+
+local function resetButton(c)
+    local found
+    walk(c, panelOf(c), function(w)
+        if c._state(w).type == "Button" and w:IsVisible() and T.labelOf(w) == "Reset dungeons" then found = w end
+    end)
+    return found
+end
+
+local function popups(c) return #c:callsTo("StaticPopup_Show") end
+
+test("reset row: Off, experimental, out of the setup guide; the guide's Yes leaves it Off", function()
+    local c, PE = T.new({})
+    local row = resetRow(PE)
+    eq(row.get(PE.modules.chat), 0)
+    eq(row.experimental, true)
+    eq(row.guide, false)
+    check(type(row.help) == "string" and row.help ~= "", "no help text")
+    eq(PE.modules.chat.opts.qmReset, nil, "saved before a tap")
+    PE.modules.chat.guideSwitch(PE.modules.chat, true)
+    c:advance(0.1)
+    check(PE.modules.chat.opts.qmReset ~= 1, "the setup guide switched Dungeon reset on")
+    check(PE.modules.chat.opts.qmTalk == 1, "the guide's Yes did not switch Talk in on")
+    c:assertClean()
+end)
+
+test("reset alone: opens the window with the heading Dungeons and one Reset dungeons button", function()
+    local c, PE = client()
+    check(PE:IsModuleEnabled("chat"), "Dungeon reset alone did not switch the Quick Menu on")
+    tapHub(c, PE)
+    check(panelOf(c) and panelOf(c):IsShown(), "the window did not open")
+    local shown = shownTexts(c)
+    check(shown["Dungeons"], "no heading Dungeons")
+    local btn = resetButton(c)
+    check(btn, "no Reset dungeons button")
+    eq(btn.peStyle, "normal")
+    for _, head in ipairs({ "Talk in", "Whispers", "Mount", "Quick messages: to Say" }) do
+        check(not shown[head], "drawn with its piece off: " .. head)
+    end
+    eq(popups(c), 0, "the box opened by itself")
+    c:assertClean()
+end)
+
+test("reset allowed: a tap hides the Quick Menu and opens the game's box, never ResetInstances", function()
+    local c, PE = client()
+    tapHub(c, PE)
+    c:click(resetButton(c))
+    c:advance(0.1)
+    check(not panelOf(c):IsShown(), "the Quick Menu stayed open")
+    local calls = c:callsTo("StaticPopup_Show")
+    eq(#calls, 1)
+    eq(calls[1].args[1], POPUP)
+    eq(#c:callsTo("ResetInstances"), 0, "the addon called ResetInstances itself")
+    check(hasLine(c, "dungeon reset: dialog shown"), table.concat(debugLines(c), " / "))
+    eq(#T.chatLines(c), 0, "a chat line of our own")
+    c:assertClean()
+end)
+
+test("reset allowed: in a group as its leader", function()
+    local c, PE = client()
+    c.world.group, c.world.groupLeader = "party", true
+    tapHub(c, PE)
+    eq(resetButton(c).peStyle, "normal")
+    c:click(resetButton(c))
+    eq(popups(c), 1)
+    c:assertClean()
+end)
+
+-- Negative cases: each draws the button dimmed with the reason in the heading; a tap prints the
+-- reason once, keeps the window open and opens nothing.
+local CASES = {
+    { what = "inside an instance", head = "Dungeons: from outside only", log = "inside an instance",
+      line = "Leave the dungeon first: the game resets dungeons from outside.",
+      set = function(c) c.world.instance = true end },
+    { what = "in a group, not the leader", head = "Dungeons: leader only", log = "in a group, not the leader",
+      line = "Only the group leader can reset dungeons.",
+      set = function(c) c.world.group, c.world.groupLeader = "party", false end },
+    { what = "in a raid, not the leader", head = "Dungeons: leader only", log = "in a group, not the leader",
+      line = "Only the group leader can reset dungeons.",
+      set = function(c) c.world.group = "raid" end },
+    { what = "in a fight", head = "Dungeons: after the fight", log = "in a fight",
+      line = "In a fight: try again when it ends",
+      set = function(c) c:enterCombat() end },
+}
+
+for _, case in ipairs(CASES) do
+    test("reset not offered: " .. case.what, function()
+        local c, PE = client()
+        case.set(c)
+        tapHub(c, PE)
+        check(panelOf(c):IsShown(), "the window did not open")
+        check(shownTexts(c)[case.head], "no heading " .. case.head)
+        local btn = resetButton(c)
+        eq(btn.peStyle, "disabled")
+        c:click(btn)
+        c:advance(0.1)
+        eq(popups(c), 0, "the game's box opened")
+        eq(#c:callsTo("ResetInstances"), 0)
+        eq(T.chatLines(c), { case.line })
+        check(panelOf(c):IsShown(), "the window closed on a refused tap")
+        check(hasLine(c, "dungeon reset: not offered (" .. case.log .. ")"), table.concat(debugLines(c), " / "))
+        if case.what == "in a fight" then c:leaveCombat() end
+        eq(#PE.errors, 0)
+        c:assertClean()
+    end)
+end
+
+test("reset: the state is read on the tap, not only when drawn", function()
+    -- Drawn outside, then the player walks in with the window open: the tap is refused.
+    local c, PE = client()
+    tapHub(c, PE)
+    eq(resetButton(c).peStyle, "normal")
+    c.world.instance = true
+    c:click(resetButton(c))
+    c:advance(0.1)
+    eq(popups(c), 0)
+    eq(resetButton(c).peStyle, "disabled", "the refused tap did not draw the button again")
+    -- Nothing redraws on its own: leaving the instance with the window open changes nothing
+    -- until the next tap or opening.
+    c.world.instance = false
+    c:advance(5)
+    eq(resetButton(c).peStyle, "disabled")
+    c:click(resetButton(c))
+    eq(popups(c), 1)
+    c:assertClean()
+end)
+
+test("reset: drawn under the mount square, and Off draws nothing", function()
+    local c, PE = client({ "mount", "reset" })
+    tapHub(c, PE)
+    local shown = shownTexts(c)
+    check(shown["Mount"] and shown["Dungeons"], "both headings")
+    local _, _, mountTop = c._rect(shown["Mount"])
+    local _, _, resetTop = c._rect(shown["Dungeons"])
+    check(mountTop > resetTop, "Dungeons is not under the mount square")
+    tapHub(c, PE) -- closes
+    PE.Chat.SetPiece("reset", false)
+    c:advance(0.1)
+    tapHub(c, PE)
+    check(not shownTexts(c)["Dungeons"], "the heading stays with the piece off")
+    check(resetButton(c) == nil, "the button stays with the piece off")
+    c:assertClean()
+end)
+
+test("reset: the login line names the piece", function()
+    local c, PE = client()
+    local c2 = T.new({ saved = { debug = { on = true }, enabled = { chat = true },
+        options = { chat = { qmCarried = 1, qmReset = 1 } } } })
+    check(hasLine(c2, "quick menu: pieces talk=0 whispers=0 quick=0 mount=0 reset=1"), table.concat(debugLines(c2), " / "))
+    c:assertClean()
+    c2:assertClean()
+end)
+
+-- The row on the Quick Menu tab: hidden while Show experimental features is Off (and the piece
+-- is Off), drawn with it On, even with every piece off.
+local function settingsHas(c, text)
+    local found = false
+    walk(c, rawget(c.env, "PocketEssentialsSettingsPanel"), function(w)
+        for _, r in ipairs(c._state(w).regions) do
+            local st = c._state(r)
+            if st.type == "FontString" and r:IsVisible() and st.text == text then found = true end
+        end
+    end)
+    return found
+end
+
+test("reset row: shown only with Show experimental features On, or while the piece is On", function()
+    local c, PE = T.new({})
+    PE:OpenSettings("quickmenu")
+    c:advance(0.2)
+    check(settingsHas(c, "Talk in"), "the Quick Menu tab is not drawn")
+    check(not settingsHas(c, "Dungeon reset"), "the experimental row shows with Show experimental features Off")
+    PE:CloseSettings()
+    PE.db.ui.showExperimental = 1
+    PE:OpenSettings("quickmenu")
+    c:advance(0.2)
+    check(settingsHas(c, "Dungeon reset"), "no Dungeon reset row with Show experimental features On")
+    PE:CloseSettings()
+    PE.db.ui.showExperimental = 0
+    PE.Chat.SetPiece("reset", true)
+    c:advance(0.2)
+    PE:OpenSettings("quickmenu")
+    c:advance(0.2)
+    check(settingsHas(c, "Dungeon reset"), "the row is hidden while the piece is On")
+    c:assertClean()
+end)

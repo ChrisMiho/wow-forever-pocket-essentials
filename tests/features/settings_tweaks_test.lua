@@ -295,14 +295,15 @@ test("test_chat_tab_rows", function()
     local last = 0
     -- 0.30.4: Mount square and its Mount row are proven, so they keep their place in the card's
     -- order (after Whispers), and the card has no Experimental heading any more.
-    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Mount square", "Mount", "Window size" }) do
+    -- 0.30.6: Dungeon reset is experimental, so it comes last, under an Experimental heading.
+    for _, label in ipairs({ "Talk in", "Quick messages", "Whispers", "Mount square", "Mount", "Window size", "Dungeon reset" }) do
         local at
         for t, i in pairs(order) do if t == label or t:sub(1, #label + 1) == label .. ":" then at = (at and math.min(at, i)) or i end end
         check(at, "the Quick Menu tab has no row " .. label)
         check(at > last, label .. " is out of order")
         last = at
     end
-    check(not hasText(c, "Experimental"), "an Experimental heading on the Quick Menu card")
+    check(hasText(c, "Experimental"), "0.30.6: no Experimental heading over Dungeon reset on the Quick Menu card")
     check(not hasText(c, "Chat text size") and not hasText(c, "Chat background"), "the game's chat rows are on the Quick Menu tab")
     check(not hasText(c, "Chat stuck check"), "the stuck check still has a row")
     c:assertClean()

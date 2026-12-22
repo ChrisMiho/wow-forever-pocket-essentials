@@ -4,6 +4,37 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.6] - 2026-12-22
+
+Fifty-sixth test build. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-22-0.30.6-walking-npcs-and-buff-row.md`. This is a test build:
+the Debug log switches itself on.
+
+### Added
+
+- **Walking NPCs on the map.** A quest target that walks a route (Rexxar, and about 170 Horde
+  and 130 Alliance quests: hand-ins, people to talk to, patrolling mobs to kill or loot) now shows
+  its route: a line on the world map with one icon to tap, a trail of dots on the minimap. The
+  arrow points at the nearest part of the route. Routes are not merged or cut by "Merge icons
+  closer than" or "Spots per objective".
+- **Reset dungeons** in the Quick Menu (its own switch, Experimental, Off): opens the game's own
+  "Reset all instances?" box; A answers it. Dimmed, with the reason, inside a dungeon, in a group
+  you do not lead, or in a fight.
+- **Back to the built-in spots** (Screen layout tab): two taps put every piece back, clear this
+  character's moves and reload.
+- Debug log: "quest <id> is not in the quest data" for a quest in your log that the quest data
+  does not know, so saved files list the Forever quests still missing.
+
+### Changed
+
+- **The arrow names the dungeon:** while it points at a dungeon's entrance it says "Inside
+  <dungeon>". A quest you just took no longer says "no known location" for a moment.
+- **Your buff timers moved off the chat's typing line:** the tracked buff row starts past the
+  inner end of your health bar and grows toward the middle.
+- **Arrange without the switch:** the row "Arrange it yourself" is gone. Tap Arrange; if arranging
+  is not active yet, a second tap reloads and the move window opens by itself.
+- **Quest data QuestieDB 1.1.16** (was 1.1.7): 63 more quests, 89 more with map spots.
+
 ## [0.30.5] - 2026-12-21
 
 Fifty-fifth test build: 0.30.4 with three test switches for the minimap outline, and probe

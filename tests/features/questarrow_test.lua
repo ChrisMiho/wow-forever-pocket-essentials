@@ -1088,4 +1088,225 @@ test("quest arrow: move: stays clean", function()
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.6 part 2 (docs/superpowers/specs/2026-12-22-0.30.6-walking-npcs-and-buff-row.md, section 2):
+-- "Inside <dungeon>" while the arrow points at a dungeon's entrance, and the wait for QuestData's
+-- first rebuild of a quest before "No map data". Quests from QuestieDB whose targets are inside
+-- Blackrock Mountain: their pins sit on its entrances on Searing Gorge (1427) and Burning Steppes (1428).
+---------------------------------------------------------------------------
+
+local STEPPES = 1428
+local INSIDE = "|cff80ccff"       -- the map icon's "Inside ..." colour (QuestIcons.lua LabelText)
+
+-- The player in Burning Steppes, next to nothing, with one quest from the list above focused.
+local function newDungeon(questID)
+    local c, PE = T.new({ quest = true, on = { "questArrow" }, setup = function(c)
+        QW.setup(c, { quests = { { id = questID } }, focus = questID, pos = { map = STEPPES, x = 0.40, y = 0.50 } })
+        c.world.maps[STEPPES] = { name = "Burning Steppes", width = 3150, height = 2100 }
+    end })
+    c:advance(1.2)
+    local pin = (PE.QuestData:GetPinsForQuest(questID)[STEPPES] or {})[1]
+    check(pin and type(pin.inside) == "string", "test data: quest " .. questID .. " has no entrance pin on Burning Steppes")
+    return c, PE, pin
+end
+
+-- Spec section 2: 'the arrow's text also names the dungeon ("Inside Blackrock Spire") while it points
+-- at its entrance'. Quest 6602 "Blood of the Black Dragon Champion" (34 letters): with the dungeon
+-- line under it the name keeps to one line (26 letters, QuestArrow.lua INSIDE_TITLE_MAX).
+test("quest arrow 0.30.6: pointing at a dungeon entrance names the dungeon under the quest", function()
+    local c, PE, pin = newDungeon(6602)
+    eq(pin.inside, "Blackrock Spire", "test data")
+    check(rawequal(published(PE), pin) or (published(PE) and published(PE).inside == "Blackrock Spire"),
+        "the arrow does not point at the entrance")
+    eq(parts(c).rawTitle(), questLine("Quest: ", "Blood of the Black Drag...") .. "\n" .. INSIDE .. "Inside Blackrock Spire|r")
+    check(parts(c).distText():find(" yd$"), "no distance: " .. tostring(parts(c).distText()))
+    check(parts(c).box.frame:IsShown(), "no arrow at a dungeon entrance")
+    c:assertClean("inside")
+end)
+
+-- Same rule for a hand-in inside a dungeon: quest 4241 "Marshal Windsor", handed in inside Blackrock Depths.
+test("quest arrow 0.30.6: a turn-in inside a dungeon reads Turn in: and Inside Blackrock Depths", function()
+    local c, PE = newDungeon(4241)
+    eq(published(PE) and published(PE).kind, "turnin")
+    eq(parts(c).rawTitle(), questLine("Turn in: ", "Marshal Windsor") .. "\n" .. INSIDE .. "Inside Blackrock Depths|r")
+end)
+
+-- Negative case: a spot outside any dungeon keeps the one quest line, with no "Inside".
+test("quest arrow 0.30.6: a spot that is not a dungeon entrance has no Inside line", function()
+    local c, PE = newArrow(focusOne())
+    eq(onePin(c, PE).inside, nil, "test data")
+    eq(parts(c).rawTitle(), questLine("Quest: ", "Bounty on Garrick Padfoot"))
+    check(not parts(c).rawTitle():find("Inside", 1, true))
+end)
+
+-- The debug log's pointing line says it is a dungeon's entrance (device logs show why the arrow leads there).
+test("debug log 0.30.6: the pointing line names the dungeon whose entrance it is", function()
+    local c, PE = newDungeon(6602)
+    PE:SetDebug(true)
+    placeAt(c, 0.401, 0.501, nil, 1.5)
+    local lines = logLines(c, "questArrow: pointing at quest 6602 ")
+    eq(#lines, 1)
+    check(lines[1]:find("set aside), the entrance of Blackrock Spire", 1, true), "pointing line: " .. lines[1])
+end)
+
+-- Spec section 2: "for a quest just added, the arrow waits for that first rebuild before saying it has no
+-- spot" (device: "quest 6602 has no known location", 0.27 s later "no spot on map 1443"). Here quest 55
+-- (Duskwood only) is added to the log and focused at once; no quest-log event is fired, so only the
+-- arrow's own request for a rebuild can bring its spots.
+test("quest arrow 0.30.6: a quest focused before the data has read it waits for the rebuild, then says where it is", function()
+    local c, PE = newArrow({ quests = { { id = QW.ONE } }, focus = QW.ONE })
+    PE:SetDebug(true)
+    local log = c.world.questLog
+    log.quests[#log.quests + 1] = QW.entry(rawget(c.env, "LibQuestieDB"), { id = QW.ELSEWHERE })
+    log.focus = QW.ELSEWHERE
+    c:fire("SUPER_TRACKING_CHANGED")
+    c:advance(0.1)
+    check(next(PE.QuestData:GetPinsForQuest(QW.ELSEWHERE)) == nil, "test setup: the data already read quest 55")
+    check(parts(c).distText() ~= "No map data for this quest", "said No map data before the rebuild")
+    check(not parts(c).display.frame:IsVisible(), "the block is on screen while waiting")
+    eq(#logLines(c, "has no known location"), 0)
+    eq(#logLines(c, "questArrow: waiting: quest " .. QW.ELSEWHERE .. " "), 1)
+    c:advance(1.0)
+    eq(parts(c).distText(), "Outside this zone")
+    eq(parts(c).rawTitle(), questLine("Head to ", "Duskwood"))
+    eq(#logLines(c, "has no known location"), 0)
+    eq(#logLines(c, "questArrow: text only: quest " .. QW.ELSEWHERE .. " has no spot on map " .. QW.HOME), 1)
+    c:assertClean("wait")
+end)
+
+-- Negative case: a quest the data never knows still says "No map data", after the one wait, and then
+-- nothing of ours ticks. A made-up quest id that QuestieDB does not have.
+test("quest arrow 0.30.6: a quest the data does not know says No map data after one rebuild, then nothing ticks", function()
+    local c, PE = newArrow(focusOne())
+    PE:SetDebug(true)
+    local log = c.world.questLog
+    log.quests[#log.quests + 1] = { id = 90001, title = "Not In The Data", objectives = {} }
+    log.focus = 90001
+    c:fire("SUPER_TRACKING_CHANGED")
+    c:advance(1.2)
+    eq(parts(c).distText(), "No map data for this quest")
+    eq(parts(c).rawTitle(), questLine("Quest: ", "Not In The Data"))
+    eq(#logLines(c, "questArrow: waiting: quest 90001 "), 1)
+    eq(#logLines(c, "questArrow: text only: quest 90001 has no known location"), 1)
+    check(not parts(c).driver.frame:IsVisible(), "the driver is still running")
+    local ticks = c.stats.addonOnUpdate
+    c:fire("QUEST_LOG_UPDATE")              -- later rebuilds: no second wait, the message stays
+    c:advance(3)
+    eq(c.stats.addonOnUpdate - ticks <= 2, true, "our OnUpdate kept running")
+    eq(parts(c).distText(), "No map data for this quest")
+    eq(#logLines(c, "questArrow: waiting: quest 90001 "), 1)
+    c:assertClean("unknown quest")
+end)
+
+-- Negative case: a quest the data has read (spots elsewhere; quest 55 is in newArrow's log from the
+-- start) is told at once, with no wait.
+test("quest arrow 0.30.6: a quest already read by the data is not waited for", function()
+    local c, PE = newArrow(focusOne())
+    PE:SetDebug(true)
+    c.world.questLog.focus = QW.ELSEWHERE
+    c:fire("SUPER_TRACKING_CHANGED")
+    c:advance(0.2)
+    eq(parts(c).distText(), "Outside this zone")
+    eq(#logLines(c, "questArrow: waiting:"), 0)
+end)
+
+-- 0.30.6 review, finding 1: accepting a quest also puts it in Blizzard's tracker, and QuestData's tracker
+-- callback ("quests", 0.1 s) comes before its rebuild (0.3 s). That callback must not end the wait.
+test("quest arrow 0.30.6 review: the tracker's callback before the rebuild does not end the wait", function()
+    local c, PE = newArrow({ quests = { { id = QW.ONE } }, focus = QW.ONE })
+    PE:SetDebug(true)
+    local log = c.world.questLog
+    log.quests[#log.quests + 1] = QW.entry(rawget(c.env, "LibQuestieDB"), { id = QW.ELSEWHERE })
+    log.focus = QW.ELSEWHERE
+    c:fire("SUPER_TRACKING_CHANGED")
+    c:advance(0.12)
+    eq(#logLines(c, "questArrow: waiting: quest " .. QW.ELSEWHERE .. " "), 1, "test setup: the wait began")
+    c:fire("QUEST_WATCH_LIST_CHANGED")
+    c:advance(0.15)
+    check(next(PE.QuestData:GetPinsForQuest(QW.ELSEWHERE)) == nil, "test setup: the rebuild came already")
+    eq(#logLines(c, "has no known location"), 0, "No map data said on the tracker's callback")
+    c:advance(1.0)
+    eq(parts(c).distText(), "Outside this zone")
+    eq(#logLines(c, "has no known location"), 0)
+    c:assertClean("watch callback")
+end)
+
+-- Finding 1, second half: a rebuild that fails sends no callback; the wait still ends (after about 2 s)
+-- and the arrow says what it knows instead of staying hidden.
+test("quest arrow 0.30.6 review: a failed rebuild does not leave the arrow waiting for ever", function()
+    local c, PE = newArrow({ quests = { { id = QW.ONE } }, focus = QW.ONE })
+    local QL = rawget(c.env, "C_QuestLog")
+    local real = QL.GetNumQuestLogEntries
+    local broken = true
+    QL.GetNumQuestLogEntries = function(...)
+        if broken then error("test: the rebuild fails") end
+        return real(...)
+    end
+    local log = c.world.questLog
+    log.quests[#log.quests + 1] = { id = 90002, title = "Never Read", objectives = {} }
+    log.focus = 90002
+    c:fire("SUPER_TRACKING_CHANGED")
+    c:advance(1.0)
+    check(not parts(c).display.frame:IsVisible(), "test setup: the wait ended early")
+    c:advance(1.5)
+    broken = false
+    eq(parts(c).distText(), "No map data for this quest")
+    check(parts(c).display.frame:IsVisible(), "the block is still hidden after the failed rebuild")
+end)
+
+-- Finding 3: a spot on a walking NPC's road is never set aside. Standing on the road ("Here"), then
+-- stepping 20 yards off it, the arrow points back at the nearest road spot, not at one further along.
+test("quest arrow 0.30.6 review: a road spot is not set aside after Here; the arrow takes the nearest", function()
+    local DESOLACE, W, H = 1443, 4495.8, 2997.9
+    local function setup(pos)
+        return T.new({ quest = true, on = { "questArrow" }, setup = function(c)
+            QW.setup(c, { quests = { { id = 6601, complete = true } }, focus = 6601, pos = pos })
+            c.world.maps[DESOLACE] = { name = "Desolace", width = W, height = H }
+        end })
+    end
+    local c0, PE0 = setup({ map = DESOLACE, x = 0.5, y = 0.5 })
+    c0:advance(1.2)
+    -- A road spot whose nearest neighbour (any spot) is 40 to 90 yards away: stood on, then walked from.
+    local list = PE0.QuestData:GetPinsForQuest(6601)[DESOLACE] or {}
+    local function closest(a)
+        local pick, bestD
+        for _, p in ipairs(list) do
+            if p ~= a then
+                local dx, dy = (p.x - a.x) * W, (p.y - a.y) * H
+                local d = math.sqrt(dx * dx + dy * dy)
+                if not bestD or d < bestD then pick, bestD = p, d end
+            end
+        end
+        return pick, bestD
+    end
+    local mid
+    for _, p in ipairs(list) do
+        local _, d = closest(p)
+        if p.route and d and d >= 40 and d <= 90 then mid = p break end
+    end
+    check(mid, "test data: no lone road spot for quest 6601")
+    local c, PE = setup({ map = DESOLACE, x = mid.x, y = mid.y })
+    c:advance(1.5)
+    local here = published(PE)
+    check(here and here.route and here.x == mid.x and here.y == mid.y, "not pointing at the road spot stood on")
+    eq(parts(c).distText(), "Here")
+    local px, py = mid.x + 20 / W, mid.y
+    local want = nearest(c, PE, 6601, px, py)
+    check(rawequal(want, here), "test data: another spot is nearer 20 yd east of the middle")
+    placeAt(c, px, py, nil, 1.5)
+    check(rawequal(published(PE), here), "the arrow left the nearest road spot (it was set aside)")
+    -- Walking on along the road: once the next spot is nearer (here by 10 yards), it is the target at
+    -- once (no 80% / 15 yd margin on a road), never the one behind.
+    local nextSpot, d = closest(mid)
+    for _, p in ipairs(PE.QuestData:GetPinsForQuest(6601)[DESOLACE]) do
+        if p.x == nextSpot.x and p.y == nextSpot.y and p.route then nextSpot = p end   -- this client's table
+    end
+    check(nextSpot.route, "test data: the nearest spot is not on the road")
+    local f = (d + 10) / (2 * d)
+    px, py = mid.x + (nextSpot.x - mid.x) * f, mid.y + (nextSpot.y - mid.y) * f
+    check(rawequal(nearest(c, PE, 6601, px, py), nextSpot), "test data: the next road spot is not the nearest")
+    placeAt(c, px, py, nil, 1.5)
+    check(rawequal(published(PE), nextSpot), "the arrow kept the spot behind (the margin held it)")
+end)
+
 return { known = KNOWN_FAILURES }

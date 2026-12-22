@@ -1,4 +1,6 @@
-# Expected counts from scripts/test.sh for QuestieDB 1.1.7 (Forever).
+# Expected counts from scripts/test.sh for QuestieDB 1.1.16 (Forever).
+# 0.30.6 (2026-12-22): 1.1.7 -> 1.1.16 (+63 quests, +89 with spots) and walking NPC route spots
+# (pin counts up; quests with spots unchanged by the routes).
 # Update these only on purpose: after a QuestieDB update or a QuestData.lua
 # change whose effect on the counts is understood.
 #
@@ -11,15 +13,15 @@
 #
 # Unprefixed keys: Alliance Warrior. horde_ keys: Horde Shaman (QuestieDB applies
 # some corrections by faction and class while loading).
-quests=6087
-with_pins=5950
-inlog_with_pins=5156
-complete_with_pins=5931
-inlog_pins=132573
-complete_pins=6824
-horde_quests=6087
-horde_with_pins=5950
-horde_inlog_with_pins=5156
-horde_complete_with_pins=5931
-horde_inlog_pins=132589
-horde_complete_pins=6823
+quests=6150
+with_pins=6039
+inlog_with_pins=5247
+complete_with_pins=5962
+inlog_pins=139780
+complete_pins=8116
+horde_quests=6150
+horde_with_pins=6039
+horde_inlog_with_pins=5247
+horde_complete_with_pins=5962
+horde_inlog_pins=139796
+horde_complete_pins=8115

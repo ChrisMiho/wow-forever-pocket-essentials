@@ -7,6 +7,7 @@
 --   Whispers        one for each person who whispered recently
 --   Mount square    one square, the mount (its rules are in QuickSlots.lua; this file only
 --                   draws the square and passes on the tap)
+--   Dungeon reset   one button that opens the game's own "reset all instances?" box (0.30.6)
 -- A tap on a Talk in or Whispers button closes the window and opens the game's own chat box
 -- already pointed at that target. The player then brings up the keyboard (three-finger tap) and
 -- types. With no piece on, the tap opens the settings.
@@ -38,17 +39,18 @@ local look -- the Chat card (module chatLook), set at the bottom of the file
 --   whispers  qmWhispers  the recent whisperers
 --   quick     c28Quick    Hello / Bye / Handheld (the 0.28.0 row's saved value, kept)
 --   mount     quickSlots  the mount square (the 0.21.0 row's saved value, kept)
+--   reset     qmReset     0.30.6: the Reset dungeons button (DR below)
 -- The module is on exactly while at least one piece is: a piece's switch updates the core's
 -- saved switch (PiecesChanged below), and the card has no master switch of its own.
 ---------------------------------------------------------------------------
 
-local PIECE_KEYS = { talk = "qmTalk", whispers = "qmWhispers", quick = "c28Quick", mount = "quickSlots" }
-local PIECE_ORDER = { "talk", "quick", "whispers", "mount" } -- the window's order (0.28.0's)
+local PIECE_KEYS = { talk = "qmTalk", whispers = "qmWhispers", quick = "c28Quick", mount = "quickSlots", reset = "qmReset" }
+local PIECE_ORDER = { "talk", "quick", "whispers", "mount", "reset" } -- the window's order (0.28.0's, then 0.30.6's)
 
 PE.Chat = PE.Chat or {}
 local Chat = PE.Chat
 
--- name: "talk", "whispers", "quick" or "mount". The saved switch, read on every call.
+-- name: "talk", "whispers", "quick", "mount" or "reset". The saved switch, read on every call.
 function Chat.PieceOn(name)
     local key = PIECE_KEYS[name]
     return key ~= nil and mod ~= nil and type(mod.opts) == "table" and mod.opts[key] == 1
@@ -1675,6 +1677,103 @@ function QM.Away()
     for _, btn in ipairs(QM.buttons) do btn:Hide() end
 end
 
+---------------------------------------------------------------------------
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md §5), piece "Dungeon reset"
+-- (qmReset): one button that opens the game's own box, StaticPopup_Show("CONFIRM_RESET_INSTANCES")
+-- (StaticPopup.lua:309, GameDialogDefs.lua:657-666). Its Yes runs ResetInstances from the game's
+-- code; this file never calls it. The game offers the reset (the player portrait's menu,
+-- UnitPopupSharedButtonMixins.lua:1189-1215) only outside an instance (IsInInstance,
+-- InstanceDocumentation.lua:170) and, in a group, only to its leader (IsInGroup,
+-- UnitIsGroupLeader, UnitDocumentation.lua:2039). The same rule, and a fight, dim the button
+-- here; a dimmed button can still be tapped and only says why. No events, no timer: the game is
+-- asked when the window is drawn and on a tap.
+---------------------------------------------------------------------------
+
+local DR = {
+    button = nil, heading = nil, -- made the first time they are drawn
+    -- [why] = { heading, the chat line for a tap, the log's reason }
+    why = {
+        fight = { "Dungeons: after the fight", "In a fight: try again when it ends", "in a fight" },
+        inside = { "Dungeons: from outside only", "Leave the dungeon first: the game resets dungeons from outside.", "inside an instance" },
+        leader = { "Dungeons: leader only", "Only the group leader can reset dungeons.", "in a group, not the leader" },
+        unread = { "Dungeons: not now", "The game did not say whether a reset is possible here.", "unreadable" },
+    },
+}
+
+function DR.On()
+    return Chat.PieceOn("reset")
+end
+
+-- A plain true or false from a game call; nil when it failed or the answer is hidden.
+function DR.Ask(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok or IsSecret(v) then return nil end
+    return v and true or false
+end
+
+-- nil when the reset may be offered now, else a key of DR.why. Read again on every call.
+function DR.Blocked()
+    if PE:CombatRestricted() then return "fight" end
+    local inside = DR.Ask(IsInInstance)
+    if inside == nil then return "unread" end
+    if inside then return "inside" end
+    local grouped = DR.Ask(IsInGroup)
+    if grouped == nil then return "unread" end
+    if grouped then
+        local leader = DR.Ask(UnitIsGroupLeader, "player")
+        if leader == nil then return "unread" end
+        if not leader then return "leader" end
+    end
+    return nil
+end
+
+-- Allowed: the window closes and the game's box opens (A / B answer it). Not allowed: one chat
+-- line, and the window is drawn again (the reason may have changed since it opened).
+function DR.Tapped()
+    local why = DR.Blocked()
+    if why then
+        if PE.debugOn then PE:Debug("chat", "dungeon reset: not offered (" .. DR.why[why][3] .. ")") end
+        mod:Print(DR.why[why][2])
+        Refresh()
+        return
+    end
+    panel:Hide()
+    local ok = type(StaticPopup_Show) == "function" and pcall(StaticPopup_Show, "CONFIRM_RESET_INSTANCES")
+    if PE.debugOn then PE:Debug("chat", ok and "dungeon reset: dialog shown" or "dungeon reset: dialog failed") end
+    if not ok then mod:Print("The game's reset box could not be opened.") end
+end
+
+function DR.Height(head)
+    return head + S.button
+end
+
+-- Draws the heading and the button with the heading's top at y. Returns the y under the button.
+function DR.Place(y, head, contentWidth)
+    if not DR.button then
+        DR.heading = UI:CreateText(area.child, "small")
+        UseFont(DR.heading, "small")
+        DR.heading:SetWordWrap(false)
+        local btn = UI:CreateButton(area.child, "Reset dungeons")
+        UseFont(btn.peText, "font")
+        btn:SetScript("OnClick", mod:Wrap(DR.Tapped))
+        DR.button = btn
+    end
+    local why = DR.Blocked()
+    PlaceText(DR.heading, why and DR.why[why][1] or "Dungeons", y, contentWidth, COLOR_HEAD)
+    PlaceChip(DR.button, "Reset dungeons", 1, y + head, why and "disabled" or "normal")
+    -- Two chips wide: the label is long.
+    DR.button:SetSize(2 * S.button * CHIP_WIDTH + S.gap, S.button)
+    FitLabel(DR.button)
+    return y + head + S.button
+end
+
+function DR.Away()
+    if not DR.button then return end
+    DR.heading:Hide()
+    DR.button:Hide()
+end
+
 local function DoRefresh()
     ScaledMetrics()
     UpdateFonts()
@@ -1682,6 +1781,7 @@ local function DoRefresh()
 
     -- 0.29.0: only the pieces that are on are asked about and drawn.
     local talk, whisper, quickLines = Chat.PieceOn("talk"), Chat.PieceOn("whispers"), QM.On()
+    local reset = DR.On()
     local targets = talk and GatherTargets() or {}
     local list = whisper and List() or nil
     local shown = {}
@@ -1715,6 +1815,7 @@ local function DoRefresh()
         if quickLines then parts[#parts + 1] = QM.Height(head) end
         if whisper then parts[#parts + 1] = head + (#shown > 0 and GridHeight(#shown + 1) or lineHeight) end
         if quick then parts[#parts + 1] = QuickHeight(head) end
+        if reset then parts[#parts + 1] = DR.Height(head) end
         if FlagLine.On() then parts[#parts + 1] = FlagLine.Height() end
         contentHeight = 0
         for i, h in ipairs(parts) do contentHeight = contentHeight + h + (i > 1 and gap * 1.5 or 0) end
@@ -1833,6 +1934,12 @@ local function DoRefresh()
         y = PlaceQuick(quick, PartTop(), head, contentWidth)
     else
         QuickHide()
+    end
+    -- 0.30.6: under the mount square, above "Flag this".
+    if reset then
+        y = DR.Place(PartTop(), head, contentWidth)
+    else
+        DR.Away()
     end
     if FlagLine.On() then
         y = FlagLine.Place(PartTop())
@@ -2426,7 +2533,7 @@ end
 local function PiecesLine()
     local out = {}
     -- The order the spec gives for this line (section 4), not the window's.
-    for i, name in ipairs({ "talk", "whispers", "quick", "mount" }) do out[i] = name .. "=" .. (Chat.PieceOn(name) and 1 or 0) end
+    for i, name in ipairs({ "talk", "whispers", "quick", "mount", "reset" }) do out[i] = name .. "=" .. (Chat.PieceOn(name) and 1 or 0) end
     return "quick menu: pieces " .. table.concat(out, " ")
 end
 
@@ -2979,17 +3086,19 @@ mod = PE:RegisterModule({
         PieceRow("mount", "Mount square", "One tap gets you on or off your mount. Pick the mount in the Mount row."),
         { label = "Mount", value = MountValue, stepper = MountStepper, guide = false,
           help = "The mount the square uses." },
+        -- 0.30.6 (spec §5): Off, experimental, not in the setup guide (PieceRow sets guide = false).
+        PieceRow("reset", "Dungeon reset", "A Reset dungeons button, like the one in your portrait's menu. The game asks you to confirm. Works outside dungeons, and in a group only for the leader.", { experimental = true }),
         { key = "scale", label = "Window size",
           number = { min = SCALE_MIN, max = SCALE_MAX, step = 10, default = SCALE_DEFAULT, suffix = "%", unit = "of normal" } },
     },
 
     -- The setup guide's switch on this card (Setup.lua): Yes is Talk in, Whispers and Quick
-    -- messages; No is every piece off. Mount square is in the settings only.
+    -- messages; No is every piece off. Mount square and Dungeon reset are in the settings only.
     guideSwitch = function(self, on)
         if type(self.opts) ~= "table" then return end
         for _, name in ipairs(PIECE_ORDER) do
             if on then
-                if name ~= "mount" then self.opts[PIECE_KEYS[name]] = 1 end
+                if name ~= "mount" and name ~= "reset" then self.opts[PIECE_KEYS[name]] = 1 end
             else
                 self.opts[PIECE_KEYS[name]] = 0
             end

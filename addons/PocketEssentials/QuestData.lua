@@ -40,6 +40,16 @@ local ADDON_NAME, PE = ...
 -- arrow does not. The arrow pin is the pin the arrow currently points at, kept
 -- here so other users (the map icons) can show it.
 --
+-- `route` is only set on a spot along a walking NPC's path (QuestieDB's npc
+-- `waypoints`), for an NPC of any role: hand-in, talk-to, kill, credit or item
+-- drop. Route spots are spaced ROUTE_STEP apart along the path and are exempt
+-- from merging (QD.cluster) and the spot limit (no `extra`); only the overall
+-- MAX_PINS cap thins them. All spots of one route on one map share one table:
+--   route = { paths = { {x1, y1, x2, y2, ...}, ... } (0..1, each path 2 points or more),
+--             kind = (the pins' kind), mid = (the route's middle spot, a pin of this map) }
+-- The world map draws the paths as lines and one icon at `mid`; the minimap
+-- draws every route spot as a dot. The arrow treats them as any other pin.
+--
 -- Everything returned is read only. Never change a pin or a pin list.
 
 local QD = {}
@@ -63,6 +73,13 @@ local MAX_ITEM_SOURCES = 60    -- an item dropped by more kinds of creature than
 local MAX_SOURCE_POINTS = 1500 -- one creature or object with more spawn points than this is "everywhere": not shown
 local MAX_PINS = 300           -- pins one objective keeps over all maps (thinned evenly), plus MIN_PER_MAP below
 local MIN_PER_MAP = 30         -- each map keeps at least this many of its own spots (or all, if fewer)
+-- 0.30.6 walking NPCs: a route spot every ROUTE_STEP % of the map's width along the path
+-- (maps are ROUTE_ASPECT times wider than tall, so a step north is measured that much shorter).
+local ROUTE_STEP = 1.5
+local ROUTE_ASPECT = 1.5
+-- 0.30.6 review: where the map's size in yards is known, the step is measured in yards and is
+-- never under ROUTE_MIN_YARDS, so a small map does not fill the minimap with dots.
+local ROUTE_MIN_YARDS = 50
 
 local type, pairs, ipairs, select, tostring, tonumber, pcall = type, pairs, ipairs, select, tostring, tonumber, pcall
 local floor, min, max = math.floor, math.min, math.max
@@ -241,14 +258,19 @@ end
 -- bufObj is that objective's number in the quest log (nil: none matched).
 local bufN = 0
 local bufMap, bufX, bufY, bufKind, bufQuest, bufText, bufTarget, bufInside, bufObjs = {}, {}, {}, {}, {}, {}, {}, {}, {}
+local bufRoute = {}   -- the spot's route table (walking NPCs), or nil
 local seen = {}
+-- 0.30.6 review: [npcID .. ":" .. uiMapID] = true once that NPC's road on that map was added for
+-- the quest being built (one NPC in two roles of a quest gets one road). Wiped per quest.
+local routeDone = {}
 local bufObj
 
-local function AddPin(mapID, x, y, kind, quest, objText, target, inside)
+local function AddPin(mapID, x, y, kind, quest, objText, target, inside, route)
     local n = bufN + 1
     bufN = n
     bufMap[n], bufX[n], bufY[n], bufKind[n] = mapID, x, y, kind
     bufQuest[n], bufText[n], bufTarget[n], bufInside[n], bufObjs[n] = quest, objText, target, inside, bufObj
+    bufRoute[n] = route
 end
 
 -- The pin for scratch spot j.
@@ -258,6 +280,7 @@ local function MakePin(j)
         x = bufX[j] / 100, y = bufY[j] / 100, kind = bufKind[j],
         questID = quest.id, title = quest.title,
         objText = bufText[j], target = bufTarget[j], inside = bufInside[j], obj = bufObjs[j],
+        route = bufRoute[j],
     }
 end
 
@@ -304,6 +327,7 @@ QD._Spread = Spread   -- test seam
 -- has, how many it keeps, how many were looked at, and the next one kept
 -- (scratch, reused).
 local groups, mapSpots, mapQuota, mapAt, mapNext = {}, {}, {}, {}, {}
+local routesKept = {}   -- scratch: the route tables this objective kept spots of
 
 -- End of one objective: hand its pins over. An objective with at most MAX_PINS
 -- spots keeps them all. Above that, each map keeps its share of MAX_PINS (by how
@@ -347,7 +371,17 @@ local function Flush(out)
                 out[mapID] = list
             end
             list[#list + 1] = pin
-            if limit > 0 then
+            local route = pin.route
+            if route then
+                -- A route spot: never merged or limited, so it joins no spot-limit group.
+                local kept = route.kept
+                if not kept then
+                    kept = {}
+                    route.kept = kept
+                    routesKept[#routesKept + 1] = route
+                end
+                kept[#kept + 1] = pin
+            elseif limit > 0 then
                 local g = groups[mapID]
                 if not g then
                     g = {}
@@ -365,9 +399,17 @@ local function Flush(out)
             wipe(g)
         end
     end
+    -- Each route's icon on the world map: its middle kept spot.
+    for i = #routesKept, 1, -1 do
+        local route = routesKept[i]
+        local kept = route.kept
+        route.mid = kept[floor((#kept + 1) / 2)]
+        route.kept = nil
+        routesKept[i] = nil
+    end
     -- Drop the references (to quest text and names) the scratch spots hold.
     for j = 1, n do
-        bufQuest[j], bufText[j], bufTarget[j], bufInside[j], bufObjs[j] = nil, nil, nil, nil, nil
+        bufQuest[j], bufText[j], bufTarget[j], bufInside[j], bufObjs[j], bufRoute[j] = nil, nil, nil, nil, nil, nil
     end
     bufN = 0
     wipe(mapSpots)
@@ -418,13 +460,147 @@ local function AddSpawns(spawns, kind, quest, objText, target)
     end
 end
 
+-- 0.30.6 walking NPCs ---------------------------------------------------------
+-- QuestieDB's npc field `waypoints`: { [areaId] = { path, ... } }, a path = { {x, y}, ... }
+-- in 0..100. Returns it, or nil (none, unreadable, or more than MAX_SOURCE_POINTS points).
+local function Waypoints(id)
+    if type(id) ~= "number" or id == 0 then return nil end
+    local key = "w" .. id
+    local w = spawnCache[key]
+    if w == nil then
+        w = Read(NpcDB, "waypoints", id)
+        local points = 0
+        if type(w) == "table" then
+            for _, paths in pairs(w) do
+                for _, path in ipairs(List(paths)) do points = points + #List(path) end
+            end
+        end
+        if type(w) ~= "table" or points == 0 or points > MAX_SOURCE_POINTS then w = false end
+        spawnCache[key] = w
+    end
+    return w or nil
+end
+
+local function RoutePoint(c)
+    if type(c) ~= "table" then return nil end
+    local x, y = c[1], c[2]
+    if type(x) ~= "number" or type(y) ~= "number" or x < 0 or y < 0 or x > 100 or y > 100 then return nil end
+    return x, y
+end
+
+-- Spots along every path of every zone of a walking NPC. A stretch of path already walked
+-- (out and back, or the same stretch twice) is dropped: no second line, no second spots.
+-- Each run of new stretches becomes one line in route.paths, with a spot at its start,
+-- one every ROUTE_STEP along it and one at its end. A path with a single point is one spot.
+-- Returns how many spots were added (debug log only).
+local function AddRoute(id, kind, quest, objText, target)
+    local w = Waypoints(id)
+    if not w then return 0 end
+    local added = 0
+    local routes = {}   -- [uiMapID] = route table of this NPC
+    local function RouteFor(mapID)
+        local r = routes[mapID]
+        if not r then
+            r = { paths = {}, kind = kind }
+            routes[mapID] = r
+        end
+        return r
+    end
+    local function Spot(mapID, x, y, r)
+        local key = "p" .. mapID .. ":" .. x .. "," .. y
+        if seen[key] then return end
+        seen[key] = true
+        AddPin(mapID, x, y, kind, quest, objText, target, nil, r)
+        added = added + 1
+    end
+    for areaId, paths in pairs(w) do
+        local mapID = areaToMap[areaId]
+        if mapID and mapID ~= 0 and not routeDone[id .. ":" .. mapID] then
+            -- The step and the scale of a stretch: yards where the map's size is known, else % of the
+            -- width (a step north counted ROUTE_ASPECT shorter).
+            local width, height = QD:GetMapWorldSize(mapID)
+            local sx, sy, step = 1, 1 / ROUTE_ASPECT, ROUTE_STEP
+            if width then
+                sx, sy = width / 100, height / 100
+                step = max(width * ROUTE_STEP / 100, ROUTE_MIN_YARDS)
+            end
+            for _, path in ipairs(List(paths)) do
+                local run, since       -- the line being drawn, and the distance walked since its last spot
+                local px, py           -- the previous point
+                local firstX, firstY, segments = nil, nil, 0
+                for _, c in ipairs(List(path)) do
+                    local x, y = RoutePoint(c)
+                    if not x then
+                        if run and since > step / 2 then Spot(mapID, px, py, RouteFor(mapID)) end
+                        run, px, py = nil, nil, nil
+                    elseif px and (x ~= px or y ~= py) then
+                        local a, b = px .. "," .. py, x .. "," .. y
+                        local key = "s" .. mapID .. ":" .. a .. ">" .. b
+                        if seen[key] then
+                            if run and since > step / 2 then Spot(mapID, px, py, RouteFor(mapID)) end
+                            run = nil
+                        else
+                            seen[key] = true
+                            seen["s" .. mapID .. ":" .. b .. ">" .. a] = true
+                            segments = segments + 1
+                            local r = RouteFor(mapID)
+                            if not run then
+                                run = { px / 100, py / 100 }
+                                r.paths[#r.paths + 1] = run
+                                Spot(mapID, px, py, r)
+                                since = 0
+                            end
+                            run[#run + 1] = x / 100
+                            run[#run + 1] = y / 100
+                            local dx, dy = (x - px) * sx, (y - py) * sy
+                            local len = (dx * dx + dy * dy) ^ 0.5
+                            local at = step - since   -- distance along this stretch of the next spot
+                            while at <= len do
+                                local t = at / len
+                                Spot(mapID, px + (x - px) * t, py + (y - py) * t, r)
+                                at = at + step
+                            end
+                            since = len - (at - step)
+                        end
+                        px, py = x, y
+                    else
+                        if not firstX then firstX, firstY = x, y end
+                        px, py = x, y
+                    end
+                end
+                if run and since > step / 2 then Spot(mapID, px, py, RouteFor(mapID)) end
+                if segments == 0 and firstX then Spot(mapID, firstX, firstY, RouteFor(mapID)) end
+            end
+        end
+    end
+    -- Marked only now: two zones of one NPC can lie on the same map.
+    for mapID in pairs(routes) do routeDone[id .. ":" .. mapID] = true end
+    return added
+end
+
+local routeLogged = {}   -- debug log only: [questID .. ":" .. npcID] = true, once per session
+
+-- An NPC: its spawns, and its path when it walks.
+local function AddNpc(id, kind, quest, objText, target)
+    AddSpawns(Spawns(NpcDB, id), kind, quest, objText, target)
+    local added = AddRoute(id, kind, quest, objText, target)
+    if added > 0 and PE.debugOn then
+        local key = tostring(quest.id) .. ":" .. tostring(id)
+        if not routeLogged[key] then
+            routeLogged[key] = true
+            PE:Debug("questData", "quest " .. tostring(quest.id) .. ": npc " .. tostring(id) .. " walks, "
+                .. added .. " route spots")
+        end
+    end
+end
+
 -- Whatever drops or holds an item.
 local function AddItemSources(itemID, quest, objText)
     if type(itemID) ~= "number" then return end
     local npcs = List(Read(ItemDB, "npcDrops", itemID))
     if #npcs <= MAX_ITEM_SOURCES then
         for _, id in ipairs(npcs) do
-            AddSpawns(Spawns(NpcDB, id), "loot", quest, objText, Name(NpcDB, id))
+            AddNpc(id, "loot", quest, objText, Name(NpcDB, id))
         end
     end
     local objects = List(Read(ItemDB, "objectDrops", itemID))
@@ -485,7 +661,7 @@ local function BuildObjectives(out, q, blizz)
         local done, text, index = ObjectiveState(blizz, claimed, "monster", soleMonster, name, dbText)
         if not done then
             bufObj = index
-            AddSpawns(Spawns(NpcDB, o[1]), ICON_KIND[o[3]] or "slay", q, text or dbText or name, name)
+            AddNpc(o[1], ICON_KIND[o[3]] or "slay", q, text or dbText or name, name)
             Flush(out)
         end
     end
@@ -516,7 +692,7 @@ local function BuildObjectives(out, q, blizz)
         if not done then
             bufObj = index
             for _, id in ipairs(List(o[1])) do
-                AddSpawns(Spawns(NpcDB, id), ICON_KIND[o[4]] or "slay", q, text or dbText or baseName, Name(NpcDB, id))
+                AddNpc(id, ICON_KIND[o[4]] or "slay", q, text or dbText or baseName, Name(NpcDB, id))
             end
             Flush(out)
         end
@@ -543,7 +719,9 @@ local function BuildObjectives(out, q, blizz)
             AddSpawns(o[1], kind, q, text, nil)
             for _, ref in ipairs(List(o[5])) do
                 local entity = (ref[1] == "monster" and NpcDB) or (ref[1] == "object" and ObjectDB)
-                if entity then
+                if entity == NpcDB then
+                    AddNpc(ref[2], kind, q, text, Name(entity, ref[2]))
+                elseif entity then
                     AddSpawns(Spawns(entity, ref[2]), kind, q, text, Name(entity, ref[2]))
                 elseif ref[1] == "item" then
                     AddItemSources(ref[2], q, text)
@@ -560,15 +738,20 @@ end
 -- so none of its spots land in the next quest's pins.
 local function Discard()
     for j = 1, bufN do
-        bufQuest[j], bufText[j], bufTarget[j], bufInside[j], bufObjs[j] = nil, nil, nil, nil, nil
+        bufQuest[j], bufText[j], bufTarget[j], bufInside[j], bufObjs[j], bufRoute[j] = nil, nil, nil, nil, nil, nil
     end
     bufN = 0
     for _, g in pairs(groups) do wipe(g) end
+    for i = #routesKept, 1, -1 do
+        routesKept[i].kept = nil
+        routesKept[i] = nil
+    end
     wipe(mapSpots)
     wipe(mapQuota)
     wipe(mapAt)
     wipe(mapNext)
     wipe(seen)
+    wipe(routeDone)
     bufObj = nil
 end
 
@@ -584,7 +767,7 @@ local function BuildQuest(q, blizz, complete)
         -- finishedBy = { {npcIds}?, {objectIds}? }
         local fin = List(Read(QuestDB, "finishedBy", q.id))
         for _, id in ipairs(List(fin[1])) do
-            AddSpawns(Spawns(NpcDB, id), "turnin", q, nil, Name(NpcDB, id))
+            AddNpc(id, "turnin", q, nil, Name(NpcDB, id))
         end
         for _, id in ipairs(List(fin[2])) do
             AddSpawns(Spawns(ObjectDB, id), "turnin", q, nil, Name(ObjectDB, id))
@@ -595,6 +778,7 @@ local function BuildQuest(q, blizz, complete)
 end
 
 local questErrorLogged = {}
+local unknownLogged = {}   -- debug log only: [questID] = true once "not in the quest data" was written
 local function LogQuestError(id, err)
     if questErrorLogged[id] then return end
     questErrorLogged[id] = true
@@ -656,7 +840,13 @@ local function Rebuild()
     for i = 1, QL.GetNumQuestLogEntries() or 0 do
         local info = QL.GetInfo(i)
         local id = type(info) == "table" and not info.isHeader and not info.isHidden and info.questID
-        if type(id) == "number" and id > 0 and not present[id] and Read(QuestDB, "Exists", id) == true then
+        local known = type(id) == "number" and id > 0 and not present[id] and Read(QuestDB, "Exists", id) == true
+        if not known and PE.debugOn and type(id) == "number" and id > 0 and not present[id] and not unknownLogged[id] then
+            -- 0.30.6: device logs list the quests the data still lacks (the id only, never the title).
+            unknownLogged[id] = true
+            PE:Debug("questData", "quest " .. id .. " is not in the quest data")
+        end
+        if known then
             local ok, state = pcall(UpdateQuest, id, Str(info.title), budget > 0)
             if not ok then
                 LogQuestError(id, state)
@@ -771,6 +961,10 @@ local function DebugRebuild(changed)
         .. floor(dbg.ms + 0.5) .. " ms work" .. (changed and "" or ", nothing changed" .. suffix))
 end
 
+-- 0.30.6 review: finished rebuilds so far (each one read the whole quest log). Users that wait
+-- for a quest's first rebuild compare it (QD:GetRebuildCount).
+local rebuildCount = 0
+
 -- Returns true when the rebuild is not finished and wants another step.
 local function RebuildStep()
     if userCount <= 0 then return false end
@@ -782,6 +976,7 @@ local function RebuildStep()
         if startedAt then dbg.ms = dbg.ms + (clock() - startedAt) end
     end
     if more then return true end
+    rebuildCount = rebuildCount + 1
     if PE.debugOn then DebugRebuild(changed) end
     local force = forceNotify
     forceNotify = false
@@ -911,6 +1106,11 @@ end
 
 function QD:GetArrowPin()
     return arrowPin
+end
+
+-- How many rebuilds have finished: one finished after a quest was in the log has read it.
+function QD:GetRebuildCount()
+    return rebuildCount
 end
 
 -- Public: pins -----------------------------------------------------------------

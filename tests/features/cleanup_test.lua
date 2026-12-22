@@ -20,7 +20,7 @@ local BUILT_IN = {
 -- The rows of the Screen layout tab, in the spec's order (A3). Two of them are drawn only under
 -- their own conditions (Part B, layoutlogin_test.lua): CONDITIONAL.
 local MAIN = { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
-    "Your debuffs", "Place the game's timers", "Arrange it yourself", "Arrange the screen", "Use the Pocket layout", "Rebuild the layout",
+    "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout", "Rebuild the layout",
     "More settings" }
 local MORE = { "Debuffs drawn by the game", "Low-health colour", "Names on the bars", "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
     "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" }

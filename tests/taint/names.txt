@@ -285,6 +285,7 @@ SmartNavigation_ClearJumpNavigationOverridesInDirection	Blizzard_GamepadSmartNav
 SmartNavigation_MarkFrameIgnored	Blizzard_GamepadSmartNavigation/Utility.lua:46
 Sort	Blizzard_SharedXML/DataProvider.lua:208
 Start	Blizzard_AnimatedShine/Shared/AnimatedShine.lua:17
+StaticPopup_Show	Blizzard_StaticPopup/StaticPopup.lua:309
 StaticPopup_Visible	Blizzard_StaticPopup/StaticPopup.lua:179
 Status	Blizzard_TutorialManager/Blizzard_TutorialBase.lua:466
 Stop	Blizzard_AnimatedShine/Shared/AnimatedShine.lua:33
@@ -353,8 +354,10 @@ ActiveBox	-
 ActiveLayout	-
 AddEntrances	-
 AddItemSources	-
+AddNpc	-
 AddOurs	-
 AddPool	-
+AddRoute	-
 AddSnapshotSource	-
 AddSpawns	-
 AddStop	-
@@ -415,6 +418,8 @@ ArrangeDebuff	-
 ArrangeFilter	-
 ArrangePlace	-
 ArrangeReady	-
+ArrangeStart	-
+ArrangeTap	-
 AsideBack	-
 AsideTarget	-
 Ask	-
@@ -717,6 +722,7 @@ CvarFor	-
 D	-
 DEBUG_CAP	-
 DEFAULTS	-
+DOT_SCALE	-
 Dark	-
 DashedBox	-
 Dead	-
@@ -780,6 +786,7 @@ DrawCards	-
 DrawPortrait	-
 DrawSectionTitle	-
 DrawTweaks	-
+Drawn	-
 Drop	-
 DropAuraRead	-
 DropBatchKeys	-
@@ -790,6 +797,7 @@ DropStrip	-
 DropUnused	-
 DuelLetThrough	-
 DuelStep	-
+Dungeons	-
 EDIT_KEY	-
 EditClosed	-
 EditModeManagerFrame	-
@@ -1004,6 +1012,7 @@ GetQuestObjectives	-
 GetQuestReward	-
 GetQuestTitle	-
 GetRange	-
+GetRebuildCount	-
 GetRepairAllCost	-
 GetStringHeight	-
 GetTexCoord	-
@@ -1147,6 +1156,7 @@ InputDeviceIconSetManager	-
 InputDeviceInterfaceType	-
 InputFunctionBindingButton	-
 InputFunctionBindingButton_	-
+InsideName	-
 Instance	-
 InvitePending	-
 InviteStillOpen	-
@@ -1210,6 +1220,8 @@ KindMark	-
 KindWord	-
 Known	-
 KnownByName	-
+LINE_ALPHA	-
+LINE_PX	-
 LabelText	-
 Large	-
 LargeAboveTarget	-
@@ -1513,6 +1525,7 @@ OnUnitEvent	-
 OnWatchChanged	-
 OnWheel	-
 Once	-
+OpenAfterReload	-
 OpenChatTo	-
 OpenPanel	-
 OpenPop	-
@@ -1894,10 +1907,12 @@ RequireContract	-
 ResBlocked	-
 ResNow	-
 ResStep	-
+Rescale	-
 RescaleMapPins	-
 ResetArmed	-
 ResetCovered	-
 ResetDebugSession	-
+ResetTap	-
 ResolvePendingCVar	-
 Rest	-
 RestAgain	-
@@ -1934,6 +1949,8 @@ RosterGUID	-
 Round	-
 Round3	-
 RoundButton	-
+RouteFor	-
+RoutePoint	-
 Row	-
 RowName	-
 RowOn	-
@@ -1997,6 +2014,7 @@ ScrollBar	-
 ScrollBy	-
 ScrollFrame	-
 ScrollTo	-
+SecondTap	-
 SecondaryStatusTrackingBarContainer	-
 Section	-
 Seen	-
@@ -2017,6 +2035,7 @@ SetAlphaFromBoolean	-
 SetAlphaOn	-
 SetAnchor	-
 SetAnchorsAlpha	-
+SetArrange	-
 SetArrowPin	-
 SetBadge	-
 SetBadgeText	-
@@ -2296,6 +2315,7 @@ TakeOver	-
 Tally	-
 TallyNote	-
 Tap	-
+TapRefused	-
 Tapped	-
 Target	-
 TargetAuras	-
@@ -2480,6 +2500,7 @@ WatchSeconds	-
 WatchText	-
 Watched	-
 Water	-
+Waypoints	-
 Welcome	-
 WheelClock	-
 WheelLift	-
@@ -2504,6 +2525,7 @@ Windows	-
 WithCommas	-
 Word	-
 WorldMapFrame	-
+WriteAndReload	-
 WriteHints	-
 WriteList	-
 WritePixels	-
@@ -2717,6 +2739,7 @@ checkW	-
 child	-
 choices	-
 choose	-
+circle	-
 circleBar	-
 classColour	-
 classic	-
@@ -2759,6 +2782,7 @@ count	-
 countIn	-
 create	-
 ctrlArrange	-
+ctrlArrangeOn	-
 ctrlAside	-
 ctrlBackRuns	-
 ctrlLayout	-
@@ -2814,6 +2838,8 @@ distText	-
 divider	-
 done	-
 dotOn	-
+dotPin	-
+dotX	-
 doublewide	-
 downButton	-
 downDim	-
@@ -2851,7 +2877,6 @@ exists	-
 expected	-
 expirationTime	-
 expired	-
-extra	-
 extraObjectives	-
 f	-
 face	-
@@ -3041,6 +3066,7 @@ layoutName	-
 layoutType	-
 layouts	-
 le_game_err_	-
+leader	-
 letters	-
 level	-
 light	-
@@ -3233,6 +3259,7 @@ party_invite	-
 passable	-
 passes	-
 path	-
+paths	-
 pcall	-
 pe	-
 peBadgeLeft	-
@@ -3314,6 +3341,7 @@ pvp	-
 pw	-
 px	-
 py	-
+qmReset	-
 qmTalk	-
 qmWhispers	-
 quality	-
@@ -3412,6 +3440,7 @@ room	-
 roster	-
 rotateMinimap	-
 round	-
+route	-
 row	-
 rowWidth	-
 rows	-
@@ -3666,6 +3695,7 @@ viewWidth	-
 visit	-
 w	-
 wait	-
+waited	-
 waitfight	-
 waiting	-
 wallWidth	-
@@ -3674,6 +3704,7 @@ warn	-
 warning	-
 watch	-
 water	-
+waypoints	-
 weatherDensity	-
 welcome	-
 what	-
@@ -3689,11 +3720,14 @@ words	-
 world	-
 worldboss	-
 x	-
+x1	-
+x2	-
 xlarge	-
 xpPreview	-
 xpcall	-
 xsmall	-
 y	-
+y1	-
 yes	-
 yn	-
 z	-

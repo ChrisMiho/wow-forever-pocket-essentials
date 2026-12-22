@@ -726,7 +726,8 @@ test("arrange off: saved offsets move nothing, the plan has no session, and Arra
     eq(PE.charDB.ctrlArrange.offsets["inner left diamond"], { x = 20, y = 10 })
     -- The button says what to do, and still calls nothing.
     tapArrangeRow(c, PE)
-    check(chatHas(c, "Switch on Arrange it yourself first, then reload."), "the button did not say what to do")
+    check(chatHas(c, "Arranging needs one reload: tap again to reload and start."), "the button did not say what to do")
+    eq(c.reloads, 0, "the first tap reloaded")
     PE:SetModuleEnabled("ctrlLayout", false)
     c:advance(0.1)
     eq(stub.calls, {})
@@ -752,65 +753,191 @@ end)
 -- The switches
 ---------------------------------------------------------------------------
 
-test("arrange switch: Off by default; On rewrites the pieces that have a saved offset, asks for one reload, and counts from then", function()
-    local c, PE = client({ arrange = 0, offsets = { chat = { x = 30, y = 20 }, map = { x = -4, y = 0 } } })
-    local row = optRow(PE, "arrange")
-    check(row ~= nil, "no Arrange it yourself row")
-    eq(row.label, "Arrange it yourself")
-    eq({ row.choices[1].value, row.choices[1].label, row.choices[2].value, row.choices[2].label }, { 0, "Off", 1, "On" })
+---------------------------------------------------------------------------
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §6): the row "Arrange it yourself"
+-- is gone; "Arrange the screen" and "Back to the built-in spots" set the saved key `arrange`,
+-- each with two taps out of a fight, and only the second tap reloads.
+---------------------------------------------------------------------------
+
+local function tapResetRow(c, PE)
+    local o = optRow(PE, "Back to the built-in spots")
+    check(o ~= nil and type(o.action) == "function", "no Back to the built-in spots row")
+    PE:Safe("ctrlLayout", o.action, PE:GetModule("ctrlLayout"))
+    c:advance(0.1)
+end
+local function buttonOf(PE, label)
+    local o = optRow(PE, label)
+    return type(o.button) == "function" and o.button(PE:GetModule("ctrlLayout")) or o.button
+end
+local ARM = "Arranging needs one reload: tap again to reload and start."
+local ARM_RESET = "Tap again to put every piece back."
+local FIGHT = "In a fight: try again when it ends."
+
+test("arrange 0.30.6: the switch row is gone, the key stays Off by default, and the two buttons have plain help", function()
+    local c, PE = client({ arrange = 0 })
+    eq(optRow(PE, "arrange"), nil, "the Arrange it yourself row is still there")
+    eq(optRow(PE, "Arrange it yourself"), nil)
     eq(optRow(PE, "arrangeWheel"), nil, "0.20.0: the row Arrange: spell wheels is gone")
-    eq(optRow(PE, "Arrange: spell wheels"), nil)
     local fresh = select(2, T.new({}))
     eq(fresh:GetModule("ctrlLayout").opts.arrange, 0)
-    eq(fresh:GetModule("ctrlLayout").opts.arrangeWheel, nil)
+    local a, r = optRow(PE, "Arrange the screen"), optRow(PE, "Back to the built-in spots")
+    eq(a.help, "Opens the window where you move the pieces. The first time it needs one reload: tap twice.")
+    eq(r.help, "Puts every piece you moved back in its own spot, for this character, and reloads. Tap twice.")
+    eq({ buttonOf(PE, "Arrange the screen"), buttonOf(PE, "Back to the built-in spots") }, { "Arrange", "Reset" })
+    -- Reset stands right under Arrange.
+    local list, ai = PE:GetModule("ctrlLayout").options, nil
+    for i, o in ipairs(list) do if o == a then ai = i end end
+    eq(list[ai + 1], r)
+    c:assertClean()
+end)
+
+test("arrange 0.30.6: Arrange off this session: the first tap says a reload is needed, the second within 5 s switches it on, writes the moves and reloads", function()
+    local c, PE = client({ arrange = 0, offsets = { chat = { x = 30, y = 20 }, map = { x = -4, y = 0 } } })
     -- Every piece marked, to see which are rewritten.
     for _, e in ipairs(ours(c).systems) do if e.anchorInfo then e.anchorInfo.offsetX = 222 end end
-    choose(c, PE, "arrange", 1)
-    eq(saves(c), 2, "one write")
+    local before = saves(c)
+    tapArrangeRow(c, PE)
+    check(chatHas(c, ARM), "the first tap did not say: " .. T.show(T.chatLines(c)))
+    eq(opts(PE).arrange, 0, "the first tap switched it on")
+    eq(c.reloads, 0, "the first tap reloaded")
+    eq(saves(c), before, "the first tap wrote the layout")
+    eq(buttonOf(PE, "Arrange the screen"), "Tap again")
+    tapArrangeRow(c, PE)
+    eq(opts(PE).arrange, 1)
+    eq(PE.charDB.ctrlArrangeOpen, 1, "the window is not marked to open after the reload")
+    eq(PE.charDB.ctrlArrangeOn, 1, "not saved for this character")
+    eq(saves(c), before + 1, "one write")
     local rewritten = {}
     for _, e in ipairs(ours(c).systems) do
         if e.anchorInfo and e.anchorInfo.offsetX ~= 222 then rewritten[e.system] = true end
     end
     eq(rewritten, { [SYS.ChatFrame] = true, [SYS.Minimap] = true })
     eq({ entry(c, SYS.ChatFrame).anchorInfo.offsetX, entry(c, SYS.ChatFrame).anchorInfo.offsetY }, { 47, 265 })
-    eq(entry(c, SYS.Minimap).anchorInfo.offsetX, -10)
     eq(written(PE), WR({ chat = { x = 30, y = 20 }, map = { x = -4, y = 0 } }))
-    eq(reloadReason(PE), RELOAD)
-    check(chatHas(c, "Arrange it yourself counts from the next reload."), "not said")
-    check(noted(c, "the switch is now 1; it counts from the next reload"), "not in the log")
-    -- This session began Off: nothing live moves and the window stays shut.
-    eq(PE.LayoutPlan.session, nil)
-    tapArrangeRow(c, PE)
-    check(chatHas(c, "Arrange it yourself starts with the next reload. Tap Reload now first."), "the button did not say to reload")
-    eq(panel(c), nil)
-    -- Off again: the two go back to their built-in spots; the offsets are kept.
-    choose(c, PE, "arrange", 0)
-    eq(saves(c), 3)
-    eq({ entry(c, SYS.ChatFrame).anchorInfo.offsetX, entry(c, SYS.ChatFrame).anchorInfo.offsetY }, { 17, 245 })
-    eq(entry(c, SYS.Minimap).anchorInfo.offsetX, -6)
-    eq(written(PE), WR({}))
-    eq(opts(PE).offsets, { chat = { x = 30, y = 20 }, map = { x = -4, y = 0 } })
-    local said = 0
-    for _, l in ipairs(T.chatLines(c)) do if l == "Arrange it yourself counts from the next reload." then said = said + 1 end end
-    eq(said, 1)
+    eq(c.reloads, 1, "the second tap did not reload")
+    eq(panel(c), nil, "the window opened before the reload")
+    eq(buttonOf(PE, "Arrange the screen"), "Arrange")
     c:assertClean()
 end)
 
-test("arrange switch: a change in a fight waits; with Edit Mode open it is put back", function()
+test("arrange 0.30.6: a second tap after 5 s is a first tap again; the label reads Arrange again once the time is up", function()
+    local c, PE = client({ arrange = 0 })
+    tapArrangeRow(c, PE)
+    c:advance(5.2)
+    eq(buttonOf(PE, "Arrange the screen"), "Arrange")
+    tapArrangeRow(c, PE)
+    eq(opts(PE).arrange, 0)
+    eq(c.reloads, 0)
+    local said = 0
+    for _, l in ipairs(T.chatLines(c)) do if l == ARM then said = said + 1 end end
+    eq(said, 2)
+    -- A tap of the other button does not count as the second one.
+    tapResetRow(c, PE)
+    eq(c.reloads, 0)
+    c:assertClean()
+end)
+
+test("arrange 0.30.6: in a fight neither button arms or acts; with Edit Mode open neither writes", function()
     local c, PE = client({ arrange = 0, offsets = { chat = { x = 30, y = 20 } } })
+    local before = saves(c)
     c:enterCombat()
-    choose(c, PE, "arrange", 1)
-    eq(saves(c), 1, "the layout was written in a fight")
+    for _ = 1, 2 do tapArrangeRow(c, PE) end
+    for _ = 1, 2 do tapResetRow(c, PE) end
+    eq(opts(PE).arrange, 0)
+    eq(opts(PE).offsets, { chat = { x = 30, y = 20 } })
+    eq(c.reloads, 0)
+    eq(saves(c), before)
+    check(chatHas(c, FIGHT), "not said: " .. T.show(T.chatLines(c)))
+    check(not chatHas(c, ARM) and not chatHas(c, ARM_RESET), "a tap in a fight armed a button")
     c:leaveCombat()
     c:advance(0.1)
-    eq(saves(c), 2)
+    eq(saves(c), before, "a tap in a fight was written after it")
+    eq(c.reloads, 0)
+    -- Edit Mode open: refused, nothing armed.
+    c.world.editMode = true
+    for _ = 1, 2 do tapArrangeRow(c, PE) end
+    eq(opts(PE).arrange, 0)
+    eq(c.reloads, 0)
+    -- An Arrange session in a fight: the window is not opened.
+    local c2, PE2 = client({})
+    c2:enterCombat()
+    tapArrangeRow(c2, PE2)
+    check(chatHas(c2, FIGHT), "not said in a fight")
+    check(not (panel(c2) and panel(c2):IsShown()), "the window opened in a fight")
+    eq(c2.reloads, 0)
+end)
+
+test("arrange 0.30.6: with Arrange on this session the button opens the window at the first tap, as before", function()
+    local c, PE = client({})
+    tapArrangeRow(c, PE)
+    check(panel(c) and panel(c):IsShown(), "the window did not open")
+    check(not chatHas(c, ARM), "it asked for a reload")
+    eq(c.reloads, 0)
+    c:assertClean()
+end)
+
+test("arrange 0.30.6: after Arrange's reload the window opens by itself, once", function()
+    local c, PE = client({ char = { ctrlArrangeOpen = 1 } })
+    c:advance(0.6)
+    check(panel(c) and panel(c):IsShown(), "the window did not open after the reload")
+    eq(PE.charDB.ctrlArrangeOpen, nil, "the mark was kept")
+    check(noted(c, "the window opens after the reload"), "not in the log: " .. T.show(notes(c)))
+    panel(c):Hide()
+    c:fire("PLAYER_ENTERING_WORLD")
+    c:advance(0.6)
+    check(not panel(c):IsShown(), "it opened again")
+    -- Saved Off (the reload did not happen as asked): the mark is dropped and nothing opens.
+    local c2, PE2 = client({ arrange = 0, char = { ctrlArrangeOpen = 1 } })
+    c2:advance(0.6)
+    check(not (panel(c2) and panel(c2):IsShown()), "the window opened with Arrange off")
+    eq(PE2.charDB.ctrlArrangeOpen, nil)
+    -- No mark: nothing opens by itself.
+    local c3 = client({})
+    c3:advance(0.6)
+    check(not (panel(c3) and panel(c3):IsShown()), "the window opened by itself")
+end)
+
+test("arrange 0.30.6: Reset: the first tap only says so; the second clears this character's moves, switches arranging off, writes the built-in spots and reloads", function()
+    local char = { ctrlArrange = { offsets = { ["inner left diamond"] = { x = 20, y = 10 }, ["spell wheels"] = { x = 0, y = 30 } } } }
+    local c, PE = client({ offsets = { chat = { x = 30, y = 20 } }, char = char,
+        more = { offsets = { map = { x = -4, y = 0 } } } })
+    check(PE.LayoutPlan.own ~= nil, "this character does not use its own layout here")
     eq(entry(c, SYS.ChatFrame).anchorInfo.offsetX, 47)
-    local c2, PE2 = client({ arrange = 0, offsets = { chat = { x = 30, y = 20 } } })
-    c2.world.editMode = true
-    choose(c2, PE2, "arrange", 1)
-    eq(opts(PE2).arrange, 0)
-    eq(saves(c2), 1)
-    eq(reloadReason(PE2), nil)
+    local before = saves(c)
+    tapResetRow(c, PE)
+    check(chatHas(c, ARM_RESET), "the first tap did not say: " .. T.show(T.chatLines(c)))
+    eq(buttonOf(PE, "Back to the built-in spots"), "Tap again")
+    eq(opts(PE).offsets, { chat = { x = 30, y = 20 } }, "the first tap cleared")
+    eq({ c.reloads, saves(c), opts(PE).arrange }, { 0, before, 1 })
+    tapResetRow(c, PE)
+    eq(opts(PE).arrange, 0)
+    eq(opts(PE).offsets, {}, "this character's layout's moves are kept")
+    eq(PE.charDB.ctrlArrange.offsets, {}, "this character's live moves are kept")
+    -- The account's shared layout is not this character's: its moves are kept.
+    eq(PE.db.options.ctrlLayout.offsets, { map = { x = -4, y = 0 } }, "the shared layout's moves were lost")
+    eq(saves(c), before + 1, "one write")
+    eq({ entry(c, SYS.ChatFrame).anchorInfo.offsetX, entry(c, SYS.ChatFrame).anchorInfo.offsetY }, { 17, 245 })
+    eq(written(PE), WR({}))
+    eq(c.reloads, 1, "the second tap did not reload")
+    check(noted(c, "back to the built-in spots, 3 saved moves removed; reloading"), "not in the log: " .. T.show(notes(c)))
+    c:assertClean()
+end)
+
+test("arrange 0.30.6: Reset on the shared layout clears its moves too; with nothing moved it still switches off and reloads", function()
+    -- The game did not keep this character's own layout (rec.notKept): the shared one is in use.
+    local c, PE = client({ old = true, offsets = { chat = { x = 30, y = 20 } }, char = { ctrlOwn = { notKept = "x" } } })
+    check(PE.LayoutPlan.own == nil, "this character uses its own layout here")
+    eq(PE.db.options.ctrlLayout.offsets.chat, { x = 30, y = 20 })
+    tapResetRow(c, PE)
+    tapResetRow(c, PE)
+    eq(PE.db.options.ctrlLayout.offsets, {}, "the shared layout's moves are kept though this character uses it")
+    eq(opts(PE).arrange, 0)
+    eq(c.reloads, 1)
+    local c2, PE2 = client({ arrange = 0 })
+    local before = saves(c2)
+    tapResetRow(c2, PE2)
+    tapResetRow(c2, PE2)
+    eq({ opts(PE2).arrange, c2.reloads, saves(c2) }, { 0, 1, before })
 end)
 
 test("arrange on: a session that begins On places every piece at its saved offset, builds the layout with them and asks for no reload", function()
@@ -1793,7 +1920,7 @@ test("arrange review W3: a login that finds the switch Off and moved pieces stil
     eq(written(PE), WR({}))
     eq(reloadReason(PE), RELOAD)
     eq(opts(PE).offsets, { chat = { x = 30, y = 20 } }, "the saved offset was lost")
-    check(chatHas(c, "Arrange it yourself is Off: the pieces you had moved go back. Open the settings and tap Reload now to finish."), "not said")
+    check(chatHas(c, "Arranging is off: the pieces you had moved go back. Open the settings and tap Reload now to finish."), "not said")
     c:fire("PLAYER_ENTERING_WORLD")
     c:advance(0.1)
     eq(saves(c), 2, "it wrote again")
@@ -1843,15 +1970,17 @@ test("arrange review: the slim bars' frames are found by the names SlimBars.lua 
     check(noted(c, "slim bars not placed again: no frame found for the pet bar (PE.SlimBars.view)"), "not in the log: " .. T.show(notes(c)))
 end)
 
-test("arrange review: switched Off but not reloaded yet, the window does not open and nothing is moved", function()
+test("arrange review: saved Off but not reloaded yet, the window does not open and nothing is moved", function()
     local c, PE, A = client()
     open(c, PE, "map")
-    choose(c, PE, "arrange", 0)
-    check(not panel(c):IsShown(), "the window stayed open")
+    panel(c):Hide()
+    -- 0.30.6: no row sets it now; Reset's second tap reloads at once, so only a reload that did not
+    -- happen leaves this (the key saved Off in an On session).
+    opts(PE).arrange = 0
     tapArrangeRow(c, PE)
-    check(chatHas(c, "Arrange it yourself is Off from the next reload."), "not said: " .. T.show(T.chatLines(c)))
+    check(chatHas(c, "Arranging needs one reload: tap again to reload and start."), "not said: " .. T.show(T.chatLines(c)))
     check(not panel(c):IsShown(), "the window opened")
-    eq({ A:Step("chat", 1, 0) }, { false, "Arrange it yourself is Off from the next reload" })
+    eq({ A:Step("chat", 1, 0) }, { false, "arranging is off from the next reload" })
     eq(opts(PE).offsets, {})
     eq(A:Open(), false)
 end)
@@ -1973,6 +2102,13 @@ local function again(c, o)
         end })
     c2:advance(0.1)
     return c2, PE2
+end
+
+-- 0.30.6 (review): `arrange` saved for this character (PE.charDB.ctrlArrangeOn) and for the
+-- session's options, as the buttons save it, so the next login (again) reads it.
+local function saveArrange(PE, v)
+    opts(PE).arrange = v
+    PE.charDB.ctrlArrangeOn = v
 end
 
 local function sameRects(got, want, what)
@@ -2209,7 +2345,7 @@ test("0.20.0 carried over: with Arrange it yourself Off saved live offsets were 
     ownMade(c, PE, before, "first login")
     eq(entry(c, SYS.ChatFrame).anchorInfo.offsetX, 17, "the chat's unused offset was written")
     -- Switched On and reloaded: the moved live piece where 0.19.0 had it, the others built in.
-    opts(PE).arrange = 1
+    saveArrange(PE, 1)
     local c2, PE2 = again(c, { slim = 1 })
     sameRect(slimAt(c2, PE2, "player"), { -508, 141, -228, 175 }, "the player bar's frame, as arranged in 0.19.0")
     sameRect(slimAt(c2, PE2, "target"), { 236, 125, 516, 159 }, "the target bar's frame, built in")
@@ -2250,7 +2386,7 @@ test("0.20.0 carried over: a character with nothing saved for Arrange gets the b
     eq(written(PEn), WR({}))
     eq(#PEn.reloadReasons, 1, "the switch-on's one reload")
     check(not chatHas(n, NEW_ARRANGEMENT), "a first install was told of a new arrangement")
-    opts(PEn).arrange = 1
+    saveArrange(PEn, 1)
     local n2, PEn2 = again(n)
     eq(saves(n2), 0)
     eq(#PEn2.reloadReasons, 0)
@@ -2530,6 +2666,127 @@ test("arrange 0.24: a mark moved onto another piece is warned about", function()
     check(A24.has(A3:OverlapsOf("target bar").rects, "large timer icons"), "no warning for the debuffs: " .. T.show(A3:OverlapsOf("target bar")))
     check(A24.has(A3:OverlapsOf("target bar").names, "Timer icons"), "not named: " .. T.show(A3:OverlapsOf("target bar").names))
     c3:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.6 review (findings 4 to 6): `arrange` is each character's own; a write that fails changes
+-- nothing; the window after Arrange's reload opens even when a fight or the bars get in the way.
+---------------------------------------------------------------------------
+
+-- Another character of the same account logs in on the saved files `c` left: char is its own
+-- saved table (nil: a character that never logged in with 0.30.6).
+local function otherChar(c, char)
+    local c2, PE2 = T.new({ gamepadUI = true, saved = rawget(c.env, "PocketEssentialsDB"), savedChar = char or {},
+        setup = function(cl) cl.world.layouts = copy(c.world.layouts) end })
+    PE2:GetModule("ctrlLayout"):CancelReload()
+    c2:advance(0.1)
+    return c2, PE2
+end
+local FAILED = "The Screen layout could not be written, so nothing changed. See Settings, Help tab."
+
+test("arrange 0.30.6 review: another character's arranging survives this character's Reset; a character with no value of its own takes the account's", function()
+    local c, PE = client({ offsets = { chat = { x = 30, y = 20 } } })
+    eq(PE.charDB.ctrlArrangeOn, 1, "the account's value was not carried over for this character")
+    tapResetRow(c, PE)
+    tapResetRow(c, PE)
+    eq(c.reloads, 1)
+    eq({ opts(PE).arrange, PE.charDB.ctrlArrangeOn }, { 0, 0 })
+    -- A second character that arranged before: still arranging, its own moves still apply.
+    local other = { ctrlArrangeOn = 1, ctrlArrange = { base = 2, wheel = 1, offsets = { ["player bar"] = { x = -10, y = 0 } } } }
+    local c2, PE2 = otherChar(c, other)
+    eq(opts(PE2).arrange, 1, "Reset on one character switched arranging off for another")
+    check(PE2.LayoutPlan.session ~= nil, "the other character's moves do not apply")
+    eq({ PE2.LayoutPlan.Offset(nil, "player bar") }, { -10, 0 })
+    eq(other.ctrlArrange.offsets, { ["player bar"] = { x = -10, y = 0 } }, "the other character's moves were touched")
+    -- A third that never logged in with this version takes the account's value as it was (On).
+    local c3, PE3 = otherChar(c2, nil)
+    eq({ opts(PE3).arrange, PE3.charDB.ctrlArrangeOn }, { 1, 1 })
+    -- And the first character's next login: still Off.
+    local c4, PE4 = otherChar(c3, PE.charDB)
+    eq(opts(PE4).arrange, 0)
+    eq(PE4.LayoutPlan.session, nil)
+    -- Arrange's second tap on a character Off: only that character is switched on.
+    local c5, PE5 = otherChar(c4, { ctrlArrangeOn = 0 })
+    tapArrangeRow(c5, PE5)
+    tapArrangeRow(c5, PE5)
+    eq(PE5.charDB.ctrlArrangeOn, 1)
+    eq(PE.charDB.ctrlArrangeOn, 0, "another character was switched on")
+    eq(PE5.db.options.ctrlLayout.arrangeWas, 1, "the account's value as it was changed")
+    for _, cl in ipairs({ c, c2, c3, c4, c5 }) do cl:assertClean() end
+end)
+
+test("arrange 0.30.6 review: a rewrite that fails leaves arrange and every saved move as it was, keeps the screen and asks no reload", function()
+    local char = { ctrlArrange = { offsets = { ["inner left diamond"] = { x = 20, y = 10 } } } }
+    local c, PE = client({ offsets = { chat = { x = 30, y = 20 } }, char = char })
+    local view = PE.LayoutPlan.session
+    local liveOffsets, liveChar = view.offsets, view.charOffsets
+    c.world.layoutCallFails.SaveLayouts = true
+    tapResetRow(c, PE)
+    tapResetRow(c, PE)
+    eq(c.reloads, 0, "a reload after a failed write")
+    eq({ opts(PE).arrange, PE.charDB.ctrlArrangeOn }, { 1, 1 })
+    eq(opts(PE).offsets, { chat = { x = 30, y = 20 } }, "the layout's moves were cleared")
+    eq(PE.charDB.ctrlArrange.offsets, { ["inner left diamond"] = { x = 20, y = 10 } }, "the live moves were cleared")
+    check(rawequal(PE.LayoutPlan.session, view) and rawequal(view.offsets, liveOffsets) and rawequal(view.charOffsets, liveChar),
+        "the session's view was changed")
+    eq(liveChar, { ["inner left diamond"] = { x = 20, y = 10 } }, "the piece on screen lost its move")
+    check(chatHas(c, FAILED), "not said: " .. T.show(T.chatLines(c)))
+    check(notedLike(c, "^back to the built%-in spots, 2 saved moves removed: not written") ~= nil, "not in the log: " .. T.show(notes(c)))
+    -- Written next time: then the saved state changes, still not the view's tables before the reload.
+    c.world.layoutCallFails.SaveLayouts = nil
+    tapResetRow(c, PE)
+    tapResetRow(c, PE)
+    eq(c.reloads, 1)
+    eq({ opts(PE).arrange, opts(PE).offsets, PE.charDB.ctrlArrange.offsets }, { 0, {}, {} })
+    eq(liveChar, { ["inner left diamond"] = { x = 20, y = 10 } }, "the view's table was cleared before the reload")
+    eq(liveOffsets, { chat = { x = 30, y = 20 } })
+    -- Arrange's second tap whose write fails: still Off, no mark to open, no reload.
+    local c2, PE2 = client({ arrange = 0, offsets = { chat = { x = 30, y = 20 } } })
+    c2.world.layoutCallFails.SaveLayouts = true
+    tapArrangeRow(c2, PE2)
+    tapArrangeRow(c2, PE2)
+    eq({ opts(PE2).arrange, PE2.charDB.ctrlArrangeOn, PE2.charDB.ctrlArrangeOpen, c2.reloads }, { 0, 0, nil, 0 })
+    check(chatHas(c2, FAILED), "not said")
+end)
+
+test("arrange 0.30.6 review: a fight right after Arrange's reload opens the window when it ends", function()
+    local c, PE = client({ char = { ctrlArrangeOpen = 1 } })
+    c:enterCombat()
+    c:advance(0.6)
+    check(not (panel(c) and panel(c):IsShown()), "the window opened in a fight")
+    check(not chatHas(c, "Arrange cannot be opened during a fight. Try again afterwards."), "a refusal was said")
+    check(PE.charDB.ctrlArrangeOpen ~= nil, "the mark was dropped in the fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    check(panel(c) and panel(c):IsShown(), "the window did not open when the fight ended")
+    eq(PE.charDB.ctrlArrangeOpen, nil)
+    check(noted(c, "the window opens when the fight ends"), "not in the log: " .. T.show(notes(c)))
+    -- Not again after another fight.
+    panel(c):Hide()
+    c:enterCombat()
+    c:leaveCombat()
+    c:advance(0.6)
+    check(not panel(c):IsShown(), "it opened again")
+    c:assertClean()
+end)
+
+test("arrange 0.30.6 review: bars that cannot be read keep the window shut without a chat line, and the next login drops the mark without errors", function()
+    local c, PE = client({ char = { ctrlArrangeOpen = 1 }, setup = function(cl)
+        rawset(cl.env.GamepadMainActionBarFrame.PageUnit.TopCenteredAnchor, "GetNumPoints", function() return nil end)
+    end })
+    c:advance(0.6)
+    check(not (panel(c) and panel(c):IsShown()), "the window opened")
+    eq(PE.charDB.ctrlArrangeOpen, 2, "the mark is not kept for this login")
+    check(notedLike(c, "^the window did not open after the reload: ") ~= nil, "not in the log: " .. T.show(notes(c)))
+    for _, l in ipairs(T.chatLines(c)) do check(not l:find("Arrange cannot be opened", 1, true), "said: " .. l) end
+    eq(#PE.errors, 0)
+    local c2, PE2 = again(c)
+    c2:advance(0.6)
+    eq(PE2.charDB.ctrlArrangeOpen, nil, "the mark was kept at the next login")
+    check(not (panel(c2) and panel(c2):IsShown()), "the window opened at the next login")
+    check(noted(c2, "the window could not open after the reload; not tried again"), "not in the log: " .. T.show(notes(c2)))
+    eq(#PE2.errors, 0)
+    c2:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }
