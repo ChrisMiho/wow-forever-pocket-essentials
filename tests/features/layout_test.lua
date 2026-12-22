@@ -1466,7 +1466,8 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
-        "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
+        "Fade teammates out of range", "Class colours", "Pet buffs", "Ranged timer", "Main hand timer", "Off hand timer",
+        "Big cooldowns", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
     local n = size.number
@@ -4184,7 +4185,8 @@ test("0.17.0 plan: Slim bars is On by default, a value that is not 0 or 1 reads 
         eq(Plan.Rects({ panelSize = size, slim = "yes" }), on, size .. "%: a value that is not a number")
         eq(Plan.Pieces({ panelSize = size, slim = 2 }), Plan.Pieces({ panelSize = size }), size .. "% pieces")
         -- (The target's boxes room is taken by your debuffs, rows b24Debuffs and b25Debuffs.)
-        for _, name in ipairs({ "player bar", "target bar", "cast bar", "pet bar", "target of target bar", "pet boxes room" }) do
+        -- (0.30.6: the pet's boxes room is listed as the pet's four places, "pet buffs".)
+        for _, name in ipairs({ "player bar", "target bar", "cast bar", "pet bar", "target of target bar", "pet buffs" }) do
             check(on[name], size .. "%: no " .. name .. " by default")
         end
         for _, name in ipairs(GAME_FRAME_RECTS) do eq(on[name], nil, size .. "%: " .. name .. " by default") end
@@ -4210,6 +4212,12 @@ test("0.17.0 plan: with Slim bars on no piece overlaps another, at every size an
                     if name == "target boxes room" then
                         eq(r[name], nil, what .. ": " .. name)
                         check(r["target debuffs"], what .. ": no target debuffs")
+                    elseif name == "pet boxes room" then
+                        -- 0.30.6 (§3): listed as the pet's four places at its left.
+                        eq(r[name], nil, what .. ": " .. name)
+                        for i, x in ipairs({ want[1], want[2] + up, want[1] + 93, want[2] + 21 + up }) do
+                            near(r["pet buffs"][i], x, what .. ": pet buffs " .. i)
+                        end
                     else
                         for i = 1, 4 do near(r[name][i], want[i] + ((i == 2 or i == 4) and up or 0), what .. ": " .. name .. " " .. i) end
                     end
@@ -4243,7 +4251,7 @@ test("0.17.0 plan: with Slim bars on no piece overlaps another, at every size an
     eq(r["LB targeting picture"][1] - r["player bar"][3], 116)
     r = Plan.Rects({ panelSize = 100, slim = 1 })
     eq(r["cast bar"][2] - r.tooltip[4], 1)
-    check(Plan.Rects({ slim = 1 })["pet boxes room"][4] < Plan.Rects({ slim = 1 }).chat[2], "the pet's boxes would reach the chat")
+    check(Plan.Rects({ slim = 1 })["pet buffs"][4] <= Plan.Rects({ slim = 1 }).chat[2], "the pet's boxes would reach the chat")
 end)
 
 -- 0.26.0: with Slim bars On the row b22Menu (built in) also writes the target frame
@@ -4993,6 +5001,10 @@ test("0.20.0 arrangement: with no offsets every rectangle is 0.19.0's with that 
         if name == "target boxes room" then
             -- Your debuffs on the target (row b24Debuffs, built in) stand there instead.
             eq(slim[name], nil, name .. " with the debuffs built in")
+        elseif name == "pet boxes room" then
+            -- 0.30.6 (§3): the pet's four places stand there instead.
+            eq(slim[name], nil, name .. " with the pet's places")
+            check(slim["pet buffs"] ~= nil, "no rectangle pet buffs")
         else
             check(slim[name] ~= nil, "no rectangle " .. name)
             eq(Plan.SlimRects()[name], slim[name], name .. " from SlimRects")
@@ -5321,16 +5333,17 @@ test("0.22.0 timers: placed, the four pieces by side, their spots and settings a
         near(ess.anchor.x, TM.HALF + r["target debuffs"][1], size .. "% large x")
         near(ess.anchor.y, r["target debuffs"][2], size .. "% large y")
         local s = with(ICONS); s.IconLimit = 6
+        s.VisibleSetting = 0 -- 0.30.6 (§3): Big cooldowns, Always by default
         eq(ess.settings, s)
         -- The small icons under the teammate boxes, 17 in and 8 up (Plan.B25.timers), seven: four
         -- boxes of 66 with three gaps of 4 hold more than the game's seven.
         eq({ uti.anchor.x, uti.anchor.y }, { 17, 8 })
         s = with(ICONS); s.IconLimit = 7
         eq(uti.settings, s)
-        -- The tracked buff icons from the player bar's left end, 4 over the pet boxes room (0.23.0).
-        near(bic.anchor.x, TM.HALF + r["player bar"][1], size .. "% tracked x")
-        near(bic.anchor.y, r["pet boxes room"][4] + 4, size .. "% tracked y")
-        eq(bic.settings, { IconSize = 3, IconPadding = 5, Orientation = 0, IconDirection = 1 })
+        -- 0.30.6 (§3): the tracked buff icons 5 past the pet's four places, on their bottom, at 60%.
+        near(bic.anchor.x, TM.HALF + r["pet buffs"][3] + 5, size .. "% tracked x")
+        near(bic.anchor.y, r["pet buffs"][2], size .. "% tracked y")
+        eq(bic.settings, { IconSize = 1, IconPadding = 5, Orientation = 0, IconDirection = 1 })
         -- The bars on the left at the wall, level with the player bar, Bar Width 85% (stored as 35).
         eq(bar.anchor.x, 9)
         near(bar.anchor.y, r["player bar"][2], size .. "% bars level with the player bar")
@@ -5355,7 +5368,7 @@ test("0.22.0 timers: the rectangles follow the slim bars when they rise; the cha
     -- The room over the large icons: as tall as the row, right on top of it.
     eq(r["large timer icons room"][2], r["target debuffs"][4])
     eq(r["large timer icons room"][4] - r["large timer icons room"][2], r["target debuffs"][4] - r["target debuffs"][2])
-    eq(r.chat[2], 245)
+    eq(r.chat[2], 211, "0.30.6: the chat's rectangle takes in its edit box (245 - 2 - 32)")
     -- The slim group's lift (Plan.SlimLift, built in): 0 up to 100%, 15.6 at 120% (see the panels
     -- test above). The small icons, the chat and the PE button do not rise with it.
     local hub100 = { Plan.HubSpot(TM.opts(100, 0), 64) }
@@ -5365,7 +5378,7 @@ test("0.22.0 timers: the rectangles follow the slim bars when they rise; the cha
         local lift = Plan.SlimLift(o)
         if size == 120 then near(lift, 9.6 + 6, "120%") elseif size == 100 then near(lift, 0, "100%") end
         eq(now["small timer icons"][2], 8, size .. "%: the small icons moved")
-        if size == 100 then eq(now.chat[2], 245, size .. "%: the chat moved with the slim bars") end
+        if size == 100 then eq(now.chat[2], 211, size .. "%: the chat moved with the slim bars") end
         eq({ Plan.HubSpot(o, 64) }, hub100, size .. "%: the PE button moved")
         -- The slim group stands on the lift: the pet bar's bottom is its row over the player bar.
         near(now["pet bar"][2] - Plan.SlimRects(o)["pet bar"][2], 0, size .. "%: the same plan")
@@ -5373,7 +5386,9 @@ test("0.22.0 timers: the rectangles follow the slim bars when they rise; the cha
     -- The chat's bottom over the bars at every size.
     for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
         local rr = Plan.Rects(TM.opts(size, 0))
-        check(rr.chat[2] >= rr["buff timer bars"][4] + 5 - 1e-9, size .. "%: chat over the bars")
+        -- 0.30.6 (§3): the chat itself 5 over them; its edit box (taken into its rectangle) clear of them.
+        check(Plan.ChatEditBox(TM.opts(size, 0))[4] + 2 >= rr["buff timer bars"][4] + 5 - 1e-9, size .. "%: chat over the bars")
+        check(rr.chat[2] >= rr["buff timer bars"][4] - 1e-9, size .. "%: the edit box over the bars")
     end
 end)
 
@@ -5584,11 +5599,12 @@ test("0.22.0 timers: the log says where each piece went, the side, the chat, the
     local c, PE = TM.client({ cvar = "1", rows = { b22Timers = 0 } })
     choose(c, PE, "b22Timers", 1)
     -- 0.23.0 (spec item 4): the new numbers. 0.26.0: by side (large by the target, small under the
-    -- team), the tracked icons 4 over the pet boxes room's top (208 up with Text at 16).
+    -- team). 0.30.6 (§3): the tracked icons 5 past the pet's four places (-516 + 93 + 5 from the
+    -- middle), on the pet bar's top + 3, at 60%.
     for _, line in ipairs({
         "large timer icons written at 918.7, 187, size 80%, 6 per row",
         "small timer icons written at 17, 8, size 80%, 7 per row",
-        "tracked buff icons written at 166.7, 212, size 80%, all in one row",
+        "tracked buff icons written at 264.7, 187, size 60%, all in one row",
         "buff timer bars written at 9, 125, size 80%, width 85%",
         "by side (large by the target, small under the team)",
         "bars on the left",
@@ -6582,9 +6598,9 @@ end)
 
 -- 0.26.0: what a fresh own layout's record holds with a new player's settings: menuLift (b22Menu,
 -- with Slim bars), more (b22More; 2: the version of its spots, Plan.MORE.version), timers/size/spots (b22Timers, kept, On for a new player; the
--- default 100%; Plan.CDM.version 23), bySide (b25Timers), text16 (b25Text, with Slim bars), party
+-- default 100%; Plan.CDM.version 30 since 0.30.6), bySide (b25Timers), text16 (b25Text, with Slim bars), party
 -- (b25Party, kept, On, with Slim bars), raid (b25Raid). Panels 0: no lift at 100%.
-IS.FRESH = { menuLift = 1, more = 2, timers = 1, size = 100, spots = 23, bySide = 1, text16 = 1, party = 1, raid = 1 }
+IS.FRESH = { menuLift = 1, more = 2, timers = 1, size = 100, spots = 30, bySide = 1, text16 = 1, party = 1, raid = 1 }
 
 test("0.22.0 in step: a record that matches writes nothing; with Slim bars Off it keeps only what does not need them", function()
     -- (0.26.0: "a layout with no record and every row Off" is gone: the rows are built in.)
@@ -6887,40 +6903,162 @@ function T23.allRows(timers, extra)
     return T23.plan(rows)
 end
 
-test("timers 0.23: tracked buff icons start at the player bar's left end, above the pet boxes room, on both sides", function()
-    eq(TM.plan().CDM.buffIconsW, 180, "five places: 5 x 32 + 4 x 5")
-    -- 0.26.0: b22Panels is built in (its Off half is gone).
-    for _, panels in ipairs({ 1 }) do
-        local Plan = TM.plan({ b22Timers = 1 })
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the tracked buff icons moved off
+-- the chat's edit box into the strip above the pet bar: 5 past the pet's four places, on their
+-- bottom (the pet bar's top + 3), Icon Size 60% (24 tall, up to the edit box's bottom), the room
+-- reaching the player bar's inner end. Until 0.30.6 they stood 4 over the pet boxes room from the
+-- player bar's left end at 80% (166.7, 212 at 100%): under the edit box (211 to 243).
+test("timers 0.30.6: tracked buff icons past the pet's four places, at 60%, up to the edit box, on both sides", function()
+    local Plan = TM.plan({ b22Timers = 1 })
+    eq(Plan.CDM.buffIcons, { size = 60, gap = 5 })
+    eq(Plan.PET_BUFFS, { n = 4, size = 21, gap = 3 })
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            local what = size .. "% side " .. side
+            local o = TM.opts(size, side)
+            local slim = Plan.SlimRects(o)
+            local bic = piece(Plan.Pieces(o), "CooldownViewer", "BuffIcon")
+            -- A left point, so the row starts at the same spot whatever the number of tracked buffs
+            -- (the game keeps a hidden place for each one).
+            eq({ bic.anchor.point, bic.anchor.relativeTo, bic.anchor.relativePoint }, { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT" }, what)
+            near(bic.anchor.x, TM.HALF + slim["player bar"][1] + 93 + 5, what .. ": 5 past the pet's four places")
+            near(bic.anchor.y, slim["pet bar"][4] + 3, what .. ": on the pet bar's top + 3")
+            eq(bic.settings, { IconSize = 1, IconPadding = 5, Orientation = 0, IconDirection = 1 }, what)
+            eq(bic.moved, true, what .. ": in default position, the game would place it")
+            local r = Plan.Rects(o)
+            local q = r["tracked buff icons"]
+            for i, v in ipairs({ slim["player bar"][1] + 98, bic.anchor.y, slim["player bar"][3], bic.anchor.y + 24 }) do
+                near(q[i], v, what .. ": rectangle " .. i)
+            end
+            -- About seven fit: the game lays them (40 + 5 - 4) x 0.6 = 24.6 apart.
+            local fit = math.floor((q[3] - q[1] - 24) / 24.6) + 1
+            eq(fit, 7, what .. ": icons that fit")
+            -- Under the chat's edit box, over the pet's places' bottom, clear of both.
+            local edit = Plan.ChatEditBox(o)
+            check(q[4] <= edit[2] + 1e-9, what .. ": the icons reach the edit box")
+            check(not overlapArea(q, r["pet buffs"]), what .. ": the icons over the pet's places")
+            check(not overlapArea(q, r["player bar"]) and not overlapArea(q, r["pet bar"]), what .. ": over a bar")
+        end
+    end
+    -- At 100%: 264.7 from the left (-516 + 93 + 5 from the middle), 187 up, ending at -236.
+    local p = piece(Plan.Pieces(TM.opts(100, 1)), "CooldownViewer", "BuffIcon")
+    near(p.anchor.x, TM.HALF - 418, "x"); eq(p.anchor.y, 187)
+    eq(Plan.ChatEditBox(TM.opts(100, 0))[2], 211, "the edit box's bottom at 100%")
+    -- The same spot with Pet buffs On or Off (the pet's places are kept).
+    eq(piece(Plan.Pieces(TM.opts(100, 0, { petBuffs = 1 })), "CooldownViewer", "BuffIcon"),
+        piece(Plan.Pieces(TM.opts(100, 0, { petBuffs = 0 })), "CooldownViewer", "BuffIcon"), "Pet buffs On or Off")
+    eq(Plan.Rects(TM.opts(100, 0, { petBuffs = 1 })), Plan.Rects(TM.opts(100, 0, { petBuffs = 0 })), "the rectangles")
+end)
+
+-- 0.30.6 (§3): the chat (with its edit box), the pet's four places and the tracked buff icons are
+-- clear of every other piece: the pet bar, the player bar, the targeting pictures, the buff timer
+-- bars (Text at 16 is built in), at Map size 50 to 110%, Spell panel size 80 to 120%, both looks,
+-- in a party and alone, Pet buffs On and Off, the timers placed or not. The edit box's own
+-- rectangle (16 past the chat's right edge, which the chat's rectangle leaves out) too.
+test("timers 0.30.6: the chat and its edit box, the pet's places and the tracked buff icons overlap nothing", function()
+    local MINE = { chat = true, ["pet buffs"] = true, ["tracked buff icons"] = true }
+    for _, timers in ipairs({ 1, 0 }) do
+        local Plan = TM.plan({ b22Timers = timers })
         for _, size in ipairs(T23.SIZES) do
-            for _, side in ipairs({ 0, 1 }) do
-                local what = size .. "% side " .. side .. " panels " .. panels
-                local o = TM.opts(size, side)
-                local slim = Plan.SlimRects(o)
-                local bic = piece(Plan.Pieces(o), "CooldownViewer", "BuffIcon")
-                -- A left point, so the row starts at the bar's left end whatever the number of
-                -- tracked buffs (the game keeps a hidden place for each one).
-                eq({ bic.anchor.point, bic.anchor.relativeTo, bic.anchor.relativePoint }, { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT" }, what)
-                near(bic.anchor.x, TM.HALF + slim["player bar"][1], what .. ": at the player bar's left end")
-                near(bic.anchor.y, slim["pet boxes room"][4] + 4, what .. ": 4 over the pet boxes room")
-                eq(bic.settings, { IconSize = 3, IconPadding = 5, Orientation = 0, IconDirection = 1 }, what)
-                eq(bic.moved, true, what .. ": in default position, the game would place it")
-                local r = Plan.Rects(o)["tracked buff icons"]
-                for i, v in ipairs({ slim["player bar"][1], bic.anchor.y, slim["player bar"][1] + 180, bic.anchor.y + 32 }) do
-                    near(r[i], v, what .. ": rectangle " .. i)
+            for _, look in ipairs({ 0, 1 }) do
+                for map = 50, 110, 10 do
+                    for _, group in ipairs({ "party", "none" }) do
+                        for _, pets in ipairs({ 0, 1 }) do
+                            local what = "timers " .. timers .. ", " .. size .. "%, look " .. look .. ", map " .. map .. "%, "
+                                .. group .. ", pet buffs " .. pets
+                            local o = TM.opts(size, 0, { mapLook = look, mapSize = map, group = group, petBuffs = pets })
+                            local r = Plan.Rects(o)
+                            check(r["pet buffs"] ~= nil, what .. ": no pet buffs")
+                            eq(r["tracked buff icons"] ~= nil, timers == 1, what .. ": tracked buff icons")
+                            for _, ov in ipairs(Plan.Overlaps(r)) do
+                                check(not MINE[ov.a] and not MINE[ov.b], what .. ": " .. ov.a .. " overlaps " .. ov.b
+                                    .. " (" .. ov.w .. " by " .. ov.h .. ")")
+                            end
+                            if timers == 1 then
+                                local edit = Plan.ChatEditBox(o)
+                                for name, q in pairs(r) do
+                                    if name ~= "chat" and name ~= TOAST_ROOM then
+                                        check(not overlapArea(edit, q), what .. ": the edit box overlaps " .. name)
+                                    end
+                                end
+                                -- The pieces named in the spec, by name.
+                                for _, n in ipairs({ "pet bar", "player bar", "LB targeting picture", "RB targeting picture",
+                                    "buff timer bars", "pet buffs", "tracked buff icons" }) do
+                                    check(r[n] ~= nil, what .. ": no " .. n)
+                                    check(not overlapArea(r.chat, r[n]), what .. ": the chat overlaps " .. n)
+                                end
+                            end
+                        end
+                    end
                 end
             end
         end
     end
-    -- At 100%: 166.7 from the left; 0.26.0: 212 up (until 0.25.0 201): Text at 16 (b25Text, built
-    -- in) makes the slim bars 11 taller, so the pet boxes room's top is 208 (197 before), and 4 over it.
-    local p = piece(TM.plan({ b22Timers = 1 }).Pieces(TM.opts(100, 1)), "CooldownViewer", "BuffIcon")
-    near(p.anchor.x, 166.665, "x"); eq(p.anchor.y, 212)
+end)
+
+-- 0.30.6 (§3): Big cooldowns, the large timer row's own visibility setting (VisibleSetting, 6 in
+-- the stand-in's enum: EditModeManagerConstantsDocumentation.lua:390), Always by default; a change
+-- is written out of a fight only, with the reload asked for, and touches no other piece.
+test("timers 0.30.6: Big cooldowns writes the large row's visibility, only out of a fight", function()
+    local c, PE, m = TM.client()
+    eq(m.opts.bigCooldowns, 0, "Always by default")
+    eq(settingValue(TM.timer(c, 1), 6), 0, "written Always")
+    for i = 2, 4 do eq(settingValue(TM.timer(c, i), 6), nil, "entry " .. i .. " has no visibility written") end
+    local others = {}
+    for i = 2, 4 do others[i] = deepCopy(TM.timer(c, i)) end
+    local chat = deepCopy(TM.entry(ours(c), SYS.ChatFrame))
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    c:enterCombat()
+    choose(c, PE, "bigCooldowns", 1)
+    c:advance(1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves, "written in a fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 1, "not written once the fight ended")
+    eq(settingValue(TM.timer(c, 1), 6), 1, "In combat")
+    eq(reloadReason(PE), RELOAD)
+    for i = 2, 4 do eq(TM.timer(c, i), others[i], "entry " .. i .. " changed") end
+    eq(TM.entry(ours(c), SYS.ChatFrame), chat, "the chat changed")
+    m:CancelReload()
+    choose(c, PE, "bigCooldowns", 0)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 2)
+    eq(settingValue(TM.timer(c, 1), 6), 0, "back to Always")
+    -- The row's text while the timers are not placed.
+    local row = optRow(PE, "bigCooldowns")
+    eq({ row.choices[1].label, row.choices[2].label }, { "Always", "In fights only" })
+    eq(row.value(m), nil)
+    m.opts.slim = 0
+    eq(row.value(m), "Needs Slim bars")
+    m.opts.slim = 1
+    c:assertClean()
+end)
+
+-- 0.30.6 (§3): a layout written with the 0.23.0 spots (record spots 23) is written again once at a
+-- login, out of a fight: the tracked buff icons at their new spot and size.
+test("timers 0.30.6: a 0.23.0 record (spots 23) is written again once with the new spots", function()
+    local c, PE, m = TM.client()
+    m.opts.b22Wrote.spots = 23
+    local bic = TM.timer(c, 3)
+    bic.anchorInfo.offsetX, bic.anchorInfo.offsetY = 166.665, 212
+    for _, st in ipairs(bic.settings) do if st.setting == 3 then st.value = 3 end end
+    local c2, PE2 = OL.relogin(c)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
+    eq(reloadReason(PE2), RELOAD)
+    local e = TM.entry(ours(c2), 20, 3)
+    near(e.anchorInfo.offsetX, 264.665, "x")
+    eq(e.anchorInfo.offsetY, 187)
+    eq(settingValue(e, 3), 1, "Icon Size 60%")
+    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 30)
+    eq(#IS.lines(c2, "timers: brought to the 0.30.6 spots at login"), 1, "not logged")
+    check(TM.logged(c2, "tracked buff icons written at 264.7, 187, size 60%, all in one row"), "the spot not logged")
+    local c3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(layoutCalls(c3), 0, "written again")
 end)
 
 test("timers 0.23: Left bars at the wall, 9 in, lowest bar level with the player bar, 149.6 wide, clear of the pet and player bars", function()
     local C = TM.plan().CDM
-    eq({ C.version, C.wallX, C.wallWidth }, { 23, 9, 35 })
+    eq({ C.version, C.wallX, C.wallWidth }, { 30, 9, 35 }) -- 0.30.6: version 30 (§3, the tracked buff icons)
     for _, panels in ipairs({ 0, 1 }) do
         local Plan = TM.plan({ b22Timers = 1, b22Panels = panels })
         for _, size in ipairs(T23.SIZES) do
@@ -6936,7 +7074,7 @@ test("timers 0.23: Left bars at the wall, 9 in, lowest bar level with the player
             for i, v in ipairs({ 9 - TM.HALF, bar.anchor.y, 9 - TM.HALF + 149.6, bar.anchor.y + 82 }) do
                 near(b[i], v, what .. ": rectangle " .. i)
             end
-            for _, n in ipairs({ "pet bar", "player bar", "pet boxes room", "round button", "chat", "large timer icons room" }) do
+            for _, n in ipairs({ "pet bar", "player bar", "pet buffs", "tracked buff icons", "round button", "chat", "large timer icons room" }) do
                 check(not overlapArea(b, r[n]), what .. ": the bars overlap the " .. n)
             end
             check(b[3] < r["pet bar"][1] and b[3] < r["player bar"][1], what .. ": the bars reach the slim bars")
@@ -6956,7 +7094,10 @@ test("timers 0.23: the chat keeps its normal spot on both sides", function()
                 local what = size .. "% side " .. side .. " panels " .. panels
                 local o = TM.opts(size, side)
                 eq(piece(On.Pieces(o), "ChatFrame"), piece(Off.Pieces(o), "ChatFrame"), what .. ": the chat's piece")
-                eq(On.Rects(o).chat, Off.Rects(o).chat, what .. ": the chat's rectangle")
+                -- 0.30.6 (§3): the same chat; its rectangle takes in the edit box under it (5 further
+                -- left, 34 lower) while the timers are placed.
+                local on, off = On.Rects(o).chat, Off.Rects(o).chat
+                eq({ on[1] + 5, on[2] + 34, on[3], on[4] }, off, what .. ": the chat's rectangle")
                 eq(On.TimerSpots(o).chatY, nil, what)
             end
         end
@@ -7054,18 +7195,18 @@ test("timers 0.23: a 0.22.0 record (no spots) is rewritten once at login, out of
     local l = ours(c2)
     local b = TM.entry(l, 20, 4)
     eq({ b.anchorInfo.offsetX, b.anchorInfo.offsetY, settingValue(b, 11) }, { 9, 125, 35 }, "the bars at the wall")
-    near(TM.entry(l, 20, 3).anchorInfo.offsetX, 166.665, "the tracked buff icons")
+    near(TM.entry(l, 20, 3).anchorInfo.offsetX, 264.665, "the tracked buff icons (0.30.6 spot)")
     eq(TM.entry(l, SYS.ChatFrame).anchorInfo.offsetY, 245, "the chat at its normal spot")
     -- 0.26.0: the record is the character's own layout's (Snap.OWN_KEYS), read through the module.
-    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 23)
-    eq(#IS.lines(c2, "timers: brought to the 0.23.0 spots at login (large timer icons, small timer icons, "
+    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 30)
+    eq(#IS.lines(c2, "timers: brought to the 0.30.6 spots at login (large timer icons, small timer icons, "
         .. "tracked buff icons, buff timer bars, chat)"), 1, "not logged")
     -- A second login does nothing.
     local c3, PE3 = OL.relogin(c2)
     c3:advance(1)
     eq(layoutCalls(c3), 0, "written again")
     eq(reloadReason(PE3), nil)
-    eq(#IS.lines(c3, "brought to the 0.23.0 spots"), 0)
+    eq(#IS.lines(c3, "brought to the 0.30.6 spots"), 0)
     -- The row Off still puts back what was there before the row (kept by 0.22.0).
     choose(c3, PE3, "b22Timers", 0)
     for i = 1, 4 do eq(TM.entry(ours(c3), 20, i), before[i], "entry " .. i .. " put back") end
@@ -7079,12 +7220,12 @@ test("timers 0.23: the same login in a fight writes nothing until the fight ends
     local c2 = OL.relogin(c, { setup = function(c3) c3.world.inCombat = true end })
     c2:advance(1)
     eq(layoutCalls(c2), 0, "written in a fight")
-    eq(#IS.lines(c2, "brought to the 0.23.0 spots"), 0, "logged before the write")
+    eq(#IS.lines(c2, "brought to the 0.30.6 spots"), 0, "logged before the write")
     c2:leaveCombat()
     c2:advance(0.1)
     eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "not written once the fight ended")
     eq(TM.entry(ours(c2), 20, 4).anchorInfo.offsetX, 9)
-    eq(#IS.lines(c2, "brought to the 0.23.0 spots"), 1)
+    eq(#IS.lines(c2, "brought to the 0.30.6 spots"), 1)
     c2:enterCombat()
     c2:leaveCombat()
     c2:advance(0.1)

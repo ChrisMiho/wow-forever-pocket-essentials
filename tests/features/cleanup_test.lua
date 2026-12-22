@@ -22,7 +22,8 @@ local BUILT_IN = {
 local MAIN = { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
     "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout", "Rebuild the layout",
     "More settings" }
-local MORE = { "Debuffs drawn by the game", "Low-health colour", "Names on the bars", "Fade teammates out of range", "Class colours", "Ranged timer", "Main hand timer", "Off hand timer", "Controls reminder",
+local MORE = { "Debuffs drawn by the game", "Low-health colour", "Names on the bars", "Fade teammates out of range", "Class colours",
+    "Pet buffs", "Ranged timer", "Main hand timer", "Off hand timer", "Big cooldowns", "Controls reminder",
     "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" }
 local CONDITIONAL = { ["Use the Pocket layout"] = true, ["Remove the old shared layout"] = true }
 

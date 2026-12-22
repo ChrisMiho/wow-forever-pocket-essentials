@@ -325,9 +325,10 @@ test("test_real_screen_layout_card_rows", function()
     local list = PE:NewListDrawer({ child = c.env.CreateFrame("Frame", nil, c.env.UIParent), navList = {} })
     local rows = list:OptionList(mod, { onlyAlways = false })
     local tail = {}
-    for i = #rows - 3, #rows do tail[#tail + 1] = rows[i].key end
-    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour" })
-    for i = 1, #rows - 4 do check(rows[i].experimental ~= true, "an experimental row before the last four") end
+    -- 0.30.6 (§3): Pet buffs, the fifth.
+    for i = #rows - 4, #rows do tail[#tail + 1] = rows[i].key end
+    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour", "petBuffs" })
+    for i = 1, #rows - 5 do check(rows[i].experimental ~= true, "an experimental row before the last five") end
     c:assertClean()
 end)
 

@@ -639,7 +639,9 @@ test("arrange plan: the overlap check names a pair that overlaps", function()
         return out
     end
     eq(hits(0), { "chat + pet", "chat + round button" })
-    eq(hits(1), { "buff timer bars + chat", "chat + pet boxes room", "chat + tracked buff icons" })
+    -- 0.30.6 (§3): the chat's rectangle takes in its edit box while the game's timers are placed (40
+    -- down it reaches the pet bar's row), and the pet's four places stand where the pet boxes room was.
+    eq(hits(1), { "buff timer bars + chat", "chat + pet bar", "chat + pet buffs", "chat + pet happiness", "chat + tracked buff icons" })
 end)
 
 test("arrange plan: what waits for a write is what the options ask for against what the layout holds", function()

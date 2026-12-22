@@ -20,6 +20,10 @@ the Debug log switches itself on.
 - **Reset dungeons** in the Quick Menu (its own switch, Experimental, Off): opens the game's own
   "Reset all instances?" box; A answers it. Dimmed, with the reason, inside a dungeon, in a group
   you do not lead, or in a fight.
+- **Pet buffs** (Screen layout, More settings; Experimental, Off): your pet's buffs and debuffs,
+  four at most, right above its bar, drawn by the game's own aura box so they can stay in a fight.
+- **Big cooldowns: Always / In fights only** (Screen layout): the game's large cooldown icons on
+  the target's side can show only in fights, freeing that spot out of combat.
 - **Back to the built-in spots** (Screen layout tab): two taps put every piece back, clear this
   character's moves and reload.
 - Debug log: "quest <id> is not in the quest data" for a quest in your log that the quest data
@@ -29,8 +33,8 @@ the Debug log switches itself on.
 
 - **The arrow names the dungeon:** while it points at a dungeon's entrance it says "Inside
   <dungeon>". A quest you just took no longer says "no known location" for a moment.
-- **Your buff timers moved off the chat's typing line:** the tracked buff row starts past the
-  inner end of your health bar and grows toward the middle.
+- **Your buff icons moved off the chat's typing line:** into the free strip just above your pet's
+  bar, a little smaller, after the pet's four places. The chat, the buff bars and your bars stay.
 - **Arrange without the switch:** the row "Arrange it yourself" is gone. Tap Arrange; if arranging
   is not active yet, a second tap reloads and the move window opens by itself.
 - **Quest data QuestieDB 1.1.16** (was 1.1.7): 63 more quests, 89 more with map spots.

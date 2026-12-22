@@ -3370,4 +3370,168 @@ test("debuffs 0.28: switched Off in a fight, the log says our own icons wait, no
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md §3): "Pet buffs" (option petBuffs,
+-- Screen layout, More settings, Off). On, the game's aura box draws the pet's debuffs and buffs (two
+-- of each) in the pet's four places right above the pet bar, the way "Debuffs drawn by the game" does.
+---------------------------------------------------------------------------
+
+local PET_DEBUFFS, PET_BUFFS = "pePetDebuffs", "pePetBuffs"
+
+-- A started hunter with a wolf (or a warrior with no pet), the client's aura box there unless
+-- noBox, the option petBuffs saved as given (On unless given; false: not saved).
+local function petBoxClient(rows, o)
+    o = o or {}
+    local all = { slim = 1, petBuffs = 1 }
+    for k, v in pairs(rows or {}) do all[k] = v end
+    if all.petBuffs == false then all.petBuffs = nil end -- not saved: the default
+    local c, PE, Slim, Marks = petClient(o.class or "HUNTER", all, function(x)
+        x.world.auraContainer = not o.noBox
+    end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    return c, PE, Slim, Marks
+end
+
+local function choosePetBuffs(PE, v)
+    local mod = PE:GetModule("ctrlLayout")
+    mod.opts.petBuffs = v
+    for _, opt in ipairs(mod.options) do
+        if opt.key == "petBuffs" then PE:Safe("ctrlLayout", opt.OnChange, mod, v) end
+    end
+end
+
+test("pet buffs 0.30.6: the row sits in More settings, Off, experimental, not in the setup guide", function()
+    local c, PE = petBoxClient({ petBuffs = false })
+    local mod = PE:GetModule("ctrlLayout")
+    local row
+    for _, opt in ipairs(mod.options) do if opt.key == "petBuffs" then row = opt end end
+    check(row ~= nil, "no row petBuffs")
+    eq(row.label, "Pet buffs")
+    eq({ row.experimental, row.guide }, { true, false })
+    eq(row.choices, { { value = 0, label = "Off" }, { value = 1, label = "On" } })
+    PE.LayoutPlan.moreOpen = false
+    eq(row.shown(mod), false, "shown with More settings closed")
+    eq(mod.opts.petBuffs, 0, "Off by default")
+    eq(#c.auraContainers, 0, "a box was made with the row Off")
+    c:assertClean()
+end)
+
+test("pet buffs 0.30.6: Off makes nothing, calls nothing and holds no event", function()
+    local function held(v)
+        local c = petBoxClient({ petBuffs = v })
+        local n = eventsHeld(c)
+        return c, n
+    end
+    local cOff, off = held(0)
+    local cOn, on = held(1)
+    eq(#cOff.auraContainers, 0, "a box with the row Off")
+    eq(#cOff:callsTo("AuraContainer:SetUnit"), 0)
+    eq(on, off + 1, "the part's own UNIT_PET, only while On")
+    eq(noted(cOff, "pet buffs: game container on"), 0)
+    cOff:assertClean()
+    cOn:assertClean()
+end)
+
+test("pet buffs 0.30.6: On makes the game's box once, at load, on the pet bar, two debuffs then two buffs of 21", function()
+    local c, PE, Slim = petBoxClient()
+    eq(#c.auraContainers, 1, "one box")
+    local st = c.auraContainers[1]
+    local room = stOf(c, st.frame).parent
+    check(room ~= nil and stOf(c, room).addonFile == "SlimMarks.lua", "the box is not in our room")
+    eq(stOf(c, room).parent, petBar(Slim).frame, "the room is not on the pet bar")
+    eq(st.unit, "pet")
+    eq(st.preview, false, "Edit Mode's stand-in icons")
+    eq(st.flow.anchor, "BOTTOMLEFT")
+    eq({ st.flow.h, st.flow.v }, { 1, 1 }, "grows right, then up")
+    eq(st.flow.maxLine, 4 * 21 + 3 * 3)
+    -- The room on the plan's four places, right above the pet bar.
+    local q = PE.LayoutPlan.SlimRects(PE.ControllerLayout.opts)["pet buffs"]
+    sameRect(placeOf(c, room), q, "the room")
+    eq(room:IsVisible(), true, "the room shows with the pet out")
+    local calls = c:callsTo("AuraContainer:AddAuraGroup")
+    eq(#calls, 2)
+    eq({ calls[1].args[1], calls[2].args[1] }, { PET_DEBUFFS, PET_BUFFS }, "debuffs first")
+    for key, filter in pairs({ [PET_DEBUFFS] = "HARMFUL", [PET_BUFFS] = "HELPFUL" }) do
+        local g = st.groups[key]
+        check(g ~= nil, "no group " .. key)
+        eq(g.filter, filter)
+        eq(g.max, 2)
+        eq(g.sort, { method = 0, direction = 0 }, "the game's own order")
+        eq({ g.layout.elementWidth, g.layout.elementHeight, g.layout.elementSpacing, g.layout.groupSpacing }, { 21, 21, 3, 3 })
+        eq(g.enabled, true)
+        for i, button in ipairs(g.frames) do
+            local a = stOf(c, button).aura
+            check(a.icon ~= nil and a.cooldown ~= nil and a.count ~= nil, key .. " " .. i .. ": not styled")
+            eq(stOf(c, a.cooldown).hideNumbers, true, key .. " " .. i .. ": the numbers on 21")
+            eq(a.hideTooltipInCombat, true)
+            eq(a.cancel, nil)
+            check(stOf(c, button).mouse ~= true, key .. " " .. i .. " takes a tap")
+            eq({ button:GetWidth(), button:GetHeight() }, { 21, 21 })
+        end
+    end
+    eq(noted(c, "pet buffs at 166.7, 187 (four places of 21, debuffs first)"), 1)
+    eq(noted(c, "pet buffs: game container on"), 1)
+    -- Nothing of the pet read by us.
+    eq(#auraReads(c), 0, "GetAuraDataByIndex was called")
+    eq(addOnUpdates(c), 0, "an OnUpdate of ours")
+    c:assertClean()
+end)
+
+test("pet buffs 0.30.6: hidden with no pet, back with a new one, which the box reads again", function()
+    local c, PE, Slim = petBoxClient()
+    local room = stOf(c, c.auraContainers[1].frame).parent
+    c.world.units.pet = nil
+    c:fire("UNIT_PET", "player")
+    eq(room:IsVisible(), false, "shows with no pet")
+    eq(c.auraContainers[1].frame:IsVisible(), false, "the box shows with no pet")
+    c:enterCombat()
+    local before = #c:callsTo("AuraContainer:UpdateAllAuras")
+    c.world.units.pet = wolf()
+    c:fire("UNIT_PET", "player")
+    eq(room:IsVisible(), true, "a new pet in a fight: hidden")
+    eq(#c:callsTo("AuraContainer:UpdateAllAuras"), before + 1, "the box was not asked once")
+    eq(#c.auraContainers, 1)
+    eq(#auraReads(c), 0)
+    c:leaveCombat()
+    c:assertClean()
+end)
+
+test("pet buffs 0.30.6: never made in a fight; a switch in one waits for its end", function()
+    local c, PE = petBoxClient({ petBuffs = 0 })
+    c:enterCombat()
+    choosePetBuffs(PE, 1)
+    eq(#c.auraContainers, 0, "made in a fight")
+    eq(noted(c, "pet buffs: wait for the fight to end"), 1)
+    c:leaveCombat()
+    eq(#c.auraContainers, 1, "not made after the fight")
+    eq(c.auraContainers[1].unit, "pet")
+    -- Off in a fight: after it, the groups off and the room hidden.
+    local room = stOf(c, c.auraContainers[1].frame).parent
+    c:enterCombat()
+    choosePetBuffs(PE, 0)
+    eq(room:IsVisible(), true, "hidden in the fight")
+    eq(noted(c, "pet buffs: off after the fight"), 1)
+    c:leaveCombat()
+    eq(room:IsVisible(), false)
+    eq(c.auraContainers[1].groups[PET_BUFFS].enabled, false)
+    eq(c.auraContainers[1].groups[PET_DEBUFFS].enabled, false)
+    -- On again out of a fight: the same box, no new groups.
+    choosePetBuffs(PE, 1)
+    eq(#c.auraContainers, 1)
+    eq(#c:callsTo("AuraContainer:AddAuraGroup"), 2)
+    eq(room:IsVisible(), true)
+    eq(c.auraContainers[1].groups[PET_BUFFS].enabled, true)
+    c:assertClean()
+end)
+
+test("pet buffs 0.30.6: a refused box says so once; nothing else changes", function()
+    local c, PE = petBoxClient(nil, { noBox = true })
+    eq(#c.auraContainers, 0)
+    eq(rowLines(c, "^pet buffs: the game's aura box was refused"), 1)
+    choosePetBuffs(PE, 0)
+    choosePetBuffs(PE, 1)
+    eq(rowLines(c, "^pet buffs: the game's aura box was refused"), 1, "said again")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

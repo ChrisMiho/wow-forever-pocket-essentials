@@ -185,6 +185,12 @@ Plan.DEFAULTS = {
     -- 0.25.0 (raid frames): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
     -- (Plan.RaidHints).
     raidHints = 0,
+    -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the pet's buffs and debuffs
+    -- drawn by the game's aura box over the pet bar (SlimMarks.lua, "pet buffs"): 0 Off, 1 On.
+    petBuffs = 0,
+    -- 0.30.6 (§3): the game's large timer row (Cooldown Manager, Essential) shown 0 Always or 1 only
+    -- in fights: its Edit Mode setting VisibleSetting (Plan.CDM's notes, Plan.BigCooldowns).
+    bigCooldowns = 0,
 }
 -- 0.20.0: option keys of rows that are gone; a value an older version saved is removed at
 -- load (OnLoad). The seven "Part: ..." rows: 0.16.2's testing rows that left a part of the
@@ -571,7 +577,8 @@ Plan.ARRANGE = {
     { key = "RB targeting picture", label = "RB targeting picture", kind = "live", twin = "LB targeting picture",
       pair = "LB targeting picture", rects = { "RB targeting picture" } },
     { key = "player bar", label = "Slim bars, you and pet", kind = "live", twin = "target bar", pair = "player bar", when = "slim",
-      rects = { "player bar", "pet bar", "pet boxes room", "pvp mark", "pet happiness", "druid mana", "resting mark" } },
+      rects = { "player bar", "pet bar", "pet boxes room", "pet buffs", "pvp mark", "pet happiness", "druid mana",
+        "resting mark" } },
     { key = "target bar", label = "Slim bars, target", kind = "live", twin = "player bar", pair = "player bar", when = "slim",
       rects = { "target bar", "cast bar", "target of target bar", "target boxes room", "combo points", "quest boss mark",
         "raid marker", "target pvp mark", "target debuffs", "combo gems", "kind mark" } },
@@ -1060,6 +1067,19 @@ end
 -- 6 over the higher of the pet frame's top and the round button's top, rounded up, so it rises
 -- with the frames (see Rising).
 local CHAT = { x = 17, w = 450, h = 170, over = 6 }
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the chat's edit box, where you
+-- type: TOPLEFT on the chat's BOTTOMLEFT, -5 and -2, 32 tall, its right edge 8 past the scroll bar's
+-- (Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.xml:555-559). The scroll bar stands just past
+-- the chat's right edge (its TOPLEFT on the chat's TOPRIGHT, FloatingChatFrame.lua:111) and is 8
+-- wide (Blizzard_SharedXML/Shared/Scroll/MinimalScrollBar.xml:16): the box ends 16 past the chat.
+-- Plan.ChatEditBox gives that rectangle. Plan.Rects adds the box to the chat's rectangle while the
+-- game's timers are placed (Plan.TimersActive), where only the free strip and the bars on the left
+-- wall are under the chat: down to the box's bottom and 5 further left, but not the 16 past the
+-- right edge, which would widen the chat over its whole height (layout_test.lua checks the box's
+-- own rectangle against every piece). Elsewhere the chat stands 6 over the pet frame and the round
+-- button (Rising), which the box has always hung over while you type; those layouts keep the chat's
+-- own rectangle.
+local CHAT_EDIT = { left = 5, gap = 2, h = 32, right = 16 }
 -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md, §8): the game's Battle.net notification (a friend
 -- comes online, and so on), BNToastFrame (Blizzard_BNet/BNet.xml:3), kept clear by the PE button's
 -- default spot only (Plan.HubSpot); no other piece moves for it, and nothing of the game's is read
@@ -1414,6 +1434,20 @@ Plan.OPTIONAL_SLIM = {
     ["target debuffs"] = true, ["combo gems"] = true, ["kind mark"] = true,
 }
 
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the free strip from the pet
+-- bar's top up to the chat's edit box (the "pet boxes room", kept free since 0.17.0 for pet boxes
+-- that were never built). At its left the pet's buffs and debuffs ("Pet buffs", SlimMarks.lua):
+-- four places of the boxes' size (Plan.SLIM.boxes: 21, 3 apart), kept whether the row is On or
+-- Off, so the game's tracked buff icons right after them stay in one spot (Plan.TimerSpots).
+-- Plan.Rects lists "pet buffs" in place of the room (the room stays here: Plan.TimerSpots reads it).
+Plan.PET_BUFFS = { n = 4, size = 21, gap = 3 }
+
+-- The four places' width: 4 x 21 + 3 x 3 = 93.
+function Plan.PetBuffsWidth()
+    local P = Plan.PET_BUFFS
+    return P.n * P.size + (P.n - 1) * P.gap
+end
+
 function Plan.SlimRects(v)
     local S = Plan.SlimSize() -- 0.25.0: the taller bars while Text at 16 is On
     local l, r, b, t = S.x, S.x + S.w, S.y, S.y + S.h
@@ -1426,6 +1460,8 @@ function Plan.SlimRects(v)
         ["pet bar"] = { -r, row, -r + S.small.w, row + S.small.h },
         ["target of target bar"] = { r - S.small.w, row, r, row + S.small.h },
         ["pet boxes room"] = { -r, petBoxes, -l, petBoxes + S.boxes.h },
+        -- 0.30.6 (§3): the pet's four places at the room's left, right above the pet bar (Plan.PET_BUFFS).
+        ["pet buffs"] = { -r, petBoxes, -r + Plan.PetBuffsWidth(), petBoxes + Plan.PET_BUFFS.size },
         ["target boxes room"] = { l, row, r - S.small.w - S.boxes.short, row + S.boxes.h },
     }
     local R = Plan.REST
@@ -1512,7 +1548,7 @@ end
 --            reaches further out, so the rows end 8 short of it there (264 and 238), and the large
 --            row holds fewer icons where six no longer fit on the screen (five at 120%)
 --   essentialY, utilityY  the two rows' bottoms: 35 and 8
---   above    the tracked buff icons, and the bars on the right, start 4 over the room kept for
+--   above    (until 0.30.6) the tracked buff icons, and the bars on the right, started 4 over the room kept for
 --            the buff boxes (Plan.SLIM.boxes), so they rise with the slim bars (Plan.SlimLift)
 --   bars     three bars are kept room for (a fourth grows up toward the chat's lowest lines)
 -- 0.23.0 (spec 2026-11-30-0.23.0-batch.md item 4, the same rows): the layout redone.
@@ -1523,7 +1559,7 @@ end
 --            the player bar. Bar Width 85%, stored as 85 - 50 = 35: 220 x 0.8 x 85 / 100 = 149.6
 --            wide with the icon (BuffBarCooldownViewerMixin:GetBarWidth, baseBarWidth 220 times
 --            the setting, CooldownViewer.lua:2312, 2356-2357, then scaled by Icon Size)
---   buffIconsW  the tracked buff icons from the player bar's left end, a left point and growing
+--   buffIconsW  (until 0.30.6, now buffIcons below) the tracked buff icons from the player bar's left end, a left point and growing
 --            right. The game keeps a hidden place in the row for every tracked buff, running or
 --            not (includeAsLayoutChildWhenHidden, Blizzard_CooldownViewer/CooldownViewer.xml:158-163,
 --            read at Blizzard_SharedXML/LayoutFrame.lua:38; CooldownViewer.lua:288-317, 2033-2043),
@@ -1550,12 +1586,27 @@ end
 -- A large row holds at most six: a seventh starts a second row. The game lays horizontal rows
 -- from the top down (CooldownViewer.lua:2052-2056) and the piece is held by its bottom edge, so
 -- the piece grows upward: the room for that second row, the same size directly above, is kept free.
+-- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3; the log of 12-22 said "tracked
+-- buff icons planned at 166.7, 212" and "chat ends at 245"): the chat's edit box hangs 2 under the
+-- chat, 32 tall (FloatingChatFrame.xml:555-559), so it covered y 211 to 243, right where the tracked
+-- buff icons stood. They move down into the free strip above the pet bar (Plan.PET_BUFFS):
+--   buffIcons  Icon Size 60% (stored (60 - 50) / 10 = 1), the step that fits the strip: 40 x 0.6
+--            = 24, from the pet bar's top + 3 (187 at 100%) up to the edit box's bottom (211). From
+--            5 past the pet's four places to the player bar's inner end: 182 wide, about seven
+--            icons on screen ((40 + 5 - 4) x 0.6 = 24.6 apart). The same spot with Pet buffs On or Off
+--   visible  the large timer row's Edit Mode setting VisibleSetting (EditModeManagerConstantsDocumentation.lua:390;
+--            values Always 0, InCombat 1, Hidden 2, :148-157; read by the game at
+--            EditModeSystemTemplates.lua:3007 and CooldownViewer.lua:1919-1924): the option
+--            bigCooldowns, 0 Always (as before) or 1 In combat
+--   version  30 (0.30.6): a layout written with the 0.23.0 spots (23) is written again once
+--   release  the version named in the log line of that write
 Plan.CDM = {
     size = 80, width = 100,
     icon = { Essential = 50, Utility = 30, BuffIcon = 40 }, bar = { w = 220, h = 30, count = 3 },
-    limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 }, buffIconsW = 180,
-    right = 291, diamondGap = 8, essentialY = 35, utilityY = 8, above = 4,
-    version = 23, wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
+    limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 },
+    right = 291, diamondGap = 8, essentialY = 35, utilityY = 8,
+    version = 30, release = "0.30.6", wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
+    buffIcons = { size = 60, gap = 5 },
     -- Orientation Horizontal 0, IconDirection Right 1 (EditModeManagerConstantsDocumentation.lua:131-144).
     horizontal = 0, rightward = 1,
     order = { "Essential", "Utility", "BuffIcon", "BuffBar" },
@@ -1563,6 +1614,13 @@ Plan.CDM = {
         BuffBar = "buff timer bars" },
     keys = { Essential = "timer icons", Utility = "timer icons", BuffIcon = "tracked buff icons", BuffBar = "buff timer bars" },
 }
+
+-- 0.30.6 (§3): the option bigCooldowns for v (an options table), 0 Always or 1 In combat (the
+-- game's VisibleSetting values); anything else is 0.
+function Plan.BigCooldowns(v)
+    local b = type(v) == "table" and v.bigCooldowns or nil
+    return b == 1 and 1 or 0
+end
 
 -- Whether the row b22Timers (Batch.lua) is On.
 function Plan.TimersOn()
@@ -1636,12 +1694,18 @@ function Plan.TimerSpots(v)
     out.room = { e[1], e[4], e[3], e[4] + (e[4] - e[2]) }
     local barH = C.bar.h * s
     local barsH = C.bar.count * barH + (C.bar.count - 1) * C.pad.buffs
-    -- 0.23.0: the tracked buff icons above the pet boxes room, from the player bar's left end.
-    local iconY = slim["pet boxes room"][4] + C.above
-    local iconX = half + slim["player bar"][1]
+    -- 0.30.6 (§3): the tracked buff icons in the strip above the pet bar, from just past the pet's
+    -- four places to the player bar's inner end, at 60% (Plan.CDM.buffIcons).
+    local BI = C.buffIcons
+    local pets = slim["pet buffs"]
+    local iconY = pets[2]
+    local iconX = half + pets[3] + BI.gap
     out.BuffIcon = { point = "BOTTOMLEFT", x = iconX, y = iconY, key = C.keys.BuffIcon,
-        rect = { iconX - half, iconY, iconX - half + C.buffIconsW, iconY + C.icon.BuffIcon * s },
-        settings = { IconSize = stored, IconPadding = C.pad.buffs, Orientation = C.horizontal, IconDirection = C.rightward } }
+        rect = { iconX - half, iconY, slim["player bar"][3], iconY + C.icon.BuffIcon * BI.size / 100 },
+        settings = { IconSize = (BI.size - 50) / 10, IconPadding = C.pad.buffs, Orientation = C.horizontal,
+            IconDirection = C.rightward } }
+    -- 0.30.6 (§3): the large row shown always or only in fights (the option bigCooldowns).
+    out.Essential.settings.VisibleSetting = Plan.BigCooldowns(v)
     -- Left (0.23.0): at the wall, the lowest bar level with the player bar.
     local y = slim["player bar"][2]
     out.BuffBar = { point = "BOTTOMLEFT", x = C.wallX, y = y, key = C.keys.BuffBar,
@@ -1835,6 +1899,13 @@ local function Rising(v)
     return { hubY = hubY, chatY = chatY, tipX = tipX, tipY = tipY }
 end
 
+-- 0.30.6 (§3): the chat's edit box at the chat's spot in our layout (CHAT_EDIT; a chat moved in
+-- Arrange is not followed), for v as Plan.PanelSize takes it: { left, bottom, right, top }.
+function Plan.ChatEditBox(v)
+    local E, cl, y = CHAT_EDIT, -SCREEN_W / 2 + CHAT.x, Rising(v).chatY
+    return { cl - E.left, y - E.gap - E.h, cl + CHAT.w + E.right, y - E.gap }
+end
+
 -- 0.29.0 (spec §8): the game's Battle.net notification over the chat at its spot in our layout
 -- (Rising; a chat moved in Arrange is not followed, as the chat's-top rule of Plan.HubSpot does
 -- not follow it either), for v as Plan.PanelSize takes it: Plan.ToastRectAt's rectangle.
@@ -1984,6 +2055,9 @@ function Plan.Rects(v)
     r["quest tracker"] = { tr - TRACKER.w, H + TRACKER.y - TRACKER.h, tr, H + TRACKER.y }
     local cl = -W / 2 + CHAT.x
     r.chat = { cl, rise.chatY, cl + CHAT.w, rise.chatY + CHAT.h }
+    if Plan.TimersActive(v) then -- 0.30.6 (§3): and its edit box (CHAT_EDIT)
+        r.chat = { cl - CHAT_EDIT.left, Plan.ChatEditBox(v)[2], cl + CHAT.w, rise.chatY + CHAT.h }
+    end
     -- 0.29.0 (spec §8): the game's Battle.net notification over the chat, kept clear by the PE
     -- button's default only. A room: the Arrange window and the status line leave it out.
     r["Battle.net notification room"] = Plan.ToastRect(v)
@@ -2003,6 +2077,9 @@ function Plan.Rects(v)
         -- 0.24.0: your debuffs fill the room kept for the target's boxes, so it is not listed
         -- twice. Plan.SlimRects keeps it (Plan.TimerSpots reads it).
         r["target boxes room"] = nil
+        -- 0.30.6 (§3): the pet's room is the pet's four places ("pet buffs") and, with the game's
+        -- timers placed, the tracked buff icons past them: not listed twice either.
+        r["pet boxes room"] = nil
         local tipX, tipY = Plan.TooltipSpot() -- 0.25.0: lower (Text at 16)
         r.tooltip = { W / 2 + tipX - TOOLTIP.w, tipY, W / 2 + tipX, tipY + TOOLTIP.h }
     end
@@ -2501,6 +2578,8 @@ local function ReadEnums()
                     IconDirection = Enum.EditModeCooldownViewerSetting.IconDirection,
                     IconSize = Enum.EditModeCooldownViewerSetting.IconSize,
                     IconPadding = Enum.EditModeCooldownViewerSetting.IconPadding,
+                    -- 0.30.6 (§3, the option bigCooldowns; EditModeManagerConstantsDocumentation.lua:390).
+                    VisibleSetting = Enum.EditModeCooldownViewerSetting.VisibleSetting,
                     BarWidthScale = Enum.EditModeCooldownViewerSetting.BarWidthScale,
                 }
             end),
@@ -4938,6 +5017,8 @@ local REWRITES = {
     -- 0.25.0 (final review): the debuff mode lifts the large icons a row (Plan.DebuffLift), so it
     -- rewrites the game's timers, under its own key (put back on a refusal).
     debuffMode = function(p) return p.system == "CooldownViewer" end,
+    -- 0.30.6 (§3): Big cooldowns, the large timer row's visibility.
+    bigCooldowns = function(p) return p.system == "CooldownViewer" and p.index == "Essential" end,
     -- 0.25.0: the raid frames, and the tooltip, lower, and the large icons, which stand over the
     -- taller bars (Text at 16).
     raidFrames = function(p) return Snap.IsRaid(p) end,
@@ -5657,7 +5738,8 @@ local function RunRewrites()
                 if p.system == "ChatFrame" then chat = true end
             end
             if chat then names[#names + 1] = "chat" end
-            PE:Debug("ctrlLayout", "timers: brought to the 0.23.0 spots at login (" .. table.concat(names, ", ") .. ")")
+            PE:Debug("ctrlLayout", "timers: brought to the " .. Plan.CDM.release .. " spots at login ("
+                .. table.concat(names, ", ") .. ")")
             break
         end
     end
@@ -6496,12 +6578,34 @@ do
         help = "Colours friendly players' health by class on your bars and team boxes.",
         choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
         OnChange = function() Snap.SlimCall("ClassColour") end }
+    -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the pet's buffs and debuffs
+    -- drawn by the game's aura box right above the pet bar (SlimMarks.lua). No reload: the box is
+    -- made out of a fight, at once or after it.
+    OPTIONS[#OPTIONS + 1] = { key = "petBuffs", label = "Pet buffs", shown = More,
+        help = "On: up to four of your pet's buffs and debuffs, drawn by the game just above the pet's bar, also in fights.",
+        choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
+        OnChange = function()
+            local marks = PE.SlimMarks
+            if type(marks) == "table" and type(marks["PetBuffs"]) == "function" then marks["PetBuffs"]() end
+        end }
     OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY,
         help = "The game's bar that times your next ranged shot. Applies after a reload.", OnChange = LayoutRow("ranged") }
     OPTIONS[#OPTIONS + 1] = { key = "mainHand", label = "Main hand timer", shown = More, choices = Plan.VISIBILITY,
         help = "The game's bar that times your main-hand swings. Applies after a reload.", OnChange = LayoutRow("mainHand") }
     OPTIONS[#OPTIONS + 1] = { key = "offHand", label = "Off hand timer", shown = More, choices = Plan.VISIBILITY,
         help = "The game's bar that times your off-hand swings. Applies after a reload.", OnChange = LayoutRow("offHand") }
+    -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the game's large timer row
+    -- shown always or only in fights, through its own Edit Mode setting (Plan.BigCooldowns). Written
+    -- like the swing timer rows: out of a fight, Edit Mode closed, then the reload asked for.
+    OPTIONS[#OPTIONS + 1] = { key = "bigCooldowns", label = "Big cooldowns", shown = More,
+        choices = { { value = 0, label = "Always" }, { value = 1, label = "In fights only" } },
+        help = "The game's row of large cooldown icons: shown all the time, or only in fights. Applies after a reload.",
+        value = function(m)
+            local need = Snap.NeedsSlim(m)
+            if need then return need end
+            if not Plan.TimersOn() then return "Needs the game's timers" end
+        end,
+        OnChange = LayoutRow("bigCooldowns") }
     -- 0.16.0: these two change no Edit Mode piece, so no rewrite and no reload: the
     -- screen is placed again (out of a fight) while the layout is on.
     OPTIONS[#OPTIONS + 1] = { key = "hints", label = "Controls reminder", shown = More, choices = ON_OFF,

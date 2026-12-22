@@ -3977,7 +3977,12 @@ between tries (Off needs a reload). Spec `docs/superpowers/specs/2026-12-21-0.30
 any quest in the scan list `docs/superpowers/ideas/2026-12-22-quest-scan-walkers.md`): the world
 map shows the route as a line with one icon, the minimap a trail of dots, the arrow points at the
 nearest part. Focus a dungeon step (e.g. 6602): the arrow says "Inside Blackrock Spire" while it
-points at Blackrock Mountain. With seven or more buffs, none sits on the chat's typing line.
+points at Blackrock Mountain. With seven or more buffs, none sits on the chat's typing line (they
+sit in the strip above your pet's bar). Screen layout → More settings: Pet buffs On and Debuffs
+drawn by the game On; pull a mob with your DoTs on it and your pet fighting: do the pet's icons and
+your debuffs on the target stay once the fight starts? (A screenshot mid-fight; the probe's round
+Fight button while your DoTs are up.) Big cooldowns: In fights only hides the four icons on the
+target's side out of combat.
 Screen layout: tap Arrange twice (reload) and the move window opens by itself; "Back to the
 built-in spots" twice puts everything back. Quick Menu (Show experimental features On, Dungeon
 reset On): outside a dungeon tap Reset dungeons, answer the game's box with A. Spec

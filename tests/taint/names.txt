@@ -484,6 +484,7 @@ BattlegroundWaiting	-
 Beat	-
 BeginClean	-
 BeginPulse	-
+BigCooldowns	-
 BigWaiting	-
 BindWord	-
 Blizzard	-
@@ -579,6 +580,7 @@ CharKey	-
 Character	-
 Chat	-
 ChatBoxWanted	-
+ChatEditBox	-
 ChatFrame	-
 ChatFrame1	-
 ChatWindows	-
@@ -1318,6 +1320,7 @@ MakeButton	-
 MakeFallback	-
 MakeGuard	-
 MakeHandlers	-
+MakePetBox	-
 MakePicture	-
 MakePin	-
 MakeRestMark	-
@@ -1596,7 +1599,14 @@ Percent	-
 PerfPause	-
 PerfResume	-
 Pet	-
+PetBuffs	-
+PetBuffsWidth	-
 PetFrame	-
+PetGroups	-
+PetRowOn	-
+PetSaid	-
+PetSpec	-
+PetWaits	-
 Picked	-
 Piece	-
 PieceOn	-
@@ -1627,6 +1637,7 @@ PlaceMapPin	-
 PlaceNow	-
 PlaceOutline	-
 PlacePartyGuard	-
+PlacePets	-
 PlaceQuick	-
 PlaceRing	-
 PlaceRound	-
@@ -1968,6 +1979,7 @@ RunPart	-
 RunSweep	-
 RunTrial	-
 Running	-
+SCREEN	-
 SLIM	-
 START	-
 Safe	-
@@ -2263,6 +2275,7 @@ StunKept	-
 StunOn	-
 StunRow	-
 StunUsable	-
+StylePetButton	-
 StylePin	-
 SummonBlocked	-
 SummonNow	-
@@ -2469,6 +2482,7 @@ ViewerStep	-
 Visibility	-
 Visible	-
 VisibleRows	-
+VisibleSetting	-
 Visit	-
 WHEEL_BUTTONS	-
 WHEEL_REACH	-
@@ -2666,6 +2680,7 @@ beatSerial	-
 beating	-
 bg	-
 big	-
+bigCooldowns	-
 bigFace	-
 bigFlags	-
 biggest	-
@@ -2681,7 +2696,6 @@ boss	-
 both	-
 bottom	-
 box	-
-buffIconsW	-
 buffs	-
 build	-
 button	-
@@ -3278,6 +3292,8 @@ peMenu	-
 peMinus	-
 peNavFocus	-
 peNavGet	-
+pePetBuffs	-
+pePetDebuffs	-
 pePiece	-
 peRect	-
 peScrollBottom	-
@@ -3292,6 +3308,7 @@ peWidth	-
 pending	-
 perRow	-
 perf	-
+petBuffs	-
 petPower	-
 pi	-
 pick	-

@@ -2713,3 +2713,240 @@ Marks["Part"]({
         ReadDebuffs()
     end,
 })
+
+---------------------------------------------------------------------------
+-- 0.30.6 (spec docs/superpowers/specs/2026-12-22-0.30.6-walking-npcs-and-buff-row.md §3; option
+-- petBuffs "Pet buffs", Screen layout, More settings, Off): the pet's buffs and debuffs, drawn by
+-- the game's own aura box in the pet's four places right above the pet bar (Plan.PET_BUFFS, the
+-- rectangle "pet buffs" of Plan.SlimRects). Built the way "Debuffs drawn by the game" builds its box
+-- (the facts are listed there, above the debuffs' box): CustomAuraContainerTemplate, Edit Mode
+-- preview off, a flow from the bottom left growing right, SetUnit("pet"), and two aura groups made
+-- once: the debuffs first ("HARMFUL", a red edge on each button), then the buffs ("HELPFUL"), two of
+-- each, so never more than four. A group's layout takes groupSpacing (CustomAuraContainerGroupLayoutDefaultOptions,
+-- A/Blizzard_AuraContainerShared.lua:155-165), so the buffs go on in the same line after the debuffs.
+--   * Made out of a fight only: at the first start of the slim bars with the row On, or when the row
+--     is turned On; in a fight that waits for its end. With the row Off nothing is made, called or
+--     registered.
+--   * The box hangs on a room of ours on the pet bar, which the slim bars hide while there is no pet
+--     (SlimBars.lua, RefreshPet): the box goes with it, and drops its own UNIT_AURA while hidden
+--     (A/Blizzard_AuraContainer.lua:146-159). It reads the auras again itself when it shows
+--     (OnShow_Intrinsic, :114-117). On UNIT_PET for the player (a new pet without the bar hiding)
+--     we ask it once more (UpdateAllAuras). Nothing of the pet is read by us, in a fight or out.
+--   * The countdown numbers are left off (the places are 21 across); the sweep shows the time.
+---------------------------------------------------------------------------
+
+-- (A function of its own: the file's main chunk is at Lua's limit of 200 locals.)
+;(function()
+local PET_GROUPS = {
+    { key = "pePetDebuffs", filter = "HARMFUL", ground = { 0.8, 0.1, 0.1, 1 } }, -- the red edge
+    { key = "pePetBuffs", filter = "HELPFUL", ground = DEBUFF_GROUND },
+}
+local PET_EACH = 2 -- buttons per group: 2 debuffs and 2 buffs fill the four places at most
+local PET_KEY = KEY .. ":petBuffs" -- held for after a fight
+local pets = { room = nil, bar = nil, frame = nil, refused = false, on = false, useBox = false, said = false }
+
+-- The option petBuffs: On only when saved 1 (layout options, or the saved file before they load).
+local function PetRowOn()
+    local layout = PE.ControllerLayout
+    local o = type(layout) == "table" and layout.opts or nil
+    if type(o) ~= "table" then
+        local db = PE.db
+        o = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout or nil
+    end
+    return type(o) == "table" and o.petBuffs == 1
+end
+
+-- A call the game refused: the first one said, never swallowed.
+local function PetSaid(ok, err)
+    if not ok and not pets.said then
+        pets.said = true
+        Note("pet buffs: a call was refused: " .. tostring(err))
+    end
+    return ok
+end
+
+-- The places' size and gap, and the four places' width (Plan.PET_BUFFS).
+local function PetSpec()
+    local plan = PE.LayoutPlan
+    local P = type(plan) == "table" and plan.PET_BUFFS or { n = 4, size = 21, gap = 3 }
+    return P.size, P.gap, P.n * P.size + (P.n - 1) * P.gap
+end
+
+-- One button, set up once as the game makes it (as StyleBoxButton): ground (red for a debuff), the
+-- picture, the sweep without numbers, the count; no click to cancel, no tooltip in a fight, and (out
+-- of a fight) no taps.
+local function StylePetButton(b, ground)
+    local size = PetSpec()
+    PetSaid(pcall(b.SetSize, b, size, size))
+    local back = b:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints(b)
+    back:SetColorTexture(ground[1], ground[2], ground[3], ground[4])
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    PetSaid(pcall(b.SetIcon, b, icon))
+    local ok, cd = pcall(CreateFrame, "Cooldown", nil, b, "CooldownFrameTemplate")
+    if ok and type(cd) == "table" then
+        cd:EnableMouse(false)
+        PetSaid(pcall(cd.SetHideCountdownNumbers, cd, true))
+        PetSaid(pcall(b.SetDurationCooldown, b, cd))
+    else
+        PetSaid(false, cd)
+    end
+    local top = CreateFrame("Frame", nil, b)
+    top:SetAllPoints(b)
+    top:SetFrameLevel(b:GetFrameLevel() + 2)
+    top:EnableMouse(false)
+    local count = top:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
+    pcall(count.SetFont, count, file, SlimText().count, "OUTLINE")
+    count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
+    count:SetJustifyH("RIGHT")
+    PetSaid(pcall(b.SetApplicationCount, b, count))
+    PetSaid(pcall(b.SetCancelAuraButtons, b, nil))
+    PetSaid(pcall(b.SetHideTooltipInCombat, b, true))
+    if not PE:InCombat() then PetSaid(pcall(b.EnableMouse, b, false)) end
+end
+local PET_STYLES = {}
+for i, g in ipairs(PET_GROUPS) do
+    local ground = g.ground
+    PET_STYLES[i] = PE:Wrap(KEY, function(b) StylePetButton(b, ground) end)
+end
+
+-- The room on the pet bar at the plan's spot, and "pet buffs at x, y" (x from the screen's left
+-- edge, as the tracked buff icons' line) when it moved.
+local function PlacePets()
+    local plan = PE.LayoutPlan
+    local layout = PE.ControllerLayout
+    local opts = type(layout) == "table" and layout.opts or nil
+    local rects = plan.SlimRects(opts)
+    local q, bar = rects["pet buffs"], rects["pet bar"]
+    local size, _, width = PetSpec()
+    local f = pets.room
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", pets.bar, "BOTTOMLEFT", q[1] - bar[1], q[2] - bar[2])
+    f:SetSize(width, size)
+    local half = type(plan.SCREEN) == "table" and plan.SCREEN.w / 2 or 0
+    local x = q[1] + half
+    local line = "pet buffs at " .. (x == math.floor(x) and tostring(x) or string.format("%.1f", x)) .. ", "
+        .. tostring(q[2]) .. " (four places of " .. tostring(size) .. ", debuffs first)"
+    if line ~= pets.placedSaid then
+        pets.placedSaid = line
+        Note(line)
+    end
+end
+
+-- The box, made once, out of a fight, in the room; false when the game refused it (said once).
+local function MakePetBox()
+    if pets.frame then return true end
+    if pets.refused then return false end
+    local size, gap, width = PetSpec()
+    local ok, f = pcall(CreateFrame, "AuraContainer", nil, pets.room, "CustomAuraContainerTemplate")
+    local err = f
+    if ok and type(f) == "table" then
+        ok, err = pcall(function()
+            f:SetEditModePreviewEnabled(false)
+            f:SetPoint("BOTTOMLEFT", pets.room, "BOTTOMLEFT", 0, 0)
+            f:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
+            f:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Right, AnchorUtil.FlowDirection.Up)
+            f:SetFlowLayoutMaximumLineSize(width)
+            f:SetUnit("pet")
+            local sort = AuraContainerSortMethod
+            local direction = AuraContainerSortDirection
+            for i, g in ipairs(PET_GROUPS) do
+                f:AddAuraGroup(g.key, g.filter, {
+                    maxFrameCount = PET_EACH,
+                    sortMethod = type(sort) == "table" and sort["Default"] or nil,
+                    sortDirection = type(direction) == "table" and direction["Normal"] or nil,
+                    layout = { elementSpacing = gap, lineSpacing = gap, groupSpacing = gap, elementWidth = size,
+                        elementHeight = size },
+                    initializeFrame = PET_STYLES[i],
+                })
+            end
+        end)
+    elseif ok then
+        ok, err = false, "no frame"
+    end
+    if not ok then
+        pets.refused = true
+        if type(f) == "table" then pcall(f.Hide, f) end
+        local text = tostring(err)
+        if #text > DEBUFF_ERROR_LEN then text = text:sub(1, DEBUFF_ERROR_LEN) .. "..." end
+        Note("pet buffs: the game's aura box was refused: " .. text)
+        return false
+    end
+    pets.frame = f
+    Note("pet buffs: drawn by the game (" .. tostring(PET_EACH) .. " debuffs and " .. tostring(PET_EACH) .. " buffs at most)")
+    return true
+end
+
+-- Both groups on or off.
+local function PetGroups(on)
+    for _, g in ipairs(PET_GROUPS) do
+        PetSaid(pcall(pets.frame.SetAuraGroupEnabled, pets.frame, g.key, on))
+    end
+end
+
+-- The row changed in a fight, or a start in a fight found no box yet: once the fight is over.
+local function PetWaits()
+    Note(PetRowOn() and "pet buffs: wait for the fight to end" or "pet buffs: off after the fight")
+    PE:RunOutOfCombat(PET_KEY, function() RestartPart("petBuffs") end)
+end
+
+-- The row Pet buffs changed (Controller layout): the part starts again out of a fight.
+Marks["PetBuffs"] = function()
+    if not started then return end -- not running: its next start reads the option
+    if PE:InCombat() then return PetWaits() end
+    RestartPart("petBuffs")
+end
+
+Marks["Part"]({
+    name = "petBuffs",
+    -- Nothing is made here: with the row Off nothing of this exists (prepare makes it).
+    build = function() end,
+    prepare = function(view)
+        pets.useBox = false
+        if not PetRowOn() or pets.refused then return end
+        if not pets.frame then
+            if PE:InCombat() then return PetWaits() end
+            if not pets.room then
+                local bar = view.bars.pet
+                local room = CreateFrame("Frame", nil, bar.frame)
+                room:SetFrameLevel(bar.frame:GetFrameLevel() + 1)
+                room:EnableMouse(false)
+                room:Hide()
+                pets.room, pets.bar = room, bar.frame
+            end
+            PlacePets()
+            if not MakePetBox() then return end
+        end
+        pets.useBox = true
+    end,
+    on = function()
+        if not pets.useBox then return end
+        PlacePets()
+        pets.on = true
+        PetGroups(true)
+        pets.room:Show()
+        Note("pet buffs: game container on")
+    end,
+    off = function()
+        if not pets.on then return end
+        pets.on = false
+        pets.room:Hide()
+        PetGroups(false)
+        Note("pet buffs: game container off")
+    end,
+    -- Placed again by the layout (out of a fight): a moved player bar, a new Spell panel size.
+    placed = function()
+        if pets.on then PlacePets() end
+    end,
+    unitEvents = function()
+        if pets.useBox then return { player = { "UNIT_PET" } } end
+        return {}
+    end,
+    onEvent = function(event)
+        if event == "UNIT_PET" and pets.on then PetSaid(pcall(pets.frame.UpdateAllAuras, pets.frame)) end
+    end,
+})
+end)()
