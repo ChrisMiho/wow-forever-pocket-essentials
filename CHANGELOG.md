@@ -4,6 +4,32 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.7] - 2026-12-22
+
+Fifty-seventh test build. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-22-0.30.7-cleanup-round.md`. This is a test build: the Debug log
+switches itself on. Comes with PocketProbe 0.10.3.
+
+### Added
+
+- **Buff icon size** (Screen layout, More settings; Experimental, Small by default): your tracked
+  buff icons above the pet's bar at Small (about 7 fit, the 0.30.6 look), Medium (about 5) or
+  Large (about 4). Bigger icons move the chat up by 8 or 16. The help says to put the buffs you
+  always have first in Cooldown Settings: the game keeps a place for every buff on its list.
+  Applies after a reload.
+- **Late text note** (Quick Menu tab; Experimental, Off): if your handheld keyboard hands over
+  part of a message after Send, one line in your chat window says so ("press Send again"). It
+  never sends or types anything.
+- Chat trace (Help tab, still Off by default): "text arrived: N letters" and "text arrived after
+  Send: N letters" lines, a count only, never the words.
+- PocketProbe 0.10.3: "Cooldown Settings layout" in Check everything reads the size and a
+  checksum of the game's Cooldown Settings layout data (never its contents, never writes), so two
+  characters' files tell whether those layouts are kept per character or per account.
+
+### Changed
+
+- The gold block of the settings scroll bar can be held and dragged; a tap on it no longer pages.
+
 ## [0.30.6] - 2026-12-22
 
 Fifty-sixth test build. **Not yet tested on a device.** Spec
