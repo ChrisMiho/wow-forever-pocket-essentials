@@ -600,6 +600,7 @@ CheckSave	-
 CheckStage	-
 CheckState	-
 CheckWaitingFight	-
+Checksum	-
 Child	-
 Chime	-
 ChipFor	-
@@ -2527,6 +2528,7 @@ WheelsLog	-
 Where	-
 Whispered	-
 Whispers	-
+WhoNote	-
 Whole	-
 Why	-
 Widget	-

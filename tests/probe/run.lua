@@ -523,7 +523,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.10.2")
+    eq(db.probe, "0.10.3")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1153,7 +1153,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.10.2")
+    eq(db.probe, "0.10.3")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1442,11 +1442,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.10.2" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.10.3" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.10.2")
+    check(titleText, "titled Pocket Probe 0.10.3")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -1466,8 +1466,8 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     -- Every trial, and the two rows of probe 0.7.0 (Watch my next fights, Clear saved results).
     local rowless = 0
     for _, t in ipairs(db.trials) do if P.trialById[t.id] and P.trialById[t.id].noRow then rowless = rowless + 1 end end
-    -- Probe 0.10.0: also the 14 Experimental trials and the two snapshots (the tabs are full).
-    eq(rowless, 22, "the six buff trials, the 14 Experimental trials and the two snapshots have no row")
+    -- Probe 0.10.0: also the Experimental trials (15 since probe 0.10.3) and the two snapshots (the tabs are full).
+    eq(rowless, 23, "the six buff trials, the 15 Experimental trials and the two snapshots have no row")
     eq(total, #db.trials + 2 - rowless, "every other trial is on a tab")
     for _, rec in ipairs(c:frames()) do
         check(rec.type ~= "ScrollFrame" or not rec.addonFile or not rec.addonFile:find("Panel", 1, true), "the panel made a scroll frame")
@@ -3768,7 +3768,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.10.2", perf = { on = true, runs = {
+    local saved = { probe = "0.10.3", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -5895,8 +5895,21 @@ local EXP = {
     { "exp.plates", "value", true, false }, { "exp.platealpha", "action", true, true },
     { "exp.errors", "action", false, true }, { "exp.tooltip", "action", true, false },
     { "exp.font", "action", false, true }, { "exp.queue", "value", true, false },
-    { "exp.graphics", "value", false, false }, { "exp.stun", "value", false, false },
+    { "exp.graphics", "value", false, false }, { "exp.cdmlayout", "value", false, false },
+    { "exp.stun", "value", false, false },
 }
+
+-- The game's Cooldown Settings layout call (CooldownViewerDocumentation.lua:51), which the
+-- stand-in client does not offer: answer() gives what it returns (or raises). SetLayoutData
+-- is offered too, so a test can see it is never called (cl.layoutWrites).
+local function offerLayout(cl, answer)
+    cl.layoutReads, cl.layoutWrites = 0, 0
+    rawset(cl.env.C_CooldownViewer, "GetLayoutData", function()
+        cl.layoutReads = cl.layoutReads + 1
+        return answer()
+    end)
+    rawset(cl.env.C_CooldownViewer, "SetLayoutData", function() cl.layoutWrites = cl.layoutWrites + 1 end)
+end
 
 -- A world with something for each trial to read: two mounts, one battleground slot, the
 -- graphics settings, a saved layout holding the stun piece, and (opts.target) an enemy target
@@ -5913,6 +5926,7 @@ local function expClient(opts)
         end
         w.layouts = { activeLayout = 4, layouts = { { layoutName = "Mine", layoutType = 1,
             systems = { { system = 28, systemIndex = nil, settings = { { setting = 0, value = 2 } } } } } } }
+        offerLayout(cl, opts.layout or function() return "Wikipedia" end)
         if opts.target then
             w.units.target = { level = 12, health = 300, healthMax = 400, attackable = opts.target ~= "friend" }
         end
@@ -5923,7 +5937,7 @@ local function expClient(opts)
     return c, P, db
 end
 
-test("Experimental: the 14 trials are declared in their own area with the spec's kind, fight and risky", function()
+test("Experimental: the 15 trials are declared in their own area with the spec's kind, fight and risky", function()
     local c, P, db = expClient()
     for _, e in ipairs(EXP) do
         local t = P.trialById[e[1]]
@@ -5965,7 +5979,7 @@ test("Experimental out of a fight: each trial records a result, and every write 
         check(cell(db, e[1], KEY_PRESS), "no result for " .. e[1] .. " (" .. tostring(P.status) .. ")")
     end
     noErrors(c)
-    for _, id in ipairs({ "exp.bagfree", "exp.mount", "exp.class", "exp.plates", "exp.queue", "exp.graphics", "exp.stun" }) do
+    for _, id in ipairs({ "exp.bagfree", "exp.mount", "exp.class", "exp.plates", "exp.queue", "exp.graphics", "exp.cdmlayout", "exp.stun" }) do
         eq(cell(db, id, KEY_PRESS), "readable", id)
     end
     for _, id in ipairs({ "exp.chatalpha", "exp.hp", "exp.range", "exp.platealpha", "exp.errors", "exp.tooltip", "exp.font" }) do
@@ -6019,7 +6033,7 @@ test("Experimental in a fight: the fight-marked trials run in Fight tests; the r
     for _, e in ipairs(EXP) do
         if e[3] and not e[4] then check(cell(db, e[1], KEY_FIGHT_PRESS), "no fight result for " .. e[1]) end
     end
-    for _, id in ipairs({ "exp.platealpha", "exp.errors", "exp.font", "exp.chatalpha", "exp.graphics", "exp.stun" }) do
+    for _, id in ipairs({ "exp.platealpha", "exp.errors", "exp.font", "exp.chatalpha", "exp.graphics", "exp.cdmlayout", "exp.stun" }) do
         check(not db.results[id], id .. " ran in the fight tests")
     end
     -- Risky on: the plate fade comes last and runs in the fight too.
@@ -6071,6 +6085,88 @@ test("Experimental: a secret answer is recorded as secret without an error; a re
     eq(cell(db, "exp.chatalpha", KEY_PRESS), "no effect")
     eq(c.saveTries, 1, "the refused save was tried once")
     check(not savedText(db):find("^5$"), "the hidden number was saved")
+end)
+
+---------------------------------------------------------------------------
+-- probe 0.10.3: Cooldown Settings layout reader (exp.cdmlayout)
+---------------------------------------------------------------------------
+
+local LAYOUT_TEXT = "1|SecretLayoutContents|Mine"     -- what the game would hand over; never saved
+
+test("Cooldown Settings layout: length and a stable checksum, the class and spec tag, never the data, never a write", function()
+    local c, P, db = expClient({ layout = function() return LAYOUT_TEXT end, setup = function(cl)
+        rawset(cl.env, "C_SpecializationInfo", { GetSpecialization = function() return 2 end })
+    end })
+    runOne(P, "exp.cdmlayout"); c:advance(1)
+    noErrors(c)
+    eq(cell(db, "exp.cdmlayout", KEY_PRESS), "readable")
+    local message = db.last["exp.cdmlayout"].message
+    local sum = P.LayoutChecksum(LAYOUT_TEXT)
+    eq(message, "tag=12 (class 1, spec 2); length=" .. #LAYOUT_TEXT .. "; checksum=" .. sum)
+    -- Adler-32 as the reference gives it, and the same answer every time.
+    eq(P.LayoutChecksum("Wikipedia"), "11e60398")
+    eq(P.LayoutChecksum(""), "00000001")
+    eq(P.LayoutChecksum(LAYOUT_TEXT), sum)
+    check(P.LayoutChecksum(LAYOUT_TEXT .. "x") ~= sum, "a different layout gives a different checksum")
+    runOne(P, "exp.cdmlayout"); c:advance(1)
+    eq(db.last["exp.cdmlayout"].message, message, "the second read gives the same line")
+    eq(c.layoutReads, 2); eq(c.layoutWrites, 0, "SetLayoutData was called")
+    -- Neither the data nor the character's name is in the saved file.
+    local text = savedText(db)
+    check(not text:find("SecretLayoutContents", 1, true), "the layout data was saved")
+    local name = c.env.UnitName and c.env.UnitName("player")
+    if type(name) == "string" and name ~= "" then check(not message:find(name, 1, true), "the character's name is in the line") end
+    -- The reader prints it under the readings.
+    local out = table.concat(Reader.format(db), "\n")
+    check(out:find("Cooldown Settings layout: read its saved data's size and checksum (changes nothing) (exp.cdmlayout)", 1, true), out)
+    check(out:find("message: " .. message, 1, true), out)
+    -- In Check everything (step 1), not in the fight list.
+    local _, at = ids(P.CheckOutList())
+    check(at["exp.cdmlayout"], "exp.cdmlayout is not in Check everything")
+    local _, fightAt = ids(P.FightList(true))
+    check(not fightAt["exp.cdmlayout"], "exp.cdmlayout is in the fight list")
+end)
+
+test("Cooldown Settings layout: no spec answer gives the class file name; nothing readable gives our own words", function()
+    local c, P, db = expClient()
+    runOne(P, "exp.cdmlayout"); c:advance(1)
+    noErrors(c)
+    eq(db.last["exp.cdmlayout"].message, "class=WARRIOR; length=9; checksum=11e60398")
+    local c2, P2, db2 = expClient({ setup = function(cl) cl.world.class = nil end })
+    runOne(P2, "exp.cdmlayout"); c2:advance(1)
+    noErrors(c2)
+    eq(db2.last["exp.cdmlayout"].message, "class unreadable; length=9; checksum=11e60398")
+end)
+
+test("Cooldown Settings layout: a missing call, a raised call and a secret answer are recorded without an error", function()
+    -- Missing: the stand-in client has no GetLayoutData of its own.
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    runOne(P, "exp.cdmlayout"); c:advance(1)
+    noErrors(c)
+    eq(cell(db, "exp.cdmlayout", KEY_PRESS), "missing")
+    check(db.last["exp.cdmlayout"].message:find("C_CooldownViewer.GetLayoutData is not on this client", 1, true),
+        db.last["exp.cdmlayout"].message)
+    -- Raised.
+    local c2, P2, db2 = expClient({ layout = function() error("not now") end })
+    runOne(P2, "exp.cdmlayout"); c2:advance(1)
+    noErrors(c2)
+    eq(cell(db2, "exp.cdmlayout", KEY_PRESS), "nil")
+    eq(db2.last["exp.cdmlayout"].message, "layout data=nil | class=WARRIOR; GetLayoutData raised")
+    eq(c2.layoutReads, 1, "asked once, not again in a loop")
+    -- Secret: recorded as secret, no length or checksum, the hidden text never saved.
+    local c3, P3, db3
+    c3, P3, db3 = expClient({ setup = function(cl)
+        local s = cl:secret(LAYOUT_TEXT)
+        offerLayout(cl, function() return s end)
+    end })
+    runOne(P3, "exp.cdmlayout"); c3:advance(1)
+    noErrors(c3)
+    eq(cell(db3, "exp.cdmlayout", KEY_PRESS), "secret")
+    eq(db3.last["exp.cdmlayout"].message,
+        "layout data=secret | class=WARRIOR; the layout data is secret (no length or checksum)")
+    check(not savedText(db3):find("SecretLayoutContents", 1, true), "the hidden layout was saved")
+    eq(c3.layoutWrites, 0)
 end)
 
 ---------------------------------------------------------------------------

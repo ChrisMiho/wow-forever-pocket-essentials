@@ -31,6 +31,10 @@ local ADDON_NAME, P = ...
 --   Enum.EditModeSystem.LossOfControl                 Doc/EditModeManagerConstantsDocumentation.lua:766
 --   C_EditMode.GetLayouts (activeLayout counts the presets, Enum.EditModePresetLayoutsMeta.NumValues)
 --                                                     Blizzard_EditMode/Shared/EditModeManager.lua
+--   C_CooldownViewer.GetLayoutData (no arguments, returns a cstring)
+--                                                     Doc/CooldownViewerDocumentation.lua:51; read in
+--                                                     Blizzard_CooldownViewer/CooldownViewerSettingsDataStoreSerialization.lua:65
+--   C_SpecializationInfo.GetSpecialization            Doc/SpecializationInfoDocumentation.lua:237
 
 local type, pairs, ipairs, pcall, tostring, select = type, pairs, ipairs, pcall, tostring, select
 local tconcat, floor, abs, min = table.concat, math.floor, math.abs, math.min
@@ -521,6 +525,64 @@ Add({
             end
         end
         c:note(found .. " found, " .. absent .. " not on this client")
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Cooldown Settings layout (probe 0.10.3, spec 2026-12-22-0.30.7-cleanup-round.md section 5):
+-- is the game's saved layout data kept per character or per account? Read only: it asks for
+-- the data once and keeps its length and a checksum (Adler-32), never the data itself, plus
+-- the class and spec tag the game files layouts under (CooldownViewerUtil.lua:14-17, 27-31,
+-- 57-64: class number * 10 + spec), or else the class file name. Never the character's name;
+-- the layout is never written. Two characters' saved files are then compared: the same
+-- checksum on both points to one copy for the account.
+---------------------------------------------------------------------------
+
+-- Adler-32 of a string as eight hex digits (plain sums, so no bit library is needed).
+local function Checksum(s)
+    local a, b = 1, 0
+    local byte = string.byte
+    for i = 1, #s do
+        a = (a + byte(s, i)) % 65521
+        b = (b + a) % 65521
+    end
+    return ("%04x%04x"):format(b, a)
+end
+P.LayoutChecksum = Checksum
+
+-- Who is asking, in our own words: "tag=112 (class 11, spec 2)", "class=DRUID" or "class unreadable".
+local function WhoNote()
+    local okC, file, classID = Call("UnitClassBase", "player")
+    classID = okC and Num(classID) or nil
+    local okS, spec = Call("C_SpecializationInfo.GetSpecialization")
+    spec = okS and Num(spec) or nil
+    if classID and spec and spec >= 0 and spec < 10 then
+        return "tag=" .. Round(classID * 10 + spec, 0) .. " (class " .. Round(classID, 0) .. ", spec " .. Round(spec, 0) .. ")"
+    end
+    -- A class file name is one of the game's fixed words (WARRIOR, DRUID); anything else is not kept.
+    file = okC and Str(file) or nil
+    if file and #file <= 20 and file:match("^%u+$") then return "class=" .. file end
+    return "class unreadable"
+end
+
+Add({
+    id = "exp.cdmlayout", area = AREA, label = "Cooldown Settings layout: read its saved data's size and checksum (changes nothing)",
+    kind = "value", noRow = true, noFight = true,
+    needs = { "C_CooldownViewer.GetLayoutData" },
+    read = function(c)
+        c:note(WhoNote())
+        local ok, data = Call("C_CooldownViewer.GetLayoutData")
+        if not ok then
+            c:add("layout data", nil)
+            c:note("GetLayoutData raised")
+            return
+        end
+        local class = c:add("layout data", data)
+        if class == "secret" then c:note("the layout data is secret (no length or checksum)") return end
+        local text = Str(data)
+        if not text then c:note("the layout data is not text (" .. type(data) .. ")") return end
+        c:note("length=" .. #text)
+        c:note("checksum=" .. Checksum(text))
     end,
 })
 
