@@ -716,6 +716,7 @@ CurrentBox	-
 CurrentChoice	-
 CurrentHandler	-
 CurrentTextSize	-
+CursorY	-
 CurveConstants	-
 Custom	-
 CustomAuraContainerTemplate	-
@@ -1183,6 +1184,7 @@ IsModifierKeyDown	-
 IsModuleEnabled	-
 IsModuleSavedOn	-
 IsMounted	-
+IsMouseButtonDown	-
 IsNumber	-
 IsNumberRow	-
 IsOpen	-
@@ -2253,6 +2255,7 @@ SteppedAside	-
 SteppingBack	-
 StillFaded	-
 StillThere	-
+StopDrag	-
 StopDriver	-
 StopFace	-
 StopHold	-

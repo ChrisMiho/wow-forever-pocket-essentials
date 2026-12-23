@@ -1078,6 +1078,51 @@ function UI:CreateScrollArea(parent)
         if type(top) ~= "number" or type(bottom) ~= "number" then return end
         if y > top then area:PageUp() elseif y < bottom then area:PageDown() end
     end))
+
+    -- Dragging the marker (0.30.7): hold it and move, and the list follows,
+    -- by the same share of its range as the finger moves along the free part
+    -- of the track. The follow is an OnUpdate set only while the finger is
+    -- down; letting go, hiding, or the button no longer being down clears it.
+    -- The marker takes its own taps, so a tap on it does not page.
+    area.thumb:EnableMouse(true)
+    local function CursorY()
+        local ok, _, cy = pcall(GetCursorPosition)
+        local scale = area.track:GetEffectiveScale()
+        if not (ok and type(cy) == "number" and type(scale) == "number" and scale > 0) then return nil end
+        return cy / scale
+    end
+    local function StopDrag()
+        area.peDrag = nil
+        area.thumb:SetScript("OnUpdate", nil)
+    end
+    -- IsMouseButtonDown (InputDocumentation.lua): a drag stops on a "not down"
+    -- only after a "down" was seen in it, in case a touch is not reported.
+    local function ButtonUp(drag)
+        if type(IsMouseButtonDown) ~= "function" then return false end
+        local ok, down = pcall(IsMouseButtonDown, "LeftButton")
+        if not ok or type(down) ~= "boolean" then return false end
+        if down then drag.sawDown = true return false end
+        return drag.sawDown == true
+    end
+    local follow = PE:Wrap("core", function()
+        local drag = area.peDrag
+        if not drag then StopDrag() return end
+        if ButtonUp(drag) then StopDrag() return end
+        local y = CursorY()
+        if not y then return end
+        local free = (area.trackHeight or 1) - (area.thumb:GetHeight() or 0)
+        local range = area:GetRange()
+        if free <= 0 or range <= 0 then return end
+        area:ScrollTo(drag.offset + (drag.y - y) * range / free)
+    end)
+    area.thumb:SetScript("OnMouseDown", PE:Wrap("core", function()
+        local y = CursorY()
+        if not y or area:GetRange() <= 0 then return end
+        area.peDrag = { y = y, offset = area.offset }
+        area.thumb:SetScript("OnUpdate", follow)
+    end))
+    area.thumb:SetScript("OnMouseUp", PE:Wrap("core", function() StopDrag() end))
+    area.thumb:SetScript("OnHide", PE:Wrap("core", function() StopDrag() end))
     area.track:Hide()
     area.upButton:Hide()
     area.downButton:Hide()

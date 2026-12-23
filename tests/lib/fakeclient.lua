@@ -342,6 +342,7 @@ function Client.new(opts)
         editModeReady = true,        -- false: EditModeManagerFrame:IsInitialized() is false (the game has
                                      -- not handed Edit Mode its layouts yet)
         cursor = { SW / 2, SH / 2 },
+        mouseDown = false,           -- IsMouseButtonDown(): whether the button (a touch) is held
         secrets = {},                -- [value] = true: issecretvalue(value) is true
         addons = { Blizzard_WorldMap = true },
         editMode = false,
@@ -4361,6 +4362,8 @@ function Client.new(opts)
     end)
     Global("GetCVar", function(name) return world.cvars[name] end)
     Global("GetCursorPosition", function() return world.cursor[1], world.cursor[2] end)
+    -- IsMouseButtonDown(button): world.mouseDown, for every button.
+    Global("IsMouseButtonDown", function() return world.mouseDown and true or false end)
     Global("GetPlayerFacing", function()
         if world.instance or world.player.map == nil then return nil end
         return world.player.facing

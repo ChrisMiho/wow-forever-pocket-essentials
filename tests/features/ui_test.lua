@@ -1099,6 +1099,117 @@ test("scroll bar: a tap on the track above the marker pages up, below it pages d
     c:assertClean("scroll bar taps")
 end)
 
+-- 0.30.7: dragging the marker. Holds it at the cursor's height (in game units, times the
+-- track's scale), moves the cursor by dy (game units, positive is down) and lets a frame run.
+local function grabThumb(c, area)
+    local scale = area.track:GetEffectiveScale()
+    local _, _, top, bottom = c._rect(area.thumb)
+    local y = (top + bottom) / 2
+    c.world.cursor = { 10, y * scale }
+    c.world.mouseDown = true
+    c:script(area.thumb, "OnMouseDown", "LeftButton")
+    return function(dy)
+        y = y - dy
+        c.world.cursor = { 10, y * scale }
+        c:advance(0.1)
+    end
+end
+
+test("scroll bar drag: moving the held marker down scrolls down by the same share of the range", function()
+    local c, PE = T.new({})
+    local area = bareArea(c, PE, true, 4000)
+    eq(area.offset, 0)
+    local move = grabThumb(c, area)
+    check(area.thumb:GetScript("OnUpdate") ~= nil, "no follow while the marker is held")
+    local free = area.trackHeight - area.thumb:GetHeight()
+    move(free / 4)
+    check(math.abs(area.offset - area:GetRange() / 4) < 0.01, "a quarter of the free track did not scroll a quarter: " .. area.offset)
+    -- the marker follows the finger: its middle stays under the cursor
+    local _, _, top, bottom = c._rect(area.thumb)
+    local cy = c.world.cursor[2] / area.track:GetEffectiveScale()
+    check(math.abs((top + bottom) / 2 - cy) < 0.01, "the marker left the finger")
+    move(-free / 8)
+    check(math.abs(area.offset - area:GetRange() / 8) < 0.01, "moving back up did not scroll back: " .. area.offset)
+    c:assertClean("scroll bar drag")
+end)
+
+test("scroll bar drag: stays inside the range at both ends", function()
+    local c, PE = T.new({})
+    local area = bareArea(c, PE, true, 4000)
+    local move = grabThumb(c, area)
+    move(-500)
+    eq(area.offset, 0)
+    move(area.trackHeight * 10)
+    eq(area.offset, area:GetRange())
+    move(area.trackHeight * 5)
+    eq(area.offset, area:GetRange())
+    c:script(area.thumb, "OnMouseUp", "LeftButton")
+    c:assertClean("scroll bar drag ends")
+end)
+
+test("scroll bar drag: letting go clears the follow, and the list stays put after", function()
+    local c, PE = T.new({})
+    local area = bareArea(c, PE, true, 4000)
+    local move = grabThumb(c, area)
+    move(20)
+    local held = area.offset
+    check(held > 0, "the drag did not scroll")
+    c:script(area.thumb, "OnMouseUp", "LeftButton")
+    eq(area.thumb:GetScript("OnUpdate"), nil)
+    move(40)
+    eq(area.offset, held)
+    c:assertClean("scroll bar drag release")
+end)
+
+test("scroll bar drag: hiding the window, or the button found up, clears the follow", function()
+    local c, PE = T.new({})
+    local area = bareArea(c, PE, true, 4000)
+    grabThumb(c, area)
+    area:Hide()
+    eq(area.thumb:GetScript("OnUpdate"), nil)
+    eq(area.peDrag, nil)
+    area:Show()
+    local move = grabThumb(c, area)
+    move(10)
+    check(area.thumb:GetScript("OnUpdate") ~= nil, "the follow stopped while held")
+    c.world.mouseDown = false
+    local held = area.offset
+    move(30)
+    eq(area.thumb:GetScript("OnUpdate"), nil)
+    eq(area.offset, held)
+    c:assertClean("scroll bar drag hide")
+end)
+
+test("scroll bar drag: a button never reported down does not stop the drag", function()
+    local c, PE = T.new({})
+    local area = bareArea(c, PE, true, 4000)
+    local move = grabThumb(c, area)
+    c.world.mouseDown = false
+    move(30)
+    check(area.offset > 0, "the drag stopped although no press was ever seen")
+    c:script(area.thumb, "OnMouseUp", "LeftButton")
+    eq(area.thumb:GetScript("OnUpdate"), nil)
+    c:assertClean("scroll bar drag unseen press")
+end)
+
+test("scroll bar drag: a tap on the marker does not page, and track taps still do", function()
+    local c, PE = T.new({})
+    local area = bareArea(c, PE, true, 4000)
+    area:ScrollTo(1000)
+    grabThumb(c, area)
+    c:script(area.thumb, "OnMouseUp", "LeftButton")
+    eq(area.offset, 1000)
+    c:script(area.track, "OnMouseDown", "LeftButton")
+    eq(area.offset, 1000)
+    local scale = area.track:GetEffectiveScale()
+    local _, _, _, bottom = c._rect(area.thumb)
+    c.world.cursor = { 10, (bottom - 5) * scale }
+    c:script(area.track, "OnMouseDown", "LeftButton")
+    check(area.offset > 1000, "a tap below the marker did not page down")
+    eq(area.thumb:GetScript("OnUpdate"), nil)
+    c:assertClean("scroll bar drag taps")
+end)
+
 test("scroll bar: the arrow tabs dim at the ends and page like Up and Down did", function()
     local c, PE = T.new({})
     local area = bareArea(c, PE, true, 4000)
