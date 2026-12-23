@@ -1466,8 +1466,8 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
-        "Fade teammates out of range", "Class colours", "Pet buffs", "Ranged timer", "Main hand timer", "Off hand timer",
-        "Big cooldowns", "Controls reminder",
+        "Fade teammates out of range", "Class colours", "Pet buffs", "Buff icon size", "Ranged timer", "Main hand timer",
+        "Off hand timer", "Big cooldowns", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
     local n = size.number
@@ -7051,6 +7051,259 @@ test("timers 0.30.6: a 0.23.0 record (spots 23) is written again once with the n
     eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 30)
     eq(#IS.lines(c2, "timers: brought to the 0.30.6 spots at login"), 1, "not logged")
     check(TM.logged(c2, "tracked buff icons written at 264.7, 187, size 60%, all in one row"), "the spot not logged")
+    local c3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(layoutCalls(c3), 0, "written again")
+end)
+
+-- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md, §1): Buff icon size. Small (the default) is the
+-- 0.30.6 layout exactly: every piece and every rectangle as without the option, the chat at 245.
+test("timers 0.30.7: Buff icon size Small is the 0.30.6 layout, with no chat move", function()
+    local Plan = TM.plan({ b22Timers = 1 })
+    eq(Plan.CDM.buffSizes, { 60, 80, 100 })
+    eq(Plan.DEFAULTS.buffSize, 0, "Small by default")
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            local what = size .. "% side " .. side
+            local before, small = TM.opts(size, side), TM.opts(size, side, { buffSize = 0 })
+            eq(Plan.Pieces(small), Plan.Pieces(before), what .. ": the pieces")
+            eq(Plan.Rects(small), Plan.Rects(before), what .. ": the rectangles")
+            eq(Plan.ChatEditBox(small), Plan.ChatEditBox(before), what .. ": the edit box")
+            eq({ Plan.HubSpot(small) }, { Plan.HubSpot(before) }, what .. ": the PE button")
+            eq(Plan.BuffLift(small), 0, what)
+        end
+    end
+    local o = TM.opts(100, 0, { buffSize = 0 })
+    eq(piece(Plan.Pieces(o), "ChatFrame").anchor.y, 245, "the chat's bottom at 100%")
+    eq(Plan.ChatEditBox(o)[2], 211, "the edit box's bottom at 100%")
+    eq(piece(Plan.Pieces(o), "CooldownViewer", "BuffIcon").settings.IconSize, 1, "Icon Size 60%")
+    -- Anything that is not 1 or 2 is Small.
+    for _, bad in ipairs({ 3, -1, "1", true, 1.5 }) do eq(Plan.BuffSize({ buffSize = bad }), 0, tostring(bad)) end
+    -- Without the game's timers placed the option moves nothing (there are no tracked buff icons).
+    local off = TM.plan({ b22Timers = 0 })
+    for _, b in ipairs({ 1, 2 }) do
+        eq(off.Rects(TM.opts(100, 0, { buffSize = b })), off.Rects(TM.opts(100, 0)), "timers Off, size " .. b)
+        eq(off.Pieces(TM.opts(100, 0, { buffSize = b })), off.Pieces(TM.opts(100, 0)), "timers Off, size " .. b)
+        eq(off.BuffLift(TM.opts(100, 0, { buffSize = b })), 0)
+    end
+    local on = TM.plan({ b22Timers = 1 })
+    eq(on.Rects(TM.opts(100, 0, { buffSize = 2, slim = 0 })), on.Rects(TM.opts(100, 0, { slim = 0 })), "Slim bars Off")
+end)
+
+-- 0.30.7 (§1): Medium 80% and Large 100%: the icons 32 and 40 tall on the same bottom and left edge
+-- (Icon Size stored 3 and 5), the chat and its edit box 8 and 16 higher, about 5 and 4 icons in the
+-- strip, the PE button never under the chat's top.
+test("timers 0.30.7: Buff icon size Medium and Large: icon sizes and the chat's rise", function()
+    local Plan = TM.plan({ b22Timers = 1 })
+    local CASES = { { b = 1, pct = 80, h = 32, stored = 3, lift = 8, fit = 5, pitch = 32.8 },
+        { b = 2, pct = 100, h = 40, stored = 5, lift = 16, fit = 4, pitch = 41 } }
+    for _, size in ipairs(T23.SIZES) do
+        for _, side in ipairs({ 0, 1 }) do
+            local small = TM.opts(size, side)
+            local sp = Plan.Pieces(small)
+            local sbic, schat = piece(sp, "CooldownViewer", "BuffIcon"), piece(sp, "ChatFrame")
+            local sr = Plan.Rects(small)
+            for _, k in ipairs(CASES) do
+                local what = size .. "% side " .. side .. " size " .. k.pct .. "%"
+                local o = TM.opts(size, side, { buffSize = k.b })
+                eq(Plan.BuffSize(o), k.b, what); eq(Plan.BuffIconSize(o), k.pct, what); eq(Plan.BuffLift(o), k.lift, what)
+                local list = Plan.Pieces(o)
+                local bic, chat = piece(list, "CooldownViewer", "BuffIcon"), piece(list, "ChatFrame")
+                eq({ bic.anchor.point, bic.anchor.x, bic.anchor.y }, { sbic.anchor.point, sbic.anchor.x, sbic.anchor.y },
+                    what .. ": the icons' bottom and left edge")
+                eq(bic.settings, { IconSize = k.stored, IconPadding = 5, Orientation = 0, IconDirection = 1 }, what)
+                eq({ chat.anchor.x, chat.anchor.y }, { schat.anchor.x, schat.anchor.y + k.lift }, what .. ": the chat")
+                eq(chat.settings, schat.settings, what .. ": the chat's size")
+                local r = Plan.Rects(o)
+                local q, sq = r["tracked buff icons"], sr["tracked buff icons"]
+                eq({ q[1], q[2], q[3] }, { sq[1], sq[2], sq[3] }, what .. ": the strip's width")
+                near(q[4], q[2] + k.h, what .. ": the icons' height")
+                local edit, sedit = Plan.ChatEditBox(o), Plan.ChatEditBox(small)
+                for i = 1, 4 do near(edit[i], sedit[i] + ((i % 2 == 0) and k.lift or 0), what .. ": edit box " .. i) end
+                check(q[4] <= edit[2] + 1e-9, what .. ": the icons reach into the edit box")
+                for i = 1, 4 do near(r.chat[i], sr.chat[i] + ((i % 2 == 0) and k.lift or 0), what .. ": chat " .. i) end
+                -- About five and four fit in the same strip.
+                eq(math.floor((q[3] - q[1] - k.h) / k.pitch + 1e-9) + 1, k.fit, what .. ": icons that fit")
+                -- What stands on the chat's top goes up with it.
+                local _, _, hy = Plan.HubSpot(o)
+                check(hy >= r.chat[4] - 1e-9, what .. ": the PE button under the chat's top")
+                near(Plan.ToastRect(o)[2], Plan.ToastRect(small)[2] + k.lift, what .. ": the notification")
+                -- Nothing else of the screen moves.
+                for name, rect in pairs(sr) do
+                    if name ~= "chat" and name ~= "tracked buff icons" and name ~= TOAST_ROOM and name ~= "round button" then
+                        eq(r[name], rect, what .. ": " .. name .. " moved")
+                    end
+                end
+            end
+        end
+    end
+    -- At 100%: the chat at 253 (Medium) and 261 (Large), its edit box from 219 and 227, the icons up to there.
+    eq(piece(Plan.Pieces(TM.opts(100, 0, { buffSize = 1 })), "ChatFrame").anchor.y, 253)
+    eq(piece(Plan.Pieces(TM.opts(100, 0, { buffSize = 2 })), "ChatFrame").anchor.y, 261)
+    eq(Plan.ChatEditBox(TM.opts(100, 0, { buffSize = 1 }))[2], 219)
+    eq(Plan.ChatEditBox(TM.opts(100, 0, { buffSize = 2 }))[2], 227)
+    eq(Plan.Rects(TM.opts(100, 0, { buffSize = 2 }))["tracked buff icons"][4], 227)
+end)
+
+-- 0.30.7 (§1): the overlap sweep of 0.30.6 at each size: the chat, its edit box, the pet's places,
+-- the tracked buff icons clear of every piece, the chat clear of the PE button, and no overlap
+-- anywhere that Small does not have.
+test("timers 0.30.7: nothing overlaps at Small, Medium and Large", function()
+    -- (The PE button is checked against the chat by name below; its spot on the Battle.net
+    -- notification's room in a party at Small is 0.30.6's, kept by the rule of no new overlap.)
+    local MINE = { chat = true, ["pet buffs"] = true, ["tracked buff icons"] = true }
+    for _, timers in ipairs({ 1, 0 }) do
+        local Plan = TM.plan({ b22Timers = timers })
+        for _, size in ipairs(T23.SIZES) do
+            for _, look in ipairs({ 0, 1 }) do
+                for map = 50, 110, 10 do
+                    for _, group in ipairs({ "party", "none" }) do
+                        for _, pets in ipairs({ 0, 1 }) do
+                            local had = {}
+                            local base = TM.opts(size, 0, { mapLook = look, mapSize = map, group = group, petBuffs = pets })
+                            for _, ov in ipairs(Plan.Overlaps(Plan.Rects(base))) do had[ov.a .. " / " .. ov.b] = true end
+                            for b = 0, 2 do
+                                local what = "timers " .. timers .. ", " .. size .. "%, look " .. look .. ", map " .. map .. "%, "
+                                    .. group .. ", pet buffs " .. pets .. ", buff size " .. b
+                                local o = TM.opts(size, 0, { mapLook = look, mapSize = map, group = group, petBuffs = pets, buffSize = b })
+                                local r = Plan.Rects(o)
+                                for _, ov in ipairs(Plan.Overlaps(r)) do
+                                    check(not MINE[ov.a] and not MINE[ov.b], what .. ": " .. ov.a .. " overlaps " .. ov.b
+                                        .. " (" .. ov.w .. " by " .. ov.h .. ")")
+                                    check(had[ov.a .. " / " .. ov.b], what .. ": a new overlap, " .. ov.a .. " and " .. ov.b)
+                                end
+                                if timers == 1 then
+                                    local edit = Plan.ChatEditBox(o)
+                                    for name, q in pairs(r) do
+                                        if name ~= "chat" and name ~= TOAST_ROOM then
+                                            check(not overlapArea(edit, q), what .. ": the edit box overlaps " .. name)
+                                        end
+                                    end
+                                    for _, n in ipairs({ "pet bar", "player bar", "LB targeting picture", "RB targeting picture",
+                                        "buff timer bars", "pet buffs", "tracked buff icons", "round button" }) do
+                                        check(r[n] ~= nil, what .. ": no " .. n)
+                                        check(not overlapArea(r.chat, r[n]), what .. ": the chat overlaps " .. n)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- 0.30.7 (§1): Arrange offsets for the chat and the tracked buff icons still apply on top of the
+-- size's spots.
+test("timers 0.30.7: Arrange offsets for the chat and the icons apply at each size", function()
+    local Plan = TM.plan({ b22Timers = 1 })
+    for b = 0, 2 do
+        local o = TM.opts(100, 0, { buffSize = b })
+        local base = Plan.Pieces(o)
+        local bchat, bbic = piece(base, "ChatFrame"), piece(base, "CooldownViewer", "BuffIcon")
+        local br = Plan.Rects(o)
+        o.offsets = { chat = { x = 4, y = 30 }, ["tracked buff icons"] = { x = 7, y = -1 } }
+        local list = Plan.Pieces(o)
+        local chat, bic = piece(list, "ChatFrame"), piece(list, "CooldownViewer", "BuffIcon")
+        eq({ chat.anchor.x, chat.anchor.y, chat.dx, chat.dy }, { bchat.anchor.x + 4, bchat.anchor.y + 30, 4, 30 }, "size " .. b .. ": chat")
+        eq({ bic.anchor.x, bic.anchor.y, bic.dx, bic.dy }, { bbic.anchor.x + 7, bbic.anchor.y - 1, 7, -1 }, "size " .. b .. ": icons")
+        eq(bic.settings, bbic.settings, "size " .. b .. ": the icons' size")
+        local r = Plan.Rects(o)
+        for i = 1, 4 do
+            near(r["tracked buff icons"][i], br["tracked buff icons"][i] + ((i % 2 == 1) and 7 or -1), "size " .. b .. ": icons " .. i)
+        end
+    end
+end)
+
+-- 0.30.7 (§1): the row. Experimental, out of the setup guide, under More settings next to Pet buffs,
+-- shown only with Show experimental features On (or while not Small). A change is written out of a
+-- fight only, with the reload asked for: the tracked buff icons' size and the chat 8 higher; a
+-- layout in step (Small, as 0.30.6 wrote it) is not written again at a login.
+test("timers 0.30.7: Buff icon size row writes the icons and the chat, only out of a fight", function()
+    local c, PE, m = TM.client()
+    eq(m.opts.buffSize, 0, "Small by default")
+    eq(settingValue(TM.timer(c, 3), 3), 1, "written at 60%")
+    local row = optRow(PE, "buffSize")
+    eq(row.label, "Buff icon size")
+    eq({ row.choices[1].label, row.choices[2].label, row.choices[3].label }, { "Small", "Medium", "Large" })
+    eq({ row.choices[1].value, row.choices[2].value, row.choices[3].value }, { 0, 1, 2 })
+    eq(row.experimental, true); eq(row.guide, false)
+    check(row.help:find("about 7", 1, true) and row.help:find("about 5", 1, true) and row.help:find("about 4", 1, true), "the counts")
+    check(row.help:find("put the buffs you always have first in Cooldown Settings", 1, true), "the hint")
+    local pos
+    for i, o in ipairs(m.options) do if o.key == "petBuffs" then pos = i end end
+    eq(m.options[pos + 1].key, "buffSize", "next to Pet buffs")
+    eq(row.value(m), nil)
+    m.opts.slim = 0
+    eq(row.value(m), "Needs Slim bars")
+    m.opts.slim = 1
+    -- Shown with Show experimental features On; with it Off, only while not Small.
+    local list = PE:NewListDrawer({ child = c.env.CreateFrame("Frame", nil, c.env.UIParent), navList = {} })
+    local function listed()
+        for _, o in ipairs(list:OptionList(m, { onlyAlways = false })) do if o.key == "buffSize" then return true end end
+        return false
+    end
+    PE.LayoutPlan.moreOpen = true
+    PE.db.ui.showExperimental = 0
+    eq(listed(), false, "shown with experimental features hidden")
+    PE.db.ui.showExperimental = 1
+    eq(listed(), true, "hidden with experimental features shown")
+    PE.LayoutPlan.moreOpen = false
+    eq(listed(), false, "shown with More settings closed")
+    PE.LayoutPlan.moreOpen = true
+    -- Medium, in a fight: written once the fight ends.
+    local chatY = TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    c:enterCombat()
+    choose(c, PE, "buffSize", 1)
+    c:advance(1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves, "written in a fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 1, "not written once the fight ended")
+    eq(settingValue(TM.timer(c, 3), 3), 3, "Icon Size 80%")
+    eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, chatY + 8, "the chat 8 higher")
+    eq(m.opts.b22Wrote.buffSize, 1, "the record")
+    eq(reloadReason(PE), RELOAD)
+    eq(listed(), true, "Medium shown")
+    PE.db.ui.showExperimental = 0
+    eq(listed(), true, "Medium is hidden with experimental features hidden")
+    m:CancelReload()
+    -- Large, then back to Small: 16 higher, then the 0.30.6 spot.
+    choose(c, PE, "buffSize", 2)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 2)
+    eq(settingValue(TM.timer(c, 3), 3), 5, "Icon Size 100%")
+    eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, chatY + 16, "the chat 16 higher")
+    m:CancelReload()
+    choose(c, PE, "buffSize", 0)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 3)
+    eq(settingValue(TM.timer(c, 3), 3), 1, "back to 60%")
+    eq(TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY, chatY, "the chat back")
+    eq(m.opts.b22Wrote.buffSize, nil, "Small is not kept in the record")
+    m:CancelReload()
+    -- The same value again writes nothing.
+    choose(c, PE, "buffSize", 0)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 3, "written for no change")
+    -- In step at Small: no write at the next login.
+    local c2 = OL.relogin(c)
+    c2:advance(1)
+    eq(layoutCalls(c2), 0, "written again at Small")
+end)
+
+-- 0.30.7 (§1): Medium saved but a layout written without it (a 0.30.6 record): written again once
+-- at the login, out of a fight, then in step.
+test("timers 0.30.7: Medium with a 0.30.6 record is written again once at a login", function()
+    local c, PE, m = TM.client()
+    m.opts.buffSize = 1
+    local chatY = TM.entry(ours(c), SYS.ChatFrame).anchorInfo.offsetY
+    local c2, PE2 = OL.relogin(c)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
+    eq(reloadReason(PE2), RELOAD)
+    eq(settingValue(TM.entry(ours(c2), 20, 3), 3), 3, "Icon Size 80%")
+    eq(TM.entry(ours(c2), SYS.ChatFrame).anchorInfo.offsetY, chatY + 8, "the chat")
+    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.buffSize, 1)
+    check(TM.logged(c2, "chat ends at 253, 8 higher for the bigger buff icons"), "the chat's line")
     local c3 = OL.relogin(c2)
     c3:advance(1)
     eq(layoutCalls(c3), 0, "written again")

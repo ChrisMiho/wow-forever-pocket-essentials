@@ -325,10 +325,10 @@ test("test_real_screen_layout_card_rows", function()
     local list = PE:NewListDrawer({ child = c.env.CreateFrame("Frame", nil, c.env.UIParent), navList = {} })
     local rows = list:OptionList(mod, { onlyAlways = false })
     local tail = {}
-    -- 0.30.6 (§3): Pet buffs, the fifth.
-    for i = #rows - 4, #rows do tail[#tail + 1] = rows[i].key end
-    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour", "petBuffs" })
-    for i = 1, #rows - 5 do check(rows[i].experimental ~= true, "an experimental row before the last five") end
+    -- 0.30.6 (§3): Pet buffs, the fifth. 0.30.7 (§1): Buff icon size, the sixth.
+    for i = #rows - 5, #rows do tail[#tail + 1] = rows[i].key end
+    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour", "petBuffs", "buffSize" })
+    for i = 1, #rows - 6 do check(rows[i].experimental ~= true, "an experimental row before the last six") end
     c:assertClean()
 end)
 

@@ -191,6 +191,9 @@ Plan.DEFAULTS = {
     -- 0.30.6 (§3): the game's large timer row (Cooldown Manager, Essential) shown 0 Always or 1 only
     -- in fights: its Edit Mode setting VisibleSetting (Plan.CDM's notes, Plan.BigCooldowns).
     bigCooldowns = 0,
+    -- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md, §1): the tracked buff icons' size, 0 Small
+    -- 60% (as 0.30.6), 1 Medium 80%, 2 Large 100% (Plan.BuffSize); the chat rises with them.
+    buffSize = 0,
 }
 -- 0.20.0: option keys of rows that are gone; a value an older version saved is removed at
 -- load (OnLoad). The seven "Part: ..." rows: 0.16.2's testing rows that left a part of the
@@ -1600,13 +1603,25 @@ end
 --            bigCooldowns, 0 Always (as before) or 1 In combat
 --   version  30 (0.30.6): a layout written with the 0.23.0 spots (23) is written again once
 --   release  the version named in the log line of that write
+-- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md, §1): the option buffSize picks the tracked buff
+-- icons' size:
+--   buffSizes  Small 60% (buffIcons.size, as 0.30.6), Medium 80%, Large 100%: 24, 32 and 40 tall.
+--            The icons keep their bottom and left edge, so a bigger size reaches 8 or 16 over the
+--            edit box's bottom; the chat (and its edit box) rises by as much (Plan.BuffLift, Rising).
+--            The strip keeps its width: about seven fit at Small, five at Medium ((40 + 5 - 4) x 0.8
+--            = 32.8 apart), four at Large (41 apart). No version bump: the size is part of the record
+--            of what the layout was written with (Snap.WroteNow, field buffSize), 0 for Small, so a
+--            layout of 0.30.6 is in step at Small and written again once at the other two.
+--            The game has no setting that closes up the places of buffs that are not up: Hide When
+--            Inactive (setting 8, EditModeManagerConstantsDocumentation.lua:392) hides the icon only,
+--            its place stays (CooldownViewer.lua:288-317 and the XML key above, never changed in Lua)
 Plan.CDM = {
     size = 80, width = 100,
     icon = { Essential = 50, Utility = 30, BuffIcon = 40 }, bar = { w = 220, h = 30, count = 3 },
     limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 },
     right = 291, diamondGap = 8, essentialY = 35, utilityY = 8,
     version = 30, release = "0.30.6", wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
-    buffIcons = { size = 60, gap = 5 },
+    buffIcons = { size = 60, gap = 5 }, buffSizes = { 60, 80, 100 },
     -- Orientation Horizontal 0, IconDirection Right 1 (EditModeManagerConstantsDocumentation.lua:131-144).
     horizontal = 0, rightward = 1,
     order = { "Essential", "Utility", "BuffIcon", "BuffBar" },
@@ -1620,6 +1635,22 @@ Plan.CDM = {
 function Plan.BigCooldowns(v)
     local b = type(v) == "table" and v.bigCooldowns or nil
     return b == 1 and 1 or 0
+end
+
+-- 0.30.7 (§1): the option buffSize for v (an options table), 0 Small, 1 Medium or 2 Large;
+-- anything else is 0. Plan.BuffIconSize: its percentage (Plan.CDM.buffSizes).
+function Plan.BuffSize(v)
+    local b = type(v) == "table" and v.buffSize or nil
+    return (b == 1 or b == 2) and b or 0
+end
+function Plan.BuffIconSize(v) return Plan.CDM.buffSizes[Plan.BuffSize(v) + 1] end
+
+-- 0.30.7 (§1): how much higher the chat stands for the tracked buff icons' size: their extra height
+-- over Small (0, 8 or 16), while the game's timers are placed (Plan.TimersActive); else 0.
+function Plan.BuffLift(v)
+    if not Plan.TimersActive(v) then return 0 end
+    local C = Plan.CDM
+    return C.icon.BuffIcon * (Plan.BuffIconSize(v) - C.buffIcons.size) / 100
 end
 
 -- Whether the row b22Timers (Batch.lua) is On.
@@ -1695,14 +1726,15 @@ function Plan.TimerSpots(v)
     local barH = C.bar.h * s
     local barsH = C.bar.count * barH + (C.bar.count - 1) * C.pad.buffs
     -- 0.30.6 (§3): the tracked buff icons in the strip above the pet bar, from just past the pet's
-    -- four places to the player bar's inner end, at 60% (Plan.CDM.buffIcons).
-    local BI = C.buffIcons
+    -- four places to the player bar's inner end, at 60% (Plan.CDM.buffIcons). 0.30.7 (§1): or at the
+    -- size the option buffSize picks, on the same bottom and left edge.
+    local BI, pct = C.buffIcons, Plan.BuffIconSize(v)
     local pets = slim["pet buffs"]
     local iconY = pets[2]
     local iconX = half + pets[3] + BI.gap
     out.BuffIcon = { point = "BOTTOMLEFT", x = iconX, y = iconY, key = C.keys.BuffIcon,
-        rect = { iconX - half, iconY, slim["player bar"][3], iconY + C.icon.BuffIcon * BI.size / 100 },
-        settings = { IconSize = (BI.size - 50) / 10, IconPadding = C.pad.buffs, Orientation = C.horizontal,
+        rect = { iconX - half, iconY, slim["player bar"][3], iconY + C.icon.BuffIcon * pct / 100 },
+        settings = { IconSize = (pct - 50) / 10, IconPadding = C.pad.buffs, Orientation = C.horizontal,
             IconDirection = C.rightward } }
     -- 0.30.6 (§3): the large row shown always or only in fights (the option bigCooldowns).
     out.Essential.settings.VisibleSetting = Plan.BigCooldowns(v)
@@ -1896,6 +1928,8 @@ local function Rising(v)
     if tipY + TOOLTIP.h > SCREEN_H + TRACKER.y - TRACKER.h then tipX = AURA_X end
     -- 0.23.0 (spec item 4): the chat keeps this spot with the game's timers placed too (0.22.0
     -- raised it over the buff timer bars on the left; those now stand at the wall, under it).
+    -- 0.30.7 (§1): higher by the tracked buff icons' extra height at Medium and Large (Plan.BuffLift).
+    chatY = chatY + Plan.BuffLift(v)
     return { hubY = hubY, chatY = chatY, tipX = tipX, tipY = tipY }
 end
 
@@ -5019,6 +5053,9 @@ local REWRITES = {
     debuffMode = function(p) return p.system == "CooldownViewer" end,
     -- 0.30.6 (§3): Big cooldowns, the large timer row's visibility.
     bigCooldowns = function(p) return p.system == "CooldownViewer" and p.index == "Essential" end,
+    -- 0.30.7 (§1): Buff icon size, the tracked buff icons and the chat over them. The four timer
+    -- pieces are written together, so the record of the timers (Snap.WroteSet) stays whole.
+    buffSize = function(p) return p.system == "CooldownViewer" or p.system == "ChatFrame" end,
     -- 0.25.0: the raid frames, and the tooltip, lower, and the large icons, which stand over the
     -- taller bars (Text at 16).
     raidFrames = function(p) return Snap.IsRaid(p) end,
@@ -5270,7 +5307,8 @@ Snap.TimersLog = function(layout, e)
     if Plan.TimersBySide() then D("by side (large by the target, small under the team)") end
     D("bars on the left")
     local rise = Rising(o)
-    D("chat ends at " .. N(rise.chatY) .. ", its normal spot")
+    local lift = Plan.BuffLift(o) -- 0.30.7 (§1)
+    D("chat ends at " .. N(rise.chatY) .. (lift > 0 and (", " .. N(lift) .. " higher for the bigger buff icons") or ", its normal spot"))
     local view = type(Snap.view) == "table" and Snap.view or o
     local size
     local ui = PE.UI
@@ -5501,7 +5539,7 @@ end
 --          fight, the reload asked for once); nothing when they match
 Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
-    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp" }, text = { "text16" },
+    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize" }, text = { "text16" },
     party = { "party" }, raid = { "raid" }, map = { "mapSize" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
     text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames",
@@ -5519,6 +5557,8 @@ Snap.WroteNow = function(o)
         bySide = (timers and Plan.TimersBySide()) and 1 or 0, -- 0.25.0: by side (Plan.TimerSpots)
         -- 0.25.0: the large icons one debuff row higher (Plan.DebuffLift)
         debuffUp = (timers and Plan.DebuffLift(o)) and 1 or 0,
+        -- 0.30.7 (§1): the tracked buff icons' size (Plan.BuffSize; 0 Small, as 0.30.6 wrote)
+        buffSize = timers and Plan.BuffSize(o) or 0,
         text16 = (type(o) == "table" and Fill(o).slim == 1) and 1 or 0, -- 0.25.0: Text at 16
         party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)
         raid = 1, -- 0.25.0: the game's raid frames
@@ -5700,7 +5740,7 @@ local function RunRewrites()
             if p.system == "Minimap" then done.map = true end -- 0.25.0: and with the map's size
         end
         for _, r in ipairs(list) do
-            if r.key == "b22Timers" or r.key == "b25Party" or r.key == "debuffMode" then done.timers = true end
+            if r.key == "b22Timers" or r.key == "b25Party" or r.key == "debuffMode" or r.key == "buffSize" then done.timers = true end
             if r.key == "b25Party" then done.party = true end
             if r.key == "b25Party" then done.raid = true end
             for part in pairs(type(r.parts) == "table" and r.parts or {}) do done[part] = true end
@@ -6587,6 +6627,30 @@ do
         OnChange = function()
             local marks = PE.SlimMarks
             if type(marks) == "table" and type(marks["PetBuffs"]) == "function" then marks["PetBuffs"]() end
+        end }
+    -- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md, §1 and §4): the tracked buff icons' size. A
+    -- change writes the game's timers and the chat when it differs from what the layout was last
+    -- written with (Snap.WroteNow, buffSize), out of a fight, then the reload is asked for.
+    OPTIONS[#OPTIONS + 1] = { key = "buffSize", label = "Buff icon size", shown = More,
+        choices = { { value = 0, label = "Small" }, { value = 1, label = "Medium" }, { value = 2, label = "Large" } },
+        help = "Your tracked buff icons above the pet's bar: Small fits about 7, Medium about 5, Large about 4. "
+            .. "Bigger icons move the chat up. The game keeps a place for each buff on its list, so put the "
+            .. "buffs you always have first in Cooldown Settings. Applies after a reload.",
+        experimental = true, guide = false,
+        value = function(m)
+            local need = Snap.NeedsSlim(m)
+            if need then return need end
+            if not Plan.TimersOn() then return "Needs the game's timers" end
+        end,
+        OnChange = function()
+            local o = mod.opts
+            if type(o) ~= "table" then return end
+            local was = type(o.b22Wrote) == "table" and o.b22Wrote.buffSize or 0
+            if Snap.WroteNow(o).buffSize ~= was then
+                Snap.TimersRow("buffSize")
+            else
+                Snap.AppliedRow("buffSize") -- nothing to write: still the value to put back to
+            end
         end }
     OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY,
         help = "The game's bar that times your next ranged shot. Applies after a reload.", OnChange = LayoutRow("ranged") }

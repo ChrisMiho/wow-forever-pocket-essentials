@@ -508,6 +508,9 @@ Broken	-
 BuffBar	-
 BuffFrame	-
 BuffIcon	-
+BuffIconSize	-
+BuffLift	-
+BuffSize	-
 BugGrabber	-
 BugSack	-
 BuildFeatureTab	-
@@ -2706,6 +2709,8 @@ boss	-
 both	-
 bottom	-
 box	-
+buffIcons	-
+buffSize	-
 buffs	-
 build	-
 button	-
