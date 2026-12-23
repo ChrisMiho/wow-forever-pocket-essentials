@@ -2338,7 +2338,7 @@ test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup gui
         end
         return out
     end
-    eq(c28Of(PE.modules.chat), {}, "0.30.4: the fight notice row is gone")
+    eq(c28Of(PE.modules.chat), { "chatLateNote" }, "0.30.4: the fight notice row is gone; 0.30.7: Late text note")
     eq(c28Of(PE.modules.chatLook), { "chatDark" })
     local help = {}
     for i, opt in ipairs(PE.Chat.HelpRows) do
@@ -2590,6 +2590,212 @@ test("chat 0.30.3 deep trace: Chat trace switched Off stops the looks", function
     c.closeChat()
     c:advance(10)
     eq(#deepLines(c), n)
+end)
+
+-- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): what the handheld keyboard hands over.
+-- The stand-in box gets a letter count the test sets (EditBox:GetNumLetters).
+local function letters(c)
+    local box = { n = 0 }
+    rawset(c.editBox, "GetNumLetters", function() return box.n end)
+    return box
+end
+
+local function arrivedLines(c)
+    local out = {}
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line:find("^text arrived") then out[#out + 1] = line end
+    end
+    return out
+end
+
+local LATE_NOTE = "Part of your message reached the box after Send: press Send again."
+local function lateNotes(c)
+    local n = 0
+    for _, line in ipairs(T.chatLines(c)) do
+        if line == LATE_NOTE then n = n + 1 end
+    end
+    return n
+end
+
+test("chat 0.30.7 deep trace: with Chat trace Off no text arrived line", function()
+    local c, PE = rows28({})
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    box.n = 4
+    c:advance(2.2)
+    box.n = 0
+    c:sendChat("abcd")
+    box.n = 1
+    c:advance(3)
+    eq(arrivedLines(c), {})
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.7 deep trace: the box going from empty to holding letters writes one line, no line per letter", function()
+    local c, PE = rows28({ "c28Trace" })
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    box.n = 3
+    c:advance(1.1)
+    eq(arrivedLines(c), { "text arrived: 3 letters" })
+    local n = #deepLines(c)
+    for i = 4, 9 do
+        box.n = i
+        c:advance(1)
+    end
+    eq(arrivedLines(c), { "text arrived: 3 letters" }, "a line per letter")
+    eq(#deepLines(c), n, "the snapshot line was written while typing")
+    for _, line in ipairs(debugLines(c, "chat")) do
+        check(not line:find("txt=[1-9]"), "a count in the snapshot: " .. line)
+    end
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.7 deep trace: letters in the box just after a send write the after-Send line once", function()
+    local c, PE = rows28({ "c28Trace" })
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    box.n = 6
+    c:advance(1.1)
+    box.n = 0
+    c:sendChat("did fi")
+    box.n = 1 -- the "x" lands after Send
+    c:advance(0.05)
+    eq(arrivedLines(c), { "text arrived: 6 letters", "text arrived after Send: 1 letters" })
+    c:advance(3)
+    eq(#arrivedLines(c), 2, table.concat(arrivedLines(c), " / "))
+    for _, line in ipairs(debugLines(c, "chat")) do
+        check(not line:find("did fi", 1, true), "chat text in the log")
+    end
+    eq(lateNotes(c), 0, "the trace said the note")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.7 late text note: an experimental row of the Quick Menu, Off", function()
+    local c, PE = rows28()
+    local row
+    for _, opt in ipairs(PE.modules.chat.options) do
+        if opt.c28 == "chatLateNote" then row = opt end
+    end
+    check(row, "no Late text note row")
+    eq(row.label, "Late text note")
+    eq(row.help, "If your handheld keyboard hands over part of a message after Send, says so in chat. Off: no note.")
+    eq(row.experimental, true)
+    eq(row.guide, false)
+    eq(row.get(PE.modules.chat), 0)
+    PE.db.ui.showExperimental = 1
+    PE:OpenSettings("quickmenu")
+    c:advance(0.2)
+    local labels = {}
+    for _, t in ipairs(settingsTexts(c)) do labels[t] = true end
+    check(labels["Late text note"], "Late text note not drawn on the Quick Menu tab")
+end)
+
+test("chat 0.30.7 late text note: row Off registers no send callback", function()
+    local c = rows28({})
+    eq(c:registryCount("ChatFrame.OnEditBoxPreSendText"), 0)
+    eq(callbacks(c), 1, "only the stuck check's hide")
+end)
+
+test("chat 0.30.7 late text note: row On with the trace Off registers only the send callback for it", function()
+    local c, PE = rows28({ "chatLateNote" })
+    eq(c:registryCount("ChatFrame.OnEditBoxPreSendText"), 1)
+    eq(c:registryCount("ChatFrame.OnEditBoxShow"), 0)
+    eq(c:registryCount("ChatFrame.OnEditBoxFocusGained"), 0)
+    eq(c:registryCount("ChatFrame.OnEditBoxFocusLost"), 0)
+    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1, "the stuck check's hide")
+    PE.modules.chat.opts.chatLateNote = 0
+    PE.Chat.RowsChanged()
+    eq(c:registryCount("ChatFrame.OnEditBoxPreSendText"), 0)
+    PE.modules.chat.opts.chatLateNote = 1
+    PE.Chat.RowsChanged()
+    PE:SetModuleEnabled("chat", false)
+    eq(callbacks(c), 0, "callbacks left with the Quick Menu off")
+end)
+
+test("chat 0.30.7 late text note: letters back after Send say the note once, with the Debug log off", function()
+    local c, PE = rows28({ "chatLateNote" })
+    PE:SetDebug(false)
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    box.n = 0
+    c:sendChat("did fi")
+    box.n = 1
+    c:advance(0.2)
+    eq(lateNotes(c), 0, "said before the first look")
+    c:advance(0.2)
+    eq(lateNotes(c), 1)
+    c:advance(2)
+    eq(lateNotes(c), 1, "said twice for one send")
+    eq(c.sent, { { text = "did fi", chatType = "SAY" } }, "something was sent")
+    eq(#c:callsTo("ChatFrame1EditBox:SetText"), 0, "the box was changed")
+    eq(#c:callsTo("ChatFrame1EditBox:SetFocus"), 0, "the box was focused")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.7 late text note: letters only at the second look still say it", function()
+    local c, PE = rows28({ "chatLateNote" })
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:sendChat("hello")
+    c:advance(1)
+    eq(lateNotes(c), 0)
+    box.n = 2
+    c:advance(0.6)
+    eq(lateNotes(c), 1)
+end)
+
+test("chat 0.30.7 late text note: an empty box after Send says nothing", function()
+    local c, PE = rows28({ "chatLateNote" })
+    letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:sendChat("hello")
+    c:advance(3)
+    eq(lateNotes(c), 0)
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.7 late text note: nothing in a fight", function()
+    local c, PE = rows28({ "chatLateNote" })
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:enterCombat()
+    c:sendChat("hello")
+    box.n = 1
+    c:advance(3)
+    eq(lateNotes(c), 0, "said in a fight")
+    -- A fight starting between the send and the looks.
+    c:leaveCombat()
+    c:advance(1)
+    box.n = 0
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:sendChat("again")
+    box.n = 1
+    c:enterCombat()
+    c:advance(3)
+    eq(lateNotes(c), 0, "said after a fight started")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.7 late text note: row Off says nothing", function()
+    local c, PE = rows28({})
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:sendChat("hello")
+    box.n = 1
+    c:advance(3)
+    eq(lateNotes(c), 0)
 end)
 
 -- 0.30.3 (spec 2026-12-21-0.30.3-chat-picks-set-the-channel.md): the A only row is gone; a value

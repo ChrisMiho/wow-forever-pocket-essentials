@@ -681,6 +681,7 @@ CopyOfPresets	-
 CopySpecial	-
 CountAction	-
 CountCasts	-
+CountLook	-
 CountOthersBlock	-
 CountSale	-
 CountShown	-
@@ -1233,6 +1234,7 @@ LargeAboveTarget	-
 Larger	-
 Largest	-
 LastRowStart	-
+LateSent	-
 LayName	-
 LayStrips	-
 Layer	-
@@ -1257,6 +1259,7 @@ LeftJumpHint	-
 LeftShoulderBackground	-
 LeftTheRest	-
 Legend	-
+Letters	-
 LiftStrip	-
 Light	-
 Lighter	-
@@ -1569,6 +1572,7 @@ Owner	-
 OwnerLabel	-
 PANEL_SIZES	-
 PANEL_SIZE_DEFAULT	-
+PRESEND	-
 Pack	-
 PadAction	-
 PageColumn	-
@@ -2311,6 +2315,7 @@ SyncFrame	-
 SyncIcons	-
 SyncPieces	-
 SyncScale	-
+TEXT	-
 TEXTURES	-
 TEXT_DEBUG_FIRST	-
 TEXT_PLAY_STYLE	-
@@ -2747,6 +2752,7 @@ chatDark	-
 chatDarkWas	-
 chatFrame	-
 chatKeep	-
+chatLateNote	-
 chatLook	-
 chatPrompt	-
 chatStuck	-
@@ -3103,6 +3109,7 @@ lockdown	-
 locked	-
 log	-
 login	-
+looks	-
 lookup	-
 loot	-
 loot_mono	-

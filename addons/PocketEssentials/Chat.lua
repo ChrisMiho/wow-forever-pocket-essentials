@@ -592,8 +592,9 @@ C28 = {
 local STUCK_LOOK = 1           -- seconds after the box closes for the stuck look
 local WATCH_AFTER = 10         -- seconds after the box closes that refused steps are still logged
 local HIDE_EVENT = "ChatFrame.OnEditBoxHide"
+C28.PRESEND = "ChatFrame.OnEditBoxPreSendText" -- a field, not a local: the file is at Lua's 200
 local C28_EVENTS = { "ChatFrame.OnEditBoxShow", HIDE_EVENT, "ChatFrame.OnEditBoxFocusGained",
-    "ChatFrame.OnEditBoxFocusLost", "ChatFrame.OnEditBoxPreSendText" }
+    "ChatFrame.OnEditBoxFocusLost", C28.PRESEND }
 
 local function Now()
     return (GetTime and GetTime()) or 0
@@ -836,10 +837,14 @@ local function OnFocusLost(box)
 end
 
 local function OnPreSend(box)
+    -- 0.30.7: the Late text note has its own row, apart from the trace and the Debug log.
+    C28.LateSent(box)
     if not (RowOn("c28Trace") and PE.debugOn) then return end
     -- The type only: never the text, never who a whisper is for.
     FlushFocus()
     PE:Debug("chat", "sent (type " .. BoxType(box) .. ")")
+    -- 0.30.7: letters in the box within 2 s of this are "text arrived after Send".
+    if C28.DeepOn() then C28.deep.sentAt = Now() end
     C28.AfterStep("sent", box)
 end
 
@@ -878,6 +883,15 @@ end
 
 function DT.YN(v) return (v == true and "y") or (v == false and "n") or "?" end
 
+-- The box's letter count (EditBox:GetNumLetters): a number, never the words. nil when it cannot
+-- be read (no box, a failed call, a hidden value).
+function DT.Letters(box)
+    if type(box) ~= "table" or type(box.GetNumLetters) ~= "function" then return nil end
+    local ok, n = pcall(box.GetNumLetters, box)
+    if not ok or IsSecret(n) or type(n) ~= "number" then return nil end
+    return n
+end
+
 -- The chat-related state as one short line.
 function C28.Snapshot(box)
     local frame = FrameOf(box)
@@ -913,11 +927,10 @@ function C28.Snapshot(box)
         if type(ChannelFrame) == "table" and type(ChannelFrame.IsShown) == "function" then chan = ChannelFrame:IsShown() and true or false end
     end)
     local len = "?"
-    if type(box) == "table" and type(box.GetNumLetters) == "function" then
-        local ok, n = pcall(box.GetNumLetters, box)
-        -- Typed or not only, so typing itself does not write a line every second.
-        if ok and not IsSecret(n) and type(n) == "number" then len = (n > 0) and "y" or "0" end
-    end
+    local n = DT.Letters(box)
+    -- Typed or not only, so typing itself does not write a line every second (the count is
+    -- kept apart, C28.CountLook).
+    if n then len = (n > 0) and "y" or "0" end
     return "t=" .. DT.Kind(box, "GetChatType") .. "/" .. DT.Kind(box, "GetStickyType")
         .. " f=" .. DT.YN(KeyFocusIs(box)) .. " sh=" .. DT.YN(BoxShown(box)) .. " act=" .. DT.YN(active) .. " last=" .. DT.YN(last)
         .. " held=" .. DT.YN(Held(frame)) .. " cf=" .. cf .. " ui=" .. DT.YN(ui) .. " foot=" .. DT.YN(FooterUp(frame))
@@ -939,6 +952,29 @@ function DT.InUse(box)
     return KeyFocusIs(box) == true or Held(frame) == true or FooterUp(frame) == true
 end
 
+-- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): every look of the deep trace also keeps the
+-- letter count. "text arrived" when the box goes from empty to holding letters while chat is in
+-- use; "text arrived after Send" when letters are in the box within 2 s after a send (once per
+-- send). The count only, never the words. Called only while C28.DeepOn().
+DT.AFTER_SEND = 2
+function C28.CountLook(box)
+    local d = C28.deep
+    local n = DT.Letters(box)
+    if n == nil then return end
+    local prev = d.letters
+    d.letters = n
+    if d.sentAt and Now() - d.sentAt > DT.AFTER_SEND then d.sentAt = nil end
+    if n <= 0 then return end
+    if d.sentAt then
+        d.sentAt = nil
+        FlushFocus()
+        PE:Debug("chat", "text arrived after Send: " .. n .. " letters")
+    elseif prev == 0 and DT.InUse(box) then
+        FlushFocus()
+        PE:Debug("chat", "text arrived: " .. n .. " letters")
+    end
+end
+
 -- Once a second while chat is in use; the line only when it changed. One chain at a time.
 function C28.Beat()
     local d = C28.deep
@@ -955,6 +991,7 @@ function C28.Beat()
             FlushFocus()
             PE:Debug("chat", "now: " .. snap)
         end
+        C28.CountLook(box)
         if DT.InUse(box) then d.idle = 0 else d.idle = d.idle + 1 end
         if d.idle >= DT.BEAT_IDLE then d.beating = false return end
         mod:After(DT.BEAT, Tick)
@@ -981,6 +1018,7 @@ function C28.AfterStep(step, box)
         d.last = snap
         FlushFocus()
         PE:Debug("chat", "after " .. p.step .. (p.n > 1 and (" (+" .. (p.n - 1) .. " more)") or "") .. ": " .. snap)
+        C28.CountLook(b)
         C28.Beat()
     end)
 end
@@ -1006,12 +1044,52 @@ function C28.LostLook(box)
     end)
 end
 
+---------------------------------------------------------------------------
+-- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): Late text note, an experimental row of the
+-- Quick Menu card, Off. Apart from the trace and the Debug log. While it is On (and a piece that
+-- opens chat is on), only the game's "about to send" callback is registered for it; 0.3 s and
+-- 1.5 s after a send, one look at the box's letter count. Letters there again: one line in the
+-- chat window, at most once per send. It never sends, types, clears or focuses anything, and no
+-- look is made in a fight. Every read is guarded.
+---------------------------------------------------------------------------
+
+-- Fields, not locals: the file is at Lua's 200.
+C28.late = { serial = 0, looks = { 0.3, 1.5 }, KEY = "chatLateNote",
+    TEXT = "Part of your message reached the box after Send: press Send again." }
+
+function C28.late.On()
+    return running and OpensChat() and RowOn(C28.late.KEY)
+end
+
+-- A fight, or no clear answer: no look.
+function C28.late.Fight()
+    local ok, fight = pcall(PE.InCombat, PE)
+    return not ok or fight ~= false
+end
+
+function C28.LateSent(box)
+    local L = C28.late
+    if not L.On() or L.Fight() then return end
+    L.serial = L.serial + 1
+    local serial = L.serial
+    for _, delay in ipairs(L.looks) do
+        mod:After(delay, function()
+            if serial ~= L.serial or not L.On() or L.Fight() then return end
+            local n = DT.Letters(box)
+            if not (n and n > 0) then return end
+            L.serial = L.serial + 1 -- once per send: the other look does nothing
+            mod:Print(L.TEXT)
+            if PE.debugOn then PE:Debug("chat", string.format("late text note said: %d letters %.1f s after Send", n, delay)) end
+        end)
+    end
+end
+
 local C28_ACTIONS = {
     ["ChatFrame.OnEditBoxShow"] = OnShow,
     [HIDE_EVENT] = OnHide,
     ["ChatFrame.OnEditBoxFocusGained"] = OnFocusGained,
     ["ChatFrame.OnEditBoxFocusLost"] = OnFocusLost,
-    ["ChatFrame.OnEditBoxPreSendText"] = OnPreSend,
+    [C28.PRESEND] = OnPreSend,
 }
 
 -- Puts our callbacks on the EventRegistry or takes them off, as the rows and the pieces say: all
@@ -1021,6 +1099,7 @@ function C28.Sync(on)
     if on == nil then on = running end
     on = on and OpensChat()
     local trace, stuck = on and RowOn("c28Trace"), on
+    local late = on and RowOn(C28.late.KEY)
     local reg = EventRegistry
     local usable = type(reg) == "table" and type(reg.RegisterCallback) == "function"
         and type(reg.UnregisterCallback) == "function"
@@ -1033,7 +1112,7 @@ function C28.Sync(on)
     end
     local changed = false
     for _, event in ipairs(C28_EVENTS) do
-        local want = trace or (stuck and event == HIDE_EVENT)
+        local want = trace or (stuck and event == HIDE_EVENT) or (late and event == C28.PRESEND)
         if want and not C28.registered[event] and usable then
             if pcall(reg.RegisterCallback, reg, event, C28.handlers[event], C28.owner) then
                 C28.registered[event] = true
@@ -1050,13 +1129,16 @@ function C28.Sync(on)
         -- 0.30.3: the deep trace's looks stop with the row.
         C28.deep.beatSerial, C28.deep.beating, C28.deep.pending = C28.deep.beatSerial + 1, false, nil
         C28.deep.lostSerial = (C28.deep.lostSerial or 0) + 1
+        C28.deep.letters, C28.deep.sentAt = nil, nil
     end
+    -- 0.30.7: the Late text note's looks stop with its row.
+    if not late then C28.late.serial = C28.late.serial + 1 end
     if not on then C28.lookSerial = C28.lookSerial + 1 end
     if changed and PE.debugOn then
         local n = 0
         for _ in pairs(C28.registered) do n = n + 1 end
         PE:Debug("chat", "0.28.0 rows: trace " .. (trace and "on" or "off") .. ", stuck check " .. (stuck and "on" or "off")
-            .. ", " .. n .. " chat box callbacks")
+            .. ", late text note " .. (late and "on" or "off") .. ", " .. n .. " chat box callbacks")
     end
 end
 
@@ -3088,6 +3170,9 @@ mod = PE:RegisterModule({
           help = "The mount the square uses." },
         -- 0.30.6 (spec §5): Off, experimental, not in the setup guide (PieceRow sets guide = false).
         PieceRow("reset", "Dungeon reset", "A Reset dungeons button, like the one in your portrait's menu. The game asks you to confirm. Works outside dungeons, and in a group only for the leader.", { experimental = true }),
+        -- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): Off, experimental, not in the setup guide.
+        C28Row({ key = "chatLateNote", label = "Late text note",
+            help = "If your handheld keyboard hands over part of a message after Send, says so in chat. Off: no note." }),
         { key = "scale", label = "Window size",
           number = { min = SCALE_MIN, max = SCALE_MAX, step = 10, default = SCALE_DEFAULT, suffix = "%", unit = "of normal" } },
     },
