@@ -285,7 +285,7 @@ test("quests veil: Stop gives the list its own size and makes it solid", functio
     looks(c, list, 1, 0.8, "after the stop")
     eq(QT.view.veiled, false, "view.veiled after the stop")
     eq(list:IsShown(), true, "the list after the stop")
-    -- Started again: veiled again, and the first scale is still the one put back.
+    -- Started again: veiled again, and the list's own scale is put back again.
     QT.Start()
     looks(c, list, 0, 0.001, "after a second start")
     QT.Stop()
@@ -352,6 +352,23 @@ test("quests veil: Edit Mode open, the list is solid in its own size; veiled aga
     QT.Stop()
     eq(c:registryCount("EditMode.Enter"), 0, "listening for Edit Mode after the stop")
     eq(c:registryCount("EditMode.Exit"), 0, "listening for Edit Mode after the stop")
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    c:assertClean()
+end)
+
+test("quests veil: a size changed in Edit Mode is the one given back", function()
+    local c, PE, QT, list = started({ scale = 0.8 })
+    looks(c, list, 0, 0.001, "before Edit Mode")
+    c.world.editMode = true
+    c:triggerRegistry("EditMode.Enter")
+    looks(c, list, 1, 0.8, "Edit Mode open")
+    -- The player resizes the list; the game's wrapper ends in SetScaleBase (EditModeSystemTemplates.lua:117-120).
+    list:SetScaleBase(1.2)
+    c.world.editMode = false
+    c:triggerRegistry("EditMode.Exit")
+    looks(c, list, 0, 0.001, "Edit Mode closed")
+    QT.Stop()
+    looks(c, list, 1, 1.2, "after the stop")
     eq(c.listCalls.SetScale, 0, "the game's SetScale called")
     c:assertClean()
 end)

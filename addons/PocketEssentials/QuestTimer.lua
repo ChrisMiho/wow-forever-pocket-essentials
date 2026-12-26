@@ -107,7 +107,7 @@ local logged = {}     -- [text] = true: that line is in the debug log this sessi
 local frame, text, listener
 local veiled = false  -- 0.30.8: we made the list see-through (and shrunk, if shrunk is set)
 local shrunk = false  -- we set the list's scale to SHRUNK
-local firstScale      -- the list's scale read before our first veil (1 when it could not be read)
+local ownScale        -- the list's own scale, read while it is solid before each veil (1 when it could not be read)
 local editHeard = false -- our two Edit Mode callbacks are on the EventRegistry
 local editOpened, editClosed
 
@@ -328,9 +328,9 @@ local function Veil()
     ListCall(list, "SetAlpha", 0)
     -- The frame's own SetScale, kept by the game as SetScaleBase (EditModeSystemTemplates.lua:10).
     if type(list.SetScaleBase) == "function" then
-        if firstScale == nil then
+        if ownScale == nil then
             local ok, scale = ListCall(list, "GetScale")
-            firstScale = (ok and PlainNumber(scale) and scale > 0) and scale or 1
+            ownScale = (ok and PlainNumber(scale) and scale > 0) and scale or 1
         end
         local ok, err = pcall(list.SetScaleBase, list, SHRUNK)
         if ok then
@@ -356,11 +356,12 @@ Unveil = function()
     if list then
         ListCall(list, "SetAlpha", 1)
         if shrunk and type(list.SetScaleBase) == "function" then
-            local ok, err = pcall(list.SetScaleBase, list, firstScale or 1)
+            local ok, err = pcall(list.SetScaleBase, list, ownScale or 1)
             if not ok then Once("ObjectiveTrackerFrame:SetScaleBase failed: " .. tostring(err)) end
         end
     end
     shrunk = false
+    ownScale = nil -- read again before the next veil: the list may be resized while solid (Edit Mode)
     Note("list unveiled")
 end
 
