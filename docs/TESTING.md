@@ -4131,3 +4131,29 @@ and guild functions are there and what Battle.net reports (`BNConnected: true` /
   after an automatic accept or decline (see "A game box that stays on screen" above);
   closing them safely is the first idea in
   `docs/superpowers/ideas/2026-12-17-backlog-after-0.30.0.md`.
+
+### 45. Version 0.30.8: the quest list kept away in fights, status icon size, other guides' refusals saved, a much bigger debug log
+
+Spec `docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md`. This is a test build: the
+Debug log switches itself on. Play as normal and send the saved file afterwards.
+
+1. **The game's quest list in a fight.** With the Quest list row On, take a quest with progress
+   (kill or collect something) and go into a fight. The game's own quest list must never show,
+   in the fight or when it ends. In the fight, tap the top right corner: the other guide's
+   window should open, and again out of a fight. Then, in a fight, press d-pad up on the
+   shortcuts bar and say what happens (it may jump to the list you do not see, as it could
+   reach the seen one before).
+2. **Status icon size.** Screen layout, More settings, **Status icon size**. Try 100%, 150%
+   (the default) and 250%. Look at the resting zzz, the swords in a fight and the PvP marks
+   (yours and your target's). Are they easy to read? Does anything overlap? From 150% the
+   swords and the zzz may sit a little below the middle of the bar; say if that bothers you.
+   At 250% your own PvP mark and the zzz's letters are a little smaller than full size on
+   purpose, so they fit. A change shows at once; in a fight it shows when the fight ends.
+3. **The game's "ignore or disable" window for another addon.** If it shows, there is nothing to
+   do: with Catch all errors On it is now saved with the addon's name and what it tried. Keep
+   playing and send the saved file (`scripts/read-log.sh <file> --errors` lists them).
+4. **The bigger debug log.** It now holds 120,000 lines (about 10 MB) and replaces its oldest
+   line when full. Play as normal with the Debug log On. Note any chat line saying the log is
+   50%, 75% or 90% full, or full, and when it came. At the next login after 75% there is one
+   reminder. Also say whether logging out, reloading and logging in feel slower once the log is
+   large. `scripts/read-log.sh <file> --report` says how full the log is.

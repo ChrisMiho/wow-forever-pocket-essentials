@@ -4,6 +4,33 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.30.8] - 2026-12-26
+
+Fifty-eighth test build. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md`. This is a test build: the Debug log
+switches itself on.
+
+### Added
+
+- **Status icon size** (Screen layout, More settings): 100% to 250% in steps of 25%, 150% by
+  default, for the resting zzz, the swords in a fight and the PvP marks. A change shows at once,
+  in a fight when it ends. At 250% the zzz's letters and your own PvP mark are held a little below
+  full size so they fit (your mark 36.6 instead of 40 at the default panel size).
+- **Refused actions of other addons** are saved while Catch all errors is On: a refusal that
+  names another addon is kept under Other errors with the addon's name and the action.
+  `scripts/read-log.sh` lists them.
+- **Chat lines about the debug log filling up**: at 50%, 75%, 90% full and when full, and a
+  reminder at login from 75%. `scripts/read-log.sh` folds repeated lines and says how full the
+  log is.
+
+### Changed
+
+- **Quest list**: while its row is On the game's quest list is fully see-through and shrunk at
+  once, in a fight too (it used to come back in every fight); out of a fight it is also hidden as
+  before.
+- **Debug log** holds 120,000 lines (about 10 MB) instead of 6,000. Nothing is tidied on the
+  device; the oldest line is replaced when the log is full.
+
 ## [0.30.7] - 2026-12-22
 
 Fifty-seventh test build. **Not yet tested on a device.** Spec
