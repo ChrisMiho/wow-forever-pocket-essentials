@@ -2,20 +2,29 @@ local ADDON_NAME, PE = ...
 
 -- The quest list switch and our quest timer (0.25.0, row b25Quests; spec
 -- docs/superpowers/specs/2026-12-03-0.25.0-layout.md, item 5): while the row is On, the game's
--- quest list (ObjectiveTrackerFrame) is hidden, out of a fight, which frees its top right corner
--- for another guide. The game hangs its quest timer inside that list, so while the list is hidden
--- a small box of ours, "Quest timer 12:34", stands at the list's old top right, only while a timed
--- quest runs.
+-- quest list (ObjectiveTrackerFrame) is out of sight, which frees its top right corner for another
+-- guide. The game hangs its quest timer inside that list, so while the list is hidden a small box
+-- of ours, "Quest timer 12:34", stands at the list's old top right, only while a timed quest runs.
+--
+-- 0.30.8 (spec docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md, section 1): one rule,
+-- in a fight or out of it. While the row is On and our layout is placed, the list is "veiled":
+-- see-through (alpha 0) and shrunk to almost nothing (scale SHRUNK), so it shows nothing and has no
+-- room to take a tap. The veil is set at the start and again at each Show of the game's, at once,
+-- in a fight too (see "The veil" below). Out of a fight the list is also hidden, as before; in a
+-- fight that Hide waits for the fight's end. Edit Mode open: the list is solid in its own size, and
+-- veiled again once Edit Mode closes. Row Off, layout put back or addon paused: solid in its own
+-- size at once, and shown again out of a fight.
 --
 --   PE.QuestTimer.Start()  called by ControllerLayout.lua once its pieces are placed (PlaceScreen):
---                          with the row On the list is hidden and the timer follows the game.
+--                          with the row On the list is veiled and hidden, and the timer follows the game.
 --   PE.QuestTimer.Stop()   called by ControllerLayout.lua when its pieces go back (RestoreScreen):
---                          every event dropped, our timer hidden, the list shown again.
+--                          every event dropped, our timer hidden, the list solid and shown again.
+--   PE.QuestTimer.view.veiled  read only: true while the list is veiled by us.
 --
 -- It is part of Controller layout (error key "ctrlLayout"; debug lines under "quests"). Nothing is
--- made, hooked, held or called while the row is Off; the row counts at once both ways (Batch.Listen
--- below). Our timer is a plain frame of ours on UIParent that takes no taps; it ticks once a second
--- only while it shows.
+-- made, hooked, held, heard or called while the row is Off; the row counts at once both ways
+-- (Batch.Listen below). Our timer is a plain frame of ours on UIParent that takes no taps; it ticks
+-- once a second only while it shows.
 --
 -- What the game's source says (paths under Interface/AddOns/ of the forever branch, build
 -- 1.60.1.71091; DOC/ = Blizzard_APIDocumentationGenerated/):
@@ -55,6 +64,24 @@ local ADDON_NAME, PE = ...
 --     (:117-121). We read it again once a second: C_Timer.NewTicker (DOC/UITimerDocumentation.lua:22-37),
 --     stopped with the ticker's Cancel (as Blizzard_Menu/Compositor.lua:350). The documentation
 --     marks no answer as hidden; a hidden one is treated as no timer anyway.
+--   * The veil (0.30.8, source check of 2026-12-26): SetAlpha and the scale are plain settings of
+--     a frame that is not protected and run none of the game's scripts, so they are done at once,
+--     in a fight too. The list's SetScale is the game's own wrapper
+--     (EditModeSystemMixin:SetScaleOverride, Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:
+--     10-11, 117-143): it moves the list's anchors and with them calls into the Edit Mode manager
+--     (SetPointOverride, :145-148), in our name. So it is never called; the frame's own SetScale,
+--     which the game keeps as SetScaleBase (:10), is. Without SetScaleBase the list is see-through
+--     only, said once. Nothing of the game's sets the list's scale, and its Edit Mode opacity goes
+--     on its background only (SetBackgroundAlpha, Blizzard_ObjectiveTrackerContainer.lua:187-189);
+--     no part of the list ignores its parent's see-through setting or scale. Edit Mode: the game
+--     tells through the EventRegistry, "EditMode.Enter" and "EditMode.Exit"
+--     (Blizzard_EditMode/Shared/EditModeManager.lua:105, 124), each after editModeActive is set
+--     (:99, :116), read with IsEditModeActive (:149-151). Our two callbacks are on it only while
+--     active. Why the list is still hidden out of a fight: the controller treats a shown list as a
+--     place it can jump to (d-pad up on the shortcuts bar,
+--     Blizzard_GamepadActionBars/TargetActionBars/ShortcutsActionBar.lua:66-69; the first stop of
+--     HUD mode, Blizzard_Gamepad/UI/HUDMode/GamepadHudMode.lua:62), and it must not land on a list
+--     nobody can see.
 
 local type, pcall, tostring, floor, format = type, pcall, tostring, math.floor, string.format
 
@@ -65,6 +92,7 @@ local KEY = "ctrlLayout" -- the error key: the switch is part of Controller layo
 local LOG = "quests"     -- the debug lines' key
 local ROW = "b25Quests"
 local GROUND_ALPHA = 0.6 -- the dark see-through ground, as the teammate boxes'
+local SHRUNK = 0.001     -- the list's scale while veiled: almost nothing (spec 0.30.8, section 1)
 
 local started = false -- between Start and Stop: our layout's pieces are placed
 local active = false  -- started with the row On
@@ -77,9 +105,14 @@ local ticker
 local said            -- the last state line said (so each is said once per change)
 local logged = {}     -- [text] = true: that line is in the debug log this session
 local frame, text, listener
+local veiled = false  -- 0.30.8: we made the list see-through (and shrunk, if shrunk is set)
+local shrunk = false  -- we set the list's scale to SHRUNK
+local firstScale      -- the list's scale read before our first veil (1 when it could not be read)
+local editHeard = false -- our two Edit Mode callbacks are on the EventRegistry
+local editOpened, editClosed
 
 -- Read only, for the offline tests and for looking around in /dump.
-QT.view = {}
+QT.view = { veiled = false }
 
 local function IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) == true
@@ -115,14 +148,15 @@ local function List()
     return type(list) == "table" and list or nil
 end
 
--- One of the list's own methods: true and its first answer, or false (said once).
-local function ListCall(list, method)
+-- One of the list's own methods, with the arguments given: true and its first answer, or false
+-- (said once).
+local function ListCall(list, method, ...)
     local fn = list[method]
     if type(fn) ~= "function" then
         Once("ObjectiveTrackerFrame:" .. method .. " is missing on this client")
         return false
     end
-    local ok, answer = pcall(fn, list)
+    local ok, answer = pcall(fn, list, ...)
     if not ok then
         Once("ObjectiveTrackerFrame:" .. method .. " failed: " .. tostring(answer))
         return false
@@ -269,6 +303,90 @@ end
 -- The list
 ---------------------------------------------------------------------------
 
+-- True while the game says Edit Mode is open (EditModeManagerFrameMixin:IsEditModeActive,
+-- Blizzard_EditMode/Shared/EditModeManager.lua:149-151, reads only).
+local function EditModeOpen()
+    local manager = EditModeManagerFrame
+    if type(manager) ~= "table" or type(manager.IsEditModeActive) ~= "function" then return false end
+    local ok, open = pcall(manager.IsEditModeActive, manager)
+    return ok and not IsSecret(open) and open == true
+end
+
+local Unveil -- below
+
+-- 0.30.8: the list see-through and shrunk, at once, in a fight too (see the header). Again at each
+-- Show of the game's; the line is said once per change. The gates are HideList's, and Edit Mode
+-- open; a list that is veiled when a gate says no is made solid again.
+local function Veil()
+    if not active then return end
+    local list = List()
+    if not list then return end
+    if InColumn(list) ~= false or rawget(list, "isSelected") == true or EditModeOpen() then
+        Unveil()
+        return
+    end
+    ListCall(list, "SetAlpha", 0)
+    -- The frame's own SetScale, kept by the game as SetScaleBase (EditModeSystemTemplates.lua:10).
+    if type(list.SetScaleBase) == "function" then
+        if firstScale == nil then
+            local ok, scale = ListCall(list, "GetScale")
+            firstScale = (ok and PlainNumber(scale) and scale > 0) and scale or 1
+        end
+        local ok, err = pcall(list.SetScaleBase, list, SHRUNK)
+        if ok then
+            shrunk = true
+        else
+            Once("ObjectiveTrackerFrame:SetScaleBase failed: " .. tostring(err))
+        end
+    else
+        Once("the list could not be shrunk on this client: see-through only")
+    end
+    if veiled then return end
+    veiled = true
+    QT.view.veiled = true
+    Note(shrunk and "list veiled (see-through, shrunk)" or "list veiled (see-through only)")
+end
+
+-- The list solid again in its own size, at once, in a fight too.
+Unveil = function()
+    if not veiled then return end
+    veiled = false
+    QT.view.veiled = false
+    local list = List()
+    if list then
+        ListCall(list, "SetAlpha", 1)
+        if shrunk and type(list.SetScaleBase) == "function" then
+            local ok, err = pcall(list.SetScaleBase, list, firstScale or 1)
+            if not ok then Once("ObjectiveTrackerFrame:SetScaleBase failed: " .. tostring(err)) end
+        end
+    end
+    shrunk = false
+    Note("list unveiled")
+end
+
+-- Edit Mode opened (EventRegistry "EditMode.Enter", EditModeManager.lua:105) or closed
+-- ("EditMode.Exit", :124); each is sent after editModeActive is set (:99, :116). Heard only
+-- while active.
+local function ListenEditMode(on)
+    local reg = EventRegistry
+    if type(reg) ~= "table" then return end
+    if on then
+        if editHeard or type(reg.RegisterCallback) ~= "function" then return end
+        editOpened = editOpened or PE:Wrap(KEY, function() Unveil() end)
+        editClosed = editClosed or PE:Wrap(KEY, function() Veil() end)
+        local ok1 = pcall(reg.RegisterCallback, reg, "EditMode.Enter", editOpened, QT)
+        local ok2 = pcall(reg.RegisterCallback, reg, "EditMode.Exit", editClosed, QT)
+        editHeard = ok1 or ok2
+        if not (ok1 and ok2) then Once("Edit Mode could not be heard: the list may stay see-through in it") end
+    elseif editHeard then
+        editHeard = false
+        if type(reg.UnregisterCallback) == "function" then
+            pcall(reg.UnregisterCallback, reg, "EditMode.Enter", QT)
+            pcall(reg.UnregisterCallback, reg, "EditMode.Exit", QT)
+        end
+    end
+end
+
 -- Hides the list, out of a fight; in a fight once it is over.
 local function HideList()
     PE:RunOutOfCombat("quests:hide", function()
@@ -303,6 +421,7 @@ end
 local function OnShown()
     if not active then return end
     gameShows = true
+    Veil()
     HideList()
 end
 
@@ -317,8 +436,9 @@ local function Hook(list)
 end
 
 -- Shows the list again, out of a fight, unless the row is On again by then; in its default spot
--- the game shows it on its next update (see the header).
+-- the game shows it on its next update (see the header). Solid in its own size at once.
 local function ShowList()
+    Unveil()
     PE:RunOutOfCombat("quests:show", function()
         if active or not hidden then return end
         hidden = false
@@ -343,6 +463,7 @@ local function StopNow(why)
     if not active then return end
     active = false
     if listener then listener:UnregisterAllEvents() end
+    ListenEditMode(false)
     Check() -- our timer hidden, its ticker stopped
     Note("off: " .. tostring(why))
     ShowList()
@@ -364,7 +485,9 @@ local function StartNow()
     Hook(list)
     listener:RegisterEvent("QUEST_LOG_UPDATE")
     listener:RegisterEvent("PLAYER_ENTERING_WORLD")
+    ListenEditMode(true)
     Note("on")
+    Veil()
     HideList()
 end
 

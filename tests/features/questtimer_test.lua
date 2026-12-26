@@ -24,6 +24,33 @@ local function setRow(PE, key, on)
     PE.Batch.Changed(key)
 end
 
+-- 0.30.8 (spec docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md, section 1): the
+-- list as the game's Edit Mode makes it (EditModeSystemTemplates.lua:10-11): SetScaleBase is the
+-- frame's own SetScale, and SetScale is the game's wrapper (SetScaleOverride, :117-143), which
+-- must never be ours: a call to it is counted and raises. Every call of the list's SetAlpha,
+-- GetAlpha, GetScale, SetScaleBase, SetScale and IsInDefaultPosition is counted in c.listCalls.
+-- o.noScaleBase: a client without SetScaleBase. o.scale: the list's scale before the start.
+local function dress(c, o)
+    local list = rawget(c.env, "ObjectiveTrackerFrame")
+    local plainScale = list.SetScale
+    local n = { SetAlpha = 0, GetAlpha = 0, GetScale = 0, SetScaleBase = 0, SetScale = 0, IsInDefaultPosition = 0 }
+    c.listCalls = n
+    if o.scale then plainScale(list, o.scale) end
+    for _, name in ipairs({ "SetAlpha", "GetAlpha", "GetScale", "IsInDefaultPosition" }) do
+        local fn = list[name]
+        rawset(list, name, function(...) n[name] = n[name] + 1 return fn(...) end)
+    end
+    if o.noScaleBase then
+        rawset(list, "SetScaleBase", nil)
+    else
+        rawset(list, "SetScaleBase", function(...) n.SetScaleBase = n.SetScaleBase + 1 return plainScale(...) end)
+    end
+    rawset(list, "SetScale", function()
+        n.SetScale = n.SetScale + 1
+        error("the list's SetScale is the game's Edit Mode wrapper: the addon must not call it", 2)
+    end)
+end
+
 -- A client with the row as `on` says (default On), the Debug log on, o.timers as the game's
 -- running quest timers (seconds left). Returns c, PE, QT, the game's quest list.
 local function new(o)
@@ -31,6 +58,7 @@ local function new(o)
     local rows = { b25Quests = o.on == false and 0 or 1 }
     local c, PE = T.new({ saved = saved(rows), setup = function(c)
         c.world.questTimers = o.timers or {}
+        dress(c, o)
         if o.setup then o.setup(c) end
     end })
     PE:SetDebug(true)
@@ -79,6 +107,15 @@ end
 local function noted(c, text)
     local n = 0
     for _, l in ipairs(lines(c)) do if l == text then n = n + 1 end end
+    return n
+end
+
+-- How many lines of the Debug log, under any key, are exactly "<key>: <text>".
+local function logged(c, key, text)
+    local n = 0
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        if line:match("^%S+ (.*)$") == key .. ": " .. text then n = n + 1 end
+    end
     return n
 end
 
@@ -177,6 +214,175 @@ test("quests: the list in the game's own spot is left alone", function()
     eq(list:IsShown(), true, "the list")
     eq(#c:callsTo("ObjectiveTrackerFrame:Hide"), 0, "Hide")
     eq(noted(c, "list not hidden: it is in the game's own spot (our layout is not placed)"), 1)
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.8: the list see-through and shrunk (spec 2026-12-26-0.30.8-holiday-feedback.md, section 1)
+---------------------------------------------------------------------------
+
+local VEILED, UNVEILED = "list veiled (see-through, shrunk)", "list unveiled"
+
+local function looks(c, list, alpha, scale, msg)
+    near(st(c, list).alpha, alpha, (msg or "") .. " alpha")
+    near(st(c, list).scale, scale, (msg or "") .. " scale")
+end
+
+test("quests veil: at the start, out of a fight, the list is see-through, shrunk and hidden", function()
+    local c, PE, QT, list = started({ scale = 0.8 })
+    looks(c, list, 0, 0.001, "after the start")
+    eq(list:IsShown(), false, "the list")
+    eq(QT.view.veiled, true, "view.veiled")
+    eq(noted(c, VEILED), 1, "the veil line")
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    eq(#c.blocked, 0, "blocked calls")
+    c:assertClean()
+end)
+
+test("quests veil: in a fight each Show from the game finds the list see-through and shrunk; hidden after the fight", function()
+    local c, PE, QT, list = new()
+    c:enterCombat()
+    QT.Start()
+    looks(c, list, 0, 0.001, "at the start in the fight")
+    for i = 1, 5 do
+        c:trackerShow()
+        looks(c, list, 0, 0.001, "after Show " .. i)
+        eq(list:IsShown(), true, "the list after Show " .. i .. " (hidden only after the fight)")
+    end
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    eq(#c:callsTo("ObjectiveTrackerFrame:Hide"), 0, "Hide in the fight")
+    eq(noted(c, VEILED), 1, "the veil line (once per change)")
+    c:leaveCombat()
+    eq(logged(c, "core", "fight over, running: quests:hide"), 1, "the held hide runs once")
+    eq(#c:callsTo("ObjectiveTrackerFrame:Hide"), 1, "Hide after the fight")
+    eq(list:IsShown(), false, "the list after the fight")
+    looks(c, list, 0, 0.001, "after the fight")
+    eq(#c.blocked, 0, "blocked calls")
+    c:assertClean()
+end)
+
+test("quests veil: row Off in a fight gives the list its own size and makes it solid at once", function()
+    local c, PE, QT, list = started({ scale = 0.8 })
+    looks(c, list, 0, 0.001, "after the start")
+    c:enterCombat()
+    setRow(PE, "b25Quests", false)
+    looks(c, list, 1, 0.8, "in the fight, row Off")
+    eq(QT.view.veiled, false, "view.veiled")
+    eq(noted(c, UNVEILED), 1, "the unveil line")
+    eq(list:IsShown(), false, "the list stays hidden until the fight is over")
+    c:leaveCombat()
+    eq(list:IsShown(), true, "the list after the fight")
+    looks(c, list, 1, 0.8, "after the fight")
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    eq(#c.blocked, 0, "blocked calls")
+    c:assertClean()
+end)
+
+test("quests veil: Stop gives the list its own size and makes it solid", function()
+    local c, PE, QT, list = started({ scale = 0.8 })
+    eq(QT.view.veiled, true, "view.veiled after the start")
+    QT.Stop()
+    looks(c, list, 1, 0.8, "after the stop")
+    eq(QT.view.veiled, false, "view.veiled after the stop")
+    eq(list:IsShown(), true, "the list after the stop")
+    -- Started again: veiled again, and the first scale is still the one put back.
+    QT.Start()
+    looks(c, list, 0, 0.001, "after a second start")
+    QT.Stop()
+    looks(c, list, 1, 0.8, "after a second stop")
+    eq(noted(c, VEILED), 2, "veil lines")
+    eq(noted(c, UNVEILED), 2, "unveil lines")
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    c:assertClean()
+end)
+
+test("quests veil: the list in the game's own spot is never made see-through or shrunk", function()
+    local c, PE, QT, list = started({ setup = function(c) c.world.trackerDefault = true end })
+    c:trackerShow()
+    c:enterCombat()
+    c:trackerShow()
+    c:leaveCombat()
+    eq(c.listCalls.SetAlpha, 0, "SetAlpha")
+    eq(c.listCalls.SetScaleBase, 0, "SetScaleBase")
+    eq(c.listCalls.SetScale, 0, "SetScale")
+    looks(c, list, 1, 1, "the list")
+    eq(QT.view.veiled, false, "view.veiled")
+    c:assertClean()
+end)
+
+test("quests veil: the list picked in Edit Mode is left solid", function()
+    local c, PE, QT, list = started({ setup = function(c)
+        rawset(rawget(c.env, "ObjectiveTrackerFrame"), "isSelected", true)
+    end })
+    c:trackerShow()
+    eq(c.listCalls.SetAlpha, 0, "SetAlpha")
+    eq(c.listCalls.SetScaleBase, 0, "SetScaleBase")
+    looks(c, list, 1, 1, "the list")
+    eq(QT.view.veiled, false, "view.veiled")
+    c:assertClean()
+end)
+
+test("quests veil: Edit Mode open, the list is solid in its own size; veiled again once it closes", function()
+    local c, PE, QT, list = started({ scale = 0.8 })
+    eq(c:registryCount("EditMode.Enter"), 1, "listening for Edit Mode to open")
+    eq(c:registryCount("EditMode.Exit"), 1, "listening for Edit Mode to close")
+    looks(c, list, 0, 0.001, "before Edit Mode")
+    -- EditModeManagerFrameMixin:EnterEditMode sets editModeActive, then tells (EditModeManager.lua:99-106).
+    c.world.editMode = true
+    c:triggerRegistry("EditMode.Enter")
+    looks(c, list, 1, 0.8, "Edit Mode open")
+    eq(QT.view.veiled, false, "view.veiled with Edit Mode open")
+    -- The game shows its list while Edit Mode is open (ObjectiveTrackerContainer.lua:117-127): still solid.
+    c:trackerShow()
+    looks(c, list, 1, 0.8, "a Show with Edit Mode open")
+    -- ExitEditMode clears editModeActive, then tells (EditModeManager.lua:115-126).
+    c.world.editMode = false
+    c:triggerRegistry("EditMode.Exit")
+    looks(c, list, 0, 0.001, "Edit Mode closed")
+    eq(QT.view.veiled, true, "view.veiled after Edit Mode")
+    -- Edit Mode open with no word from the game: the game's next Show finds it open, and the list
+    -- is made solid then.
+    c.world.editMode = true
+    c:trackerShow()
+    looks(c, list, 1, 0.8, "a Show with Edit Mode open, unheard")
+    eq(QT.view.veiled, false, "view.veiled with Edit Mode open, unheard")
+    c.world.editMode = false
+    c:triggerRegistry("EditMode.Exit")
+    looks(c, list, 0, 0.001, "Edit Mode closed again")
+    QT.Stop()
+    eq(c:registryCount("EditMode.Enter"), 0, "listening for Edit Mode after the stop")
+    eq(c:registryCount("EditMode.Exit"), 0, "listening for Edit Mode after the stop")
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    c:assertClean()
+end)
+
+test("quests veil: a client without SetScaleBase gets a see-through list, its scale untouched", function()
+    local c, PE, QT, list = started({ noScaleBase = true, scale = 0.8 })
+    looks(c, list, 0, 0.8, "after the start")
+    eq(QT.view.veiled, true, "view.veiled")
+    eq(noted(c, "the list could not be shrunk on this client: see-through only"), 1, "the once line")
+    c:trackerShow()
+    eq(noted(c, "the list could not be shrunk on this client: see-through only"), 1, "the once line after a Show")
+    QT.Stop()
+    looks(c, list, 1, 0.8, "after the stop")
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    eq(#PE.errors, 0, "errors")
+    c:assertClean()
+end)
+
+test("quests veil: row Off from the start, nothing is hooked or called on the list", function()
+    local c, PE, QT, list = new({ on = false })
+    QT.Start()
+    c:trackerShow()
+    c:enterCombat()
+    c:trackerShow()
+    c:leaveCombat()
+    QT.Stop()
+    eq(hooksOnList(c, list), 0, "a hook on the list")
+    for name, n in pairs(c.listCalls) do eq(n, 0, "calls of the list's " .. name) end
+    eq(c:registryCount("EditMode.Enter"), 0, "listening for Edit Mode to open")
+    eq(c:registryCount("EditMode.Exit"), 0, "listening for Edit Mode to close")
+    eq(QT.view.veiled, false, "view.veiled")
     c:assertClean()
 end)
 

@@ -1276,6 +1276,7 @@ ListIndex	-
 ListStep	-
 Listed	-
 Listen	-
+ListenEditMode	-
 Listing	-
 ListsNotReady	-
 Little	-
@@ -2098,6 +2099,7 @@ SetQuestBlobOutsideTexture	-
 SetQuestBlobRingAlpha	-
 SetQuestBlobRingScalar	-
 SetQuestBlobRingTexture	-
+SetScaleBase	-
 SetScrollChild	-
 SetShowExperimental	-
 SetSpriteSheetCell	-
@@ -2456,6 +2458,7 @@ Unlower	-
 UnregisterCoreEvent	-
 Untaken	-
 Untidy	-
+Unveil	-
 Up	-
 UpdateBadge	-
 UpdateColour	-
@@ -2481,6 +2484,7 @@ VISIBILITY	-
 ValidPin	-
 Value	-
 Values	-
+Veil	-
 Vendor	-
 VendorList	-
 VendorOn	-
