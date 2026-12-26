@@ -325,10 +325,21 @@ test("test_real_screen_layout_card_rows", function()
     local list = PE:NewListDrawer({ child = c.env.CreateFrame("Frame", nil, c.env.UIParent), navList = {} })
     local rows = list:OptionList(mod, { onlyAlways = false })
     local tail = {}
-    -- 0.30.6 (§3): Pet buffs, the fifth. 0.30.7 (§1): Buff icon size, the sixth.
-    for i = #rows - 5, #rows do tail[#tail + 1] = rows[i].key end
-    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour", "petBuffs", "buffSize" })
-    for i = 1, #rows - 6 do check(rows[i].experimental ~= true, "an experimental row before the last six") end
+    -- 0.30.6 (§3): Pet buffs, the fifth. 0.30.7 (§1): Buff icon size, the sixth. 0.30.8 (§2): Status
+    -- icon size, the seventh.
+    for i = #rows - 6, #rows do tail[#tail + 1] = rows[i].key end
+    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour", "petBuffs", "buffSize", "statusSize" })
+    for i = 1, #rows - 7 do check(rows[i].experimental ~= true, "an experimental row before the last seven") end
+    -- 0.30.8 (§2): under More settings, with the number control "- value +" from 100% to 250%.
+    local status = rows[#rows]
+    eq(status.label, "Status icon size")
+    eq(status.experimental, true)
+    eq(status.number, { min = 100, max = 250, step = 25, default = 150, unit = "%" })
+    local listed = false
+    PE.LayoutPlan.moreOpen = false
+    for _, o in ipairs(list:OptionList(mod, { onlyAlways = false })) do if o.key == "statusSize" then listed = true end end
+    eq(listed, false, "shown with More settings closed")
+    PE.LayoutPlan.moreOpen = true
     c:assertClean()
 end)
 

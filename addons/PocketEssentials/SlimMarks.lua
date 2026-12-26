@@ -1481,6 +1481,19 @@ local AGGRO_UNITS = { "player", "pet" }
 local PVP_ATLAS = { Alliance = "UI-HUD-UnitFrame-SmallCircle-Alliance", Horde = "UI-HUD-UnitFrame-SmallCircle-Horde" }
 local PVP_FFA = "UI-HUD-UnitFrame-Player-PVP-FFAIcon"
 local SWORDS = { atlas = "UI-HUD-UnitFrame-Player-CombatIcon", size = 20 } -- drawn square in the zzz's room
+
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): the Status icon size as a factor
+-- (Plan.StatusScale, the saved option), 1 before the plan is there, and where the zzz's room and
+-- both PvP marks stand at it (Plan.StatusSpots: the numbers of Plan.SlimRects' "resting mark",
+-- "pvp mark" and "target pvp mark"), nil before the plan is there.
+local function StatusScale()
+    local plan = PE.LayoutPlan
+    return (type(plan) == "table" and type(plan.StatusScale) == "function") and plan.StatusScale() or 1
+end
+local function StatusSpots()
+    local plan = PE.LayoutPlan
+    return (type(plan) == "table" and type(plan.StatusSpots) == "function") and plan.StatusSpots() or nil
+end
 local OFFLINE_GREY = { 0.5, 0.5, 0.5 }    -- UnitFrame.lua:827
 local DEAD_TINT = { 0.35, 0.35, 0.35 }    -- TargetFrame.lua:755
 local GHOST_TINT = { 0.2, 0.2, 0.75 }     -- TargetFrame.lua:757
@@ -1622,29 +1635,54 @@ end
 -- its middle.
 local function PvpMark(bar, w, h, x, y)
     local f = CreateFrame("Frame", nil, bar.frame)
-    f:SetSize(w, h)
-    f:SetPoint("LEFT", bar.frame, "RIGHT", x, y)
     local tex = f:CreateTexture(nil, "ARTWORK")
     tex:SetAllPoints(f)
     f:Hide()
-    return { frame = f, tex = tex }
+    local m = { frame = f, tex = tex, bar = bar }
+    pvp.SizeMark(m, w, h, x, y)
+    return m
+end
+
+-- 0.30.8 (§2): a mark to w by h, its left side `x` past its bar's right end (so it grows away from
+-- the bar), `y` above its middle.
+pvp.SizeMark = function(m, w, h, x, y)
+    local f = m.frame
+    f:SetSize(w, h)
+    f:ClearAllPoints()
+    f:SetPoint("LEFT", m.bar.frame, "RIGHT", x, y)
+end
+
+-- 0.30.8 (§2): both marks at the Status icon size of now, where Plan.StatusSpots puts them (yours
+-- over the zzz's room above 100%; each smaller only where its full size does not fit).
+pvp.Place = function()
+    local spots, S = StatusSpots(), SlimSize()
+    if not spots or type(S) ~= "table" then return end
+    local l, r, mid = S.x, S.x + S.w, S.y + S.h / 2
+    local mine, theirs = pvp.marks.player, pvp.marks.target
+    if mine then
+        local q = spots.mine
+        pvp.SizeMark(mine, q[3] - q[1], q[4] - q[2], q[1] + l, (q[2] + q[4]) / 2 - mid)
+    end
+    if theirs then
+        local q = spots.theirs
+        pvp.SizeMark(theirs, q[3] - q[1], q[4] - q[2], q[1] - r, (q[2] + q[4]) / 2 - mid)
+    end
 end
 
 Marks["Part"]({
     name = "pvp",
     build = function(view)
-        local M, R, S = MarksPlan(), PE.LayoutPlan.REST, SlimSize()
         -- Plan.SlimRects: yours past the zzz's room, centred on your bar; the target's past the
         -- target bar's outer end, level with the cast bar (the cast bar's middle is this far under
         -- the target bar's).
         local mine, theirs
         -- 0.25.0: both 16; the target's beside the quest-boss mark, on its outer side, centred
-        -- on the bar (Plan.SlimRects, "pvp mark" and "target pvp mark").
-        local B = B25()
-        mine = PvpMark(view.bars.player, B.pvp.w, B.pvp.h, R.gap + R.w + M.gap, 0)
-        theirs = PvpMark(view.bars.target, B.targetPvp.w, B.targetPvp.h,
-            M.marker.gap + M.marker.size + B.targetPvp.gap, 0)
+        -- on the bar (Plan.SlimRects, "pvp mark" and "target pvp mark"). 0.30.8 (§2): times the
+        -- Status icon size (pvp.Place).
+        mine = PvpMark(view.bars.player, 1, 1, 0, 0)
+        theirs = PvpMark(view.bars.target, 1, 1, 0, 0)
         pvp.marks.player, pvp.marks.target = mine, theirs
+        pvp.Place()
         view.marks.pvp, view.marks.targetPvp = mine.frame, theirs.frame
     end,
     on = function()
@@ -1777,17 +1815,16 @@ local statesPart = {
     name = "states",
     build = function(view)
         local player = view.bars.player
-        local R, M = PE.LayoutPlan.REST, MarksPlan()
-        -- The swords on the zzz's room (Plan.SlimRects, "resting mark").
+        local M = MarksPlan()
+        -- The swords on the zzz's room (Plan.SlimRects, "resting mark"). 0.30.8 (§2): both times
+        -- the Status icon size (states.SizeSwords).
         local swords = CreateFrame("Frame", nil, player.frame)
-        swords:SetSize(R.w, R.h)
-        swords:SetPoint("LEFT", player.frame, "RIGHT", R.gap, 0)
         local tex = swords:CreateTexture(nil, "ARTWORK")
-        tex:SetSize(SWORDS.size, SWORDS.size)
         tex:SetPoint("CENTER", swords, "CENTER", 0, 0)
         tex:SetAtlas(SWORDS.atlas)
         swords:Hide()
-        states.swords = swords
+        states.swords, states.swordsTex, states.swordsBar = swords, tex, player.frame
+        states.SizeSwords()
         view.marks.swords = swords
         -- A druid's mana strip under your bar ("druid mana"), and its events; nothing for the
         -- other classes.
@@ -1848,6 +1885,33 @@ local statesPart = {
 -- The target's events for every class; the player's power events are added by build for a druid
 -- (the part registers its unit events after build).
 states.unitEventsFor = { target = { "UNIT_CONNECTION", "UNIT_HEALTH" } }
+
+-- 0.30.8 (§2): the swords' room and the swords at the Status icon size of now (Plan.StatusSpots): the
+-- room `gap` past the bar, so it grows away from it, drawn `rise` above the bar's middle; the swords
+-- square, 20 times the step, in its middle.
+states.SizeSwords = function()
+    local spots = StatusSpots()
+    if not states.swords or not spots then return end
+    local q, k, swords = spots.room, StatusScale(), states.swords
+    swords:SetSize(q[3] - q[1], q[4] - q[2])
+    swords:ClearAllPoints()
+    swords:SetPoint("LEFT", states.swordsBar, "RIGHT", PE.LayoutPlan.REST.gap, spots.rise)
+    states.swordsTex:SetSize(SWORDS.size * k, SWORDS.size * k)
+end
+
+-- 0.30.8 (§2): the row "Status icon size" changed (ControllerLayout.lua): the swords and both PvP
+-- marks take the size, out of a fight (asked in one, once it ends). Our own frames only; a mark
+-- not built yet takes the size when it is built.
+local STATUS_KEY = KEY .. ":statusSize"
+Marks["StatusSize"] = function()
+    if PE:InCombat() then
+        Note("status size: wait for the fight to end")
+        return PE:RunOutOfCombat(STATUS_KEY, Marks["StatusSize"])
+    end
+    states.SizeSwords()
+    pvp.Place()
+    Note("status size: " .. tostring(PE.LayoutPlan.StatusSize()) .. "%")
+end
 statesPart.unitEvents = states.unitEventsFor
 Marks["Part"](statesPart)
 

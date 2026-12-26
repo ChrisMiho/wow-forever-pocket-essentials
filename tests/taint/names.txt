@@ -1938,6 +1938,7 @@ ResetTap	-
 ResolvePendingCVar	-
 Rest	-
 RestAgain	-
+RestSpot	-
 RestartPart	-
 Restore	-
 RestoreBars	-
@@ -2184,9 +2185,12 @@ Since	-
 Situation	-
 SituationCount	-
 SizeAndPlace	-
+SizeMark	-
+SizeRest	-
 SizeRow	-
 SizeShift	-
 SizeStep	-
+SizeSwords	-
 Skip	-
 SkipNote	-
 SlashCommand	-
@@ -2248,6 +2252,9 @@ State	-
 StatesColour	-
 StatesWord	-
 StatusBar	-
+StatusScale	-
+StatusSize	-
+StatusSpots	-
 StatusTrackingBar	-
 StatusTrackingBar1	-
 StatusTrackingBar2	-
@@ -3158,6 +3165,7 @@ mid	-
 min	-
 minH	-
 minW	-
+mine	-
 mineWaiting	-
 mini	-
 minimap	-
@@ -3472,6 +3480,7 @@ resurrect_no_timer	-
 reward	-
 rh	-
 ring	-
+rise	-
 risky	-
 rogue	-
 room	-
@@ -3598,6 +3607,7 @@ state	-
 states	-
 status	-
 statusBase	-
+statusSize	-
 statusWhenOff	-
 step	-
 stepDim	-
@@ -3620,6 +3630,9 @@ summonAccept	-
 surname	-
 switch	-
 sword	-
+swords	-
+swordsBar	-
+swordsTex	-
 system	-
 systems	-
 t	-
@@ -3653,6 +3666,7 @@ tex	-
 text16	-
 texture	-
 that	-
+theirs	-
 there	-
 thumb	-
 tick	-

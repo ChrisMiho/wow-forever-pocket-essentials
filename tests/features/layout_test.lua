@@ -1466,8 +1466,8 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
-        "Fade teammates out of range", "Class colours", "Pet buffs", "Buff icon size", "Ranged timer", "Main hand timer",
-        "Off hand timer", "Big cooldowns", "Controls reminder",
+        "Fade teammates out of range", "Class colours", "Pet buffs", "Buff icon size", "Status icon size", "Ranged timer",
+        "Main hand timer", "Off hand timer", "Big cooldowns", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
     local n = size.number
@@ -7576,7 +7576,7 @@ end
 -- which move most marks from M24.SPOTS (0.24.0's numbers): those spots are checked in "0.25 spots:
 -- with Text at 16, ...". Here: the two that Text at 16 leaves where they were, and the rules.
 test("marks 0.24: each mark's rectangle at its spot", function()
-    local Plan, c, PE = T23.plan({})
+    local Plan, c, PE = T23.plan({ statusSize = 100 }) -- 0.30.8 (§2): the 0.30.7 spots at 100%
     local r = Plan.SlimRects()
     for _, name in ipairs({ "resting mark", "druid mana" }) do eq(r[name], M24.SPOTS[name], name) end
     -- Every 0.24.0 mark is there; the combo points are drawn as Marks at 16's gems, with the kind mark.
@@ -7740,7 +7740,7 @@ test("marks 0.24: with the timers on the right, the debuffs keep one row", funct
 end)
 
 test("marks 0.24: the zzz's room is always there (the zzz and the in-combat swords share it)", function()
-    local Plan, c = T23.plan({})
+    local Plan, c = T23.plan({ statusSize = 100 }) -- 0.30.8 (§2): the 0.30.7 spots at 100%
     eq(Plan.SlimRects()["resting mark"], M24.SPOTS["resting mark"])
     c:assertClean()
 end)
@@ -7936,7 +7936,7 @@ function B25.warnedPairs(rects, Plan)
 end
 
 test("0.25 spots: each new rectangle at its spot", function()
-    local Plan, c, PE = T23.plan({})
+    local Plan, c, PE = T23.plan({ statusSize = 100 }) -- 0.30.8 (§2): the 0.30.7 spots at 100%
     local B = Plan.B25
     eq(B.bars, { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 }, small = { w = 136, h = 22, gap = 3 } })
     eq(B.text, { bar = 16, small = 16, cast = 16, rest = 16, count = 16 })
@@ -8006,7 +8006,7 @@ test("0.25 spots: each new rectangle at its spot", function()
 end)
 
 test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks above rise with them", function()
-    local Plan, c, PE = T23.plan({})
+    local Plan, c, PE = T23.plan({ statusSize = 100 }) -- 0.30.8 (§2): the 0.30.7 spots at 100%
     local S = Plan.SlimSize()
     eq({ S.x, S.y, S.w, S.h, S.health, S.power }, { 218, 141, 280, 34, 25, 7 })
     eq({ S.cast, S.small, S.boxes, S.tooltip }, { { h = 18, gap = 2 }, { w = 136, h = 22, gap = 3 }, Plan.SLIM.boxes, Plan.SLIM.tooltip })
@@ -9533,6 +9533,199 @@ test("button style: a saved Switch draws the pictures so at login; a change afte
     eq(PE2.FaceBars.switchStyle, nil, "the pictures stay until the reload")
     eq(PE2.LayoutPlan.buttons, nil)
     c2:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): Status icon size. The zzz, the in-fight
+-- swords (both in the zzz's room, "resting mark"), your PvP mark and the target's, from 100% (the
+-- 0.30.7 look) to 250% in steps of 25, 150 by default. Each keeps the edge next to its bar.
+---------------------------------------------------------------------------
+local SS = { STEPS = { 100, 125, 150, 175, 200, 225, 250 }, NAMES = { "resting mark", "pvp mark", "target pvp mark" } }
+
+test("status 0.30.8: Plan.StatusSize takes a saved step, anything else is 150", function()
+    local Plan, c, PE = T23.plan({})
+    for _, k in ipairs({ { 100, 100 }, { 150, 150 }, { 250, 250 }, { nil, 150 }, { "big", 150 }, { 0, 150 },
+        { 137, 150 }, { 1000, 150 } }) do
+        eq(Plan.StatusSize({ statusSize = k[1] }), k[2], tostring(k[1]))
+    end
+    eq(Plan.StatusSize(nil), 150, "nil")
+    for _, s in ipairs(SS.STEPS) do
+        eq(Plan.StatusSize({ statusSize = s }), s, "step " .. s)
+        eq(Plan.StatusScale({ statusSize = s }), s / 100, "scale " .. s)
+    end
+    for _, bad in ipairs({ 99, 275, 112.5, true, "150" }) do eq(Plan.StatusSize({ statusSize = bad }), 150, tostring(bad)) end
+    -- 150 for a new player, saved with the layout options; not one of the 0, 1, 2 options (Fill).
+    eq(PE:GetModule("ctrlLayout").opts.statusSize, 150, "the default")
+    eq(Plan.DEFAULTS.statusSize, nil)
+    -- No value of its own: the saved one.
+    PE.db.options.ctrlLayout.statusSize = 200
+    eq(Plan.StatusSize(nil), 200, "the saved value")
+    eq(Plan.StatusSize({ slim = 1 }), 200, "an options table without it")
+    eq(Plan.StatusScale(), 2)
+    c:assertClean()
+end)
+
+-- The column beside the player bar: from its inner end + 4 to the game's LB+LT prompt (x -174).
+SS.COLUMN = { left = -232, right = -174 }
+
+test("status 0.30.8: at 100% the three rectangles are 0.30.7's, larger steps grow away from the bars", function()
+    local Plan, c = T23.plan({})
+    local function opts(s, panels) return { slim = 1, hints = 1, group = "party", statusSize = s, panelSize = panels } end
+    local r = Plan.Rects(opts(100))
+    eq(r["resting mark"], { -232, 125, -206, 153 })
+    eq(r["pvp mark"], { -202, 134, -186, 150 })
+    eq(r["target pvp mark"], { 541, 134, 557, 150 })
+    eq(Plan.SlimRects({ statusSize = 100 })["resting mark"], { -232, 125, -206, 153 })
+    eq({ Plan.StatusPvpSize(opts(100), "player"), Plan.StatusPvpSize(opts(100), "target"), Plan.StatusSpots(opts(100)).rise },
+        { 16, 16, 0 })
+    -- 250% at panels 100: the room 58 by 70 (the column's width), its bottom on the real bars' top (120.4);
+    -- your mark over it, 4 above, as large as fits under the chat's edit box (211); the target's 40.
+    r = Plan.Rects(opts(250))
+    B25.nearRect(r["resting mark"], { -232, 120.4, -174, 190.4 }, "the zzz's room")
+    B25.nearRect(r["pvp mark"], { -232, 194.4, -215.4, 211 }, "your PvP mark")
+    eq(r["target pvp mark"], { 541, 122, 581, 162 })
+    local real = Plan.RealBarRects({ arrange = 0, panelSize = 100 })
+    for _, panels in ipairs(T23.SIZES) do
+        local base = Plan.Rects(opts(100, panels))
+        local bar = base["player bar"]
+        local mid = (bar[2] + bar[4]) / 2
+        local floor = Plan.RealBarRects({ arrange = 0, panelSize = panels }).main[4]
+        local edit = Plan.ChatEditBox({ panelSize = panels })[2]
+        for _, s in ipairs(SS.STEPS) do
+            local k, what = s / 100, panels .. "% panels, " .. s .. "%"
+            local o = opts(s, panels)
+            local q = Plan.Rects(o)
+            local spots = Plan.StatusSpots(o)
+            local rest, mine, theirs = q["resting mark"], q["pvp mark"], q["target pvp mark"]
+            -- The zzz's room: 4 past the bar, 26 x k wide but inside the column, 28 x k tall, never
+            -- under the real bars' top nor lower than 0.30.7's grown evenly.
+            near(rest[1], SS.COLUMN.left, what .. ": the room's left edge")
+            near(rest[3] - rest[1], math.min(26 * k, SS.COLUMN.right - SS.COLUMN.left), what .. ": the room's width")
+            near(rest[4] - rest[2], 28 * k, what .. ": the room's height")
+            check(rest[3] <= SS.COLUMN.right + 1e-9, what .. ": the room past the column")
+            check(rest[2] >= math.min(bar[2], floor) - 1e-9, what .. ": the room under the real bars' top")
+            near(rest[2], math.min(bar[2], math.max(bar[2] + 14 - 14 * k, floor)), what .. ": the room's bottom")
+            -- The swords (20 x k) and the zzz's letters (16 x k tall) in the room, drawn `rise` above the bar's middle.
+            local centre = mid + spots.rise
+            for _, half in ipairs({ 10 * k, 8 * k }) do
+                check(centre - half >= rest[2] - 1e-9 and centre + half <= rest[4] + 1e-9, what .. ": out of the room's height")
+            end
+            check(20 * k <= rest[3] - rest[1] + 1e-9, what .. ": the swords wider than the room")
+            -- Your PvP mark.
+            local size = Plan.StatusPvpSize(o, "player")
+            check(size >= 16 - 1e-9 and size <= 16 * k + 1e-9, what .. ": your mark's size " .. size)
+            near(mine[3] - mine[1], size, what .. ": your mark's width")
+            near(mine[4] - mine[2], size, what .. ": your mark's height")
+            if s == 100 then
+                eq(mine, base["pvp mark"], what .. ": beside the room")
+            else
+                near(mine[1], rest[1], what .. ": your mark on the room's left edge")
+                near(mine[2], rest[4] + 4, what .. ": your mark 4 over the room")
+                near(size, math.min(16 * k, edit - mine[2]), what .. ": your mark as large as fits under the edit box")
+                check(mine[4] <= edit + 1e-9, what .. ": your mark over the edit box")
+            end
+            -- The target's: on the same left edge, centred on the bar.
+            local tsize = Plan.StatusPvpSize(o, "target")
+            check(tsize >= 16 - 1e-9 and tsize <= 16 * k + 1e-9, what .. ": the target's mark's size " .. tsize)
+            near(theirs[1], 541, what .. ": the target's left edge")
+            near(theirs[3] - theirs[1], tsize, what .. ": the target's width")
+            near(theirs[4] - theirs[2], tsize, what .. ": the target's height")
+            near((theirs[2] + theirs[4]) / 2, mid, what .. ": the target's on the bar's middle")
+            -- Nothing else moves.
+            for name, rect in pairs(base) do
+                local mark = false
+                for _, n in ipairs(SS.NAMES) do if n == name then mark = true end end
+                if not mark then eq(q[name], rect, what .. ": " .. name .. " moved") end
+            end
+        end
+    end
+    near(real.main[4], 120.4, "the real bars' top at 100%")
+    -- The rooms move with their bars in Arrange.
+    local o = TM.opts(100, 0, { statusSize = 250 })
+    local plain = Plan.Rects(o)
+    o.charOffsets = { ["player bar"] = { x = 20, y = 10 }, ["target bar"] = { x = -20, y = 10 } }
+    local moved = Plan.Rects(o)
+    for _, n in ipairs({ "resting mark", "pvp mark" }) do
+        B25.nearRect(moved[n], { plain[n][1] + 20, plain[n][2] + 10, plain[n][3] + 20, plain[n][4] + 10 }, n)
+    end
+    local t = plain["target pvp mark"]
+    eq(moved["target pvp mark"], { t[1] - 20, t[2] + 10, t[3] - 20, t[4] + 10 })
+    c:assertClean()
+end)
+
+-- 0.30.8 (§2): at every step, with Slim bars (Text at 16) On and Off, the map at 50% and 110%, the
+-- spell panels at 80% and 120%, both looks, in a party or not: the three icons clear of the bars,
+-- the targeting pictures, the map and the chat, inside the screen, and no overlap that 100% has not.
+test("status 0.30.8: no status icon overlaps a bar, a targeting picture, the map or the chat at any step", function()
+    local Plan, c = T23.plan({})
+    local OTHERS = { "player bar", "target bar", "pet bar", "LB targeting picture", "RB targeting picture", "map", "chat" }
+    local checked = 0
+    for _, slim in ipairs({ 1, 0 }) do
+        for _, map in ipairs({ 50, 110 }) do
+            for _, panels in ipairs({ 80, 120 }) do
+                for _, look in ipairs({ 0, 1 }) do
+                    for _, group in ipairs({ "party", "none" }) do
+                        local function opts(s)
+                            return TM.opts(panels, 0, { slim = slim, mapLook = look, mapSize = map, group = group, statusSize = s })
+                        end
+                        local had = M24.pairs(Plan.Rects(opts(100)), Plan)
+                        for _, s in ipairs(SS.STEPS) do
+                            local what = "slim " .. slim .. ", map " .. map .. "%, panels " .. panels .. "%, look " .. look
+                                .. ", " .. group .. ", " .. s .. "%"
+                            local r = Plan.Rects(opts(s))
+                            for _, n in ipairs(SS.NAMES) do
+                                local q = r[n]
+                                if slim == 0 then
+                                    eq(q, nil, what .. ": " .. n .. " without Slim bars")
+                                else
+                                    check(q ~= nil, what .. ": no " .. n)
+                                    check(M24.inside(Plan, q), what .. ": " .. n .. " off the screen")
+                                    for _, other in ipairs(OTHERS) do
+                                        check(r[other] ~= nil, what .. ": no " .. other)
+                                        local hit = Plan.Overlaps({ [n] = q, [other] = r[other] })
+                                        check(#hit == 0, what .. ": " .. n .. " overlaps " .. other)
+                                    end
+                                    checked = checked + 1
+                                end
+                            end
+                            eq(M24.newPairs(M24.pairs(r, Plan), had), {}, what .. ": new overlaps")
+                        end
+                    end
+                end
+            end
+        end
+    end
+    eq(checked, 7 * 2 * 2 * 2 * 2 * 3)
+    c:assertClean()
+end)
+
+-- 0.30.8 (§2): the row. Experimental, out of the setup guide, under More settings after Buff icon
+-- size; the number control from 100% to 250% in steps of 25, 150 by default. A change writes nothing
+-- of the game's layout and asks for no reload.
+test("status 0.30.8: Status icon size row: the number control, no layout write, no reload", function()
+    local c, PE, m = TM.client()
+    local row = optRow(PE, "statusSize")
+    check(row ~= nil, "no row")
+    eq(row.label, "Status icon size")
+    eq(row.number, { min = 100, max = 250, step = 25, default = 150, unit = "%" })
+    eq({ row.experimental, row.guide }, { true, false })
+    eq(row.help, "The resting zzz, the crossed swords in a fight and the PvP marks beside the bars. "
+        .. "The PvP marks grow as far as there is room. Shows at once; in a fight, when it ends.")
+    local pos
+    for i, o in ipairs(m.options) do if o.key == "buffSize" then pos = i end end
+    eq(m.options[pos + 1].key, "statusSize", "after Buff icon size")
+    eq(row.value(m), nil)
+    m.opts.slim = 0
+    eq(row.value(m), "Needs Slim bars")
+    m.opts.slim = 1
+    local saves = #c:callsTo("C_EditMode.SaveLayouts")
+    for _, s in ipairs({ 250, 100, 175 }) do
+        choose(c, PE, "statusSize", s)
+        eq(#c:callsTo("C_EditMode.SaveLayouts"), saves, s .. ": the game's layout written")
+        eq(reloadReason(PE), nil, s .. ": a reload asked for")
+    end
+    eq(type(m.opts.b22Wrote) == "table" and m.opts.b22Wrote.statusSize or nil, nil, "in the record of the layout")
+    c:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

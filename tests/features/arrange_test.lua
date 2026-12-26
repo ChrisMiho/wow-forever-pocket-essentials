@@ -641,7 +641,9 @@ test("arrange plan: the overlap check names a pair that overlaps", function()
     eq(hits(0), { "chat + pet", "chat + round button" })
     -- 0.30.6 (§3): the chat's rectangle takes in its edit box while the game's timers are placed (40
     -- down it reaches the pet bar's row), and the pet's four places stand where the pet boxes room was.
-    eq(hits(1), { "buff timer bars + chat", "chat + pet bar", "chat + pet buffs", "chat + pet happiness", "chat + tracked buff icons" })
+    -- 0.30.8 (§2): and your PvP mark, over the zzz's room above 100% (Status icon size 150 by default).
+    eq(hits(1), { "buff timer bars + chat", "chat + pet bar", "chat + pet buffs", "chat + pet happiness", "chat + pvp mark",
+        "chat + tracked buff icons" })
 end)
 
 test("arrange plan: what waits for a write is what the options ask for against what the layout holds", function()

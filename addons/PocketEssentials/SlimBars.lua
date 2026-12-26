@@ -243,6 +243,7 @@ local plainFrame, ownFrame, targetFrame -- the three frames that listen
 local bars = {}           -- [key] = { def, frame, health, power, name, level, value, shown, colour, powerToken }
 local cast                -- { frame, bar, text, shown, since, onUpdate }
 local restMark            -- 0.23.0: the "zzz" beside the player bar (a font string of ours)
+local restAt = {}         -- 0.30.8: the zzz's letter size and rise now (size, rise: RestSpot)
 local restShown = false    -- whether the mark shows now
 -- The mark's state as its debug line says it (0.24.0: the swords may hide it in a fight).
 local REST_SHOWN, REST_NO, REST_FIGHT = "shown (resting yes)", "hidden (resting no)", "hidden (in a fight)"
@@ -1225,14 +1226,43 @@ local function Build(S, T)
     plainFrame, ownFrame, targetFrame = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
 end
 
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): the letters are Plan.SlimText().rest times
+-- the Status icon size (Plan.StatusScale, the saved option), still `gap` past the bar's end, so a
+-- bigger zzz grows away from the bar; drawn `rise` above the bar's middle, where the swords are, in
+-- the zzz's room (Plan.StatusSpots). At 100% the size is 16 and the rise 0, as 0.30.7.
+local function RestSpot()
+    local plan = PE.LayoutPlan
+    local scale = type(plan.StatusScale) == "function" and plan.StatusScale() or 1
+    local rise = type(plan.StatusSpots) == "function" and plan.StatusSpots().rise or 0
+    return plan.SlimText().rest * scale, rise
+end
+
+-- The zzz at the size and spot of now; one debug line on a change.
+local function SizeRest()
+    if not restMark then return end
+    local size, rise = RestSpot()
+    if size == restAt.size and rise == restAt.rise then return end
+    if size ~= restAt.size then
+        local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
+        pcall(restMark.SetFont, restMark, file, size, "OUTLINE")
+    end
+    restAt.size, restAt.rise = size, rise
+    local frame = bars.player.frame
+    restMark:ClearAllPoints()
+    restMark:SetPoint("LEFT", frame, "RIGHT", PE.LayoutPlan.REST.gap, rise)
+    Note(format("rest: zzz letters %s, %.1f above the bar's middle", tostring(size), rise))
+end
+
 -- 0.23.0 (built in at 0.26.0): the mark shows while the player rests. IsResting:
 -- Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua:1471-1478, read as
 -- QuestArrow.lua does (guarded, a plain true only). One debug line, on a change.
 -- The mark is made the first time it must show.
 local function MakeRestMark()
-    local R, frame = PE.LayoutPlan.REST, bars.player.frame
-    restMark = Text(frame, PE.LayoutPlan.SlimText().rest)
-    restMark:SetPoint("LEFT", frame, "RIGHT", R.gap, 0)
+    local frame = bars.player.frame
+    local size, rise = RestSpot()
+    restMark = Text(frame, size)
+    restAt.size, restAt.rise = size, rise
+    restMark:SetPoint("LEFT", frame, "RIGHT", PE.LayoutPlan.REST.gap, rise)
     restMark:SetText("zzz")
     restMark:SetTextColor(1, 0.88, 0.25) -- the game's resting colour, PlayerFrame.lua:505-507
     Slim.view.rest = restMark
@@ -1464,6 +1494,7 @@ local function StartNow(plan)
     running = true
     holder:Show()
     RefreshAll()
+    SizeRest() -- 0.30.8: the Status icon size may have changed while the bars were stopped
     RefreshRest()
     MarksCall("Start") -- 0.24.0: the marks whose row is On (SlimMarks.lua)
     TeamCall("Start") -- 0.25.0: the teammate boxes, while their row is On (TeamBoxes.lua)
@@ -1576,8 +1607,12 @@ end
 
 -- 0.24.0 (combat states): the in-combat swords came or went (SlimMarks.lua); the zzz reads its
 -- state again (our own font string only, so this also runs in a fight). Nothing while stopped.
+-- 0.30.8 (§2): and its size (the row "Status icon size" calls this once out of a fight).
 Slim["Rest"] = function()
-    if running then RefreshRest() end
+    if running then
+        SizeRest()
+        RefreshRest()
+    end
 end
 
 -- 0.20.0: the row "Names on the bars" was tapped (mode 0 First name, else Whole name). Every

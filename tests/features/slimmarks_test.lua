@@ -1880,7 +1880,10 @@ test("states: a druid's mana strip shows in cat and bear form, hides in caster f
 end)
 
 test("states: each mark lies on its rectangle and moves with its bar", function()
-    local c, PE, Slim, A = arrangeClient("DRUID", STATE_ROWS, function(x)
+    -- 0.30.8 (§2): at Status icon size 100%, the 0.30.7 spots (the swords level with the bar).
+    local rows = { statusSize = 100 }
+    for k, v in pairs(STATE_ROWS) do rows[k] = v end
+    local c, PE, Slim, A = arrangeClient("DRUID", rows, function(x)
         x.world.units.pet = wolf()
         x.world.units.player.powerToken = "ENERGY"
         x.world.units.player.threat = 3
@@ -2806,7 +2809,7 @@ test("marks 0.25: the kind edge is 3 on the target bar and 2 on the small bar, f
 end)
 
 test("marks 0.25: the PvP marks are 16, the target's beside the quest boss mark", function()
-    local c, PE, Slim = targetClient("WARRIOR", { b24PvP = 1, b24Marks = 1, b25Marks = 1 })
+    local c, PE, Slim = targetClient("WARRIOR", { b24PvP = 1, b24Marks = 1, b25Marks = 1, statusSize = 100 }) -- 0.30.8: 0.30.7's size
     check(Slim:Start() == true, "Slim bars did not start")
     local mine, theirs, quest = marksOf(Slim).pvp, marksOf(Slim).targetPvp, marksOf(Slim).questBoss
     local rects = PE.LayoutPlan.SlimRects()
@@ -3531,6 +3534,136 @@ test("pet buffs 0.30.6: a refused box says so once; nothing else changes", funct
     choosePetBuffs(PE, 0)
     choosePetBuffs(PE, 1)
     eq(rowLines(c, "^pet buffs: the game's aura box was refused"), 1, "said again")
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): Status icon size. The swords (20 square
+-- in the zzz's room, 26 by 28) and both PvP marks (16) times the step, each still on its rectangle
+-- of the plan; PE.SlimMarks.StatusSize() sizes them again, once a fight is over.
+---------------------------------------------------------------------------
+
+local function statusClient(size)
+    local rows = { b23Rest = 1, statusSize = size }
+    for k, v in pairs(STATE_ROWS) do rows[k] = v end
+    local c, PE, Slim, Marks = new({ saved = saved(rows), setup = function(x)
+        x.world.resting = true
+        x.world.units.player.pvp = true
+    end })
+    check(Slim:Start() == true, "Slim bars did not start")
+    c.world.units.target = otherPlayer({ pvp = true })
+    c:fire("PLAYER_TARGET_CHANGED")
+    return c, PE, Slim, Marks
+end
+
+local function statusSizes(c, Slim)
+    local m = marksOf(Slim)
+    local function wh(f) local r = placeOf(c, f) return { r[3] - r[1], r[4] - r[2] } end
+    return { room = wh(m.swords), swords = wh(stOf(c, m.swords).regions[1]), mine = wh(m.pvp), theirs = wh(m.targetPvp) }
+end
+
+-- The sizes as Plan.StatusSpots gives them for the saved step, and the drawn ones near them.
+local function sizesAre(c, PE, Slim, want, what)
+    local got = statusSizes(c, Slim)
+    for _, key in ipairs({ "room", "swords", "mine", "theirs" }) do
+        close(got[key][1], want[key][1], what .. ": " .. key .. " wide")
+        close(got[key][2], want[key][2], what .. ": " .. key .. " high")
+    end
+end
+
+-- Each on its rectangle of the plan: the swords' frame on the zzz's room's x and height, drawn
+-- Plan.StatusSpots' rise above the bar's middle; the swords inside the room; both PvP marks on theirs.
+local function statusOnPlan(c, PE, Slim, what)
+    local m, Plan = marksOf(Slim), PE.LayoutPlan
+    local rects = Plan.SlimRects()
+    local sw, pb, rm = placeOf(c, m.swords), placeOf(c, Slim.view.bars.player.frame), rects["resting mark"]
+    close(sw[1], rm[1], what .. ": swords left") close(sw[3], rm[3], what .. ": swords right")
+    close(sw[4] - sw[2], rm[4] - rm[2], what .. ": swords height")
+    close((sw[2] + sw[4]) / 2, (pb[2] + pb[4]) / 2 + Plan.StatusSpots().rise, what .. ": swords on the room's spot")
+    within(placeOf(c, stOf(c, m.swords).regions[1]), rm, what .. ": the swords in the room")
+    sameRect(placeOf(c, m.pvp), rects["pvp mark"], what .. ": your PvP mark")
+    sameRect(placeOf(c, m.targetPvp), rects["target pvp mark"], what .. ": the target's PvP mark")
+end
+
+-- At panels 100 (the stand-in's): the room 26 x k wide up to the column's 58, 28 x k high; the
+-- swords 20 x k; your mark 16 x k, or what fits under the chat's edit box (Plan.StatusPvpSize).
+local SIZES = {
+    [100] = { room = { 26, 28 }, swords = { 20, 20 }, mine = { 16, 16 }, theirs = { 16, 16 } },
+    [125] = { room = { 32.5, 35 }, swords = { 25, 25 }, mine = { 20, 20 }, theirs = { 20, 20 } },
+    [150] = { room = { 39, 42 }, swords = { 30, 30 }, mine = { 24, 24 }, theirs = { 24, 24 } },
+    [200] = { room = { 52, 56 }, swords = { 40, 40 }, mine = { 30.6, 30.6 }, theirs = { 32, 32 } },
+    [250] = { room = { 58, 70 }, swords = { 50, 50 }, mine = { 16.6, 16.6 }, theirs = { 40, 40 } },
+}
+
+test("status 0.30.8: the swords and both PvP marks at 100% and 250%, on their rectangles", function()
+    local c, PE, Slim = statusClient(100)
+    sizesAre(c, PE, Slim, SIZES[100], "100%")
+    statusOnPlan(c, PE, Slim, "100%")
+    c:assertClean()
+    local c2, PE2, Slim2 = statusClient(250)
+    sizesAre(c2, PE2, Slim2, SIZES[250], "250%")
+    close(PE2.LayoutPlan.StatusPvpSize(nil, "player"), 16.6, "your mark as the plan says")
+    statusOnPlan(c2, PE2, Slim2, "250%")
+    c2:assertClean()
+end)
+
+test("status 0.30.8: StatusSize() sizes them again at once, and after the fight when asked in one", function()
+    local c, PE, Slim, Marks = statusClient(100)
+    local opts = PE:GetModule("ctrlLayout").opts
+    opts.statusSize = 250
+    Marks.StatusSize()
+    sizesAre(c, PE, Slim, SIZES[250], "out of a fight")
+    statusOnPlan(c, PE, Slim, "250%")
+    eq(noted(c, "status size: 250%"), 1)
+    -- In a fight: held until it ends.
+    c:enterCombat()
+    opts.statusSize = 150
+    Marks.StatusSize()
+    sizesAre(c, PE, Slim, SIZES[250], "in the fight")
+    eq(noted(c, "status size: wait for the fight to end"), 1)
+    c:leaveCombat()
+    c:advance(0.1)
+    sizesAre(c, PE, Slim, SIZES[150], "after the fight")
+    statusOnPlan(c, PE, Slim, "150%")
+    c:assertClean()
+end)
+
+test("status 0.30.8: the zzz and the swords still share one spot at 250%, the fight first", function()
+    local c, PE, Slim, Marks = statusClient(250)
+    local swords, zzz = marksOf(Slim).swords, Slim.view.rest
+    check(swords ~= nil and zzz ~= nil, "no swords or no zzz")
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "out of a fight")
+    local z, sw = placeOf(c, zzz), placeOf(c, swords)
+    close(z[1], sw[1], "the same left edge")
+    close((z[2] + z[4]) / 2, (sw[2] + sw[4]) / 2, "the same middle")
+    c:enterCombat()
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { true, false }, "in a fight")
+    c:leaveCombat()
+    eq({ swords:IsVisible(), zzz:IsVisible() }, { false, true }, "after the fight")
+    c:assertClean()
+end)
+
+-- 0.30.8 (§2): the row's change goes through PE:RunOutOfCombat: the zzz, the swords and the marks
+-- at once out of a fight, after it in one.
+test("status 0.30.8: the row sizes the zzz, the swords and the marks, after the fight when tapped in one", function()
+    local c, PE, Slim = statusClient(100)
+    local m = PE:GetModule("ctrlLayout")
+    local row
+    for _, o in ipairs(m.options) do if o.key == "statusSize" then row = o end end
+    check(row ~= nil, "no row")
+    local function tap(v) m.opts.statusSize = v; PE:Safe("ctrlLayout", row.OnChange, m, v); c:advance(0.1) end
+    tap(200)
+    sizesAre(c, PE, Slim, SIZES[200], "out of a fight")
+    eq(c._state(Slim.view.rest).font[2], 32, "the zzz")
+    c:enterCombat()
+    tap(125)
+    sizesAre(c, PE, Slim, SIZES[200], "in the fight")
+    eq(c._state(Slim.view.rest).font[2], 32, "the zzz in the fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    sizesAre(c, PE, Slim, SIZES[125], "after the fight")
+    eq(c._state(Slim.view.rest).font[2], 20, "the zzz after the fight")
+    statusOnPlan(c, PE, Slim, "125%")
     c:assertClean()
 end)
 

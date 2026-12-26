@@ -14,6 +14,9 @@ local test, eq, check = T.test, T.eq, T.check
 local KNOWN_FAILURES = {
     ["slim 0.25: a big bar keeps its 1-pixel border at the top with Text at 16"] =
         "Plan.B25.bars: 1 + power 7 + 1 + health 25 = 34, the whole bar; the health fill covers the top border (ControllerLayout.lua Plan.B25, SlimBars.lua:1002)",
+    ["status 0.30.8: the zzz's letters fit inside its room at every step"] =
+        "250%: the letters at 40 (16 x 2.5, scaled fully as ruled) measure 60 wide by the stand-in's half a letter size per letter; "
+            .. "the room is 58, the column up to the game's LB+LT prompt (Plan.StatusSpots). The real font's width is known only on the device",
 }
 
 local W = 768 * 1280 / 720 -- the stand-in's screen in UI units
@@ -1505,7 +1508,9 @@ end)
 -- 0.23.0: the resting mark (row b23Rest, spec item 3)
 ---------------------------------------------------------------------------
 
-local function restSaved(on) return { options = { ctrlLayout = { b23Rest = on and 1 or 0 } } } end
+-- 0.30.8 (§2): at Status icon size 100%, the 0.30.7 spot these tests pin (the room at larger steps is
+-- worked out from the built-in spots; what a move in Arrange runs into is Arrange's to report).
+local function restSaved(on) return { options = { ctrlLayout = { b23Rest = on and 1 or 0, statusSize = 100 } } } end
 local function restText(Slim) return Slim.view.rest end
 local function restEvent(c)
     local n = 0
@@ -1918,6 +1923,73 @@ test("class colours 0.30: the row is in More settings after the teammates' fade,
     eq(list[at].guide, false)
     eq(PE.LayoutPlan.DEFAULTS.classColour, 0)
     eq(PE:GetModule("ctrlLayout").opts.classColour, 0)
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): Status icon size. The zzz's letters are
+-- Plan.SlimText().rest (16) times the step; Rest() reads the saved step again.
+---------------------------------------------------------------------------
+
+test("status 0.30.8: the zzz is 16 at 100%, 32 at 200%, and Rest() sizes it again after a change", function()
+    local c, PE, Slim = started({ saved = { options = { ctrlLayout = { statusSize = 100 } } }, setup = function(x)
+        x.world.resting = true
+    end })
+    local mark = Slim.view.rest
+    check(mark ~= nil, "no zzz")
+    eq(fontSizeOf(c, mark), 16, "at 100%")
+    local Plan = PE.LayoutPlan
+    local pr = rectOf(c, bar(Slim, "player").frame)
+    local mr = rectOf(c, mark)
+    near(mr[1] - pr[3], Plan.REST.gap, "gap")
+    near((mr[2] + mr[4]) / 2, (pr[2] + pr[4]) / 2, "level with the bar at 100%")
+    local opts = PE:GetModule("ctrlLayout").opts
+    opts.statusSize = 200
+    eq(fontSizeOf(c, mark), 16, "sized before Rest()")
+    Slim.Rest()
+    eq(fontSizeOf(c, mark), 32, "at 200%")
+    -- Still just past the bar's inner end, drawn where the swords are (Plan.StatusSpots' rise).
+    mr = rectOf(c, mark)
+    near(mr[1] - pr[3], Plan.REST.gap, "gap")
+    local rise = Plan.StatusSpots().rise
+    check(rise > 0, "no rise at 200%")
+    near((mr[2] + mr[4]) / 2, (pr[2] + pr[4]) / 2 + rise, "on the room's spot")
+    eq(noted(c, string.format("rest: zzz letters 32, %.1f above the bar's middle", rise)), 1)
+    -- A value outside the range: the default 150, 24.
+    opts.statusSize = 1000
+    Slim.Rest()
+    eq(fontSizeOf(c, mark), 24, "the default")
+    -- Made after a change: at the size of then.
+    local c2, PE2, Slim2 = started({ saved = { options = { ctrlLayout = { statusSize = 250 } } } })
+    c2.world.resting = true
+    c2:fire("PLAYER_UPDATE_RESTING")
+    eq(fontSizeOf(c2, Slim2.view.rest), 40, "made at 250%")
+    c:assertClean()
+    c2:assertClean()
+end)
+
+-- 0.30.8 (§2): the letters, 16 x the step tall and as wide as the stand-in measures them, inside the
+-- zzz's room (Plan.SlimRects, "resting mark") at every step.
+test("status 0.30.8: the zzz's letters fit inside its room at every step", function()
+    local c, PE, Slim = started({ saved = { options = { ctrlLayout = { statusSize = 100 } } }, setup = function(x)
+        x.world.resting = true
+    end })
+    local mark, Plan, opts = Slim.view.rest, PE.LayoutPlan, PE:GetModule("ctrlLayout").opts
+    local bad = {}
+    for s = 100, 250, 25 do
+        opts.statusSize = s
+        Slim.Rest()
+        -- All from the player bar's right end and middle: the plan's room, the drawn letters.
+        local r = Plan.SlimRects()
+        local room, pb = r["resting mark"], r["player bar"]
+        local pr, mr = rectOf(c, bar(Slim, "player").frame), rectOf(c, mark)
+        local size, w = fontSizeOf(c, mark), mark:GetUnboundedStringWidth()
+        local left, centre = mr[1] - pr[3], (mr[2] + mr[4]) / 2 - (pr[2] + pr[4]) / 2
+        local barMid = (pb[2] + pb[4]) / 2
+        local fits = left >= room[1] - pb[3] - 1e-9 and left + w <= room[3] - pb[3] + 1e-9
+            and centre - size / 2 >= room[2] - barMid - 1e-9 and centre + size / 2 <= room[4] - barMid + 1e-9
+        if not fits then bad[#bad + 1] = s .. "% (" .. w .. " wide in " .. (room[3] - room[1]) .. ")" end
+    end
+    eq(bad, {}, "steps where the zzz is wider or taller than its room")
 end)
 
 return { known = KNOWN_FAILURES }

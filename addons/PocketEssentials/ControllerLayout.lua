@@ -1181,6 +1181,34 @@ Plan.SLIM = { x = 218, y = 141, w = 280, h = 28, health = 19, power = 6,
 -- mark's room (14 point letters; h is the bar's height). SlimBars.lua draws the mark. It moves with the player bar (Plan.ARRANGE).
 Plan.REST = { gap = 4, w = 26, h = 28 }
 
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): the status icons' size, the option
+-- statusSize (the row "Status icon size"), 100 to 250 in steps of 25: the zzz's letters
+-- (Plan.SlimText().rest), the in-fight swords (20 square, SlimMarks.lua), the zzz's room (Plan.REST)
+-- and both PvP marks (Plan.B25.pvp and targetPvp). 100 is the 0.30.7 look in every number. Saved
+-- with the layout options, not in Plan.DEFAULTS (Fill keeps only 0, 1 and 2), and never part of
+-- what the game's layout is written with (Snap.WroteNow). Where each one stands: Plan.StatusSpots.
+-- A later round can add other groups of icons the same way: one saved number and one size each.
+Plan.STATUS_SIZE = { min = 100, max = 250, step = 25, default = 150 }
+
+-- The option statusSize for v (an options table; else, or when it has none, the saved options) when
+-- it is one of the steps 100, 125, ..., 250; anything else is 150.
+function Plan.StatusSize(v)
+    local s = type(v) == "table" and v.statusSize or nil
+    if s == nil then
+        local db = PE.db
+        local saved = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout
+        s = type(saved) == "table" and saved.statusSize or nil
+    end
+    local B = Plan.STATUS_SIZE
+    if type(s) == "number" and s == math.floor(s) and s >= B.min and s <= B.max and (s - B.min) % B.step == 0 then
+        return s
+    end
+    return B.default
+end
+
+-- The same as a factor: 1 at 100%, 2.5 at 250%.
+function Plan.StatusScale(v) return Plan.StatusSize(v) / 100 end
+
 -- 0.24.0 (spec 2026-11-30-0.24.0-batch.md, items 2 to 12): the marks that went with the game's unit
 -- frames, drawn by SlimMarks.lua on our slim bars, each behind its own row (Batch.lua), Off by
 -- default. UI units; "past the inner end" is toward the screen's middle. On a table, not locals.
@@ -1451,6 +1479,77 @@ function Plan.PetBuffsWidth()
     return P.n * P.size + (P.n - 1) * P.gap
 end
 
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2; the controller's ruling of 2026-12-26):
+-- where the zzz's room and the two PvP marks stand at the Status icon size, for v as Plan.SlimRects
+-- takes it, in Plan.SlimRects' numbers before the lift and the bars' amounts (the same as its own
+-- rectangles). Worked out from the built-in spots only: a piece the player moves in Arrange is
+-- Arrange's to report. At 100% every number is 0.30.7's. A fresh table:
+--   room    the zzz's and the swords' room, its left edge `gap` past the player bar's inner end:
+--           26 by 28 times the step, but never wider than the column up to the game's LB+LT prompt
+--           (58: from the bar's end + 4 to the prompt's left edge, PROMPT), and grown evenly up and
+--           down from 0.30.7's room down to the top of the game's real bars under the inner left
+--           diamond (Plan.RealBarRects), then upward only
+--   rise    how far above the player bar's middle the swords and the zzz are drawn: the room's
+--           middle moved from 0.30.7's (0 at 100%), so the 20 times the step swords square and the
+--           letters stay inside the room
+--   mine    your PvP mark: at 100% 0.30.7's, beside the room on the bar's middle. Above 100% over
+--           the room, on its left edge, Plan.MARKS.gap above it, 16 times the step where that fits
+--           under the chat's edit box (Plan.ChatEditBox, at its lowest: Buff icon size Small) and
+--           inside the column, else the largest square that does fit (Plan.StatusPvpSize)
+--   theirs  the target's: 3 past the quest boss mark, centred on the bar, 16 times the step where
+--           it stays over the tooltip's corner (Plan.TooltipSpot) and inside the screen, else the
+--           largest that does
+--   mineSize, theirsSize  the two marks' sides
+function Plan.StatusSpots(v)
+    local S = Plan.SlimSize()
+    local l, r, b, t = S.x, S.x + S.w, S.y, S.y + S.h
+    local mid = (b + t) / 2
+    local R, M, B, k = Plan.REST, Plan.MARKS, Plan.B25, Plan.StatusScale(v)
+    local lift = Plan.SlimLift(v)
+    local px, py = Plan.Base("player bar")
+    local tx, ty = Plan.Base("target bar")
+    py, ty = py + lift, ty + lift
+    local panels = Plan.PanelSize(v == nil and Plan.size or v)
+    -- The zzz's room.
+    local left = -l + R.gap
+    local column = -(PROMPT.x + PROMPT.w / 2) - px - left
+    local w, h = math.min(R.w * k, column), R.h * k
+    -- (Without Plan.RealBarRects, as a test may leave it out, the room grows upward only.)
+    local real = type(Plan.RealBarRects) == "function" and Plan.RealBarRects({ arrange = 0, panelSize = panels }) or nil
+    local floor = real and math.max(real.main[4], real.lt[4]) - py or b
+    local bottom = math.min(b, math.max(b + (R.h - h) / 2, floor))
+    local out = { room = { left, bottom, left + w, bottom + h } }
+    out.rise = (bottom + h / 2) - (b + R.h / 2)
+    -- Your PvP mark.
+    local P = B.pvp
+    if k == 1 then
+        local x = left + R.w + M.gap
+        out.mine, out.mineSize = { x, mid - P.h / 2, x + P.w, mid + P.h / 2 }, P.w
+    else
+        local base = bottom + h + M.gap
+        -- The edit box where it stands lowest (Buff icon size Small): the same for the plan and
+        -- the drawn mark, which reads no options but the Status icon size.
+        local ceiling = Plan.ChatEditBox({ arrange = 0, panelSize = panels })[2] - py
+        local size = math.min(P.w * k, column, ceiling - base)
+        out.mine, out.mineSize = { left, base, left + size, base + size }, size
+    end
+    -- The target's PvP mark.
+    local T = B.targetPvp
+    local tl = r + M.marker.gap + M.marker.size + T.gap
+    local _, tipY = Plan.TooltipSpot()
+    local below = 2 * (mid - (tipY + TOOLTIP.h - ty))
+    local size = math.min(T.w * k, below, SCREEN_W / 2 - tx - tl)
+    out.theirs, out.theirsSize = { tl, mid - size / 2, tl + size, mid + size / 2 }, size
+    return out
+end
+
+-- 0.30.8 (§2): the side of your PvP mark (which "player") or the target's ("target") for v, at the
+-- Status icon size: 16 times the step, or less where that does not fit (Plan.StatusSpots).
+function Plan.StatusPvpSize(v, which)
+    local spots = Plan.StatusSpots(v)
+    return which == "target" and spots.theirsSize or spots.mineSize
+end
+
 function Plan.SlimRects(v)
     local S = Plan.SlimSize() -- 0.25.0: the taller bars while Text at 16 is On
     local l, r, b, t = S.x, S.x + S.w, S.y, S.y + S.h
@@ -1467,20 +1566,14 @@ function Plan.SlimRects(v)
         ["pet buffs"] = { -r, petBoxes, -r + Plan.PetBuffsWidth(), petBoxes + Plan.PET_BUFFS.size },
         ["target boxes room"] = { l, row, r - S.small.w - S.boxes.short, row + S.boxes.h },
     }
-    local R = Plan.REST
-    -- 0.24.0: the zzz's room is also the in-combat mark's.
-    out["resting mark"] = { -l + R.gap, b, -l + R.gap + R.w, b + R.h }
+    -- 0.24.0: the zzz's room is also the in-combat mark's. 0.30.8 (§2): the three at the Status icon
+    -- size (Plan.StatusSpots).
+    local spots = Plan.StatusSpots(v)
+    out["resting mark"], out["pvp mark"], out["target pvp mark"] = spots.room, spots.mine, spots.theirs
     -- 0.24.0: the marks (Plan.MARKS).
     local M, mid, smallMid = Plan.MARKS, (b + t) / 2, row + S.small.h / 2
     local function centred(left, w, h, y) return { left, y - h / 2, left + w, y + h / 2 } end
     local B = Plan.B25
-    do
-        local P = B.pvp
-        out["pvp mark"] = centred(-l + R.gap + R.w + M.gap, P.w, P.h, mid)
-        -- 0.25.0: beside the quest-boss mark, on its outer side, centred on the bar.
-        local T = B.targetPvp
-        out["target pvp mark"] = centred(r + M.marker.gap + M.marker.size + T.gap, T.w, T.h, mid)
-    end
     out["pet happiness"] = centred(-r + S.small.w + M.gap, M.happy.w, M.happy.h, smallMid)
     out["druid mana"] = { -r, b - M.mana.gap - M.mana.h, -l, b - M.mana.gap }
     do
@@ -6652,6 +6745,23 @@ do
                 Snap.AppliedRow("buffSize") -- nothing to write: still the value to put back to
             end
         end }
+    -- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): the status icons' size (Plan.StatusSize).
+    -- Our own frames only: nothing of the game's layout is written and no reload is asked for; the
+    -- zzz (SlimBars.lua) and the swords and PvP marks (SlimMarks.lua) take it at once, or once a
+    -- fight is over.
+    OPTIONS[#OPTIONS + 1] = { key = "statusSize", label = "Status icon size", shown = More,
+        number = { min = Plan.STATUS_SIZE.min, max = Plan.STATUS_SIZE.max, step = Plan.STATUS_SIZE.step,
+            default = Plan.STATUS_SIZE.default, unit = "%" },
+        help = "The resting zzz, the crossed swords in a fight and the PvP marks beside the bars. "
+            .. "The PvP marks grow as far as there is room. Shows at once; in a fight, when it ends.",
+        experimental = true, guide = false, value = Snap.NeedsSlim,
+        OnChange = function()
+            PE:RunOutOfCombat("ctrlLayout:statusSize", function()
+                local slim, marks = PE.SlimBars, PE.SlimMarks
+                if type(slim) == "table" and type(slim["Rest"]) == "function" then slim["Rest"]() end
+                if type(marks) == "table" and type(marks["StatusSize"]) == "function" then marks["StatusSize"]() end
+            end)
+        end }
     OPTIONS[#OPTIONS + 1] = { key = "ranged", label = "Ranged timer", shown = More, choices = Plan.VISIBILITY,
         help = "The game's bar that times your next ranged shot. Applies after a reload.", OnChange = LayoutRow("ranged") }
     OPTIONS[#OPTIONS + 1] = { key = "mainHand", label = "Main hand timer", shown = More, choices = Plan.VISIBILITY,
@@ -6808,6 +6918,7 @@ end
 
 local defaults = DeepCopy(Plan.DEFAULTS)
 defaults.panelSize = Plan.PANEL_SIZE_DEFAULT
+defaults.statusSize = Plan.STATUS_SIZE.default -- 0.30.8 (§2): the row "Status icon size"
 defaults.buttonStyle = 0 -- 0.30.2: 0 Xbox, 1 Switch (the row "Button style")
 defaults.prev = false -- the 0.11.0 file's single layout to go back to; read once, then false
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A1 and A2): of the four settings kept from the batch

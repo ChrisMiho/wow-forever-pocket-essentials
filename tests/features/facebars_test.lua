@@ -892,9 +892,12 @@ end
 -- (TOUCHED). The frame draws nothing and the picture takes no tap. The frames over the real
 -- bars (3 and 4) reach further under them; DRAWN_ONLY are the other pieces that take no tap and
 -- that those two frames may touch at their edge (the cast bar and the druid mana bar, under the
--- big bars: SlimBars.lua's frames do not take the mouse).
+-- big bars: SlimBars.lua's frames do not take the mouse). 0.30.8 (§2): and the zzz's room above 100%,
+-- whose bottom may come down to the real bars' top (Plan.StatusSpots), into the frame's margin of 4
+-- over them (the swords and the zzz take no tap either).
 local TOUCHED = { ["LB targeting picture"] = 1, ["RB targeting picture"] = 2 } -- [name] = the side whose frame reaches it
-local DRAWN_ONLY = { ["LB targeting picture"] = true, ["RB targeting picture"] = true, ["cast bar"] = true, ["druid mana"] = true }
+local DRAWN_ONLY = { ["LB targeting picture"] = true, ["RB targeting picture"] = true, ["cast bar"] = true, ["druid mana"] = true,
+    ["resting mark"] = true }
 local KEEP_CLEAR = {
     { name = "LB+LT button", r = { -138 - 19, 188 - 19, -138 + 19, 188 + 19 } },
     { name = "RB+RT button", r = { 138 - 19, 188 - 19, 138 + 19, 188 + 19 } },
