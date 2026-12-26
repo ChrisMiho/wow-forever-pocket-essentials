@@ -1485,13 +1485,17 @@ end
 -- rectangles). Worked out from the built-in spots only: a piece the player moves in Arrange is
 -- Arrange's to report. At 100% every number is 0.30.7's. A fresh table:
 --   room    the zzz's and the swords' room, its left edge `gap` past the player bar's inner end:
---           26 by 28 times the step, but never wider than the column up to the game's LB+LT prompt
---           (58: from the bar's end + 4 to the prompt's left edge, PROMPT), and grown evenly up and
---           down from 0.30.7's room down to the top of the game's real bars under the inner left
---           diamond (Plan.RealBarRects), then upward only
---   rise    how far above the player bar's middle the swords and the zzz are drawn: the room's
---           middle moved from 0.30.7's (0 at 100%), so the 20 times the step swords square and the
---           letters stay inside the room
+--           26 times the step wide, but never wider than the column up to the game's LB+LT prompt
+--           (58: from the bar's end + 4 to the prompt's left edge, PROMPT); as high as the swords
+--           (20 times the step) but never lower than 0.30.7's 28 (review, fix round 1: a taller room
+--           squeezed your PvP mark over it); grown evenly up and down from 0.30.7's room down to the
+--           top of the game's real bars under the inner left diamond (Plan.RealBarRects), then
+--           upward only
+--   letters the zzz's letter size: 16 times the step, but no wider than the room (three letters,
+--           each about half the letter size wide) and no taller than it
+--   rise    how far above the player bar's middle the swords and the zzz are drawn: 0.30.7's spot
+--           (the bar's middle, 3 over the room's) at 100%, else as near the room's middle plus 3
+--           as keeps the swords square and the letters inside the room
 --   mine    your PvP mark: at 100% 0.30.7's, beside the room on the bar's middle. Above 100% over
 --           the room, on its left edge, Plan.MARKS.gap above it, 16 times the step where that fits
 --           under the chat's edit box (Plan.ChatEditBox, at its lowest: Buff icon size Small) and
@@ -1513,13 +1517,15 @@ function Plan.StatusSpots(v)
     -- The zzz's room.
     local left = -l + R.gap
     local column = -(PROMPT.x + PROMPT.w / 2) - px - left
-    local w, h = math.min(R.w * k, column), R.h * k
+    local w, h = math.min(R.w * k, column), math.max(R.h, 20 * k)
     -- (Without Plan.RealBarRects, as a test may leave it out, the room grows upward only.)
     local real = type(Plan.RealBarRects) == "function" and Plan.RealBarRects({ arrange = 0, panelSize = panels }) or nil
     local floor = real and math.max(real.main[4], real.lt[4]) - py or b
     local bottom = math.min(b, math.max(b + (R.h - h) / 2, floor))
     local out = { room = { left, bottom, left + w, bottom + h } }
-    out.rise = (bottom + h / 2) - (b + R.h / 2)
+    out.letters = math.min(Plan.SlimText().rest * k, w / (3 * 0.5), h)
+    local over = math.min((t - b) / 2 - R.h / 2, h / 2 - 10 * k, h / 2 - out.letters / 2)
+    out.rise = (bottom + h / 2 + over) - (b + t) / 2
     -- Your PvP mark.
     local P = B.pvp
     if k == 1 then

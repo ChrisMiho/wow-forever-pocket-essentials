@@ -14,9 +14,6 @@ local test, eq, check = T.test, T.eq, T.check
 local KNOWN_FAILURES = {
     ["slim 0.25: a big bar keeps its 1-pixel border at the top with Text at 16"] =
         "Plan.B25.bars: 1 + power 7 + 1 + health 25 = 34, the whole bar; the health fill covers the top border (ControllerLayout.lua Plan.B25, SlimBars.lua:1002)",
-    ["status 0.30.8: the zzz's letters fit inside its room at every step"] =
-        "250%: the letters at 40 (16 x 2.5, scaled fully as ruled) measure 60 wide by the stand-in's half a letter size per letter; "
-            .. "the room is 58, the column up to the game's LB+LT prompt (Plan.StatusSpots). The real font's width is known only on the device",
 }
 
 local W = 768 * 1280 / 720 -- the stand-in's screen in UI units
@@ -1951,7 +1948,7 @@ test("status 0.30.8: the zzz is 16 at 100%, 32 at 200%, and Rest() sizes it agai
     mr = rectOf(c, mark)
     near(mr[1] - pr[3], Plan.REST.gap, "gap")
     local rise = Plan.StatusSpots().rise
-    check(rise > 0, "no rise at 200%")
+    check(math.abs(rise) > 1e-9, "no rise at 200%")
     near((mr[2] + mr[4]) / 2, (pr[2] + pr[4]) / 2 + rise, "on the room's spot")
     eq(noted(c, string.format("rest: zzz letters 32, %.1f above the bar's middle", rise)), 1)
     -- A value outside the range: the default 150, 24.
@@ -1962,7 +1959,9 @@ test("status 0.30.8: the zzz is 16 at 100%, 32 at 200%, and Rest() sizes it agai
     local c2, PE2, Slim2 = started({ saved = { options = { ctrlLayout = { statusSize = 250 } } } })
     c2.world.resting = true
     c2:fire("PLAYER_UPDATE_RESTING")
-    eq(fontSizeOf(c2, Slim2.view.rest), 40, "made at 250%")
+    -- At 250% the letters stop where they fill the room's 58 (three letters, each half the size wide).
+    near(PE2.LayoutPlan.StatusSpots().letters, 58 / 1.5, "the plan's letters at 250%")
+    near(fontSizeOf(c2, Slim2.view.rest), 58 / 1.5, "made at 250%")
     c:assertClean()
     c2:assertClean()
 end)

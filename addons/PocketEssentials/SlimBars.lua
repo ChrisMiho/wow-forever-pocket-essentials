@@ -1226,15 +1226,15 @@ local function Build(S, T)
     plainFrame, ownFrame, targetFrame = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
 end
 
--- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): the letters are Plan.SlimText().rest times
--- the Status icon size (Plan.StatusScale, the saved option), still `gap` past the bar's end, so a
--- bigger zzz grows away from the bar; drawn `rise` above the bar's middle, where the swords are, in
--- the zzz's room (Plan.StatusSpots). At 100% the size is 16 and the rise 0, as 0.30.7.
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, §2): the letters at the Status icon size (the
+-- saved option), Plan.SlimText().rest times it as far as they fit the zzz's room, still `gap` past the
+-- bar's end, so a bigger zzz grows away from the bar; drawn `rise` above the bar's middle, where the
+-- swords are (both from Plan.StatusSpots). At 100% the size is 16 and the rise 0, as 0.30.7.
 local function RestSpot()
     local plan = PE.LayoutPlan
-    local scale = type(plan.StatusScale) == "function" and plan.StatusScale() or 1
-    local rise = type(plan.StatusSpots) == "function" and plan.StatusSpots().rise or 0
-    return plan.SlimText().rest * scale, rise
+    if type(plan.StatusSpots) ~= "function" then return plan.SlimText().rest, 0 end
+    local spots = plan.StatusSpots()
+    return spots.letters, spots.rise
 end
 
 -- The zzz at the size and spot of now; one debug line on a change.

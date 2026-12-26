@@ -9578,11 +9578,12 @@ test("status 0.30.8: at 100% the three rectangles are 0.30.7's, larger steps gro
     eq(Plan.SlimRects({ statusSize = 100 })["resting mark"], { -232, 125, -206, 153 })
     eq({ Plan.StatusPvpSize(opts(100), "player"), Plan.StatusPvpSize(opts(100), "target"), Plan.StatusSpots(opts(100)).rise },
         { 16, 16, 0 })
-    -- 250% at panels 100: the room 58 by 70 (the column's width), its bottom on the real bars' top (120.4);
-    -- your mark over it, 4 above, as large as fits under the chat's edit box (211); the target's 40.
+    -- 250% at panels 100: the room 58 by 50 (the column's width, the swords' height), its bottom on the
+    -- real bars' top (120.4); your mark over it, 4 above, as large as fits under the chat's edit box
+    -- (211); the target's 40.
     r = Plan.Rects(opts(250))
-    B25.nearRect(r["resting mark"], { -232, 120.4, -174, 190.4 }, "the zzz's room")
-    B25.nearRect(r["pvp mark"], { -232, 194.4, -215.4, 211 }, "your PvP mark")
+    B25.nearRect(r["resting mark"], { -232, 120.4, -174, 170.4 }, "the zzz's room")
+    B25.nearRect(r["pvp mark"], { -232, 174.4, -195.4, 211 }, "your PvP mark")
     eq(r["target pvp mark"], { 541, 122, 581, 162 })
     local real = Plan.RealBarRects({ arrange = 0, panelSize = 100 })
     for _, panels in ipairs(T23.SIZES) do
@@ -9597,20 +9598,26 @@ test("status 0.30.8: at 100% the three rectangles are 0.30.7's, larger steps gro
             local q = Plan.Rects(o)
             local spots = Plan.StatusSpots(o)
             local rest, mine, theirs = q["resting mark"], q["pvp mark"], q["target pvp mark"]
-            -- The zzz's room: 4 past the bar, 26 x k wide but inside the column, 28 x k tall, never
-            -- under the real bars' top nor lower than 0.30.7's grown evenly.
+            -- The zzz's room: 4 past the bar, 26 x k wide but inside the column, the swords' height
+            -- (20 x k) but never under 28, never under the real bars' top nor lower than 0.30.7's
+            -- grown evenly.
+            local h = math.max(28, 20 * k)
             near(rest[1], SS.COLUMN.left, what .. ": the room's left edge")
             near(rest[3] - rest[1], math.min(26 * k, SS.COLUMN.right - SS.COLUMN.left), what .. ": the room's width")
-            near(rest[4] - rest[2], 28 * k, what .. ": the room's height")
+            near(rest[4] - rest[2], h, what .. ": the room's height")
             check(rest[3] <= SS.COLUMN.right + 1e-9, what .. ": the room past the column")
             check(rest[2] >= math.min(bar[2], floor) - 1e-9, what .. ": the room under the real bars' top")
-            near(rest[2], math.min(bar[2], math.max(bar[2] + 14 - 14 * k, floor)), what .. ": the room's bottom")
-            -- The swords (20 x k) and the zzz's letters (16 x k tall) in the room, drawn `rise` above the bar's middle.
+            near(rest[2], math.min(bar[2], math.max(bar[2] + 14 - h / 2, floor)), what .. ": the room's bottom")
+            -- The swords (20 x k) and the zzz's letters (16 x k, as far as three of them, each half
+            -- the size wide, fit the room's width) in the room, drawn `rise` above the bar's middle.
+            near(spots.letters, math.min(16 * k, (rest[3] - rest[1]) / 1.5), what .. ": the letters")
+            check(spots.letters >= 16 - 1e-9, what .. ": the letters under 0.30.7's 16")
             local centre = mid + spots.rise
-            for _, half in ipairs({ 10 * k, 8 * k }) do
+            for _, half in ipairs({ 10 * k, spots.letters / 2 }) do
                 check(centre - half >= rest[2] - 1e-9 and centre + half <= rest[4] + 1e-9, what .. ": out of the room's height")
             end
             check(20 * k <= rest[3] - rest[1] + 1e-9, what .. ": the swords wider than the room")
+            check(spots.letters * 1.5 <= rest[3] - rest[1] + 1e-9, what .. ": the letters wider than the room")
             -- Your PvP mark.
             local size = Plan.StatusPvpSize(o, "player")
             check(size >= 16 - 1e-9 and size <= 16 * k + 1e-9, what .. ": your mark's size " .. size)
@@ -9650,6 +9657,30 @@ test("status 0.30.8: at 100% the three rectangles are 0.30.7's, larger steps gro
     end
     local t = plain["target pvp mark"]
     eq(moved["target pvp mark"], { t[1] - 20, t[2] + 10, t[3] - 20, t[4] + 10 })
+    c:assertClean()
+end)
+
+-- 0.30.8 (§2, review fix round 1): your PvP mark never gets smaller as the step rises, at panels 80,
+-- 100 and 120, both looks, in a party or not; nor does the target's or the zzz's letters.
+test("status 0.30.8: a bigger step never draws a smaller mark or smaller letters", function()
+    local Plan, c = T23.plan({})
+    for _, panels in ipairs({ 80, 100, 120 }) do
+        for _, look in ipairs({ 0, 1 }) do
+            for _, group in ipairs({ "party", "none" }) do
+                local was = { player = 0, target = 0, letters = 0 }
+                for _, s in ipairs(SS.STEPS) do
+                    local what = panels .. "% panels, look " .. look .. ", " .. group .. ", " .. s .. "%"
+                    local o = TM.opts(panels, 0, { mapLook = look, group = group, statusSize = s })
+                    local now = { player = Plan.StatusPvpSize(o, "player"), target = Plan.StatusPvpSize(o, "target"),
+                        letters = Plan.StatusSpots(o).letters }
+                    for key, size in pairs(now) do
+                        check(size >= was[key] - 1e-9, what .. ": " .. key .. " " .. size .. " under the step before's " .. was[key])
+                    end
+                    was = now
+                end
+            end
+        end
+    end
     c:assertClean()
 end)
 

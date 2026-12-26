@@ -1951,8 +1951,10 @@ end)
 -- Plan.SlimRects puts "resting mark" on the player bar's bottom, Plan.REST.h (28) high: level
 -- with 0.24.0's 28 high bar. With Text at 16 (built in) the bar is 34 and the swords and the zzz
 -- are drawn level with it (anchored LEFT on its RIGHT), 3 higher than the rectangle.
+-- 0.30.8 (§2): at Status icon size 100%, 0.30.7's spot (above 100% the swords stand in their room,
+-- the status tests below).
 test("states: the swords lie on the plan's resting mark rectangle", function()
-    local c, PE, Slim = new({ saved = saved({ b24States = 1 }) })
+    local c, PE, Slim = new({ saved = saved({ b24States = 1, statusSize = 100 }) })
     check(Slim:Start() == true, "Slim bars did not start")
     c:enterCombat()
     sameRect(placeOf(c, marksOf(Slim).swords), PE.LayoutPlan.SlimRects()["resting mark"], "the swords")
@@ -3585,14 +3587,15 @@ local function statusOnPlan(c, PE, Slim, what)
     sameRect(placeOf(c, m.targetPvp), rects["target pvp mark"], what .. ": the target's PvP mark")
 end
 
--- At panels 100 (the stand-in's): the room 26 x k wide up to the column's 58, 28 x k high; the
--- swords 20 x k; your mark 16 x k, or what fits under the chat's edit box (Plan.StatusPvpSize).
+-- At panels 100 (the stand-in's): the room 26 x k wide up to the column's 58, as high as the swords
+-- (20 x k) but never under 28; your mark 16 x k, or what fits under the chat's edit box
+-- (Plan.StatusPvpSize).
 local SIZES = {
     [100] = { room = { 26, 28 }, swords = { 20, 20 }, mine = { 16, 16 }, theirs = { 16, 16 } },
-    [125] = { room = { 32.5, 35 }, swords = { 25, 25 }, mine = { 20, 20 }, theirs = { 20, 20 } },
-    [150] = { room = { 39, 42 }, swords = { 30, 30 }, mine = { 24, 24 }, theirs = { 24, 24 } },
-    [200] = { room = { 52, 56 }, swords = { 40, 40 }, mine = { 30.6, 30.6 }, theirs = { 32, 32 } },
-    [250] = { room = { 58, 70 }, swords = { 50, 50 }, mine = { 16.6, 16.6 }, theirs = { 40, 40 } },
+    [125] = { room = { 32.5, 28 }, swords = { 25, 25 }, mine = { 20, 20 }, theirs = { 20, 20 } },
+    [150] = { room = { 39, 30 }, swords = { 30, 30 }, mine = { 24, 24 }, theirs = { 24, 24 } },
+    [200] = { room = { 52, 40 }, swords = { 40, 40 }, mine = { 32, 32 }, theirs = { 32, 32 } },
+    [250] = { room = { 58, 50 }, swords = { 50, 50 }, mine = { 36.6, 36.6 }, theirs = { 40, 40 } },
 }
 
 test("status 0.30.8: the swords and both PvP marks at 100% and 250%, on their rectangles", function()
@@ -3602,7 +3605,7 @@ test("status 0.30.8: the swords and both PvP marks at 100% and 250%, on their re
     c:assertClean()
     local c2, PE2, Slim2 = statusClient(250)
     sizesAre(c2, PE2, Slim2, SIZES[250], "250%")
-    close(PE2.LayoutPlan.StatusPvpSize(nil, "player"), 16.6, "your mark as the plan says")
+    close(PE2.LayoutPlan.StatusPvpSize(nil, "player"), 36.6, "your mark as the plan says")
     statusOnPlan(c2, PE2, Slim2, "250%")
     c2:assertClean()
 end)
