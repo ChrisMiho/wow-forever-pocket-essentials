@@ -535,14 +535,14 @@ end
 test("debug: off on first install, and nothing is stored while off", function()
     local c, PE = T.new({})
     eq(PE.debugOn, false)
-    eq(debugOf(c), { on = false, lines = {}, next = 1 })
+    eq(debugOf(c), { on = false, lines = {}, next = 1, told = 0 })
     PE:Debug("probe", "a line while off")
     PE:SetModuleEnabled("sellJunk", true)
     PE:SetModuleEnabled("sellJunk", false)
     PE:LogError("core", "an error while off")
     c:enterCombat()
     c:leaveCombat()
-    eq(debugOf(c), { on = false, lines = {}, next = 1 })
+    eq(debugOf(c), { on = false, lines = {}, next = 1, told = 0 })
     eq(PE:DebugCount(), 0)
 end)
 
@@ -581,131 +581,115 @@ test("debug: a line is cut at 200 characters", function()
     check(#lines[4] < 200, "a short line was padded")
 end)
 
--- 0.16.4 (spec 2026-11-24-0.16.4-cleanup.md, 8): 6,000 lines, a plain list oldest first. When
--- full the middle goes: the newest 3,000 stay; of the older ones the first 60 lines of each
--- session, every section mark and every snapshot line stay; each run of dropped lines becomes
--- one line that says how many.
-local CAP, TAIL, HEAD, OLD_MAX = 6000, 3000, 60, 2000
-local SESSION = "---- session ---- 2026-11-24"
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, 4): 120,000 lines in a plain ring. Each
+-- line goes in slot `next`; past the cap `next` goes back to 1, so the newest line takes the
+-- place of the oldest. The device does no tidying (no dropped-lines notes); the reader folds
+-- repeats (scripts/read-log.lua). Chat lines at 50%, 75%, 90% full and full, once each.
+local CAP = 120000
+local FULL_TEXT = "The debug log is full: the oldest lines are now being replaced. Save a copy of it, then clear it on the Help tab."
+local function stepText(pct) return "The debug log is " .. pct .. "% full. Save a copy of it, then clear it on the Help tab." end
 
-local function stamped(i, key, text)
-    return string.format("10:%02d:%02d.000 %s: %s", math.floor(i / 60) % 60, i % 60, key, text)
+-- The addon's chat lines about how full the log is, in order.
+local function fullLines(c)
+    local out = {}
+    for _, line in ipairs(T.chatLines(c)) do
+        if line:find("^The debug log is ") then out[#out + 1] = line end
+    end
+    return out
 end
 
--- The number of lines a drop note stands for, or nil.
-local function dropCount(line)
-    local n = line:match("%-%-%-%- (%d+) lines dropped here: the log was full %-%-%-%-$")
-    return n and tonumber(n) or nil
+-- Plain lines put straight into the store until it holds `upTo` (below the cap), as that many
+-- writes would leave it: one PE:Debug call per line would take far longer.
+local function fillTo(c, upTo)
+    local store = debugOf(c)
+    local lines = store.lines
+    for i = #lines + 1, upTo do lines[i] = "10:00:00.000 probe: f" end
+    store.next = upTo + 1
 end
 
-test("debug 0.16.4: the cap is 6,000 and the log is a plain list, next one past the end", function()
+-- `n` plain saved lines, oldest first.
+local function savedLines(n)
+    local lines = {}
+    for i = 1, n do lines[i] = "10:00:00.000 probe: s" end
+    return lines
+end
+
+test("debug 0.30.8: the cap is 120,000, the 120,001st line takes the oldest one's place, and 130,000 writes are quick", function()
     local c, PE = T.new({})
     eq(PE.DEBUG_CAP, CAP)
-    PE:SetDebug(true)
-    for i = 1, 5 do PE:Debug("probe", "line " .. i) end
+    PE:SetDebug(true) -- the header and the layout settings line
     local store = debugOf(c)
-    eq(#store.lines, 7) -- the header and the layout settings line, then the five
-    eq(store.next, 8)
+    eq(#store.lines, 2)
+    eq(store.next, 3)
+    local started = os.clock()
+    for i = 3, CAP do PE:Debug("probe", "n") end
+    eq(#store.lines, CAP)
+    eq(store.next, 1, "full: the next line goes in slot 1")
+    PE:Debug("probe", "the newest")
+    eq(#store.lines, CAP)
+    eq(store.next, 2)
+    check(store.lines[1]:find(LINE .. "probe: the newest$"), "slot 1 is not the newest line: " .. store.lines[1])
+    check(store.lines[2]:find("core: layout settings: ", 1, true), "slot 2 is not the oldest line kept: " .. store.lines[2])
+    for i = CAP + 2, 130000 do PE:Debug("probe", "n") end
+    local took = os.clock() - started
+    check(took < 1, string.format("130,000 writes took %.2f s", took))
+    eq(#store.lines, CAP)
+    eq(store.next, 130000 - CAP + 1)
+    for i = 1, CAP do
+        if store.lines[i]:find("lines dropped", 1, true) then error("a dropped-lines note at slot " .. i) end
+    end
 end)
 
-test("debug 0.16.4: when full, each session's start, the marks, the snapshots and the newest lines stay; the middle goes and the log says so", function()
-    local lines = {}
-    -- CAP - 3: switching the log on writes two lines (the header and the layout settings line).
-    for i = 1, CAP - 3 do lines[i] = stamped(i, "probe", "old " .. i) end
-    lines[1] = stamped(1, "core", SESSION .. " one")
-    lines[500] = stamped(500, "mark", "==== section 1 ====")
-    lines[700] = stamped(700, "snapshot", "==== snapshot 1 ====")
-    lines[701] = stamped(701, "snapshot", "piece: map shown")
-    lines[1000] = stamped(1000, "core", SESSION .. " two")
+test("debug 0.30.8: a 6,000 line log saved by 0.30.7 keeps every line, its old notes too, and goes on at 6,001", function()
+    local NOTE = "10:00:00.000 core: ---- 1299 lines dropped here: the log was full ----"
+    local lines = savedLines(6000)
+    lines[100] = NOTE
+    lines[6000] = "10:00:00.000 probe: the newest saved"
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 2 }
+    db.debug = { on = false, lines = lines, next = 6001 }
     local c, PE = T.new({ saved = db })
-    eq(PE:DebugCount(), CAP - 3)
-    PE:SetDebug(true)                      -- lines CAP - 2 and CAP - 1: a session start of its own
-    PE:Debug("probe", "the line that fills it")
     local store = debugOf(c)
-    local got = store.lines
-    check(#got < CAP, "the log was not made smaller: " .. #got)
-    eq(store.next, #got + 1)
-    eq(PE:DebugCount(), #got)
-    -- The first session's first 60 lines, then one note for the 439 lines up to the mark.
-    for i = 1, HEAD do eq(got[i], lines[i], "head line " .. i) end
-    eq(dropCount(got[HEAD + 1]), 500 - 1 - HEAD)
-    check(got[HEAD + 1]:find("^10:01:01%.000 core: "), "the note does not carry the first dropped line's time: " .. got[HEAD + 1])
-    eq(got[HEAD + 2], lines[500])
-    eq(dropCount(got[HEAD + 3]), 199)
-    eq(got[HEAD + 4], lines[700])
-    eq(got[HEAD + 5], lines[701])
-    eq(dropCount(got[HEAD + 6]), 298)
-    -- The second session's first 60 lines.
-    for i = 0, HEAD - 1 do eq(got[HEAD + 7 + i], lines[1000 + i], "second head line " .. i) end
-    -- The newest 3,000 lines are untouched and in order; the last is the newest.
-    local n = #got
-    check(got[n]:find("probe: the line that fills it", 1, true), "the newest line is not last: " .. got[n])
-    check(got[n - 1]:find("core: layout settings: ", 1, true), "the layout settings line before it is gone")
-    check(got[n - 2]:find("debug log switched on", 1, true), "the line before it is gone")
-    for back = 3, TAIL - 1 do
-        local want = lines[CAP - back]
-        if got[n - back] ~= want then error("the newest part is out of order " .. back .. " from the end: " .. tostring(got[n - back])) end
-    end
-    eq(dropCount(got[n - TAIL]), (CAP - TAIL) - (1000 + HEAD - 1), "the note before the newest part")
-    -- Every line is either kept or counted in a note.
-    local total = 0
-    for _, line in ipairs(got) do total = total + (dropCount(line) or 1) end
-    eq(total, CAP)
+    eq(#store.lines, 6000)
+    eq(store.next, 6001)
+    eq(store.lines[100], NOTE)
+    eq(store.lines[6000], "10:00:00.000 probe: the newest saved")
+    PE:SetDebug(true)
+    check(store.lines[6001]:find("---- debug log switched on ----", 1, true), "the next write did not land at 6,001")
+    eq(store.next, 6003)
+    eq(fullLines(c), {}, "a chat line below 50%")
 end)
 
-test("debug 0.16.4: a second fill adds the earlier note's count to the new one", function()
-    local lines = {}
-    for i = 1, CAP - 3 do lines[i] = stamped(i, "probe", "old " .. i) end -- two lines from switching on
-    lines[1] = stamped(1, "core", SESSION)
+test("debug 0.30.8: a saved next that is not a slot is put right", function()
+    for _, bad in ipairs({ "x", 0, 999999, 1.5, -3, 9 }) do
+        local db = saved()
+        db.debug = { on = false, lines = { "a", "b", "c" }, next = bad }
+        local c = T.new({ saved = db })
+        eq(debugOf(c).next, 4, "next " .. tostring(bad))
+        eq(debugOf(c).lines, { "a", "b", "c" }, "next " .. tostring(bad) .. ": the lines")
+    end
+    -- Full with a bad next: 1, past the cap.
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 2 }
-    local c, PE = T.new({ saved = db })
-    PE:SetDebug(true)
-    PE:Debug("probe", "fills it")
-    local first = #debugOf(c).lines
-    check(first < CAP, "not made smaller")
-    local written = 0
-    while #debugOf(c).lines >= first + written do
-        PE:Debug("probe", "more " .. written)
-        written = written + 1
-        if written > CAP then error("the log never filled again") end
-    end
-    local got = debugOf(c).lines
-    local total, notes = 0, 0
-    for _, line in ipairs(got) do
-        local d = dropCount(line)
-        if d then notes = notes + 1 end
-        total = total + (d or 1)
-    end
-    eq(total, CAP + written, "a line was lost without being counted")
-    -- The first session's head, then one note for everything between it and the newest part
-    -- (the first fill's note is inside that run).
-    eq(notes, 1)
-    check(dropCount(got[HEAD + 1]), "the note is not right after the first session's start")
-    eq(got[1], lines[1])
-    check(got[#got]:find("probe: more " .. (written - 1), 1, true), "the newest line is not last")
+    db.debug = { on = false, lines = savedLines(CAP), next = "x" }
+    local c = T.new({ saved = db })
+    eq(#debugOf(c).lines, CAP)
+    eq(debugOf(c).next, 1)
 end)
 
-test("debug 0.16.4: with many sessions the oldest starts go too, and a note says so first", function()
-    local lines = {}
-    local per = 70 -- 43 sessions in the older half: more starts than its share holds
-    for i = 1, CAP - 3 do -- two lines from switching on
-        lines[i] = (i % per == 1) and stamped(i, "core", SESSION .. " s" .. math.ceil(i / per)) or stamped(i, "probe", "old " .. i)
-    end
+test("debug 0.30.8: a full log that wrapped loads as it is, the oldest line at next", function()
+    local lines = savedLines(CAP)
+    lines[4999] = "10:00:00.000 probe: the newest"
+    lines[5000] = "10:00:00.000 probe: the oldest"
     local db = saved()
-    db.debug = { on = false, lines = lines, next = CAP - 2 }
+    db.debug = { on = false, lines = lines, next = 5000 }
     local c, PE = T.new({ saved = db })
+    local store = debugOf(c)
+    eq(store.next, 5000)
+    eq(store.lines[4999], "10:00:00.000 probe: the newest")
+    eq(store.lines[5000], "10:00:00.000 probe: the oldest")
+    eq(store.told, 4)
     PE:SetDebug(true)
-    PE:Debug("probe", "fills it")
-    local got = debugOf(c).lines
-    check(#got <= OLD_MAX + TAIL + 1, "more than the older part's share was kept: " .. #got)
-    check(dropCount(got[1]), "the first line is not a note: " .. got[1])
-    local total = 0
-    for _, line in ipairs(got) do total = total + (dropCount(line) or 1) end
-    eq(total, CAP)
-    check(got[#got]:find("probe: fills it", 1, true), "the newest line is not last")
+    check(store.lines[5000]:find("debug log switched on", 1, true), "the oldest line was not the one replaced")
+    eq(fullLines(c), {}, "the full line again after a reload")
 end)
 
 test("debug 0.16.4: a ring saved by an older version is put in order at login", function()
@@ -724,22 +708,148 @@ test("debug 0.16.4: a ring saved by an older version is put in order at login", 
     end
 end)
 
--- A saved log longer than the cap (10,000 lines before 0.15.0) is never emptied: it is made
--- smaller the same way, at login.
-test("debug 0.16.4: a saved log longer than the cap keeps its newest lines in order", function()
-    local n, nextSlot = 10000, 1201
-    local lines = {}
-    for i = 1, n do lines[i] = "10:00:00.000 probe: line " .. ((i - nextSlot) % n + 1) end
+-- Never longer than the cap: a saved list that is (by a mistake) keeps its newest lines.
+test("debug 0.30.8: a saved log longer than the cap keeps its newest 120,000 lines in order", function()
+    local lines = savedLines(CAP + 5)
+    for i = 1, 6 do lines[i] = "10:00:00.000 probe: line " .. i end
+    lines[CAP + 5] = "10:00:00.000 probe: the newest"
     local db = saved()
-    db.debug = { on = false, lines = lines, next = nextSlot }
+    db.debug = { on = false, lines = lines, next = CAP + 6 }
+    local c = T.new({ saved = db })
+    local store = debugOf(c)
+    eq(#store.lines, CAP)
+    eq(store.lines[1], "10:00:00.000 probe: line 6")
+    eq(store.lines[CAP], "10:00:00.000 probe: the newest")
+    eq(store.next, 1)
+end)
+
+-- Spec 4, "A chat line when the log fills up".
+test("debug 0.30.8: a chat line at 50%, 75% and 90% full and when full, once each, none below 50%", function()
+    local c, PE = T.new({})
+    PE:SetDebug(true)
+    local store = debugOf(c)
+    eq(store.told, 0)
+    fillTo(c, 59990)
+    for i = 59991, 59999 do PE:Debug("probe", "x") end
+    eq(#store.lines, 59999)
+    eq(fullLines(c), {}, "a chat line below 50%")
+    PE:Debug("probe", "the 60,000th")
+    eq(fullLines(c), { stepText(50) })
+    eq(store.told, 1)
+    PE:Debug("probe", "x")
+    eq(#fullLines(c), 1, "the 50% line twice")
+    fillTo(c, 89999)
+    PE:Debug("probe", "the 90,000th")
+    PE:Debug("probe", "x")
+    eq(fullLines(c), { stepText(50), stepText(75) })
+    fillTo(c, 107999)
+    PE:Debug("probe", "the 108,000th")
+    PE:Debug("probe", "x")
+    eq(fullLines(c), { stepText(50), stepText(75), stepText(90) })
+    eq(store.told, 3)
+    fillTo(c, CAP - 1)
+    PE:Debug("probe", "the 120,000th")
+    eq(store.next, 1)
+    eq(fullLines(c), { stepText(50), stepText(75), stepText(90), FULL_TEXT })
+    eq(store.told, 4)
+    PE:Debug("probe", "replaces the oldest")
+    eq(store.next, 2)
+    -- A second wrap says nothing.
+    store.next = CAP
+    PE:Debug("probe", "wraps again")
+    eq(store.next, 1)
+    eq(#fullLines(c), 4, "a chat line on the second wrap")
+    c:assertClean("log full lines")
+end)
+
+test("debug 0.30.8: after the log is emptied the steps start again", function()
+    local c, PE = T.new({})
+    PE:SetDebug(true)
+    fillTo(c, 59999)
+    PE:Debug("probe", "x")
+    eq(fullLines(c), { stepText(50) })
+    PE:ClearDebug()
+    eq(debugOf(c).told, 0)
+    fillTo(c, 59999)
+    eq(#fullLines(c), 1)
+    PE:Debug("probe", "the 60,000th again")
+    eq(fullLines(c), { stepText(50), stepText(50) })
+end)
+
+test("debug 0.30.8: with the debug log Off no chat line at any count, at login or after", function()
+    local db = saved()
+    db.debug = { on = false, lines = savedLines(CAP - 1), next = CAP }
     local c, PE = T.new({ saved = db })
-    local got = debugOf(c).lines
-    eq(#got, TAIL + 1)
-    eq(dropCount(got[1]), n - TAIL)
-    eq(debugOf(c).next, #got + 1)
-    for i = 1, TAIL do
-        if got[1 + i] ~= "10:00:00.000 probe: line " .. (n - TAIL + i) then error("out of order at " .. i .. ": " .. got[1 + i]) end
+    eq(fullLines(c), {}, "a reminder at login with the log off")
+    for i = 1, 5 do PE:Debug("probe", "while off") end
+    eq(#debugOf(c).lines, CAP - 1)
+    eq(fullLines(c), {})
+end)
+
+test("debug 0.30.8: a step reached in a fight is said when the fight ends, once, the newest only", function()
+    local c, PE = T.new({})
+    PE:SetDebug(true)
+    c:enterCombat() -- its own lines first ("fight started"), so the step is reached in the fight
+    fillTo(c, 59999)
+    PE:Debug("probe", "the 60,000th, in a fight")
+    eq(fullLines(c), {}, "said in the fight")
+    c:leaveCombat()
+    eq(fullLines(c), { stepText(50) })
+    c:fire("PLAYER_REGEN_ENABLED")
+    c:advance(2)
+    eq(fullLines(c), { stepText(50) }, "said twice")
+    -- Two steps in one fight: the newest is said.
+    c:enterCombat()
+    fillTo(c, 89999)
+    PE:Debug("probe", "the 90,000th, in a fight")
+    fillTo(c, 107999)
+    PE:Debug("probe", "the 108,000th, in a fight")
+    c:leaveCombat()
+    eq(fullLines(c), { stepText(50), stepText(90) })
+    c:assertClean("log full lines in a fight")
+end)
+
+test("debug 0.30.8: at login a log 75% full or more says so once; less says nothing", function()
+    local db = saved()
+    db.debug = { on = true, lines = savedLines(95000), next = 95001 }
+    local c, PE = T.new({ saved = db })
+    eq(fullLines(c), { stepText(79) })
+    eq(debugOf(c).told, 2, "the saved told was not put right from the lines held")
+    for i = 1, 10 do PE:Debug("probe", "x") end
+    c:advance(1)
+    eq(#fullLines(c), 1, "the reminder twice")
+    -- 10,000 lines: nothing.
+    local db2 = saved()
+    db2.debug = { on = true, lines = savedLines(10000), next = 10001 }
+    local c2 = T.new({ saved = db2 })
+    eq(fullLines(c2), {})
+    -- Full: the full text.
+    local db3 = saved()
+    db3.debug = { on = true, lines = savedLines(CAP), next = 700, told = 4 }
+    local c3 = T.new({ saved = db3 })
+    eq(fullLines(c3), { FULL_TEXT })
+    eq(debugOf(c3).told, 4)
+end)
+
+test("debug 0.30.8: a damaged saved told is put right from the lines held", function()
+    for _, bad in ipairs({ "x", 7, -1, 2.5 }) do
+        local db = saved()
+        db.debug = { on = false, lines = savedLines(100000), next = 100001, told = bad }
+        local c = T.new({ saved = db })
+        eq(debugOf(c).told, 2, "told " .. tostring(bad))
     end
+    local db = saved()
+    db.debug = { on = false, lines = savedLines(100000), next = 100001, told = "x" }
+    local c, PE = T.new({ saved = db })
+    PE:SetDebug(true)
+    fillTo(c, 107999)
+    eq(fullLines(c), {})
+    PE:Debug("probe", "the 108,000th")
+    eq(fullLines(c), { stepText(90) })
+    -- A log from 0.30.7 has no told: 0 for a few lines.
+    local db2 = saved()
+    db2.debug = { on = false, lines = savedLines(10), next = 11 }
+    eq(debugOf(T.new({ saved = db2 })).told, 0)
 end)
 
 -- Core.lua InitDB: a damaged saved log is put right instead of being trusted.
@@ -748,11 +858,11 @@ test("debug: a damaged saved log is repaired at load", function()
     db.debug = { on = "yes", lines = { "a", "b", "c" }, next = 9 }   -- next points past the lines; on is not true
     local c, PE = T.new({ saved = db })
     eq(PE.debugOn, false)
-    eq(debugOf(c), { on = false, lines = { "a", "b", "c" }, next = 4 })
+    eq(debugOf(c), { on = false, lines = { "a", "b", "c" }, next = 4, told = 0 })
     local db2 = saved()
     db2.debug = "junk"
     local c2 = T.new({ saved = db2 })
-    eq(debugOf(c2), { on = false, lines = {}, next = 1 })
+    eq(debugOf(c2), { on = false, lines = {}, next = 1, told = 0 })
 end)
 
 -- Spec "Size": "Switching the log off keeps the lines; only Clear log removes them."
@@ -769,11 +879,11 @@ test("debug: switching off keeps the lines, ClearDebug empties the log", functio
     eq(PE:DebugCount(), held)
     PE:ClearDebug()
     eq(PE:DebugCount(), 0)
-    eq(debugOf(c), { on = false, lines = {}, next = 1 })
+    eq(debugOf(c), { on = false, lines = {}, next = 1, told = 0 })
     -- clearing while on keeps the switch on and starts again at slot 1
     PE:SetDebug(true)
     PE:ClearDebug()
-    eq(debugOf(c), { on = true, lines = {}, next = 1 })
+    eq(debugOf(c), { on = true, lines = {}, next = 1, told = 0 })
     PE:Debug("probe", "after the clear")
     eq(#debugOf(c).lines, 1)
 end)
@@ -1087,7 +1197,7 @@ test("debug: the Help tab's Debug log card has the switch (off), the line count,
     check(buttons["Save"], "no Save button")
     check(buttons["Empty"], "no Empty button")
     check(hasText(texts, "Debug log"), "no Debug log title")
-    check(hasText(texts, "0 of 6,000 lines"), "no line count")
+    check(hasText(texts, "0 of 120,000 lines"), "no line count")
     check(hasText(texts, "to whoever gave you the addon."), "the page does not say who gets the file")
     check(hasText(texts, "SavedVariables/PocketEssentials.lua"), "the page does not name the file to send")
     check(hasText(texts, "No errors recorded."), "the error viewer is not on the Help page")
@@ -1098,7 +1208,7 @@ test("debug: the Help tab's Debug log card has the switch (off), the line count,
     eq(debugOf(c).on, true)
     buttons, texts = pageOf(c, panel)
     eq(T.labelOf(debugSwitch(c, panel)), "On", "the switch does not read On after the tap")
-    check(hasText(texts, "2 of 6,000 lines"), "the count was not redrawn after the switch") -- the header and the layout settings line
+    check(hasText(texts, "2 of 120,000 lines"), "the count was not redrawn after the switch") -- the header and the layout settings line
     c:click(debugSwitch(c, panel))
     c:advance(0.1)
     eq(PE.debugOn, false)
@@ -1114,7 +1224,7 @@ test("debug: Save reloads once; Empty empties the log and the count, and leaves 
     PE:LogError("bags", "a recorded problem")
     local panel = debugPage(c, PE)
     local buttons, texts = pageOf(c, panel)
-    check(hasText(texts, PE:DebugCount() .. " of 6,000 lines"), "the count is not the number of lines held")
+    check(hasText(texts, PE:DebugCount() .. " of 120,000 lines"), "the count is not the number of lines held")
     eq(PE:DebugCount(), 4) -- the header, the layout settings line, "one" and the error's line
     local before = #c:callsTo("C_UI.Reload")
     c:click(buttons["Save"])
@@ -1125,7 +1235,7 @@ test("debug: Save reloads once; Empty empties the log and the count, and leaves 
     eq(PE.debugOn, true, "Clear log switched the log off")
     eq(#PE.errors, 1, "Clear log removed the errors")
     buttons, texts = pageOf(c, panel)
-    check(hasText(texts, "0 of 6,000 lines"), "the count was not redrawn after Clear log")
+    check(hasText(texts, "0 of 120,000 lines"), "the count was not redrawn after Clear log")
     panel = debugPage(c, PE, "errors")
     check(hasText(select(2, pageOf(c, panel)), "a recorded problem"), "the error is no longer shown")
 end)
@@ -1135,17 +1245,17 @@ test("debug: a logged line does not redraw the settings window; the count is fre
     local c, PE = T.new({})
     PE:SetDebug(true)
     local panel = debugPage(c, PE)
-    check(hasText(select(2, pageOf(c, panel)), "2 of 6,000 lines"), "unexpected count at first")
+    check(hasText(select(2, pageOf(c, panel)), "2 of 120,000 lines"), "unexpected count at first")
     local asked = 0
     local refresh = PE.RefreshSettings
     PE.RefreshSettings = function(...) asked = asked + 1 return refresh(...) end
     for i = 1, 20 do PE:Debug("probe", "line " .. i) end
     c:advance(1)
     eq(asked, 0, "PE:Debug asked for a redraw")
-    check(hasText(select(2, pageOf(c, panel)), "2 of 6,000 lines"), "the page was redrawn for a logged line")
+    check(hasText(select(2, pageOf(c, panel)), "2 of 120,000 lines"), "the page was redrawn for a logged line")
     PE:CloseSettings()
     panel = debugPage(c, PE)
-    check(hasText(select(2, pageOf(c, panel)), "22 of 6,000 lines"), "the count is stale after reopening the page")
+    check(hasText(select(2, pageOf(c, panel)), "22 of 120,000 lines"), "the count is stale after reopening the page")
 end)
 
 ---------------------------------------------------------------------------

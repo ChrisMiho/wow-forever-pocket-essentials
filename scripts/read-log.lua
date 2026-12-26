@@ -9,6 +9,10 @@
 --
 -- The log is a ring (Core.lua "Debug log"): `next` is the slot written next,
 -- so once the list has wrapped the oldest line is at `next`.
+-- 0.30.8: the addon keeps 120,000 lines and does no tidying of its own; this
+-- reader does it: a run of the same line prints once with a count, and
+-- --report says how full the log is and, once it has wrapped, from when its
+-- oldest line is.
 --
 -- Loaded with dofile from a test, this returns its functions and prints nothing.
 
@@ -16,6 +20,7 @@ local M = {}
 
 local SESSION_MARKS = { "---- session ----", "---- debug log switched on ----" }
 local STEP_LIMIT = 1e7   -- far more than the largest real file needs
+M.CAP = 120000           -- the lines a full log holds (Core.lua DEBUG_CAP)
 
 -- The saved table from the file at `path`, or nil and a reason.
 function M.load(path)
@@ -63,9 +68,33 @@ local function isSessionStart(line)
     return false
 end
 
+-- 0.30.8: the feature words whose lines are never folded into a count: an
+-- error, a refused action, a flag, a self-check, a mark, a snapshot, a reset.
+M.NEVER_FOLDED = { errors = true, blocked = true, flag = true, check = true, mark = true, snapshot = true, reset = true }
+
+-- What a line is compared by when folding (its text after the time stamp) and
+-- its "HH:MM:SS"; nil for a line that is never folded: one of the words above,
+-- an "ERROR " line, any line about a refusal, a session start, or a line of
+-- another shape.
+local function foldKey(line)
+    local stamp, body = line:match("^(%d%d:%d%d:%d%d)%.?%d* (.*)$")
+    if not stamp then return nil end
+    local key, text = body:match("^(.-): (.*)$")
+    if not key or M.NEVER_FOLDED[key] or text:find("^ERROR ") or line:find("refusal", 1, true)
+        or isSessionStart(line) then
+        return nil
+    end
+    return body, stamp
+end
+
 -- The debug log as output lines: a blank line and a heading before each
 -- session. With `pattern`, only matching lines (and the headings of sessions
 -- that have one). Returns nil and a reason for a bad pattern.
+-- 0.30.8: a run of lines in a row whose text after the time stamp is the same
+-- prints once, with "  (x N the same, until HH:MM:SS)" after it. Only lines
+-- next to each other in the log are folded (a line --grep leaves out ends a
+-- run), not the same line coming back later; that is enough for the layout
+-- lines that repeat on each target change. A heading ends a run.
 function M.formatLog(db, pattern)
     local lines = M.ordered(type(db) == "table" and db.debug or nil)
     local out = {}
@@ -79,6 +108,12 @@ function M.formatLog(db, pattern)
     if #lines > 0 and not isSessionStart(lines[1]) then
         heading = "== Earlier lines (the start of this session is no longer in the log) =="
     end
+    local run -- the line being repeated, not printed yet: { line =, key =, count =, last = }
+    local function endRun()
+        if not run then return end
+        out[#out + 1] = run.count > 1 and (run.line .. "  (x " .. run.count .. " the same, until " .. run.last .. ")") or run.line
+        run = nil
+    end
     for _, line in ipairs(lines) do
         if isSessionStart(line) then
             session = session + 1
@@ -86,13 +121,28 @@ function M.formatLog(db, pattern)
         end
         if not pattern or line:find(pattern) then
             if heading then
+                endRun()
                 out[#out + 1] = ""
                 out[#out + 1] = heading
                 heading = nil
             end
-            out[#out + 1] = line
+            local key, stamp = foldKey(line)
+            if run and key == run.key then
+                run.count = run.count + 1
+                run.last = stamp
+            else
+                endRun()
+                if key then
+                    run = { line = line, key = key, count = 1, last = stamp }
+                else
+                    out[#out + 1] = line
+                end
+            end
+        else
+            endRun() -- a line left out by --grep ends a run too
         end
     end
+    endRun()
     return out
 end
 
@@ -452,7 +502,16 @@ function M.formatReport(db)
     if #all > #shown then
         head = head .. " (the newest " .. #shown .. " below, " .. (#all - #shown) .. " older left out)"
     end
+    -- 0.30.8: how full the log is, and once it has wrapped (`next` inside the list), from
+    -- when the oldest line kept is: the time of the first line in time order.
+    head = head .. ", log " .. math.floor(math.min(#lines, M.CAP) * 100 / M.CAP) .. "% full"
     local out = { head }
+    local debugTable = type(db) == "table" and type(db.debug) == "table" and db.debug or nil
+    local nextSlot = debugTable and debugTable.next
+    if #lines > 0 and type(nextSlot) == "number" and nextSlot % 1 == 0 and nextSlot >= 1
+        and type(debugTable.lines) == "table" and nextSlot <= #debugTable.lines then
+        out[#out + 1] = "the log has wrapped: the oldest line kept is from " .. (lines[1]:match("^(%d%d:%d%d:%d%d)") or "?")
+    end
     if #all == 0 then
         out[#out + 1] = "No debug lines: nothing to report from the log."
     else

@@ -261,7 +261,9 @@ test("flag: without the Controller layout or the checks it still writes its line
     eq(#PE.errors, 0)
 end)
 
-test("flag: a full log keeps the flag, check and reset lines of its older part", function()
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, 4): no lines are dropped on the device any
+-- more; past 6,000 lines (0.30.7's cap) the log goes on and keeps every line as written.
+test("flag: a log past 6,000 lines keeps the flag, check and reset lines and everything around them", function()
     local list = { "10:00:00.000 core: ---- session ---- 2026-12-14 addon=0.26.0 build=test" }
     for i = 2, 5990 do list[i] = "10:00:01.000 core: filler " .. i end
     list[1000] = "10:00:02.000 flag: ==== flag 1 ===="
@@ -271,11 +273,11 @@ test("flag: a full log keeps the flag, check and reset lines of its older part",
     local c, PE = T.new({ saved = { debug = { on = true, lines = list, next = #list + 1 } } })
     for i = 1, 200 do PE:Debug("core", "more " .. i) end
     local kept = db(c).debug.lines
-    check(#kept < 5990, "the log was not made smaller")
+    check(#kept > 6190, "lines were dropped: " .. #kept)
     local seen = {}
     for _, line in ipairs(kept) do seen[line] = true end
     for i = 1000, 1003 do check(seen[list[i]], "dropped: " .. list[i]) end
-    check(not seen["10:00:01.000 core: filler 1500"], "a filler line of the middle was kept")
+    check(seen["10:00:01.000 core: filler 1500"], "a filler line of the middle was dropped")
 end)
 
 test("flag: the PE button's window has Flag this as its last chip only while the Debug log is on; a tap closes the window and flags", function()
@@ -337,7 +339,7 @@ test("help: the Testing card's rows in order; Start as a new player only in a te
         end
         check(tops["Catch all errors"] > tops["Report a problem"] and tops["Empty the log"] > tops["No errors recorded."], "the cards are out of order")
         local count
-        for text in pairs(tops) do if text:find("^[%d,]+ of 6,000 lines$") then count = text end end
+        for text in pairs(tops) do if text:find("^[%d,]+ of 120,000 lines$") then count = text end end
         check(count, "no line count")
         for _, label in ipairs({ "Flag", "Save", "Empty" }) do check(buttons[label], "no button " .. label) end
         eq(buttons["Reset"] ~= nil, testBuild, "the Reset button")
@@ -465,7 +467,7 @@ test("new player: two taps forget the layouts, empty both saved tables except th
     local dkeys = {}
     for k in pairs(d) do dkeys[#dkeys + 1] = k end
     table.sort(dkeys)
-    eq(dkeys, { "flag", "lines", "next", "on", "testOn" })
+    eq(dkeys, { "flag", "lines", "next", "on", "testOn", "told" })
     eq({ d.on, d.flag, d.testOn, d.next }, { true, 1, VERSION, #d.lines + 1 })
     check(#d.lines > lineCount, "the lines were not kept")
     eq(lines(c, "reset"), { "started as a new player", "layouts: the Gamepad preset made active, 1 layout removed",

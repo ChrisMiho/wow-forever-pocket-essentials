@@ -277,7 +277,7 @@ do
         },
     }
     eq(R.formatReport(report), {
-        "Debug log: 33 lines, switch on, 2 sessions",
+        "Debug log: 33 lines, switch on, 2 sessions, log 0% full",
         "",
         "== Sessions, newest first ==",
         "2026-12-14  10:00:00 to 10:02:07  addon 0.26.0  build test  game 1.60.1 (71346)  slim=1 map=square size=100 panels=100 team=on quests=off debuffs=auto timers=on aside=off",
@@ -320,7 +320,7 @@ do
             "09:00:08.000 snapshot: ==== snapshot 2 ==== section 0",
         } },
     }), {
-        "Debug log: 7 lines, switch off, 2 sessions",
+        "Debug log: 7 lines, switch off, 2 sessions, log 0% full",
         "",
         "== Sessions, newest first ==",
         "2026-12-14  09:00:00 to 09:00:08  addon 0.26.0  build release  game 1.60.1 (71346)  layout settings ?",
@@ -345,7 +345,7 @@ do
     }, "a report with an unflagged snapshot, an unfinished one, a clean self-check and the others' list")
 
     eq(R.formatReport({}), {
-        "Debug log: 0 lines, switch off, 0 sessions",
+        "Debug log: 0 lines, switch off, 0 sessions, log 0% full",
         "No debug lines: nothing to report from the log.",
         "",
         "== Saved errors (Help tab): 0 entries ==",
@@ -360,7 +360,7 @@ do
             lines[#lines + 1] = string.format("%02d:00:01.000 %s", i, i <= 2 and "bags: sorting" or "core: fight started")
         end
         local out = R.formatReport({ debug = { lines = lines } })
-        eq(out[1], "Debug log: 24 lines, switch off, 12 sessions (the newest 10 below, 2 older left out)", "more than 10 sessions: the count line")
+        eq(out[1], "Debug log: 24 lines, switch off, 12 sessions (the newest 10 below, 2 older left out), log 0% full", "more than 10 sessions: the count line")
         eq(out[4], "2026-12-12  12:00:00 to 12:00:01  addon 0.26.0  build test  game ?  layout settings ?", "more than 10 sessions: the newest first")
         eq(out[22], "2026-12-03  03:00:00 to 03:00:01  addon 0.26.0  build test  game ?  layout settings ?", "more than 10 sessions: the tenth is the last")
         eq(out[24], "", "more than 10 sessions: nothing after the tenth")
@@ -384,7 +384,7 @@ do
     local status, out = R.main({ "--report", file })
     eq(status, 0, "--report: exit status for a file")
     eq(out and out[1], "Report from " .. file, "--report names the file first")
-    eq(out and out[2], "Debug log: 1 line, switch off, 1 session", "--report: the count line")
+    eq(out and out[2], "Debug log: 1 line, switch off, 1 session, log 0% full", "--report: the count line")
     eq((R.main({ file, "--report" })), 0, "--report after the file")
     eq((R.main({ "--report", file, "--grep", "x" })), 2, "--report with --grep is a usage error")
     eq((R.main({ "--grep", "x", file, "--report" })), 2, "--grep with --report is a usage error")
@@ -499,6 +499,133 @@ do
     -- The debug line about the restore (counts only) does read normally.
     local _, text = printed({ file, "--grep", "chatKeep" })
     check(text:find("restored 3 lines in 1 windows", 1, true) ~= nil, "the counts line was not readable")
+end
+
+---------------------------------------------------------------------------
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, 4): the addon keeps 120,000 lines in a
+-- ring and does no tidying; the reader puts them in time order, folds runs of the same line
+-- and says in --report how full the log is.
+---------------------------------------------------------------------------
+
+do
+    local CAP = 120000 -- Core.lua DEBUG_CAP: the real size of a full saved log
+    eq(R.CAP, CAP, "the reader's size of a full log")
+
+    -- A full log that wrapped: slots 1..500 were written again.
+    local lines = {}
+    for i = 1, CAP do lines[i] = "p" .. i end
+    for i = 1, 500 do lines[i] = "p" .. (CAP + i) end
+    local got = R.ordered({ lines = lines, next = 501 })
+    eq(#got, CAP, "a full wrapped log keeps every line")
+    eq(got[1], "p501", "a full wrapped log reads from its oldest line")
+    eq(got[CAP - 500], "p120000", "a full wrapped log: the line before the wrap")
+    eq(got[CAP], "p120500", "a full wrapped log: the newest line last")
+end
+
+do
+    local SESSION = "09:59:59.000 core: ---- session ---- 2026-12-26 addon=0.30.8"
+    local lines = { SESSION }
+    for i = 0, 9 do lines[#lines + 1] = string.format("10:00:%02d.500 ctrlLayout: slim bars: target bar hidden", i) end
+    lines[#lines + 1] = "10:00:10.000 ctrlLayout: slim bars: target bar shown"
+    lines[#lines + 1] = "10:00:11.000 ctrlLayout: slim bars: target bar hidden"
+    lines[#lines + 1] = "10:00:12.000 ctrlLayout: slim bars: target bar hidden"
+    local db = { debug = { lines = lines } }
+    eq(R.formatLog(db), {
+        "Debug log: 14 lines, switch off",
+        "",
+        "== Session 1 ==",
+        SESSION,
+        "10:00:00.500 ctrlLayout: slim bars: target bar hidden  (x 10 the same, until 10:00:09)",
+        "10:00:10.000 ctrlLayout: slim bars: target bar shown",
+        "10:00:11.000 ctrlLayout: slim bars: target bar hidden  (x 2 the same, until 10:00:12)",
+    }, "a run of the same line prints once with a count")
+    eq(R.formatLog(db, "hidden"), {
+        "Debug log: 14 lines, switch off",
+        "",
+        "== Session 1 ==",
+        "10:00:00.500 ctrlLayout: slim bars: target bar hidden  (x 10 the same, until 10:00:09)",
+        "10:00:11.000 ctrlLayout: slim bars: target bar hidden  (x 2 the same, until 10:00:12)",
+    }, "--grep folds a run of the same line too")
+
+    -- Never folded: errors, refused actions, flags, self-checks, marks, snapshots, resets,
+    -- any line about a refusal, and session starts.
+    for _, text in ipairs({
+        "errors: Bags.lua:10: attempt to index a nil value",
+        "bags: ERROR attempt to index a nil value",
+        "blocked: ERROR The game blocked UseContainerItem",
+        "flag: ==== flag 1 ====",
+        "check: FOUND off-screen | the map lies partly off the screen",
+        "mark: ==== section 1 ====",
+        "snapshot: piece: map | l=10 b=10 w=100 h=100",
+        "reset: started as a new player",
+        "core: a refusal of another addon's action",
+    }) do
+        local list = {}
+        for i = 0, 9 do list[#list + 1] = string.format("10:00:%02d.000 %s", i, text) end
+        local out = R.formatLog({ debug = { lines = list } })
+        eq(#out, 13, text .. ": the ten lines were not printed ten times")
+        eq(out[13], "10:00:09.000 " .. text, text .. ": the last line")
+    end
+    local twice = { "10:00:00.000 core: ---- session ---- 2026-12-26", "10:00:05.000 core: ---- session ---- 2026-12-26" }
+    eq(R.formatLog({ debug = { lines = twice } }), {
+        "Debug log: 2 lines, switch off",
+        "",
+        "== Session 1 ==",
+        twice[1],
+        "",
+        "== Session 2 ==",
+        twice[2],
+    }, "two session starts with the same text are two sessions")
+end
+
+do
+    local CAP = 120000
+    local function hasWrapped(out)
+        for _, line in ipairs(out) do if line:find("wrapped", 1, true) then return true end end
+        return false
+    end
+    -- Half full, not wrapped.
+    local half = { "09:00:00.000 core: ---- session ---- 2026-12-26 addon=0.30.8 build=test" }
+    for i = 2, CAP / 2 do half[i] = "09:00:01.000 p: x" end
+    local out = R.formatReport({ debug = { lines = half, next = CAP / 2 + 1 } })
+    eq(out[1], "Debug log: 60000 lines, switch off, 1 session, log 50% full", "the report says how full the log is")
+    check(not hasWrapped(out), "a log that has not wrapped is reported as wrapped")
+    -- Full and wrapped: the oldest line kept is at next.
+    local full = {}
+    for i = 1, CAP do full[i] = "11:00:00.000 p: x" end
+    full[699] = "12:00:00.000 p: the newest"
+    full[700] = "08:15:30.250 p: the oldest kept"
+    out = R.formatReport({ debug = { lines = full, next = 700 } })
+    eq(out[1], "Debug log: 120000 lines, switch off, 1 session, log 100% full", "a full log")
+    eq(out[2], "the log has wrapped: the oldest line kept is from 08:15:30", "the wrapped line")
+    eq(out[5], "(start no longer in the log)  08:15:30 to 12:00:00  addon ?  build unknown  game ?  layout settings ?", "a wrapped log is read in time order")
+end
+
+-- A file saved by 0.30.7 (6,000 lines, its full log made smaller on the device) still reports
+-- its "lines dropped" notes; written as the game writes a saved file.
+do
+    local parts = { 'PocketEssentialsDB = {\n["debug"] = {\n["lines"] = {\n' }
+    local function add(line) parts[#parts + 1] = string.format("%q, -- [%d]\n", line, #parts) end
+    add("18:00:00.000 core: ---- session ---- 2026-12-24 addon=0.30.7 build=test game=1.60.1 (71346)")
+    add("18:03:36.000 core: ---- 7990 lines dropped here: the log was full ----")
+    for i = 1, 2997 do add("18:04:00.000 ctrlLayout: spell pictures: drawn") end
+    add("22:46:34.332 core: ---- 83 lines dropped here: the log was full ----")
+    for i = 1, 3000 do add("22:47:00.000 ctrlLayout: marks: elite") end
+    parts[#parts + 1] = '},\n["next"] = 6001,\n["on"] = true,\n},\n}\n'
+    local db, err = R.load(tempFile(table.concat(parts)))
+    check(type(db) == "table", "the 0.30.7 file did not load: " .. tostring(err))
+    local out = db and R.formatReport(db) or {}
+    eq(out[1], "Debug log: 6000 lines, switch on, 1 session, log 5% full", "a 0.30.7 file: the count line")
+    local notes = {}
+    for _, line in ipairs(out) do if line:find("dropped", 1, true) then notes[#notes + 1] = line end end
+    eq(notes, {
+        "    7990 lines dropped at 18:03:36: the log was full",
+        "    83 lines dropped at 22:46:34: the log was full",
+    }, "a 0.30.7 file: its dropped lines notes")
+    -- The plain print folds its repeats.
+    local log = db and R.formatLog(db) or {}
+    eq(#log, 8, "a 0.30.7 file: the plain print folds its repeats")
+    eq(log[6], "18:04:00.000 ctrlLayout: spell pictures: drawn  (x 2997 the same, until 18:04:00)", "a 0.30.7 file: a folded run")
 end
 
 for _, path in ipairs(temps) do os.remove(path) end

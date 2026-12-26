@@ -72,8 +72,10 @@ publishes nothing and uses no secrets.
    stand-in client, the way the game would, presses every option on and off,
    checks the arrow, and fails on any error raised along the way.
 6. **Debug log reader tests** (`tests/readlog/`). Checks that
-   `scripts/read-log.sh` prints a wrapped log oldest line first, one block per
-   session, and that the saved file it reads cannot reach files or the system.
+   `scripts/read-log.sh` prints a wrapped log oldest line first (a full
+   120,000 line one too), one block per session, folds runs of the same line,
+   says in `--report` how full the log is, and that the saved file it reads
+   cannot reach files or the system.
 7. **Probe reader tests** (`tests/readprobe/`). The same for
    `scripts/read-probe.sh`: the order of the columns, the tables, what differs
    between two files, and that the saved file cannot reach files or the system.
@@ -153,12 +155,18 @@ On the device:
 4. Send this file:
    `World of Warcraft/_forever_/WTF/Account/<account>/SavedVariables/PocketEssentials.lua`
 
-The line under the switch ("N of 6,000 lines") shows how much is held. When
-it is full the middle is dropped: the first 60 lines of each session, every
-flag, section mark, snapshot and check line, and the newest 3,000 lines stay,
-and a line says how many were dropped. Switching the log off keeps the lines;
-**Empty** on the **Empty the log** row removes them (and starts the counts
-again). The log never holds player names or chat text.
+The line under the switch ("N of 120,000 lines") shows how much is held: days
+of play (about 10 MB in the saved file when full). The addon does no tidying of
+its own: when the log is full, each new line takes the place of the oldest one.
+A chat line says when it is 50%, 75% and 90% full and when it is full ("Save a
+copy of it, then clear it on the Help tab."), once each, and at login once more
+while it is 75% full or more; in a fight the line waits for the end. Switching
+the log off keeps the lines; **Empty** on the **Empty the log** row removes them
+(and starts the counts and the chat lines again). A full log makes logging out,
+reloading and logging in a little slower, as the game writes and reads the
+whole file then. The log never holds player names or chat text. A log saved by
+0.30.7 or older can hold "N lines dropped here" lines from when a full log lost
+its middle; they stay as they are.
 
 Reading the file on a computer:
 
@@ -169,7 +177,14 @@ scripts/read-log.sh path/to/PocketEssentials.lua --errors         # the saved er
 scripts/read-log.sh --report path/to/PocketEssentials.lua         # a short report of the newest 10 sessions (a folder: its newest .lua)
 ```
 
-`--report` gives one line per session (date, times, addon version, build, game
+The plain print and `--grep` fold a run of the same line in a row (the same
+text after the time stamp) into one line ending "(x N the same, until
+HH:MM:SS)". Error, refused action, flag, self-check, mark, snapshot and reset
+lines, and any line about a refusal, are always printed one by one.
+
+`--report` starts with how full the log is ("log 12% full") and, once the log
+has wrapped, "the log has wrapped: the oldest line kept is from HH:MM:SS". It
+gives one line per session (date, times, addon version, build, game
 build, layout settings), with its flags and their snapshots, self-check
 findings, error and refused-action counts under it. After the sessions it
 lists what came up (fights, combo points, teammate boxes and so on, with a

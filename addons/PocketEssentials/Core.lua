@@ -55,27 +55,30 @@ end
 -- Never a player's name or chat text; a value from the game goes through
 -- PE.Plain, which writes a hidden one as "<secret>".
 --
--- Storage is a plain list, oldest first: lines[1..n], `next` is n + 1 (kept
--- in the saved table because scripts/read-log.lua and older versions read
--- it). Until 0.16.3 it was a ring of 3,000 that overwrote its oldest line, so
--- a long test sitting lost its start. 0.16.4 (spec 2026-11-24-0.16.4-cleanup.md,
--- 8): 6,000 lines, and when full the middle goes (DebugCompact): the newest
--- DEBUG_TAIL lines stay as they are; of the older ones the first DEBUG_HEAD
--- lines of each session, every section mark, every snapshot line and (0.26.0)
--- every flag, self-check and "start as a new player" line stay, at
--- most DEBUG_OLD_MAX in all; each run of dropped lines becomes one line that
--- says how many. That is one pass over the list each time it fills (every
--- 1,000 lines at the least), never per line.
+-- Storage is a ring of DEBUG_CAP lines (0.30.8, spec 2026-12-26-0.30.8-holiday-feedback.md, 4):
+-- each line goes in slot `next`, then `next` moves on by one and goes back to 1 past the cap.
+-- Until the list is full, `next` is one past its end; once it is full, each new line takes the
+-- place of the oldest one, and the oldest line kept is at `next` (where scripts/read-log.lua
+-- starts reading). A write is that and nothing more: the device folds no repeats and drops no
+-- lines, the reader does the tidying. 120,000 lines are about 10 MB saved.
+-- Until 0.30.7 the list held 6,000 lines and a full one lost its middle, leaving "N lines
+-- dropped here" notes; a log saved then loads as it is and its notes stay as plain lines.
+--
+-- How full the log is goes to chat once per step: 50%, 75% and 90% (DEBUG_STEPS) and full
+-- (the write that brings `next` back to 1), so the player knows to save a copy and empty it.
+-- `told` in the saved table is the steps said since the log was last emptied (0 to 4, 4 is
+-- full). Each write compares its slot with the next step only; before the ring comes round
+-- the slot is the number of lines held. At login a log 75% full or more says so once more.
 ---------------------------------------------------------------------------
 
-local DEBUG_CAP = 6000
-local DEBUG_TAIL = 3000     -- the newest lines, always kept
-local DEBUG_HEAD = 60       -- the first lines of each session, kept
-local DEBUG_OLD_MAX = 2000  -- the most that is kept of the lines older than the tail
+local DEBUG_CAP = 120000
+local DEBUG_STEPS = { 60000, 90000, 108000 } -- 50%, 75% and 90% of DEBUG_CAP
+local DEBUG_FULL = 4                          -- `told` once the full line is said
 local DEBUG_LINE_MAX = 200
 PE.DEBUG_CAP = DEBUG_CAP
 PE.debugOn = false
 local debugStore -- PocketEssentialsDB.debug once the saved settings are loaded
+local debugNextStep = DEBUG_STEPS[1] -- a write to this slot or later says the next step
 
 -- Text for a value from the game, safe to join into a line.
 function PE.Plain(v)
@@ -89,69 +92,47 @@ end
 -- Where a session starts in the log (DebugSessionStart and SetDebug write these).
 local SESSION_MARK = "---- session ---- "
 local SWITCHED_ON_MARK = "---- debug log switched on ---- "
-local DROP_TEXT = " lines dropped here: the log was full ----"
 
--- The number of lines an earlier drop note stands for, or nil.
-local function DropCount(line)
-    local n = line:match("%-%-%-%- (%d+) lines dropped here: the log was full %-%-%-%-$")
-    return n and tonumber(n) or nil
+local TEXT_LOG_FULL = "The debug log is full: the oldest lines are now being replaced. "
+    .. "Save a copy of it, then clear it on the Help tab."
+
+local function DebugPercentText(percent)
+    return "The debug log is " .. percent .. "% full. Save a copy of it, then clear it on the Help tab."
 end
 
-local function DropNote(stamp, count)
-    return (stamp or "00:00:00.000") .. " core: ---- " .. count .. DROP_TEXT
+-- The steps a log holding `held` lines has passed (0 to DEBUG_FULL).
+local function DebugToldFor(held)
+    if held >= DEBUG_CAP then return DEBUG_FULL end
+    local told = 0
+    for i = 1, #DEBUG_STEPS do
+        if held >= DEBUG_STEPS[i] then told = i end
+    end
+    return told
 end
 
--- The list made smaller (see the notes above): a new list, oldest first.
-local function DebugCompact(lines)
-    local n = #lines
-    local tailStart = n - DEBUG_TAIL + 1
-    if tailStart <= 1 then return lines end
-    local kept = {}
-    local dropped, droppedStamp, headLeft = 0, nil, 0
-    local function Flush()
-        if dropped > 0 then kept[#kept + 1] = DropNote(droppedStamp, dropped) end
-        dropped, droppedStamp = 0, nil
+-- The slot whose write says the step after `told`; none after full.
+local function DebugStepAfter(told)
+    if told >= DEBUG_FULL then return math.huge end
+    return DEBUG_STEPS[told + 1] or DEBUG_CAP
+end
+
+-- One chat line about how full the log is. In a fight it waits for the end; a newer one
+-- waiting takes the place of an older one (one key).
+local function DebugSayFull(text)
+    PE:RunOutOfCombat("core:logfull", function() PE:Print(text) end)
+end
+
+-- The write to `slot` reached the next step. `told` and the next step are set before the
+-- chat line, so the debug line the combat queue writes cannot reach this again.
+local function DebugStepReached(store, slot)
+    local told = DebugToldFor(slot)
+    store.told = told
+    debugNextStep = DebugStepAfter(told)
+    if told >= DEBUG_FULL then
+        DebugSayFull(TEXT_LOG_FULL)
+    elseif told > 0 then
+        DebugSayFull(DebugPercentText(math.floor(DEBUG_STEPS[told] * 100 / DEBUG_CAP)))
     end
-    for i = 1, tailStart - 1 do
-        local line = lines[i]
-        if type(line) == "string" then
-            if line:find(SESSION_MARK, 1, true) or line:find(SWITCHED_ON_MARK, 1, true) then headLeft = DEBUG_HEAD end
-            local before = DropCount(line)
-            if before then
-                droppedStamp = droppedStamp or line:match("^(%S+) ")
-                dropped = dropped + before
-            elseif headLeft > 0 or line:find("^%S+ mark: ") or line:find("^%S+ snapshot: ")
-                or line:find("^%S+ flag: ") or line:find("^%S+ check: ") or line:find("^%S+ reset: ") then
-                if headLeft > 0 then headLeft = headLeft - 1 end
-                Flush()
-                kept[#kept + 1] = line
-            else
-                droppedStamp = droppedStamp or line:match("^(%S+) ")
-                dropped = dropped + 1
-            end
-        end
-    end
-    Flush()
-    -- Too many sessions, marks and snapshots: the oldest of what was kept goes too.
-    local from = 1
-    if #kept > DEBUG_OLD_MAX then
-        from = #kept - DEBUG_OLD_MAX + 2 -- one slot is the note
-        local count = 0
-        for i = 1, from - 1 do count = count + (DropCount(kept[i]) or 1) end
-        -- A note right after the cut joins it.
-        while kept[from] and DropCount(kept[from]) do
-            count = count + DropCount(kept[from])
-            from = from + 1
-        end
-        from = from - 1
-        kept[from] = DropNote(kept[1]:match("^(%S+) "), count)
-    end
-    local out = {}
-    for i = from, #kept do out[#out + 1] = kept[i] end
-    for i = tailStart, n do
-        if type(lines[i]) == "string" then out[#out + 1] = lines[i] end
-    end
-    return out
 end
 
 local function DebugWrite(text)
@@ -159,11 +140,8 @@ local function DebugWrite(text)
     if not store then return end
     local i = store.next
     store.lines[i] = text
-    store.next = i + 1
-    if i >= DEBUG_CAP then
-        store.lines = DebugCompact(store.lines)
-        store.next = #store.lines + 1
-    end
+    if i >= DEBUG_CAP then store.next = 1 else store.next = i + 1 end
+    if i >= debugNextStep then DebugStepReached(store, i) end
 end
 
 -- One clock for a whole session: the wall clock (time()) is read once and paired
@@ -237,6 +215,8 @@ end
 function PE:ClearDebug()
     if not debugStore then return end
     debugStore.lines, debugStore.next = {}, 1
+    debugStore.told = 0 -- 0.30.8: the chat lines about how full it is start again
+    debugNextStep = DebugStepAfter(0)
     debugStore.section = nil
     debugStore.flag = nil
     self:RefreshSettings()
@@ -347,9 +327,16 @@ local function DebugSessionStart()
     headerSlot, headerLine = nil, nil
     if not PE.debugOn or not debugStore then return end
     local slot = debugStore.next
+    local toldBefore = debugStore.told
     PE:Debug("core", SESSION_MARK .. DebugHeader())
     headerSlot, headerLine = slot, debugStore.lines[slot]
     DebugLayoutLine() -- right after the header
+    -- 0.30.8: a log 75% full or more says so once a session, here; `told` is left as it is.
+    -- Not when these lines just reached a step, which said it already.
+    local held = #debugStore.lines
+    if held >= DEBUG_STEPS[2] and debugStore.told == toldBefore then
+        DebugSayFull(held >= DEBUG_CAP and TEXT_LOG_FULL or DebugPercentText(math.floor(held * 100 / DEBUG_CAP)))
+    end
 end
 
 -- Called at login once the features saved on have started: the header gets
@@ -980,21 +967,36 @@ local function InitDB()
     if type(dbg.lines) ~= "table" then dbg.lines = {} end
     local lines, nextSlot = dbg.lines, dbg.next
     local n = #lines
-    if type(nextSlot) == "number" and nextSlot >= 1 and nextSlot % 1 == 0 and nextSlot <= n then
-        -- A ring that wrapped (saved by 0.16.3 or older): the oldest line is at
-        -- `next`. Put in order once, oldest first.
+    -- 0.30.8: a saved log loads as it is (a 6,000 line one from 0.30.7 too), the ring that
+    -- wrapped included. Only a `next` that is not a slot of this list is put right.
+    local isSlot = type(nextSlot) == "number" and nextSlot >= 1 and nextSlot % 1 == 0 and nextSlot <= n + 1
+    if isSlot and nextSlot <= n and n ~= DEBUG_CAP then
+        -- A ring of another size that wrapped (3,000 lines until 0.16.3): the oldest line
+        -- is at `next`. Put in order once, oldest first.
         local ordered = {}
         for age = 0, n - 1 do ordered[#ordered + 1] = lines[(nextSlot - 1 + age) % n + 1] end
         lines = ordered
         dbg.lines = lines
+        nextSlot = #lines + 1
+    elseif not isSlot then
+        nextSlot = n + 1
     end
-    -- Full, or saved with a larger cap (10,000 before 0.15.0): made smaller the
-    -- way a full log is, never emptied.
-    if #lines >= DEBUG_CAP then
-        lines = DebugCompact(lines)
+    if #lines > DEBUG_CAP then
+        -- Longer than the cap, which this version never saves: the newest lines stay.
+        local kept, from = {}, #lines - DEBUG_CAP
+        for i = 1, DEBUG_CAP do kept[i] = lines[from + i] end
+        lines = kept
         dbg.lines = lines
+        nextSlot = 1
     end
-    dbg.next = #lines + 1
+    if nextSlot > DEBUG_CAP then nextSlot = 1 end -- full: the next line takes slot 1
+    dbg.next = nextSlot
+    -- The steps already said (0 to 4): anything else becomes what fits the lines held.
+    local told = dbg.told
+    if type(told) ~= "number" or told < 0 or told > DEBUG_FULL or told % 1 ~= 0 then
+        dbg.told = DebugToldFor(#lines)
+    end
+    debugNextStep = DebugStepAfter(dbg.told)
     -- The last section marked (PE:MarkSection): a whole number, or nothing.
     if type(dbg.section) ~= "number" or dbg.section < 1 or dbg.section % 1 ~= 0 then dbg.section = nil end
     -- The last flag (PE:Flag), kept the same way.
@@ -2021,7 +2023,7 @@ end
 -- The saved tables are replaced by new ones, not emptied in place: everything still running
 -- until the reload keeps writing to the old tables (PE.db, PE.charDB), which the game no longer
 -- saves, so nothing of this session finds its way back into the file.
-local DEBUG_KEPT = { "on", "lines", "next", "section", "flag", "testOn" }
+local DEBUG_KEPT = { "on", "lines", "next", "section", "flag", "testOn", "told" }
 
 -- Step 3 above. Returns the keys switched off, in the order they went.
 local function SwitchAllOff()
