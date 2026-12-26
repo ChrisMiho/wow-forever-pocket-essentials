@@ -8,10 +8,10 @@ local ADDON_NAME, PE = ...
 --
 -- 0.30.8 (spec docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md, section 1): one rule,
 -- in a fight or out of it. While the row is On and our layout is placed, the list is "veiled":
--- see-through (alpha 0) and shrunk to almost nothing (scale SHRUNK), so it shows nothing and has no
--- room to take a tap. The veil is set at the start and again at each Show of the game's, at once,
--- in a fight too (see "The veil" below). Out of a fight the list is also hidden, as before; in a
--- fight that Hide waits for the fight's end. Edit Mode open: the list is solid in its own size, and
+-- see-through (alpha 0) and shrunk to almost nothing (scale SHRUNK, its anchors moved to match),
+-- so it shows nothing and has no room to take a tap. The veil is set at the start and again at
+-- each Show of the game's, at once, in a fight too (see "The veil" below). Out of a fight the list
+-- is also hidden, as before; in a fight that Hide waits for the fight's end. Edit Mode open: the list is solid in its own size, and
 -- veiled again once Edit Mode closes. Row Off, layout put back or addon paused: solid in its own
 -- size at once, and shown again out of a fight.
 --
@@ -68,10 +68,23 @@ local ADDON_NAME, PE = ...
 --     a frame that is not protected and run none of the game's scripts, so they are done at once,
 --     in a fight too. The list's SetScale is the game's own wrapper
 --     (EditModeSystemMixin:SetScaleOverride, Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:
---     10-11, 117-143): it moves the list's anchors and with them calls into the Edit Mode manager
---     (SetPointOverride, :145-148), in our name. So it is never called; the frame's own SetScale,
---     which the game keeps as SetScaleBase (:10), is. Without SetScaleBase the list is see-through
---     only, said once. Nothing of the game's sets the list's scale, and its Edit Mode opacity goes
+--     10-11, 117-145): it moves the list's anchors and with them calls into the Edit Mode manager
+--     (SetPointOverride, :13-14, 147-151), in our name. So neither wrapper is ever called; the
+--     frame's own SetScale and SetPoint, which the game keeps as SetScaleBase (:10) and SetPointBase
+--     (:13), are. Without SetScaleBase the list is see-through only, said once.
+--   * The anchors move with the scale (0.30.8 final review). Each time the game lays its layout out
+--     again (EditModeManagerFrameMixin:UpdateSystems on EDIT_MODE_LAYOUTS_UPDATED,
+--     EditModeManager.lua:193-197, 1483-1488: after any layout write of ours, an Arrange move of
+--     the list, a specialization change), ApplySystemAnchor sets the list's offsets as saved offset
+--     / GetScale() (EditModeSystemTemplates.lua:367, 373-379). Laid out while shrunk, the offsets
+--     are 1000 times the solid ones, and a list made solid again would stand against the far edge
+--     of the screen. So, as the game's wrapper does (:122-136), on the change from solid to shrunk
+--     each anchor's offsets are multiplied by ownScale / SHRUNK, and on the change back by SHRUNK /
+--     ownScale, through SetPointBase. A layout of the game's at either scale then writes the same
+--     numbers we would, so the list is in its own spot in every order. A missing SetPointBase,
+--     GetNumPoints or GetPoint, or an anchor that is hidden or not a number: the anchors are left
+--     as they are (the scale still changes), said once; a list that could not be shrunk keeps its
+--     anchors. Nothing of the game's sets the list's scale, and its Edit Mode opacity goes
 --     on its background only (SetBackgroundAlpha, Blizzard_ObjectiveTrackerContainer.lua:187-189);
 --     no part of the list ignores its parent's see-through setting or scale. Edit Mode: the game
 --     tells through the EventRegistry, "EditMode.Enter" and "EditMode.Exit"
@@ -107,6 +120,7 @@ local logged = {}     -- [text] = true: that line is in the debug log this sessi
 local frame, text, listener
 local veiled = false  -- 0.30.8: we made the list see-through (and shrunk, if shrunk is set)
 local shrunk = false  -- we set the list's scale to SHRUNK
+local moved = false   -- with it, we moved the list's anchors by ownScale / SHRUNK (put back on unveil)
 local ownScale        -- the list's own scale, read while it is solid before each veil (1 when it could not be read)
 local editHeard = false -- our two Edit Mode callbacks are on the EventRegistry
 local editOpened, editClosed
@@ -314,6 +328,41 @@ end
 
 local Unveil -- below
 
+-- The list's anchors moved by `factor`, as the game's own scale wrapper moves them when it changes
+-- the scale (SetScaleOverride, EditModeSystemTemplates.lua:117-136), but with the frame's own
+-- SetPoint, kept by the game as SetPointBase (:13), so nothing reaches the Edit Mode manager (the
+-- list's SetPoint is the game's SetPointOverride, :14, 147-151). Every anchor is read before any is
+-- set; a missing method or an answer that is hidden or not a number leaves them all as they are
+-- (said once). True when the anchors were set.
+local function MoveAnchors(list, factor)
+    if type(list.SetPointBase) ~= "function" or type(list.GetNumPoints) ~= "function"
+        or type(list.GetPoint) ~= "function" then
+        Once("the list's anchors cannot be moved with its size on this client: left as they are")
+        return false
+    end
+    local ok, count = pcall(list.GetNumPoints, list)
+    if not (ok and PlainNumber(count)) then
+        Once("an anchor of the list could not be read: the anchors are left as they are")
+        return false
+    end
+    local anchors = {}
+    for i = 1, count do
+        local read, point, relativeTo, relativePoint, x, y = pcall(list.GetPoint, list, i)
+        if not (read and PlainNumber(x) and PlainNumber(y)) or IsSecret(point) or IsSecret(relativeTo)
+            or IsSecret(relativePoint) then
+            Once("an anchor of the list could not be read: the anchors are left as they are")
+            return false
+        end
+        anchors[i] = { point, relativeTo, relativePoint, x * factor, y * factor }
+    end
+    for i = 1, #anchors do
+        local a = anchors[i]
+        local set, err = pcall(list.SetPointBase, list, a[1], a[2], a[3], a[4], a[5])
+        if not set then Once("ObjectiveTrackerFrame:SetPointBase failed: " .. tostring(err)) end
+    end
+    return true
+end
+
 -- 0.30.8: the list see-through and shrunk, at once, in a fight too (see the header). Again at each
 -- Show of the game's; the line is said once per change. The gates are HideList's, and Edit Mode
 -- open; a list that is veiled when a gate says no is made solid again.
@@ -334,6 +383,8 @@ local function Veil()
         end
         local ok, err = pcall(list.SetScaleBase, list, SHRUNK)
         if ok then
+            -- Solid to shrunk only: the anchors follow the scale (see the header).
+            if not shrunk then moved = MoveAnchors(list, ownScale / SHRUNK) end
             shrunk = true
         else
             Once("ObjectiveTrackerFrame:SetScaleBase failed: " .. tostring(err))
@@ -347,7 +398,7 @@ local function Veil()
     Note(shrunk and "list veiled (see-through, shrunk)" or "list veiled (see-through only)")
 end
 
--- The list solid again in its own size, at once, in a fight too.
+-- The list solid again in its own size, at once, in a fight too; its anchors back with its scale.
 Unveil = function()
     if not veiled then return end
     veiled = false
@@ -358,9 +409,11 @@ Unveil = function()
         if shrunk and type(list.SetScaleBase) == "function" then
             local ok, err = pcall(list.SetScaleBase, list, ownScale or 1)
             if not ok then Once("ObjectiveTrackerFrame:SetScaleBase failed: " .. tostring(err)) end
+            if ok and moved then MoveAnchors(list, SHRUNK / (ownScale or 1)) end
         end
     end
     shrunk = false
+    moved = false
     ownScale = nil -- read again before the next veil: the list may be resized while solid (Edit Mode)
     Note("list unveiled")
 end

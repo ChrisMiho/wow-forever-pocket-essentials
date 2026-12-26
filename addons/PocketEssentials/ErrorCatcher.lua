@@ -529,8 +529,8 @@ end
 -- debug line, or nil while the feature is off.
 local SECRET_WORD = "<secret>"
 
+-- The hidden test comes first: a hidden value is never compared, not even with nil.
 local function RefusalWord(v, missing, max)
-    if v == nil then return missing end
     if IsSecret(v) then return SECRET_WORD end
     if type(v) ~= "string" or v == "" then return missing end
     return v:sub(1, max)

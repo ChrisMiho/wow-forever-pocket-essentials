@@ -2267,12 +2267,14 @@ function Client.new(opts)
     --   * IsInDefaultPosition (EditModeSystemTemplates.lua:882-884) answers world.trackerDefault.
     --   * c:trackerShow() is the game's own Show (its Update, Blizzard_ObjectiveTrackerContainer.lua:117-127),
     --     never refused; a hook on Show runs after it as the addon's code, refused in a fight as any.
-    --   * SetScaleBase (0.30.8) is the frame's own SetScale, as the game keeps it on an Edit Mode
-    --     system (EditModeSystemMixin:OnSystemLoad, EditModeSystemTemplates.lua:10).
+    --   * SetScaleBase and SetPointBase (0.30.8) are the frame's own SetScale and SetPoint, as the
+    --     game keeps them on an Edit Mode system (EditModeSystemMixin:OnSystemLoad,
+    --     EditModeSystemTemplates.lua:10, 13).
     do
         local list = rawget(env, "ObjectiveTrackerFrame")
         BlizzMethod(list, "IsInDefaultPosition", function() return world.trackerDefault == true end)
         BlizzMethod(list, "SetScaleBase", list.SetScale)
+        BlizzMethod(list, "SetPointBase", list.SetPoint)
         local gameCall = false
         local mt = getmetatable(list)
         local base = mt.__index

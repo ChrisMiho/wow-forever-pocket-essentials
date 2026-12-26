@@ -334,7 +334,7 @@ test("test_real_screen_layout_card_rows", function()
     local status = rows[#rows]
     eq(status.label, "Status icon size")
     eq(status.experimental, true)
-    eq(status.number, { min = 100, max = 250, step = 25, default = 150, unit = "%" })
+    eq(status.number, { min = 100, max = 250, step = 25, default = 150, suffix = "%", unit = "of normal" })
     local listed = false
     PE.LayoutPlan.moreOpen = false
     for _, o in ipairs(list:OptionList(mod, { onlyAlways = false })) do if o.key == "statusSize" then listed = true end end

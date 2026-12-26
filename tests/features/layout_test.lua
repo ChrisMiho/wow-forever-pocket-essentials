@@ -9563,6 +9563,12 @@ test("status 0.30.8: Plan.StatusSize takes a saved step, anything else is 150", 
     eq(Plan.StatusSize({ slim = 1 }), 200, "an options table without it")
     eq(Plan.StatusScale(), 2)
     c:assertClean()
+    -- 0.30.8 final review: a saved size that is not a step is 150 once loaded, as the row and the
+    -- drawing read it.
+    local _, c2, PE2 = T23.plan({ statusSize = 137 })
+    eq(PE2:GetModule("ctrlLayout").opts.statusSize, 150, "a saved 137 after the load")
+    eq(PE2.db.options.ctrlLayout.statusSize, 150, "a saved 137 in the saved options")
+    c2:assertClean()
 end)
 
 -- The column beside the player bar: from its inner end + 4 to the game's LB+LT prompt (x -174).
@@ -9738,7 +9744,7 @@ test("status 0.30.8: Status icon size row: the number control, no layout write, 
     local row = optRow(PE, "statusSize")
     check(row ~= nil, "no row")
     eq(row.label, "Status icon size")
-    eq(row.number, { min = 100, max = 250, step = 25, default = 150, unit = "%" })
+    eq(row.number, { min = 100, max = 250, step = 25, default = 150, suffix = "%", unit = "of normal" })
     eq({ row.experimental, row.guide }, { true, false })
     eq(row.help, "The resting zzz, the crossed swords in a fight and the PvP marks beside the bars. "
         .. "The PvP marks grow as far as there is room. Shows at once; in a fight, when it ends.")

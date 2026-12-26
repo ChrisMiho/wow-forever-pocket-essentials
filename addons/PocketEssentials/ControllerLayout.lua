@@ -6757,7 +6757,7 @@ do
     -- fight is over.
     OPTIONS[#OPTIONS + 1] = { key = "statusSize", label = "Status icon size", shown = More,
         number = { min = Plan.STATUS_SIZE.min, max = Plan.STATUS_SIZE.max, step = Plan.STATUS_SIZE.step,
-            default = Plan.STATUS_SIZE.default, unit = "%" },
+            default = Plan.STATUS_SIZE.default, suffix = "%", unit = "of normal" },
         help = "The resting zzz, the crossed swords in a fight and the PvP marks beside the bars. "
             .. "The PvP marks grow as far as there is room. Shows at once; in a fight, when it ends.",
         experimental = true, guide = false, value = Snap.NeedsSlim,
@@ -7033,6 +7033,8 @@ mod = PE:RegisterModule({
         Snap.Carry() -- offsets saved for the older built-in arrangement, and the old wheels switch
         -- A Spell panel size that is not one of the five shows and reads as 100%.
         self.opts.panelSize = Plan.PanelSize(self.opts)
+        -- 0.30.8: a Status icon size that is not one of the steps shows and draws as 150%.
+        self.opts.statusSize = Plan.StatusSize(self.opts)
         Snap.arrangeLogin = self.opts.arrange == 1 -- 0.18.0: the session's value (Snap.View)
         if PE:IsModuleSavedOn("ctrlLayout") then
             -- Blocked at this login only because the game does not report its Gamepad UI

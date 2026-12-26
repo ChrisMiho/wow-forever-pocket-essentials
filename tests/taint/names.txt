@@ -1410,6 +1410,7 @@ MountLabel	-
 Mounted	-
 Mounts	-
 Movable	-
+MoveAnchors	-
 MoveButton	-
 MovePicture	-
 Moved	-
@@ -2098,6 +2099,7 @@ SetOverrideBindingClick	-
 SetPanelSize	-
 SetPiece	-
 SetPlayStyle	-
+SetPointBase	-
 SetQuestBlobInsideAlpha	-
 SetQuestBlobInsideTexture	-
 SetQuestBlobOutsideAlpha	-

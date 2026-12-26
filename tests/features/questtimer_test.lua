@@ -25,30 +25,76 @@ local function setRow(PE, key, on)
 end
 
 -- 0.30.8 (spec docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md, section 1): the
--- list as the game's Edit Mode makes it (EditModeSystemTemplates.lua:10-11): SetScaleBase is the
--- frame's own SetScale, and SetScale is the game's wrapper (SetScaleOverride, :117-143), which
--- must never be ours: a call to it is counted and raises. Every call of the list's SetAlpha,
--- GetAlpha, GetScale, SetScaleBase, SetScale and IsInDefaultPosition is counted in c.listCalls.
--- o.noScaleBase: a client without SetScaleBase. o.scale: the list's scale before the start.
+-- list as the game's Edit Mode makes it (EditModeSystemTemplates.lua:10-14): SetScaleBase and
+-- SetPointBase are the frame's own SetScale and SetPoint, and SetScale and SetPoint are the game's
+-- wrappers (SetScaleOverride, :117-145; SetPointOverride, :147-151, which calls into the Edit Mode
+-- manager), which must never be ours: a call to either is counted and raises. Every call of the
+-- list's SetAlpha, GetAlpha, GetScale, SetScaleBase, SetScale, IsInDefaultPosition, GetNumPoints,
+-- GetPoint, SetPointBase and SetPoint is counted in c.listCalls.
+-- The list stands where the game's layout puts it: c.savedAnchors are the layout's anchors (at
+-- scale 1, as the game keeps them), set at offset / scale, as ApplySystemAnchor does (:373-379).
+-- o.noScaleBase / o.noPointBase: a client without SetScaleBase / SetPointBase. o.scale: the list's
+-- scale before the start. o.secretPoint: GetPoint answers hidden offsets.
+local SAVED_ANCHORS = {
+    { "TOPRIGHT", "TOPRIGHT", -40, -120 },
+    { "BOTTOMRIGHT", "BOTTOMRIGHT", -40, 200 },
+}
+
 local function dress(c, o)
     local list = rawget(c.env, "ObjectiveTrackerFrame")
-    local plainScale = list.SetScale
-    local n = { SetAlpha = 0, GetAlpha = 0, GetScale = 0, SetScaleBase = 0, SetScale = 0, IsInDefaultPosition = 0 }
+    local plainScale, plainPoint, plainClear, plainGetPoint = list.SetScale, list.SetPoint, list.ClearAllPoints, list.GetPoint
+    local n = { SetAlpha = 0, GetAlpha = 0, GetScale = 0, SetScaleBase = 0, SetScale = 0, IsInDefaultPosition = 0,
+        GetNumPoints = 0, GetPoint = 0, SetPointBase = 0, SetPoint = 0 }
     c.listCalls = n
+    c.savedAnchors = SAVED_ANCHORS
+    c._plainPoint, c._plainClear = plainPoint, plainClear
     if o.scale then plainScale(list, o.scale) end
-    for _, name in ipairs({ "SetAlpha", "GetAlpha", "GetScale", "IsInDefaultPosition" }) do
+    local scale = list:GetScale()
+    plainClear(list)
+    for _, a in ipairs(SAVED_ANCHORS) do
+        plainPoint(list, a[1], rawget(c.env, "UIParent"), a[2], a[3] / scale, a[4] / scale)
+    end
+    for _, name in ipairs({ "SetAlpha", "GetAlpha", "GetScale", "IsInDefaultPosition", "GetNumPoints" }) do
         local fn = list[name]
         rawset(list, name, function(...) n[name] = n[name] + 1 return fn(...) end)
     end
+    rawset(list, "GetPoint", function(self, i)
+        n.GetPoint = n.GetPoint + 1
+        local point, rel, relPoint, x, y = plainGetPoint(self, i)
+        if o.secretPoint and x ~= nil then return point, rel, relPoint, c:secret(x), c:secret(y) end
+        return point, rel, relPoint, x, y
+    end)
     if o.noScaleBase then
         rawset(list, "SetScaleBase", nil)
     else
         rawset(list, "SetScaleBase", function(...) n.SetScaleBase = n.SetScaleBase + 1 return plainScale(...) end)
     end
+    if o.noPointBase then
+        rawset(list, "SetPointBase", nil)
+    else
+        rawset(list, "SetPointBase", function(...) n.SetPointBase = n.SetPointBase + 1 return plainPoint(...) end)
+    end
     rawset(list, "SetScale", function()
         n.SetScale = n.SetScale + 1
         error("the list's SetScale is the game's Edit Mode wrapper: the addon must not call it", 2)
     end)
+    rawset(list, "SetPoint", function()
+        n.SetPoint = n.SetPoint + 1
+        error("the list's SetPoint is the game's Edit Mode wrapper: the addon must not call it", 2)
+    end)
+end
+
+-- The game lays its layout out again (EditModeManager UpdateSystems, after any layout write, an
+-- Arrange move of the list or a specialization change): EditModeSystemMixin:ApplySystemAnchor
+-- clears the list's anchors and sets each at its saved offset / GetScale()
+-- (EditModeSystemTemplates.lua:367, 373-379), through the game's SetPoint, which ends in SetPointBase.
+local function gameApply(c)
+    local list = rawget(c.env, "ObjectiveTrackerFrame")
+    local scale = c._state(list).scale
+    c._plainClear(list)
+    for _, a in ipairs(c.savedAnchors) do
+        c._plainPoint(list, a[1], rawget(c.env, "UIParent"), a[2], a[3] / scale, a[4] / scale)
+    end
 end
 
 -- A client with the row as `on` says (default On), the Debug log on, o.timers as the game's
@@ -400,6 +446,139 @@ test("quests veil: row Off from the start, nothing is hooked or called on the li
     eq(c:registryCount("EditMode.Enter"), 0, "listening for Edit Mode to open")
     eq(c:registryCount("EditMode.Exit"), 0, "listening for Edit Mode to close")
     eq(QT.view.veiled, false, "view.veiled")
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.30.8 final review: the list's anchors move with its scale, so a layout the game lays out
+-- again while the list is shrunk (offset / GetScale(), EditModeSystemTemplates.lua:373-379) puts
+-- it back in its own spot once it is solid again, in every order
+---------------------------------------------------------------------------
+
+-- Each of the list's anchors stands at its saved offset / scale (the scale the game would lay it
+-- out at): 0.001 while veiled, the list's own scale while solid.
+local function anchoredAt(c, list, scale, msg)
+    local points = st(c, list).points
+    eq(#points, #c.savedAnchors, (msg or "") .. " anchors")
+    for i, a in ipairs(c.savedAnchors) do
+        local p = points[i] or {}
+        eq(p.point, a[1], (msg or "") .. " anchor " .. i)
+        eq(p.relPoint, a[2], (msg or "") .. " anchor " .. i .. " relative point")
+        near(p.x, a[3] / scale, (msg or "") .. " anchor " .. i .. " x")
+        near(p.y, a[4] / scale, (msg or "") .. " anchor " .. i .. " y")
+    end
+end
+
+local function neverTheWrappers(c)
+    eq(c.listCalls.SetPoint, 0, "the game's SetPoint called")
+    eq(c.listCalls.SetScale, 0, "the game's SetScale called")
+    eq(#c.blocked, 0, "blocked calls")
+    eq(#c.PE.errors, 0, "errors")
+end
+
+for _, own in ipairs({ 1, 0.8 }) do
+    local label = " (own scale " .. own .. ")"
+
+    test("quests anchors: veiled, the offsets move with the scale; unveiled, they are the list's own again" .. label, function()
+        local c, PE, QT, list = new({ scale = own })
+        c.PE = PE
+        anchoredAt(c, list, own, "before the start")
+        QT.Start()
+        looks(c, list, 0, 0.001, "veiled")
+        anchoredAt(c, list, 0.001, "veiled")
+        -- Shows of the game's while veiled change nothing more.
+        c:trackerShow()
+        anchoredAt(c, list, 0.001, "veiled, after a Show")
+        QT.Stop()
+        looks(c, list, 1, own, "after the stop")
+        anchoredAt(c, list, own, "after the stop")
+        neverTheWrappers(c)
+        c:assertClean()
+    end)
+
+    test("quests anchors: the game lays the layout out while the list is veiled; unveiled, it is in its own spot" .. label, function()
+        local c, PE, QT, list = started({ scale = own })
+        c.PE = PE
+        gameApply(c)
+        anchoredAt(c, list, 0.001, "veiled, after the game's layout")
+        -- Row Off (no layout of the game's follows): solid in its own spot.
+        setRow(PE, "b25Quests", false)
+        looks(c, list, 1, own, "row Off")
+        anchoredAt(c, list, own, "row Off")
+        gameApply(c)
+        anchoredAt(c, list, own, "row Off, after the game's layout")
+        neverTheWrappers(c)
+        c:assertClean()
+    end)
+
+    test("quests anchors: the game lays the layout out while the list is solid, then veil and unveil" .. label, function()
+        local c, PE, QT, list = new({ scale = own })
+        c.PE = PE
+        gameApply(c)
+        anchoredAt(c, list, own, "solid, after the game's layout")
+        QT.Start()
+        anchoredAt(c, list, 0.001, "veiled")
+        -- Edit Mode opens: solid; the game lays out again; Edit Mode closes: veiled again.
+        c.world.editMode = true
+        c:triggerRegistry("EditMode.Enter")
+        anchoredAt(c, list, own, "Edit Mode open")
+        gameApply(c)
+        anchoredAt(c, list, own, "Edit Mode open, after the game's layout")
+        c.world.editMode = false
+        c:triggerRegistry("EditMode.Exit")
+        anchoredAt(c, list, 0.001, "Edit Mode closed")
+        gameApply(c)
+        QT.Stop()
+        anchoredAt(c, list, own, "after the stop")
+        neverTheWrappers(c)
+        c:assertClean()
+    end)
+end
+
+local ANCHORS_MISSING = "the list's anchors cannot be moved with its size on this client: left as they are"
+local ANCHORS_HIDDEN = "an anchor of the list could not be read: the anchors are left as they are"
+
+test("quests anchors: a client without SetPointBase still shrinks the list, its anchors untouched", function()
+    local c, PE, QT, list = new({ noPointBase = true, scale = 0.8 })
+    c.PE = PE
+    QT.Start()
+    looks(c, list, 0, 0.001, "veiled")
+    anchoredAt(c, list, 0.8, "veiled")
+    QT.Stop()
+    looks(c, list, 1, 0.8, "after the stop")
+    anchoredAt(c, list, 0.8, "after the stop")
+    QT.Start()
+    QT.Stop()
+    eq(noted(c, ANCHORS_MISSING), 1, "the once line")
+    neverTheWrappers(c)
+    c:assertClean()
+end)
+
+test("quests anchors: hidden offsets from GetPoint leave the anchors as they are", function()
+    local c, PE, QT, list = new({ secretPoint = true })
+    c.PE = PE
+    QT.Start()
+    looks(c, list, 0, 0.001, "veiled")
+    anchoredAt(c, list, 1, "veiled")
+    eq(c.listCalls.SetPointBase, 0, "SetPointBase")
+    QT.Stop()
+    looks(c, list, 1, 1, "after the stop")
+    anchoredAt(c, list, 1, "after the stop")
+    eq(noted(c, ANCHORS_HIDDEN), 1, "the once line")
+    neverTheWrappers(c)
+    c:assertClean()
+end)
+
+test("quests anchors: a list that could not be shrunk keeps its anchors", function()
+    local c, PE, QT, list = new({ noScaleBase = true })
+    c.PE = PE
+    QT.Start()
+    looks(c, list, 0, 1, "see-through only")
+    QT.Stop()
+    anchoredAt(c, list, 1, "after the stop")
+    eq(c.listCalls.SetPointBase, 0, "SetPointBase")
+    eq(c.listCalls.GetPoint, 0, "GetPoint")
+    neverTheWrappers(c)
     c:assertClean()
 end)
 

@@ -4157,3 +4157,13 @@ Debug log switches itself on. Play as normal and send the saved file afterwards.
    50%, 75% or 90% full, or full, and when it came. At the next login after 75% there is one
    reminder. Also say whether logging out, reloading and logging in feel slower once the log is
    large. `scripts/read-log.sh <file> --report` says how full the log is.
+5. **The quest list comes back in its own spot.** After changing any Screen layout row, or
+   moving a piece in Arrange, switch the Quest list row Off. The game's quest list must be back
+   in its own spot, not pushed into a far corner of the screen.
+6. **Edit Mode with the Quest list row On.** Open the game's Edit Mode. Is the quest list
+   visible and in its place? Close Edit Mode: is it gone again?
+7. **Your settings with the bigger log.** Before the first long session with this build, keep a
+   copy of the saved settings file (`PocketEssentials.lua` in the game's saved variables). Once
+   the log is large, reload and check that your settings are all still there. A saved file too
+   large for the game to read would reset them; 120,000 lines is well inside the known limit,
+   and this confirms it.
