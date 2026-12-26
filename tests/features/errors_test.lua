@@ -877,4 +877,125 @@ test("sources: an error value that is not text is listed through tostring; only 
     c:assertClean("non-string errors")
 end)
 
+---------------------------------------------------------------------------
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, section 3): the game's refusals of
+-- another addon's actions (ADDON_ACTION_FORBIDDEN, the window; ADDON_ACTION_BLOCKED, the chat
+-- line) go into "Other errors" with the addon's name, the action and whether a fight was on.
+---------------------------------------------------------------------------
+
+-- The debug lines PE:Debug was given from here on, as "key: text".
+local function catchDebug(PE)
+    local seen = {}
+    local original = PE.Debug
+    PE.Debug = function(self, key, text)
+        seen[#seen + 1] = tostring(key) .. ": " .. tostring(text)
+        return original(self, key, text)
+    end
+    return seen
+end
+
+local function refusalLines(seen)
+    local out = {}
+    for _, line in ipairs(seen) do
+        if line:find("^errors: refusal: ") then out[#out + 1] = line end
+    end
+    return out
+end
+
+test("refusals 0.30.8: another addon's refusal is saved with its name and action, out of and in a fight, repeats counted", function()
+    local c, PE = on()
+    PE:SetDebug(true)
+    local seen = catchDebug(PE)
+    local chatBefore = #T.chatLines(c)
+    c:fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "UseAction()")
+    eq(#others(PE), 1, "one entry")
+    local e = others(PE)[1]
+    eq({ e.source, e.msg, e.stack, e.count, e.refusal },
+        { "OtherAddon", "The game forbade UseAction() for this addon (out of a fight)", "", 1, true }, "the entry")
+    check(type(e.last) == "number" and e.last > 0, "no time on the entry")
+    c:enterCombat()
+    c:fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "UseAction()")
+    eq(#others(PE), 2, "a refusal in a fight is its own entry")
+    eq(others(PE)[1].msg, "The game forbade UseAction() for this addon (in a fight)", "the newest entry first")
+    c:fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "UseAction()")
+    eq(#others(PE), 2, "a repeat was stored again")
+    eq(others(PE)[1].count, 2, "the repeat was not counted")
+    eq(others(PE)[2].count, 1, "the other entry changed")
+    c:fire("ADDON_ACTION_BLOCKED", "OtherAddon", "CastSpellByName()")
+    eq(others(PE)[1].msg, "The game blocked CastSpellByName() for this addon (in a fight)", "the chat-line kind")
+    eq(#T.chatLines(c), chatBefore, "a chat line of ours for another addon's refusal")
+    local lines = refusalLines(seen)
+    eq(#lines, 4, "one debug line per refusal")
+    check(lines[1]:find("^errors: refusal: OtherAddon forbade UseAction%(%), features on: ") ~= nil, "the debug line: " .. tostring(lines[1]))
+    check(lines[1]:find("Catch all errors", 1, true) ~= nil, "the debug line names no features: " .. tostring(lines[1]))
+    eq(PE.blockedSerial, 0, "another addon's refusal counted as ours")
+    -- The viewer lists it in the "other" group; its empty stack draws nothing.
+    local listed = PE.ErrorCatcher:Entries("other")
+    eq(#listed, 3, "the viewer's other group")
+    eq(listed[1].source, "OtherAddon")
+    c:assertClean("refusals")
+end)
+
+test("refusals 0.30.8: with Catch all errors off nothing is stored and nothing is written", function()
+    local c, PE = T.new({})
+    PE:SetDebug(true)
+    local seen = catchDebug(PE)
+    local chatBefore = #T.chatLines(c)
+    c:fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "UseAction()")
+    c:fire("ADDON_ACTION_BLOCKED", "OtherAddon", "UseAction()")
+    eq(#(PE.db.otherErrors or {}), 0, "stored while off")
+    eq(#refusalLines(seen), 0, "a debug line while off")
+    eq(#T.chatLines(c), chatBefore, "a chat line while off")
+    c:assertClean("refusals off")
+end)
+
+test("refusals 0.30.8: a hidden name or action is stored as <secret>; a missing one gets a plain word", function()
+    local c, PE = on()
+    PE:SetDebug(true)
+    local seen = catchDebug(PE)
+    local name, action = "HiddenAddon", "HiddenAction()"
+    c.world.secrets[name], c.world.secrets[action] = true, true
+    c:fire("ADDON_ACTION_FORBIDDEN", name, "UseAction()")
+    eq(others(PE)[1].source, "<secret>", "a hidden name")
+    eq(others(PE)[1].msg, "The game forbade UseAction() for this addon (out of a fight)")
+    c:fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", action)
+    eq(others(PE)[1].msg, "The game forbade <secret> for this addon (out of a fight)", "a hidden action")
+    c:fire("ADDON_ACTION_BLOCKED", nil, "")
+    eq({ others(PE)[1].source, others(PE)[1].msg },
+        { "an unknown addon", "The game blocked an unnamed action for this addon (out of a fight)" }, "missing name and action")
+    c:fire("ADDON_ACTION_BLOCKED", "", 42)
+    eq({ others(PE)[1].source, others(PE)[1].count }, { "an unknown addon", 2 }, "an empty name and a number for the action")
+    for _, line in ipairs(seen) do
+        check(not line:find(name, 1, true) and not line:find(action, 1, true), "a hidden value was written: " .. line)
+    end
+    c:assertClean("refusals secret")
+end)
+
+test("refusals 0.30.8: a refusal of ours goes the existing way only, not into Other errors", function()
+    local c, PE = on()
+    c:fire("ADDON_ACTION_FORBIDDEN", "PocketEssentials", "UseAction()")
+    eq(#others(PE), 0, "ours went into Other errors")
+    local ours = 0
+    for _, e in ipairs(PE.errors) do if e.module == "blocked" then ours = ours + 1 end end
+    eq(ours, 1, "ours by the existing path")
+    eq(PE.blockedSerial, 1)
+end)
+
+test("refusals 0.30.8: the refusal mark survives the saved file being loaded again", function()
+    local saved = { enabled = { errors = true }, otherErrors = {
+        { source = "OtherAddon", msg = "The game forbade UseAction() for this addon (in a fight)", stack = "", count = 3, last = 100, refusal = true },
+        { source = "ExampleAddon", msg = "ExampleAddon/Main.lua:40: boom", stack = "", count = 1, last = 90 },
+    } }
+    local c, PE = T.new({ saved = saved })
+    eq({ others(PE)[1].refusal, others(PE)[1].count }, { true, 3 }, "the refusal")
+    eq(others(PE)[2].refusal, nil, "a Lua error marked as a refusal")
+    c:fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "UseAction()")
+    eq({ #others(PE), others(PE)[1].count }, { 3, 1 }, "a refusal out of a fight merged with one in a fight")
+    c:enterCombat()
+    c:fire("ADDON_ACTION_FORBIDDEN", "OtherAddon", "UseAction()")
+    eq(#others(PE), 3, "the in-fight one was stored again")
+    eq({ others(PE)[1].msg, others(PE)[1].count }, { "The game forbade UseAction() for this addon (in a fight)", 4 }, "the saved one counted up")
+    c:assertClean("refusals saved")
+end)
+
 return { known = KNOWN_FAILURES }

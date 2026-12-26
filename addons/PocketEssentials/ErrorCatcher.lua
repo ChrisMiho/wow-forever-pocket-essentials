@@ -519,6 +519,56 @@ function mod:ClearAll()
     PE:ClearErrors()
 end
 
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, section 3): the game refused an action
+-- of another addon. Core.lua's ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN handler calls this
+-- for a name that is not ours, only while this feature is on (no event of its own is
+-- registered). kind: "forbade" (the game's window) or "blocked" (its chat line). Stored like
+-- another addon's error, with no stack and refusal = true; a repeat (same addon, same words)
+-- counts up. No chat line of ours: the game already showed its own. A hidden name or action is
+-- stored as "<secret>" and never read. Returns the addon and the action as stored, for Core's
+-- debug line, or nil while the feature is off.
+local SECRET_WORD = "<secret>"
+
+local function RefusalWord(v, missing, max)
+    if v == nil then return missing end
+    if IsSecret(v) then return SECRET_WORD end
+    if type(v) ~= "string" or v == "" then return missing end
+    return v:sub(1, max)
+end
+
+function mod:RecordRefusal(addon, kind, func, inFight)
+    if not active then return nil end
+    local list = Store()
+    if not list then return nil end
+    local source = RefusalWord(addon, "an unknown addon", 40)
+    local action = RefusalWord(func, "an unnamed action", 120)
+    if kind ~= "forbade" then kind = "blocked" end
+    local msg = "The game " .. kind .. " " .. action .. " for this addon ("
+        .. (inFight and "in a fight" or "out of a fight") .. ")"
+    local now = time()
+    local entry
+    for i = 1, #list do
+        local e = list[i]
+        if e.source == source and e.msg == msg then
+            e.count = (tonumber(e.count) or 1) + 1
+            e.last = now
+            e.refusal = true
+            if i > 1 then
+                tremove(list, i)
+                tinsert(list, 1, e)
+            end
+            entry = e
+            break
+        end
+    end
+    if not entry then
+        tinsert(list, 1, { source = source, msg = msg, stack = "", count = 1, last = now, refusal = true })
+        for i = #list, CAP + 1, -1 do list[i] = nil end
+    end
+    PE:RefreshSettings()
+    return source, action
+end
+
 -- For tests.
 mod._SourceOf = SourceOf
 function mod._Parsed() return parsed end

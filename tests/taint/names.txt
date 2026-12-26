@@ -1871,6 +1871,8 @@ RebuildFilter	-
 RecentAverageTime	-
 Record	-
 RecordBlock	-
+RecordOtherRefusal	-
+RecordRefusal	-
 Recording	-
 RecordingOffered	-
 RecordingText	-
@@ -1902,6 +1904,7 @@ RefreshTarget	-
 RefreshTot	-
 RefreshWorldMap	-
 Refusal	-
+RefusalWord	-
 Refuse	-
 Refused	-
 RefusedText	-

@@ -192,6 +192,40 @@ do
     eq(R.formatOthers({ otherErrors = "junk" }), { "== Other errors (Catch all errors): 0 entries, 0 Lua warnings ==" }, "a damaged others' list")
 end
 
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, section 3): another addon's refused
+-- actions are listed by addon after the Lua errors, with their count and last time.
+do
+    local last1, last2 = os.time({ year = 2026, month = 12, day = 26, hour = 10, min = 5 }), os.time({ year = 2026, month = 12, day = 26, hour = 9, min = 0 })
+    local db = {
+        otherErrors = {
+            { source = "OtherAddon", msg = "The game forbade UseAction() for this addon (in a fight)", stack = "", count = 1, last = last1, refusal = true },
+            { source = "ExampleAddon", msg = "ExampleAddon/Main.lua:40: boom", stack = "", count = 1, last = 0 },
+            { source = "OtherAddon", msg = "The game forbade UseAction() for this addon (out of a fight)", stack = "", count = 1, last = last2, refusal = true },
+        },
+    }
+    local expected = {
+        "== Other errors (Catch all errors): 3 entries, 0 Lua warnings ==",
+        "",
+        "ExampleAddon   1 time",
+        "  x1",
+        "    ExampleAddon/Main.lua:40: boom",
+        "",
+        "Refused actions of other addons: 2",
+        "OtherAddon   2 times   last: 2026-12-26 10:05",
+        "  x1   last: 2026-12-26 10:05",
+        "    The game forbade UseAction() for this addon (in a fight)",
+        "  x1   last: 2026-12-26 09:00",
+        "    The game forbade UseAction() for this addon (out of a fight)",
+    }
+    eq(R.formatOthers(db), expected, "refusals listed by addon after the Lua errors")
+    local report = R.formatReport(db)
+    local text = table.concat(report, "\n")
+    check(text:find("\nRefused actions of other addons: 2\nOtherAddon   2 times   last: 2026-12-26 10:05\n", 1, true) ~= nil,
+        "the report does not list the refusals: " .. text)
+    local errorsOnly = R.format(db, { errorsOnly = true })
+    check(table.concat(errorsOnly, "\n"):find("Refused actions of other addons: 2", 1, true) ~= nil, "--errors does not list the refusals")
+end
+
 ---------------------------------------------------------------------------
 -- The report (--report): spec 2026-12-14-0.26.0-cleanup.md, C6
 ---------------------------------------------------------------------------

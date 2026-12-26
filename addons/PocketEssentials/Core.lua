@@ -922,6 +922,7 @@ local function CleanOtherErrors(saved)
                 stack = type(e.stack) == "string" and e.stack or "",
                 count = tonumber(e.count) or 1,
                 last = tonumber(e.last) or 0,
+                refusal = e.refusal == true or nil, -- 0.30.8: another addon's refused action (ErrorCatcher.lua)
             }
         end
     end
@@ -1780,8 +1781,21 @@ local function RecordBlock(kind, func)
     end
 end
 
+-- 0.30.8 (spec 2026-12-26-0.30.8-holiday-feedback.md, section 3): a refusal that names another
+-- addon (or a name the game hides) goes into Catch all errors' "Other errors", only while that
+-- feature is on. One debug line; no chat line, and the game's own window is left alone.
+local function RecordOtherRefusal(event, addon, func)
+    local catcher = PE.ErrorCatcher
+    if type(catcher) ~= "table" or type(catcher.RecordRefusal) ~= "function" or not catcher:Listing() then return end
+    local kind = event == "ADDON_ACTION_FORBIDDEN" and "forbade" or "blocked"
+    local name, action = catcher:RecordRefusal(addon, kind, func, PE:InCombat())
+    if name and PE.debugOn then
+        PE:Debug("errors", "refusal: " .. name .. " " .. kind .. " " .. action .. ", features on: " .. FeaturesOn())
+    end
+end
+
 local function OnActionBlocked(event, addon, func)
-    if not IsPlainString(addon) or addon ~= ADDON_NAME then return end
+    if not IsPlainString(addon) or addon ~= ADDON_NAME then return RecordOtherRefusal(event, addon, func) end
     if not IsPlainString(func) or func == "" then func = "an unnamed action" end
     RecordBlock(event == "ADDON_ACTION_FORBIDDEN" and "forbade" or "blocked", func)
 end

@@ -124,29 +124,40 @@ end
 -- Catch all errors: the other addons' and the game's errors
 -- (PocketEssentialsDB.otherErrors, newest first), grouped by source. The
 -- source with the most errors comes first; within a source, newest first.
+-- 0.30.8: the game's refusals of other addons' actions (refusal = true) come
+-- after the Lua errors, grouped by addon the same way, with the last time.
 function M.formatOthers(db)
     local list = type(db) == "table" and db.otherErrors
     local groups, order, shown = {}, {}, 0
+    local refusalGroups, refusalOrder, refusals = {}, {}, 0
     if type(list) == "table" then
         for _, e in ipairs(list) do
             if type(e) == "table" then
                 shown = shown + 1
                 local source = tostring(e.source or "Unknown")
-                local g = groups[source]
+                local into, intoOrder = groups, order
+                if e.refusal == true then
+                    into, intoOrder = refusalGroups, refusalOrder
+                    refusals = refusals + (tonumber(e.count) or 1)
+                end
+                local g = into[source]
                 if not g then
-                    g = { name = source, total = 0, entries = {} }
-                    groups[source] = g
-                    order[#order + 1] = g
+                    g = { name = source, total = 0, entries = {}, last = 0 }
+                    into[source] = g
+                    intoOrder[#intoOrder + 1] = g
                 end
                 g.total = g.total + (tonumber(e.count) or 1)
+                if type(e.last) == "number" and e.last > g.last then g.last = e.last end
                 g.entries[#g.entries + 1] = e
             end
         end
     end
-    table.sort(order, function(a, b)
+    local function busiestFirst(a, b)
         if a.total ~= b.total then return a.total > b.total end
         return a.name < b.name
-    end)
+    end
+    table.sort(order, busiestFirst)
+    table.sort(refusalOrder, busiestFirst)
     local warnings = type(db) == "table" and tonumber(db.luaWarnings) or 0
     local out = { "== Other errors (Catch all errors): " .. shown .. " entr" .. (shown == 1 and "y" or "ies")
         .. ", " .. warnings .. " Lua warning" .. (warnings == 1 and "" or "s") .. " ==" }
@@ -162,6 +173,21 @@ function M.formatOthers(db)
                 for stackLine in (e.stack .. "\n"):gmatch("(.-)\r?\n") do
                     if stackLine ~= "" then out[#out + 1] = "      " .. stackLine end
                 end
+            end
+        end
+    end
+    if #refusalOrder > 0 then
+        out[#out + 1] = ""
+        out[#out + 1] = "Refused actions of other addons: " .. refusals
+        for _, g in ipairs(refusalOrder) do
+            local head = g.name .. "   " .. g.total .. " time" .. (g.total == 1 and "" or "s")
+            if g.last > 0 then head = head .. "   last: " .. os.date("%Y-%m-%d %H:%M", g.last) end
+            out[#out + 1] = head
+            for _, e in ipairs(g.entries) do
+                local line = "  x" .. tostring(tonumber(e.count) or 1)
+                if type(e.last) == "number" and e.last > 0 then line = line .. "   last: " .. os.date("%Y-%m-%d %H:%M", e.last) end
+                out[#out + 1] = line
+                out[#out + 1] = "    " .. tostring(e.msg)
             end
         end
     end
