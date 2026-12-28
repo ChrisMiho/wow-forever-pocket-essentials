@@ -800,7 +800,7 @@ test("screen check: layout-screen-small fires at 110% in a party with the pairs,
     eq(S.found(d, "layout-screen-small"), {})
     local ok = false
     for _, line in ipairs(rawget(d.env, "PocketEssentialsDB").debug.lines) do
-        if line:find("check: ok, 9 checks", 1, true) then ok = true end
+        if line:find("check: ok, 10 checks", 1, true) then ok = true end
     end
     check(ok, "no ok line at 100%")
     -- At 100% with Spell panels at 120% two pairs overlap on any screen: not this check's finding.
