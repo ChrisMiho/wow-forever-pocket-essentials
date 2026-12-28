@@ -19,6 +19,17 @@ piece updates this page in the same change** (the note beside `Plan.BASE_2` in
   `FaceBars.lua` (`BackingRects`) under the same harness. If this page and that function disagree,
   the function is right and this page is out of date.
 - Rows marked "measured" were read off a device screenshot and are good to a few units only.
+- **Updated 2026-12-28 for 0.31.0: the layout reads the real screen size.** Every number on this
+  page is a distance from the real edges of the screen, on a screen of 1365.3 by 768 units, the
+  size the layout was built for (UI scale 100%). On a smaller screen (a bigger UI scale) the
+  pieces counted from an edge keep that distance from the real edge and the pieces counted from
+  the middle keep their place; "Units" and "Smaller screens" below say what that does. The
+  tables from 0.22.0 to 0.25.0 below were not redrawn for this: where "Pieces added since
+  0.26.0" gives a newer spot for a piece, that one is right (`Plan.Rects` is right in any case).
+- **Another guide addon's two windows** (its step list and its list of targets) now take the
+  right side of the owner's screen, where this page has the game's quest list and the target's
+  status marks. They are not ours and not in the plan. Their home is being decided on the mockup
+  page; until then no piece of ours is moved for them.
 
 ## The mockup page
 
@@ -50,12 +61,106 @@ Artifact tool, edit the copies, and publish back to the same link.
 
 ## Units
 
-- UI units on a 1365.3 by 768 screen (the size the handheld reports, UI scale 1).
+- UI units. The numbers are for a screen of **1365.3 by 768 units**: the size the layout was
+  built for, which is what the handheld reports at UI scale 100%. Since 0.31.0 the plan reads the
+  real size (`UIParent`'s width and height, `Snap.Screen` and `Plan.SetScreen` in
+  `ControllerLayout.lua`), so on any screen a number here is a distance from the **real** edge.
+- A bigger UI scale means fewer units on the same screen: **1241.2 by 698.2 at 110%** (the
+  owner's setting since 2026-12-26), 1137.8 by 640 at 120%.
 - **Left** and **top** are counted from the screen's top left corner, so a piece at left 10,
   top 20 starts 10 from the left edge and 20 down.
-- A 1920 by 1080 screenshot has 1.406 pixels per unit. The 1280 by 720 mockups have 0.9375.
+- Pixels per unit: a 1920 by 1080 screenshot has **1.406 at 100%** and **1.547 at 110%** (1.688
+  at 120%). The 1280 by 720 mockups have 0.9375 at 100% and 1.031 at 110%.
 - The code counts differently (x from the screen's centre, y up from the bottom edge). To
-  convert: x = left - 682.7, up = 768 - top - height.
+  convert on a screen W wide and H high: x = left - W / 2, up = H - top - height (at the built
+  size: x = left - 682.7, up = 768 - top - height).
+
+## Smaller screens
+
+What happens to this page's numbers on a screen with fewer units than 1365.3 by 768 (a UI scale
+over 100%). Not device-tested; from `Plan.Rects` and `Plan.Fit` under the offline harness
+(`tests/features/screensize_test.lua`).
+
+- **Counted from an edge, same distance from the real edge:** the chat (left 17), the buff
+  timer bars (left 9), the small timer icons (left 17), the teammate boxes (left 17, 37 up), the
+  hint box (5, 5), the raid corner (7, 7), the PE button (left 17), the XP bars (2 down), buffs
+  and debuffs (275 from the right, 36 down), the quest list and our quest timer (5 from the
+  right, 5 down), the tooltip (10 from the right, 4 up).
+- **Counted from the bottom middle, same place whatever the size:** your bars and the target's, the
+  cast bars, the spell panels, the map with its swing timers and wheel buttons, the targeting
+  pictures, the focus frame, the pet buffs, your debuffs on the target, and since 0.31.0 the
+  **large timer icons** (their left is the target bar's left) and the **tracked buff icons**
+  (their left is 5 past the pet buffs). Until 0.31.0 those two were written from the left edge
+  with the built width, which put them 62 units too far right at 110%.
+- So on a narrower screen the edge pieces and the middle pieces come closer together, and on a
+  lower screen the pieces hung from the top come closer to the ones standing on the bottom.
+  **Nothing is moved or made smaller for it in 0.31.0; what no longer fits is only reported**
+  (the log's `screen: N not fitting: ...` lines and the self-check `layout-screen-small`).
+
+Where each overlap first appears as a 16:9 screen gets narrower, and what is reported at the
+owner's 110% and at 120%:
+
+| Pair that overlaps | First at (width) | At 110% (1241 wide) | At 120% (1138 wide) | When |
+|---|---|---|---|---|
+| XP bars + raid corner | 1361 | Yes | Yes | In a raid |
+| Focus frame + the game's quest list | 1357 | Yes | Yes | Only while the game's quest list shows (not with "Hide the game's quest list" On) |
+| Outer left spell panel + teammate 4 | 1351 | Yes | Yes | In a party |
+| Buff timer bars + your bar (also the pet bar and the pet buffs) | 1349 | Yes | Yes | Always, with the game's timers placed |
+| Chat + PE button | 1220 | No | Yes | In a raid |
+| Outer left spell panel + teammate 3 | 1211 | No | Yes | In a party |
+| Outer right spell panel + tooltip | 1185 | No | Yes | Always |
+| Outer left spell panel + small timer icons | 1159 | No | Yes | Always |
+| Buff timer bars + tracked buff icons | 1153 | No | Yes | Always |
+| Chat + your cast bar | 1141 | No | Yes | Always |
+
+The widths are for Spell panel size 100% and the first four are pinned in the tests. With Spell
+panel size 120% the two outer spell panel pairs (tooltip, small timer icons) are there at 110%
+already, and the two targeting pictures meet the inner panels on any screen (an older overlap,
+not the screen's).
+
+A few spots at the three sizes (left, top; Slim bars On, Spell panel size 100%, the other rows
+as a new install has them):
+
+| Piece | 100% (1365.3 by 768) | 110% (1241.2 by 698.2) | 120% (1137.8 by 640) |
+|---|---|---|---|
+| Your bar (280 by 34) | 166.7, 609 | 104.6, 539.2 | 52.9, 481 |
+| Target bar | 918.7, 609 | 856.6, 539.2 | 804.9, 481 |
+| Buff timer bars (149.6 by 82) | 9, 561 | 9, 491.2 | 9, 433 |
+| Chat with its typing line (455 by 204) | 12, 353 | 12, 283.2 | 12, 225 |
+| Tracked buff icons (182 by 24) | 264.7, 557 | 202.6, 487.2 | 150.9, 429 |
+| Large timer icons' room (250 by 40) | 918.7, 501 | 856.6, 431.2 | 804.9, 373 |
+| Focus frame (174 by 75) | 922.7, 277 | 860.6, 207.2 | 808.9, 149 |
+| The game's quest list (260 by 400 at least) | 1100.3, 5 | 976.2, 5 | 872.8, 5 |
+| Tooltip (200 by 100) | 1155.3, 664 | 1031.2, 594.2 | 927.8, 536 |
+| PE button (76.8), timers placed, Controls reminder Off | 17, 122.2 | 17, 52.4 | 17, 148.2 (on the chat's top) |
+
+The PE button's raised spot (its bottom 6 over the Battle.net notification's highest place) is
+used only where the button then still fits under the screen's top edge. At 110% with Spell panel
+size 100% it fits (top 52.4); where it does not (120%, or 110% with larger spell panels) the
+button stands on the chat's top.
+
+A size change in the session (`UI_SCALE_CHANGED`, `DISPLAY_SIZE_CHANGED`) places our own pieces
+again at once, after the fight when it comes in one. The game's pieces in our Edit Mode layout
+need no rewrite for a new size, except the two timer pieces above: a layout written before
+0.31.0 on a screen of another size than the built one is written again once at login, with the
+usual one reload.
+
+## Pieces added since 0.26.0
+
+Not in the tables below, which stop at 0.25.0. Numbers from `Plan.Rects` at the built size
+(Slim bars On, Spell panel size 100%, the other rows as a new install has them: Text at 16, the
+game's timers placed by side).
+
+| Piece | Left | Top | Width | Height | Placed by | Note |
+|---|---|---|---|---|---|---|
+| Chat typing line (the game's edit box of the main chat) | 12 | 525 | to the chat's right edge and past its scroll bar | 32 | The game; it hangs on the chat, 5 further left and 2 under it | In `Plan.Rects` as part of "chat" since 0.30.6 (chat 17, 353, 450 by 170; with the line 12, 353, 455 by 204). 0.31.0: the chat's height becomes a whole number of text lines, never more than 170, so the line may sit a few units higher. Checked by the self-check `chat-box-astray` (its top within 4 of the main chat's bottom) |
+| Tracked buff icons (the strip above your pet's bar; 0.30.6 moved them here from above your bar) | 264.7 | 557 | 182 | 24 | Layout; since 0.31.0 written from the bottom middle (BOTTOMLEFT on UIParent BOTTOM, -418, 187) | Buff icon size Small (about seven fit); Medium 32 and Large 40 tall, and the chat rises 8 or 16 |
+| Pet buffs (row "Pet buffs", Experimental, Off): four places, drawn by the game's own aura box | 166.7 | 560 | 93 | 21 | Addon (`SlimMarks.lua`) | From the pet bar's left end; the tracked buff icons start 5 past it, with the row On or Off |
+| Large timer icons by side (the game's Essential row) | 918.7 | 541 (its room for a second row 501) | 250 | 40 | Layout; since 0.31.0 written from the bottom middle (BOTTOMLEFT on UIParent BOTTOM, 236, 187) | Their left is the target bar's left |
+| Status icons at **Status icon size** 150% (the default; 100% to 250%): the resting zzz and the fight swords | 450.7 | 614 | 39 | 30 | Addon (`SlimMarks.lua`, `Plan.StatusSpots`) | The room past your bar's inner end; at 100% it is 26 by 28 as in the 0.24.0 table |
+| Your PvP mark at 150% | 450.7 | 586 | 24 | 24 | Addon | Above the zzz's room |
+| The target's PvP mark at 150% | 1223.7 | 614 | 24 | 24 | Addon | Kept on the real screen at every size (3.9 from the right edge at 120%) |
+| The game's quest list, kept away (row "Hide the game's quest list" On) | its own spot | | | | The game; `QuestTimer.lua` makes it see-through and shrinks it to almost nothing, in a fight too, and hides it out of a fight | It takes no room and no taps; proven on the device over 192 fights (0.30.8, the saved file of 2026-12-28). Our quest timer box stands at 1210.3, 5 (150 by 24). Row Off, or Edit Mode open: the list is back in its own spot |
 
 ## The setup this describes
 
