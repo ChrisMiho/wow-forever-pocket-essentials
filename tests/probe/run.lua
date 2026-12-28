@@ -503,9 +503,7 @@ local function passTrials(db)
         -- Guided and "info" trials (bars.park, bars.prompts) only run from the panel too,
         -- and so do the three cooldown trials (probe 0.6.0).
         if not t.id:find("^vendor%.") and t.id ~= "val.whisper" and t.area ~= "Errors" and t.area ~= "Graphics"
-            and t.kind ~= "guided" and t.kind ~= "info" and not t.id:find("^cd%.")
-            -- Probe 0.10.0: not tried without an enemy target (none in an ordinary pass).
-            and t.id ~= "exp.platealpha" then
+            and t.kind ~= "guided" and t.kind ~= "info" and not t.id:find("^cd%.") then
             out[#out + 1] = t
         end
     end
@@ -523,7 +521,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.10.3")
+    eq(db.probe, "0.10.4")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -581,7 +579,7 @@ end)
 
 local RISKY = { "chat.open", "chat.openframe", "chat.focus", "chat.close", "bag.toggle", "layout.set",
     "bars.move", "bars.scale", "layout.save", "bars.alpha", "bars.park", "bars.fade", "bars.fadecast", "aura.ignore",
-    "exp.platealpha", "exp.errors", "exp.font" } -- the last three: probe 0.10.0, Experimental.lua
+    "exp.errors", "exp.font" } -- the last two: probe 0.10.0, Experimental.lua (exp.platealpha left in probe 0.10.4)
 
 test("with the risky switch off (the default) a pass leaves the risky trials out", function()
     local c, P, db = new()
@@ -1153,7 +1151,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.10.3")
+    eq(db.probe, "0.10.4")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1442,11 +1440,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.10.3" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.10.4" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.10.3")
+    check(titleText, "titled Pocket Probe 0.10.4")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -1466,8 +1464,8 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     -- Every trial, and the two rows of probe 0.7.0 (Watch my next fights, Clear saved results).
     local rowless = 0
     for _, t in ipairs(db.trials) do if P.trialById[t.id] and P.trialById[t.id].noRow then rowless = rowless + 1 end end
-    -- Probe 0.10.0: also the Experimental trials (15 since probe 0.10.3) and the two snapshots (the tabs are full).
-    eq(rowless, 23, "the six buff trials, the 15 Experimental trials and the two snapshots have no row")
+    -- Probe 0.10.0: also the Experimental trials (15 in probe 0.10.3, 14 since 0.10.4) and the two snapshots (the tabs are full).
+    eq(rowless, 22, "the six buff trials, the 14 Experimental trials and the two snapshots have no row")
     eq(total, #db.trials + 2 - rowless, "every other trial is on a tab")
     for _, rec in ipairs(c:frames()) do
         check(rec.type ~= "ScrollFrame" or not rec.addonFile or not rec.addonFile:find("Panel", 1, true), "the panel made a scroll frame")
@@ -2659,9 +2657,9 @@ test("Fight tests: the list has the fight trials first and nothing known to be r
     local c2, P2 = new({ saved = riskySaved() })
     c2:advance(5)
     local list2 = ids(P2.FightList())
-    -- Probe 0.10.0: Experimental.lua's risky fight trial (exp.platealpha) comes after them, in file order.
-    eq(list2[#list2 - 2], "bars.alpha"); eq(list2[#list2 - 1], "bars.fade"); eq(list2[#list2], "exp.platealpha")
-    eq(#list2, #list + 3, "only the three risky fight trials are added")
+    -- Probe 0.10.4: Experimental.lua has no risky fight trial any more (exp.platealpha is gone).
+    eq(list2[#list2 - 1], "bars.alpha"); eq(list2[#list2], "bars.fade")
+    eq(#list2, #list + 2, "only the two risky fight trials are added")
     noErrors(c); noErrors(c2)
 end)
 
@@ -3768,7 +3766,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.10.3", perf = { on = true, runs = {
+    local saved = { probe = "0.10.4", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -5892,7 +5890,7 @@ local EXP = {
     { "exp.bagfree", "value", true, false }, { "exp.mount", "value", true, false },
     { "exp.chatalpha", "action", false, false }, { "exp.hp", "action", true, false },
     { "exp.range", "action", true, false }, { "exp.class", "value", true, false },
-    { "exp.plates", "value", true, false }, { "exp.platealpha", "action", true, true },
+    { "exp.plates", "value", true, false },
     { "exp.errors", "action", false, true }, { "exp.tooltip", "action", true, false },
     { "exp.font", "action", false, true }, { "exp.queue", "value", true, false },
     { "exp.graphics", "value", false, false }, { "exp.cdmlayout", "value", false, false },
@@ -5982,7 +5980,7 @@ test("Experimental out of a fight: each trial records a result, and every write 
     for _, id in ipairs({ "exp.bagfree", "exp.mount", "exp.class", "exp.plates", "exp.queue", "exp.graphics", "exp.cdmlayout", "exp.stun" }) do
         eq(cell(db, id, KEY_PRESS), "readable", id)
     end
-    for _, id in ipairs({ "exp.chatalpha", "exp.hp", "exp.range", "exp.platealpha", "exp.errors", "exp.tooltip", "exp.font" }) do
+    for _, id in ipairs({ "exp.chatalpha", "exp.hp", "exp.range", "exp.errors", "exp.tooltip", "exp.font" }) do
         eq(cell(db, id, KEY_PRESS), "allowed", id .. ": " .. tostring(db.last[id].message))
     end
     -- Chat background: saved back with the value read (the game's default 0.25 here).
@@ -5990,9 +5988,10 @@ test("Experimental out of a fight: each trial records a result, and every write 
     eq(#saves, 1, "one save")
     eq(saves[1].args[1], 1); eq(saves[1].args[2], 0.25)
     eq(c.chatAlphas[1], 0.25)
-    -- Nameplate: half, then the value it had.
-    eq(#plateAlphas, 2); eq(plateAlphas[1], 0.5); eq(plateAlphas[2], 1)
+    -- Probe 0.10.4: no trial writes the plate's see-through any more; exp.plates only reads.
+    eq(#plateAlphas, 0, "a trial wrote the target plate's see-through")
     eq(plateFrame:GetAlpha(), 1)
+    check(not P.trialById["exp.platealpha"], "the plate fade trial is still there")
     -- Quiet red errors: off, then straight back on; the game's list is as it was.
     local types = c:callsTo("UIErrorsFrame:SetMessageTypeEnabled")
     eq(#types, 2)
@@ -6018,7 +6017,7 @@ test("Experimental out of a fight: each trial records a result, and every write 
     check(not text:find("Good Horse", 1, true), "a mount name was saved")
 end)
 
-test("Experimental in a fight: the fight-marked trials run in Fight tests; the risky one only with Risky on", function()
+test("Experimental in a fight: the fight-marked trials run in Fight tests; no risky one runs there", function()
     local c, P, db = expClient({ risky = false, target = true })
     local _, at = ids(P.FightList())
     for _, e in ipairs(EXP) do
@@ -6033,40 +6032,29 @@ test("Experimental in a fight: the fight-marked trials run in Fight tests; the r
     for _, e in ipairs(EXP) do
         if e[3] and not e[4] then check(cell(db, e[1], KEY_FIGHT_PRESS), "no fight result for " .. e[1]) end
     end
-    for _, id in ipairs({ "exp.platealpha", "exp.errors", "exp.font", "exp.chatalpha", "exp.graphics", "exp.cdmlayout", "exp.stun" }) do
+    for _, id in ipairs({ "exp.errors", "exp.font", "exp.chatalpha", "exp.graphics", "exp.cdmlayout", "exp.stun" }) do
         check(not db.results[id], id .. " ran in the fight tests")
     end
-    -- Risky on: the plate fade comes last and runs in the fight too.
+    -- Risky on: no Experimental trial joins the fight list (probe 0.10.4: the plate fade is gone).
     local c2, P2, db2 = expClient({ target = true })
     local list2 = ids(P2.FightList())
-    eq(list2[#list2], "exp.platealpha")
+    check(not tostring(list2[#list2]):find("^exp%."), "a risky Experimental trial is last in the fight list: " .. tostring(list2[#list2]))
     openPanel(c2)
     c2:enterCombat(); c2:advance(2)
     c2:click(button(c2, "PocketProbeFightButton"))
     c2:advance(90)
     noErrors(c2)
-    eq(cell(db2, "exp.platealpha", KEY_FIGHT_PRESS), "allowed")
     check(not db2.results["exp.errors"] and not db2.results["exp.font"], "a risky non-fight trial ran in the fight")
-    eq(c2.env.C_NamePlate.GetNamePlateForUnit("target").UnitFrame:GetAlpha(), 1, "the plate is put back")
+    eq(c2.env.C_NamePlate.GetNamePlateForUnit("target").UnitFrame:GetAlpha(), 1, "the plate was written to")
 end)
 
-test("Experimental: risky trials wait for Risky; the plate fade is not tried without an enemy target", function()
+test("Experimental: risky trials wait for Risky", function()
     local c, P, db = expClient({ risky = false, target = true })
-    for _, id in ipairs({ "exp.platealpha", "exp.errors", "exp.font" }) do
+    for _, id in ipairs({ "exp.errors", "exp.font" }) do
         runOne(P, id); c:advance(1)
         check(not db.results[id], id .. " ran with Risky off")
     end
     eq(#c:callsTo("UIErrorsFrame:SetMessageTypeEnabled"), 0)
-    -- No target, then a friendly one: nothing is tried, nothing is written.
-    for _, which in ipairs({ false, "friend" }) do
-        local c2, P2, db2 = expClient({ target = which })
-        local plate = which and c2.env.C_NamePlate.GetNamePlateForUnit("target")
-        runOne(P2, "exp.platealpha"); c2:advance(1)
-        check(not db2.results["exp.platealpha"], "tried with target " .. tostring(which))
-        check(P2.status:find("not tried", 1, true), tostring(P2.status))
-        if plate then eq(plate.UnitFrame:GetAlpha(), 1) end
-        noErrors(c2)
-    end
     noErrors(c)
 end)
 
@@ -6187,7 +6175,7 @@ test("Check everything out of a fight: the out list whatever Risky says, then st
     for id in pairs(safeAt) do
         if not P.trialById[id].last then check(at[id], id .. " from Run all safe is missing") end
     end
-    for _, id in ipairs({ "chat.open", "chat.focus", "chat.close", "bag.toggle", "bars.fade", "exp.platealpha", "exp.errors", "exp.font" }) do
+    for _, id in ipairs({ "chat.open", "chat.focus", "chat.close", "bag.toggle", "bars.fade", "exp.errors", "exp.font" }) do
         check(at[id], id .. " (risky) is missing")
     end
     check(at["bag.toggle"] < at["chat.open"] and at["exp.font"] < at["chat.open"], "the chat box trials come after the other risky ones")

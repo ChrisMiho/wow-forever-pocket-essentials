@@ -2364,7 +2364,6 @@ TargetBar	-
 TargetButton	-
 TargetColour	-
 TargetFrame	-
-TargetPlate	-
 TargetState	-
 TargetThere	-
 TargetWord	-

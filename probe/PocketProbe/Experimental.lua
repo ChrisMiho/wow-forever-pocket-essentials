@@ -249,24 +249,9 @@ Add({
 })
 
 ---------------------------------------------------------------------------
--- Nameplates (Nameplates.lua): Quest mob marks, Spot your target, Fade other nameplates
+-- Nameplates (Nameplates.lua): Quest mob marks, Spot your target.
+-- Probe 0.10.4: the trial that wrote the target plate's see-through (exp.platealpha) is gone with the row it was for.
 ---------------------------------------------------------------------------
-
--- A plain true when there is a target the player can attack.
-local function EnemyTarget()
-    local okE, exists = Call("UnitExists", "target")
-    if not PlainTrue(okE, exists) then return false, "no target" end
-    local okA, attack = Call("UnitCanAttack", "player", "target")
-    if not PlainTrue(okA, attack) then return false, "the target is no enemy (or that answer is hidden)" end
-    return true
-end
-
--- The target's plate, or nil.
-local function TargetPlate()
-    local ok, plate = Call("C_NamePlate.GetNamePlateForUnit", "target")
-    if ok and type(plate) == "table" and not IsSecret(plate) then return plate end
-    return nil
-end
 
 Add({
     id = "exp.plates", area = AREA, label = "Nameplates: count the plates, find the target's, ask its quest and enemy answers (run it in a fight too)",
@@ -294,40 +279,6 @@ Add({
         if okQ then c:add("target quest", related) else c:note("UnitIsRelatedToActiveQuest missing or raised") end
         local okA, attack = Call("UnitCanAttack", "player", "target")
         if okA then c:add("target enemy", attack) else c:note("UnitCanAttack missing or raised") end
-    end,
-})
-
--- Fade other nameplates: the target plate's UnitFrame to 0.5 and straight back.
--- It changes one of the game's frames, so it is risky (Risky on, last in a pass).
-Add({
-    id = "exp.platealpha", area = AREA, label = "Fade other nameplates: fade the target's plate to half and back (run it in a fight too)",
-    kind = "action", noRow = true, fight = true, risky = true,
-    needs = { "C_NamePlate.GetNamePlateForUnit", "UnitCanAttack" },
-    ready = EnemyTarget,
-    run = function(state)
-        local plate = TargetPlate()
-        if not plate then return false, "the target has no plate" end
-        local frame = plate.UnitFrame
-        if type(frame) ~= "table" or IsSecret(frame) then return false, "the plate has no UnitFrame" end
-        if not (Has(frame, "GetAlpha") and Has(frame, "SetAlpha")) then return "missing", "frame alpha methods" end
-        local ok, alpha = pcall(frame.GetAlpha, frame)
-        if not ok then return false, "GetAlpha raised" end
-        if IsSecret(alpha) then return false, "see-through unreadable (secret)" end
-        alpha = Num(alpha)
-        if not alpha then return false, "see-through unreadable" end
-        state.frame, state.alpha = frame, alpha
-        frame:SetAlpha(0.5)
-        local okN, now = pcall(frame.GetAlpha, frame)
-        if not okN or IsSecret(now) then return P.CANT_TELL, "see-through unreadable afterwards" end
-        now = Num(now)
-        return now ~= nil and abs(now - 0.5) < 0.001, "was " .. Round(alpha)
-    end,
-    undo = function(state)
-        if state.frame then
-            local frame, alpha = state.frame, state.alpha
-            state.frame = nil
-            frame:SetAlpha(alpha)
-        end
     end,
 })
 
