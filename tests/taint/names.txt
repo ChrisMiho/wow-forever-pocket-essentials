@@ -2907,6 +2907,7 @@ chatDarkWas	-
 chatFrame	-
 chatH	-
 chatKeep	-
+chatKept	-
 chatLateNote	-
 chatLine	-
 chatLineRead	-
@@ -3201,6 +3202,7 @@ hub	-
 hubColor	-
 hubPos	-
 hubY	-
+huge	-
 hyperlink	-
 i	-
 icon	-
