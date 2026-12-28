@@ -741,10 +741,27 @@ anchorB:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 2, 0)
 -- Two buttons from one template: the first hidden, the second shown. 1 by 1, nothing drawn,
 -- no mouse, no click registered and no action set, so nothing can ever press them.
 -- A button nothing can press: 1 by 1, no mouse, no click registered.
+-- 0.31.0 (review): the mouse setting is read back (ScriptRegion:IsMouseEnabled,
+-- SimpleScriptRegionAPIDocumentation.lua:467). A button whose answer is not a plain "off" (the read
+-- is missing, raises, is hidden or says on) is listed in mouseOpen: it is hidden here and never
+-- shown again (MakePair, PairSteps, ResetPairs), and its trials say so (MouseNote).
+local mouseOpen, mouseOpenCount = {}, 0
 local function Untouchable(f)
     f:SetSize(1, 1)
     pcall(f.EnableMouse, f, false)
     pcall(f.RegisterForClicks, f)
+    local ok, on = pcall(f.IsMouseEnabled, f)
+    if not (ok and not IsSecret(on) and on == false) then
+        mouseOpen[f] = true
+        mouseOpenCount = mouseOpenCount + 1
+        pcall(f.Hide, f)
+    end
+end
+
+-- "; the mouse does not read as off on 2 of our buttons: kept hidden", or "".
+local function MouseNote()
+    if mouseOpenCount == 0 then return "" end
+    return "; the mouse does not read as off on " .. mouseOpenCount .. " of our buttons: kept hidden"
 end
 
 local function MakePair(template, setup)
@@ -991,7 +1008,8 @@ local function PairSteps(id, pair, tick, attr)
     local name, value = "pocketprobe-mark", tick
     if attr then name, value = attr[1], attr[2](tick) end
     local out = {}
-    local hid = (ShownNow(a) == false and a) or (ShownNow(b) == false and b) or nil
+    -- 0.31.0 (review): a button whose mouse does not read as off is never the one shown.
+    local hid = (not mouseOpen[a] and ShownNow(a) == false and a) or (not mouseOpen[b] and ShownNow(b) == false and b) or nil
     local vis = (ShownNow(b) == true and b) or (ShownNow(a) == true and a) or nil
     out.show = hid and Verdict(id, function() hid:Show() end, function() return ShownNow(hid) end) or "not tried"
     out.hide = vis and Verdict(id, function() vis:Hide() end, function()
@@ -1035,13 +1053,26 @@ local function StepsText(out)
     return tconcat(parts, " · ")
 end
 
+-- 0.31.0 (review): ResetPairs and ClearSlot do nothing in a fight, so a trial undone in a fight
+-- could leave a button shown or a setting on the cast button. Both then run once at the fight's
+-- end (PLAYER_REGEN_ENABLED, through P.Guard), and the listening stops again. Nothing listens
+-- unless one of the two was held back.
+local tidy = CreateFrame("Frame", nil, UIParent)
+local tidyWaiting = false
+local function TidyLater()
+    if tidyWaiting then return end
+    if pcall(tidy.RegisterEvent, tidy, "PLAYER_REGEN_ENABLED") then tidyWaiting = true end
+end
+function P.SurveyTidyWaiting() return tidyWaiting end     -- for the offline tests
+
 -- Out of a fight the two pairs go back to how they were made.
 local function ResetPairs()
-    if InFight() then return end
+    if InFight() then return TidyLater() end
     for _, pair in ipairs({ securePair, plainPair, unitPair }) do
         if pair then
             pcall(pair.a.Hide, pair.a)
-            pcall(pair.b.Show, pair.b)
+            -- 0.31.0 (review): a button whose mouse does not read as off stays hidden.
+            if mouseOpen[pair.b] then pcall(pair.b.Hide, pair.b) else pcall(pair.b.Show, pair.b) end
         end
     end
 end
@@ -1061,7 +1092,7 @@ Add({
         local okP, protected = pcall(securePair.a.IsProtected, securePair.a)
         local secure = StepsText(PairSteps("secure.button", securePair, buttonRuns))
         return secure, "cast button (" .. ((okP and not IsSecret(protected) and protected) and "protected" or "not protected")
-            .. "): " .. secure .. "; a plain button of ours: " .. plain
+            .. "): " .. secure .. "; a plain button of ours: " .. plain .. MouseNote()
     end,
     undo = ResetPairs,
 })
@@ -1111,7 +1142,7 @@ Add({
         else
             notes[#notes + 1] = "no unit button could be made as a child of a frame of ours"
         end
-        return steps, tconcat(notes, "; ")
+        return steps, tconcat(notes, "; ") .. MouseNote()
     end,
     undo = ResetPairs,
 })
@@ -1125,8 +1156,21 @@ Add({
 local SLOT_STEPS = { "type item", "item by bag slot", "item by number", "type spell", "spell" }
 
 local function ClearSlot()
-    if not slotButton or InFight() then return end
+    if not slotButton then return end
+    if InFight() then return TidyLater() end
     for _, name in ipairs({ "type", "item", "spell" }) do pcall(slotButton.SetAttribute, slotButton, name, nil) end
+end
+
+tidy:SetScript("OnEvent", P.Guard(function()
+    pcall(tidy.UnregisterEvent, tidy, "PLAYER_REGEN_ENABLED")
+    tidyWaiting = false
+    ResetPairs()    -- still in a fight (the game says so): each waits for the next end again
+    ClearSlot()
+end))
+
+-- The probe's own buttons, for the offline tests.
+function P.SurveyButtons()
+    return { secure = securePair, plain = plainPair, unit = unitPair, slot = slotButton, rider = rider }
 end
 
 Add({
@@ -1191,7 +1235,7 @@ Add({
         end
         read("the spell's picture", "C_Spell.GetSpellTexture", 1, spell)
         read("the spell's cooldown", "C_Spell.GetSpellCooldown", 1, spell)
-        return answer, tconcat(notes, "; ")
+        return answer, tconcat(notes, "; ") .. MouseNote()
     end,
     undo = ClearSlot,
 })

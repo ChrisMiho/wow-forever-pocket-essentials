@@ -21,6 +21,7 @@ Clear	Blizzard_AchievementUI/Cata/Blizzard_AchievementUI.lua:1167
 ClearAll	Blizzard_SharedXMLBase/Flags.lua:86
 ClearAllPoints	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:442
 ClearFocus	Blizzard_HousingTemplates/Blizzard_HousingCatalogCategories.lua:165
+ClearSlot	Blizzard_ObliterumUI/Blizzard_ObliterumUI.lua:100
 Close	Blizzard_CatalogShop/DialogPopup.lua:138
 CloseAllBags	Blizzard_BoostTutorial/Blizzard_TutorialLogic.lua:82
 Count	Blizzard_SharedXMLBase/MathUtil.lua:125
@@ -130,6 +131,7 @@ IsEnabled	Blizzard_AccessibilityTemplates/QuestTextContrast.lua:7
 IsInDefaultPosition	Blizzard_ActionBar/Shared/MainActionBar.lua:90
 IsInInstance	Blizzard_FrameXMLUtil/AdventureGuideUtil.lua:36
 IsInitialized	Blizzard_Commentator/Classic/Blizzard_CommentatorModelScene.lua:45
+IsMouseEnabled	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:155
 IsOnQuest	Blizzard_NewPlayerExperience/Blizzard_TutorialTutorials.lua:3451
 IsProtected	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:187
 IsShown	Blizzard_CatalogShop/Blizzard_CatalogShop_Inbound.lua:20
@@ -1465,6 +1467,7 @@ Mount	-
 MountLabel	-
 Mounted	-
 Mounts	-
+MouseNote	-
 Movable	-
 MoveAnchors	-
 MoveButton	-
@@ -2478,6 +2481,7 @@ There	-
 ThisPrev	-
 Tick	-
 TidyHolder	-
+TidyLater	-
 TidyStrip	-
 TidySun	-
 Tiles	-

@@ -16,6 +16,8 @@ local ADDON_NAME, P = ...
 -- a moment counts as met once its trial has a saved result. Nothing is registered while not
 -- armed or once all six are met, and nothing here ticks: one short timer per event, so the
 -- game's window or box is up when it is looked at.
+-- 0.31.0 (review): the quest window's look is made only when a quest window is up or the talk
+-- window has quests (QuestMoment); a talk with no quests, or a window already closed, is passed over.
 --
 -- Proof in Blizzard's source (forever branch, build 71091; paths under Interface/AddOns,
 -- "Doc/" is Blizzard_APIDocumentationGenerated/):
@@ -123,6 +125,33 @@ local function Window(s, name)
     Say(s, name .. " " .. (v and "shown" or "hidden"))
 end
 
+-- 0.31.0 (review): is this the quest window's moment? GOSSIP_SHOW also comes at every innkeeper and
+-- flight master, and a window can close within the short wait, so the look is made only when
+-- the quest window is plainly shown or the talk window offers or takes quests (the same reads the
+-- look itself makes, each in pcall; proof in the list at the top of this file). A hidden answer
+-- counts as yes: that it cannot be read is what the look is there to write down. Anything else:
+-- not now, and the moment keeps waiting.
+local function QuestMoment()
+    local window = Find("QuestFrame")
+    if type(window) == "table" and type(window.IsShown) == "function" then
+        local ok, v = pcall(window.IsShown, window)
+        if ok and (IsSecret(v) or v == true) then return true end
+    end
+    for _, name in ipairs({ "C_GossipInfo.GetNumAvailableQuests", "C_GossipInfo.GetNumActiveQuests",
+        "C_GossipInfo.GetAvailableQuests", "C_GossipInfo.GetActiveQuests" }) do
+        local fn = Find(name)
+        if type(fn) == "function" then
+            local ok, v = pcall(fn)
+            if ok then
+                if IsSecret(v) then return true end
+                if type(v) == "number" and v > 0 then return true end
+                if type(v) == "table" and next(v) ~= nil then return true end
+            end
+        end
+    end
+    return false
+end
+
 ---------------------------------------------------------------------------
 -- The six moments
 ---------------------------------------------------------------------------
@@ -146,6 +175,7 @@ local MOMENTS = {
     {
         id = "sit.quest", word = "quest window", label = "At a quest window: what can be read and which calls are there (accepts and hands in nothing)",
         events = { "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_GREETING", "GOSSIP_SHOW" },
+        ready = QuestMoment,
         read = function(s)
             Window(s, "QuestFrame")
             Window(s, "GossipFrame")
@@ -226,6 +256,7 @@ end
 local frame = CreateFrame("Frame", nil, UIParent)
 local registered = {}       -- [event] = true while the frame listens for it
 local pending = {}          -- [moment id] = true while its look is on its short timer
+local waitedLogged = {}     -- [moment id] = true once "still waiting" was logged this session
 
 local function Armed()
     local db = P.db
@@ -278,6 +309,18 @@ end
 local function Look(m, event, payload)
     pending[m.id] = nil
     if not Armed() or Met(m) then return Listen() end
+    -- 0.31.0 (review): not this moment after all (m.ready): nothing is written down, and it
+    -- keeps listening for the next event. One log line a session says so.
+    if m.ready then
+        local ok, yes = pcall(m.ready)
+        if ok and not yes then
+            if not waitedLogged[m.id] then
+                waitedLogged[m.id] = true
+                Log(m.word .. ": not there at " .. event .. ", still waiting")
+            end
+            return
+        end
+    end
     local s = Sheet()
     Say(s, "came with " .. event)
     Say(s, "the event's values: " .. payload)

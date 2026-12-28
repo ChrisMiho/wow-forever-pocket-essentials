@@ -63,6 +63,7 @@ ClearAllPoints	addons/PocketEssentials/ControllerLayout.lua	engine	widget method
 ClearAllPoints	addons/PocketEssentials/MapLook.lua	engine	widget method; on our own edge frame and strips and on two game frames with no Lua ClearAllPoints: MinimapCluster.MinimapContainer (a plain Frame with no mixin, Blizzard_Minimap/Mainline/Minimap.xml:47) and its PlayerCoords (MinimapPlayerCoordsMixin, Mainline/Minimap.lua:1420-1456, defines only OnLoad, CVarsUpdated and OnUpdate). Neither is an Edit Mode system (only those get a Lua ClearAllPoints, EditModeSystemTemplates.lua:16-17); MinimapCluster, which is one, is never moved
 ClearAllPoints	probe/PocketProbe/Trials.lua	engine	widget method on the game's bar anchors GamepadMainActionBarFrame.PageUnit.Left/TopCenteredAnchor (plain Frames, no Lua ClearAllPoints; not Edit Mode systems): the probe's deliberate trial
 ClearFocus	probe/PocketProbe/Trials.lua	engine	EditBox widget method on the game's chat edit box (ChatFrameEditBoxMixin defines no ClearFocus); the probe's deliberate chat-focus trial
+ClearSlot	probe/PocketProbe/Survey.lua	ours	local ClearSlot in probe/PocketProbe/Survey.lua: clears the settings of the probe's own cast button, out of a fight
 Close	addons/PocketEssentials/Arrange.lua	ours	Arrange's own Close (Arrange.lua), set and called as Arrange["Close"]; the other strings are a button label and reason texts
 Close	addons/PocketEssentials/Chat.lua	ours	Setup:Close (Setup.lua)
 Close	addons/PocketEssentials/ControllerLayout.lua	ours	the name handed to Snap.ArrangeCall, which calls PE.Arrange's own Close (Arrange.lua); never a game frame's
@@ -280,6 +281,7 @@ IsEnabled	addons/PocketEssentials/UI.lua	engine	Button widget method on the addo
 IsInDefaultPosition	addons/PocketEssentials/QuestTimer.lua	clean	EditModeSystemMixin:IsInDefaultPosition on ObjectiveTrackerFrame (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:882-884): returns IsInitialized() (:428-430, self.systemInfo ~= nil) and self.systemInfo.isInDefaultPosition; no write. The name also matches MainActionBar.lua:90, a mixin the list does not have
 IsInInstance	*	engine	the C global IsInInstance (the Lua function of this name is AdventureGuideUtil.IsInInstance, another table's)
 IsInitialized	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_EditMode/Shared/EditModeManager.lua:216 returns self.layoutInfo ~= nil; no write
+IsMouseEnabled	probe/PocketProbe/Survey.lua	engine	widget method (SimpleScriptRegionAPIDocumentation.lua:467) on the probe's own buttons (read only, in pcall); the Lua one is the restricted environment's frame handle (RestrictedFrames.lua:155)
 IsOnQuest	addons/PocketEssentials/QuestAuto.lua	engine	C_QuestLog.IsOnQuest (QuestLogDocumentation.lua), read once a second after a hand-in
 IsOnQuest	addons/PocketEssentials/QuestData.lua	engine	C_QuestLog.IsOnQuest
 IsProtected	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags (read only)

@@ -6409,6 +6409,16 @@ local function install11(cl, opts)
         attrs[self][name] = value
     end
     cl.typeMethods.Button.GetAttribute = function(self, name) return attrs[self] and attrs[self][name] or nil end
+    -- ScriptRegion:IsMouseEnabled (SimpleScriptRegionAPIDocumentation.lua:467). opts.mouseStays: a
+    -- protected button answers that its mouse is still on (true), or hides the answer ("hidden").
+    cl.typeMethods.Button.IsMouseEnabled = function(self)
+        local st = cl._state(self)
+        if opts.mouseStays and st.protected then
+            if opts.mouseStays == "hidden" then return cl:secret(false) end
+            return true
+        end
+        return st.mouse == true
+    end
     cl.typeMethods.StatusBar.GetValue = function(self)
         local v = cl._state(self).barValue
         if world.barReadsHidden and v ~= nil and not world.secrets[v] then return cl:secret(v) end
@@ -6661,6 +6671,76 @@ test("0.11.0 open questions: no nameplate, no cast button template and a friendl
     check(not savedText(db2):find(WHISPERER, 1, true), "a name was saved")
 end)
 
+-- 0.31.0 (review): the probe's own buttons. One whose mouse cannot be read as off stays hidden, and
+-- the trials say so; what a fight kept from being put back is put back once the fight is over.
+test("0.11.0 own buttons: a protected button whose mouse does not read as off is hidden and stays hidden; the trials say so", function()
+    for _, how in ipairs({ true, "hidden" }) do
+        local c, P, db = client11({ mouseStays = how })
+        check(#c.secureButtons >= 5, "the stand-in made " .. #c.secureButtons .. " protected buttons")
+        for i, f in ipairs(c.secureButtons) do eq(f:IsShown(), false, "protected button " .. i .. " shows at load") end
+        openPanel(c)
+        c:click(checkButton(c))
+        untilIdle(c, P)
+        noErrors(c)
+        for i, f in ipairs(c.secureButtons) do eq(f:IsShown(), false, "protected button " .. i .. " shows after the pass") end
+        for _, id in ipairs({ "secure.button", "unit.button", "quick.slot" }) do
+            local message = db.last[id].message
+            check(message:find("the mouse does not read as off on " .. #c.secureButtons .. " of our buttons: kept hidden", 1, true),
+                id .. ": " .. message)
+        end
+        eq(#c.acted, 0)
+    end
+    -- The usual client: the answer is a plain no, one button of each pair shows, nothing is noted.
+    local c, P, db = client11()
+    local shown = 0
+    for _, f in ipairs(c.secureButtons) do if f:IsShown() then shown = shown + 1 end end
+    eq(shown, 3, "the shown half of the cast pair and of the unit pair, and the unit button on our carrier frame")
+    openPanel(c)
+    c:click(checkButton(c))
+    untilIdle(c, P)
+    for _, id in ipairs({ "secure.button", "unit.button", "quick.slot" }) do
+        check(not db.last[id].message:find("the mouse", 1, true), id .. ": " .. db.last[id].message)
+    end
+end)
+
+test("0.11.0 own buttons: what a fight kept from being put back is put back once, when the fight is over, and then nothing listens", function()
+    local c, P, db = client11()
+    eq(P.SurveyTidyWaiting(), false)
+    local own = P.SurveyButtons()
+    local slot, pair = own.slot, own.secure
+    check(slot and pair and own.plain, "the probe's own buttons are not handed out")
+    -- Out of a fight the two trials leave their marks; the fight begins before they are undone.
+    P.trialById["quick.slot"].run({})
+    P.trialById["secure.button"].run({})
+    eq(slot:GetAttribute("type"), "spell")
+    eq(pair.a:IsShown(), true)
+    eq(pair.b:IsShown(), false)
+    c:enterCombat(); c:advance(0.1)
+    P.trialById["quick.slot"].undo({})
+    P.trialById["secure.button"].undo({})
+    eq(slot:GetAttribute("type"), "spell", "cleared in a fight")
+    eq(pair.a:IsShown(), true, "put back in a fight")
+    eq(P.SurveyTidyWaiting(), true, "nothing waits for the fight's end")
+    noErrors(c)
+    c:leaveCombat(); c:advance(0.1)
+    eq(slot:GetAttribute("type"), nil, "the slot's settings linger after the fight")
+    eq(slot:GetAttribute("item"), nil)
+    eq(slot:GetAttribute("spell"), nil)
+    eq(pair.a:IsShown(), false, "the pair lingers after the fight")
+    eq(pair.b:IsShown(), true)
+    eq(own.plain.a:IsShown(), false)
+    eq(own.plain.b:IsShown(), true)
+    eq(P.SurveyTidyWaiting(), false, "still listening")
+    -- Once only: a later fight's end touches nothing.
+    P.trialById["quick.slot"].run({})
+    c:enterCombat(); c:advance(0.1); c:leaveCombat(); c:advance(0.1)
+    eq(slot:GetAttribute("type"), "spell", "a later fight's end cleared the slot though nothing waited")
+    P.trialById["quick.slot"].undo({})
+    eq(slot:GetAttribute("type"), nil)
+    eq(P.SurveyTidyWaiting(), false)
+    noErrors(c)
+end)
+
 test("0.11.0 situations: armed by the tap, each looks once when its moment comes, never acts, and then stops listening", function()
     local c, P, db = client11()
     -- Not armed: a vendor records nothing and nothing listens.
@@ -6722,6 +6802,46 @@ test("0.11.0 situations: armed by the tap, each looks once when its moment comes
     local text = savedText(db2)
     for _, word in ipairs(WORLD_TEXT) do check(not text:find(word, 1, true), word .. " was saved") end
     check(not text:find("Goldshire", 1, true), "the summon's place was saved")
+end)
+
+-- 0.31.0 (review): GOSSIP_SHOW comes at every innkeeper and flight master, and a window can close
+-- within the short wait: the quest window's moment is kept for a quest window.
+test("0.11.0 situations: a talk with no quests, or a window gone before the look, leaves the quest window waiting; a quest window records it once", function()
+    local saved = { options = { auto = false }, check = { stage = "done", armed = true } }
+    local c, P, db = client11({ saved = saved })
+    check(P.MomentsWaiting():find("quest window", 1, true), P.MomentsWaiting())
+    -- An innkeeper: a talk window that offers no quest.
+    c:questGiver({ kind = "gossip" })
+    c:talkToQuestGiver(); c:advance(1)
+    eq(db.results["sit.quest"], nil, "a talk with no quests used the moment up")
+    check(P.MomentsWaiting():find("quest window", 1, true), P.MomentsWaiting())
+    check(table.concat(P.MomentsListening(), " "):find("GOSSIP_SHOW", 1, true), "no longer listening for a talk")
+    check(table.concat(P.MomentsListening(), " "):find("QUEST_DETAIL", 1, true), "no longer listening for a quest window")
+    c:closeQuestGiver(); c:advance(1)
+    -- A second one right after: the look is tried again, and waits again.
+    c:talkToQuestGiver(); c:advance(1)
+    eq(db.results["sit.quest"], nil)
+    c:closeQuestGiver(); c:advance(1)
+    -- A quest giver whose window closes within the wait.
+    local giver = c:questGiver({ kind = "gossip", offers = { { id = 9, title = "Kill Ten Rats" } } })
+    c:talkToQuestGiver(); c:closeQuestGiver(); c:advance(1)
+    eq(db.results["sit.quest"], nil, "a window that had closed used the moment up")
+    check(P.MomentsWaiting():find("quest window", 1, true), P.MomentsWaiting())
+    -- The quest's own window: recorded, once.
+    c:talkToQuestGiver(); c:advance(0.1)
+    c:openQuestDetail(giver.offers[1]); c:advance(1)
+    eq(cell(db, "sit.quest", KEY_AUTO), "readable", tostring(db.last["sit.quest"] and db.last["sit.quest"].message))
+    local message = db.last["sit.quest"].message
+    check(message:find("QuestFrame shown", 1, true) or message:find("talk: quests offered", 1, true), message)
+    check(not P.MomentsWaiting():find("quest window", 1, true), P.MomentsWaiting())
+    check(not table.concat(P.MomentsListening(), " "):find("GOSSIP_SHOW", 1, true), "still listening for a talk")
+    local details = #db.details
+    c:closeQuestGiver(); c:advance(1)
+    c:talkToQuestGiver(); c:advance(1)
+    c:openQuestDetail(giver.offers[1]); c:advance(1)
+    eq(#db.details, details, "the quest window was looked at twice")
+    eq(#c.acted, 0, "a call that acts was made: " .. table.concat(c.acted, ", "))
+    noErrors(c)
 end)
 
 test("0.11.0 situations: Start over stops the waiting; Clear saved results makes a met one wait again", function()
