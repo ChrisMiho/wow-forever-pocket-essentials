@@ -7941,7 +7941,7 @@ end
 test("0.25 spots: each new rectangle at its spot", function()
     local Plan, c, PE = T23.plan({ statusSize = 100 }) -- 0.30.8 (§2): the 0.30.7 spots at 100%
     local B = Plan.B25
-    eq(B.bars, { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 }, small = { w = 136, h = 22, gap = 3 } })
+    eq(B.bars, { w = 280, h = 34, health = 24, power = 7, cast = { h = 18, gap = 2 }, small = { w = 136, h = 22, gap = 3 } })
     eq(B.text, { bar = 16, small = 16, cast = 16, rest = 16, count = 16 })
     eq(B.combo, { n = 5, size = 16, step = 18, gap = 3, glow = 22 })
     eq(B.kind, { w = 20, h = 16, gap = 3 })
@@ -8011,7 +8011,7 @@ end)
 test("0.25 spots: with Text at 16, the bars are 34, 22 and 18 high and the marks above rise with them", function()
     local Plan, c, PE = T23.plan({ statusSize = 100 }) -- 0.30.8 (§2): the 0.30.7 spots at 100%
     local S = Plan.SlimSize()
-    eq({ S.x, S.y, S.w, S.h, S.health, S.power }, { 218, 141, 280, 34, 25, 7 })
+    eq({ S.x, S.y, S.w, S.h, S.health, S.power }, { 218, 141, 280, 34, 24, 7 })
     eq({ S.cast, S.small, S.boxes, S.tooltip }, { { h = 18, gap = 2 }, { w = 136, h = 22, gap = 3 }, Plan.SLIM.boxes, Plan.SLIM.tooltip })
     eq(Plan.SLIM.h, 28, "Plan.SLIM itself is unchanged")
     local r = Plan.SlimRects()

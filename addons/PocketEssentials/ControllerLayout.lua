@@ -1282,8 +1282,10 @@ Plan.MARKS = {
 --   totems     a shaman's totems with Text at 16 (Plan.TotemSpec): each this many wide and high
 --   tooltipDown  with Text at 16 the tooltip's corner (Plan.SLIM.tooltip) stands this much lower,
 --              so the taller cast bar stays clear of it (Plan.TooltipSpot)
+-- 0.31.0 (§2): the health fill is 24 high, not 25: border 1, power 7, line 1, health 24, border 1
+-- make the bar's 34, so the top border is no longer covered.
 Plan.B25 = {
-    bars = { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 },
+    bars = { w = 280, h = 34, health = 24, power = 7, cast = { h = 18, gap = 2 },
         small = { w = 136, h = 22, gap = 3 } },
     text = { bar = 16, small = 16, cast = 16, rest = 16, count = 16 },
     combo = { n = 5, size = 16, step = 18, gap = 3, glow = 22 },

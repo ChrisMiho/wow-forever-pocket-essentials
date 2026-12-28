@@ -11,10 +11,7 @@
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
-local KNOWN_FAILURES = {
-    ["slim 0.25: a big bar keeps its 1-pixel border at the top with Text at 16"] =
-        "Plan.B25.bars: 1 + power 7 + 1 + health 25 = 34, the whole bar; the health fill covers the top border (ControllerLayout.lua Plan.B25, SlimBars.lua:1002)",
-}
+local KNOWN_FAILURES = {}
 
 local W = 768 * 1280 / 720 -- the stand-in's screen in UI units
 
@@ -240,11 +237,11 @@ test("slim: Start places the five bars on the plan's numbers, in the middle laye
     -- No pet, no target: the other four hidden.
     for _, key in ipairs({ "pet", "target", "tot" }) do eq(shown(c, bar(Slim, key).frame), false, key) end
     eq(shown(c, Slim.view.cast.frame), false)
-    -- Inside a main bar (Text at 16): 1 border, power 7, 1 line, health 25; 1 in from the sides.
-    -- (Plan.B25.bars leaves no room for the top border: see the known failure below.)
+    -- Inside a main bar (Text at 16): 1 border, power 7, 1 line, health 24, 1 border; 1 in from
+    -- the sides (0.31.0 §2: the health fill was 25 and covered the top border).
     local p = bar(Slim, "player")
     sameRect(rectOf(c, p.power), { -515, 126, -237, 133 }, "power bar")
-    sameRect(rectOf(c, p.health), { -515, 134, -237, 159 }, "health bar")
+    sameRect(rectOf(c, p.health), { -515, 134, -237, 158 }, "health bar")
     local pet = bar(Slim, "pet")
     eq(pet.power, nil)
     eq(pet.level, nil)
