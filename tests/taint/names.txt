@@ -384,6 +384,7 @@ Always	-
 Ambiguate	-
 Anchor	-
 AnchorBar	-
+AnchorNote	-
 AnchorText	-
 Another	-
 Answer	-
@@ -398,7 +399,6 @@ Applied	-
 AppliedRow	-
 ApplyArrow	-
 ApplyDebuffs	-
-ApplyFade	-
 ApplyGuided	-
 ApplyOption	-
 ApplyScaleNow	-
@@ -1630,6 +1630,7 @@ PieceRow	-
 Pieces	-
 PiecesChanged	-
 PiecesLine	-
+Pin	-
 Place	-
 PlaceButtons	-
 PlaceChip	-
@@ -2062,7 +2063,6 @@ SeparateGroupsVertical	-
 SessionAverageTime	-
 SessionSize	-
 SetAlphaFromBoolean	-
-SetAlphaOn	-
 SetAnchor	-
 SetAnchorsAlpha	-
 SetArrange	-
@@ -2444,7 +2444,6 @@ Unchain	-
 Unconscious	-
 UnderRaid	-
 UndoCurrent	-
-Unfade	-
 UnfadeMain	-
 UnitCanAttack	-
 UnitCastingInfo	-
@@ -3386,7 +3385,6 @@ prev	-
 previous	-
 probe	-
 progress	-
-protected	-
 pulse	-
 put	-
 putback	-
@@ -3726,7 +3724,6 @@ undo	-
 undoSignals	-
 unit	-
 unitEvents	-
-unitFrame	-
 unitName	-
 unitToken	-
 unknown	-

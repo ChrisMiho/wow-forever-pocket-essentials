@@ -1,48 +1,58 @@
 local ADDON_NAME, PE = ...
 
--- Enemy nameplates, three small tweaks (0.28.0; spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md
--- section 4 and "Owner decisions" 1, 4 and 7):
+-- Enemy nameplates, two small tweaks (0.28.0; spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md
+-- section 4 and "Owner decisions" 1 and 4):
 --   * "Quest mob marks" (key questMarks): a small yellow sword left of the health bar of an enemy that
 --     counts for one of your active quests. The game answers this itself
 --     (C_QuestLog.UnitIsRelatedToActiveQuest, QuestLogDocumentation.lua:1287), so it works in a fight,
 --     where the npc id from the unit's GUID is often hidden. Open world only: inside an instance
 --     (IsInInstance) there are no marks.
 --   * "Spot your target" (key spotTarget): a bright arrow above the plate of your locked target.
---   * "Fade other nameplates" (key fadePlates): while you have a target, the other enemy plates at half
---     strength (alpha 0.5). Friendly plates are never faded.
 --
--- What it touches: all three are Off until switched on, and while all are Off nothing is registered,
--- made or called. The marks are frames of our own, one per game plate, parented to the plate and
+-- 0.31.0 (§3, spec docs/superpowers/specs/2026-12-28-0.31.0-stabilise.md):
+--   * A protected plate is tracked. On this client every nameplate is protected (restriction probe,
+--     exp.plates: "protected=yes explicit=yes"), and until now such a plate was skipped, so neither row
+--     ever drew anything. Protected only stops SetPoint and SetParent on the game's own frame in a fight,
+--     and we call neither. Only a forbidden plate is skipped (one whose forbidden state cannot be read
+--     counts as forbidden).
+--   * The anchor to the game's health bar is set in pcall. When the game refuses it, our frame is
+--     anchored to the plate itself; the log says once per session which one was used.
+--   * "Fade other nameplates" is gone: a write of the plate's alpha in a fight had no effect in the
+--     probe's trial, and the game's own target-alpha settings are not in this client's source. Its
+--     saved switch is dropped at load (Core.lua).
+--
+-- What it touches: both are Off until switched on, and while both are Off nothing is registered,
+-- made or called. The marks are frames of our own, one per game plate, children of the plate and
 -- anchored to the health bar of the plate's current UnitFrame. The game lends a plate a UnitFrame from a
 -- pool on every NAME_PLATE_UNIT_ADDED (Blizzard_NamePlateBase.lua:17-27, Blizzard_NamePlates.lua:158-181),
 -- so our frame is anchored again each time a plate is looked at. Nothing is ever written into a Blizzard
--- table. The only thing done to a game frame is SetAlpha on the plate's UnitFrame (in pcall), and alpha 1
--- is written back only to a UnitFrame we faded: when the target changes, when its plate goes, and when
--- the fade switch goes Off. Forbidden or protected plates are left alone.
--- The three switches share one list of plates; a plate leaves it when its plate goes, or when no switch
+-- table, and nothing of the game's is moved, shown, hidden or faded: every SetPoint, SetAlpha, Show and
+-- Hide here is on a frame or texture of our own. A game frame is only read (IsForbidden and the fields
+-- UnitFrame, HealthBarsContainer, healthBar) and named as the anchor of our frame.
+-- The two switches share one list of plates; a plate leaves it when its plate goes, or when no switch
 -- still has a use for it, whatever order the switches run in.
 -- The target is found by asking for the "target" plate and comparing plate frames, never with
 -- UnitIsUnit (secret when units are compared in a fight). A secret quest answer is handed straight to
--- SetAlphaFromBoolean (AllowedWhenTainted) and never compared. A hidden UnitCanAttack answer (not marked
--- as hidden in UnitDocumentation.lua:763) means "not known to be an enemy": no sword and no fade there.
+-- SetAlphaFromBoolean (AllowedWhenTainted) and never compared; when the game does not take it, or there
+-- is no answer, no sword shows. A hidden UnitCanAttack answer (not marked as hidden in
+-- UnitDocumentation.lua:763) means "not known to be an enemy": no sword there.
 -- Blizzard's own soft-target icon and selected border stay as they are.
 --
--- Debug lines are under "nameplates". Unverified on the device: that the game does not put a faded plate
--- back to alpha 1 by itself (a plate found back at 1 while it should be faded logs "alpha reset seen on").
+-- Debug lines are under "nameplates". Unverified on the device: that the sword and the arrow show on a
+-- protected plate, in a fight and out of one, and which anchor the game takes.
 
 local KEY = "nameplates"
 local ICON_PATH = "Interface\\AddOns\\PocketEssentials\\Icons\\"
-local FADE = 0.5            -- other enemy plates (owner decision 4)
 local QUEST_DELAY = 0.2     -- quest events are bundled into one pass this much later
 local SWORD_SIZE = 14
 local ARROW_SIZE = 22
 local STATUS_OFF = "Turn on enemy nameplates (the health bars above enemies) in the game's options."
 
-local entries = {}          -- [unit] = { plate, unitFrame, questOn, arrowOn, faded } for every plate we look after
+local entries = {}          -- [unit] = { plate, unitFrame, questOn, arrowOn } for every plate we look after
 local pieces = setmetatable({}, { __mode = "k" }) -- [plate frame] = our frame on it (kept for the plate's next unit)
 local passPending = false
 local attackHiddenNoted = false
-local questMod, spotMod, fadeMod
+local questMod, spotMod
 
 local function IsSecret(v)
     return issecretvalue ~= nil and issecretvalue(v) == true
@@ -66,7 +76,7 @@ local function On(mod)
 end
 
 local function AnyOn()
-    return On(questMod) or On(spotMod) or On(fadeMod)
+    return On(questMod) or On(spotMod)
 end
 
 -- UnitCanAttack("player", unit) as a plain true/false; a hidden answer counts as false (logged once).
@@ -75,7 +85,7 @@ local function CanAttack(unit)
     if ok and IsSecret(attack) then
         if not attackHiddenNoted then
             attackHiddenNoted = true
-            Note("enemy check hidden on " .. unit .. ": no mark or fade on such plates")
+            Note("enemy check hidden on " .. unit .. ": no mark on such plates")
         end
         return false
     end
@@ -114,7 +124,7 @@ local function SettingsLine()
     Note("game settings enemies=" .. CVarText("nameplateShowEnemies") .. " all=" .. CVarText("nameplateShowAll"))
 end
 
--- Friendly or hostile as a plain read of the unit (never of the plate frame, so a protected plate is not touched).
+-- Friendly or hostile as a plain read of the unit (never of the plate frame).
 local function SideText(unit)
     local ok, attack = Game(UnitCanAttack, "player", unit)
     if not ok then return "unreadable" end
@@ -155,11 +165,13 @@ local function NoPlatesNote(n)
     Note("enemy plates are on in the game; none tracked yet")
 end
 
+-- 0.31.0 (§3): why a frame is closed to addons, or nil. Only forbidden counts; a protected plate is used
+-- like any other. A forbidden state that cannot be read (the read raises, or the answer is hidden or
+-- not true/false) counts as closed.
 local function Closed(frame)
     local ok, forbidden = Game(frame.IsForbidden, frame)
-    if ok and forbidden == true then return "forbidden" end
-    local okP, protected = Game(frame.IsProtected, frame)
-    if okP and protected == true then return "protected" end
+    if not ok or IsSecret(forbidden) or type(forbidden) ~= "boolean" then return "forbidden state unreadable" end
+    if forbidden then return "forbidden" end
 end
 
 local function Anchor(plate)
@@ -167,13 +179,41 @@ local function Anchor(plate)
     return (type(uf) == "table" and (uf.HealthBarsContainer or uf.healthBar)) or plate
 end
 
--- Anchors our frame on `plate` to the health bar of the plate's current UnitFrame (our own frame, so
--- this is allowed in a fight).
+-- Both corners of our frame on `anchor`, in pcall. True when the game took both points (a refusal can
+-- raise, or return with no point set).
+local function Pin(f, anchor)
+    f:ClearAllPoints()
+    local ok = pcall(f.SetPoint, f, "TOPLEFT", anchor, "TOPLEFT")
+    ok = ok and pcall(f.SetPoint, f, "BOTTOMRIGHT", anchor, "BOTTOMRIGHT")
+    if not ok then return false end
+    local okN, n = pcall(f.GetNumPoints, f)
+    return okN and n == 2
+end
+
+local anchorLogged = {}    -- [text] = true once that anchor was logged this session
+
+local function AnchorNote(text)
+    if anchorLogged[text] or not PE.debugOn then return end
+    anchorLogged[text] = true
+    Note(text)
+end
+
+-- 0.31.0 (§3): anchors our frame on `plate` to the health bar of the plate's current UnitFrame. The
+-- game can refuse an anchor to one of its restricted regions: then our frame goes on the plate
+-- itself, which is its parent. Only our own frame is placed; nothing of the game's is moved.
 local function Place(f, plate)
     local anchor = Anchor(plate)
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", anchor, "TOPLEFT")
-    f:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT")
+    if anchor ~= plate and Pin(f, anchor) then
+        AnchorNote("marks anchored to the health bar")
+        return
+    end
+    if Pin(f, plate) then
+        AnchorNote(anchor ~= plate and "marks anchored to the plate: the health bar refused the anchor"
+            or "marks anchored to the plate: it has no health bar to read")
+        return
+    end
+    pcall(f.ClearAllPoints, f)
+    AnchorNote("marks not anchored: the plate refused the anchor too")
 end
 
 -- Our frame on a plate: made on first need, then kept for that plate.
@@ -206,26 +246,8 @@ local function SyncFrame(e)
     if e.questOn or e.arrowOn then f:Show() else f:Hide() end
 end
 
-local function SetAlphaOn(e, want)
-    local ok, cur = Game(e.unitFrame.GetAlpha, e.unitFrame)
-    cur = Plain(ok, cur)
-    if type(cur) == "number" and math.abs(cur - want) < 0.001 then return end
-    Game(e.unitFrame.SetAlpha, e.unitFrame, want)
-end
-
--- Puts a plate we faded back to alpha 1. Plates we never faded are not written to.
-local function Unfade(e)
-    if not e.faded then return end
-    e.faded = false
-    if Closed(e.unitFrame) then
-        Note("plate left at its alpha: it is closed to addons now")
-        return
-    end
-    SetAlphaOn(e, 1)
-end
-
 local function Idle(e)
-    return not e.questOn and not e.arrowOn and not e.faded
+    return not e.questOn and not e.arrowOn
 end
 
 -- Everything of ours leaves the plate, and the plate leaves our list (its plate went, or a stale entry).
@@ -240,7 +262,6 @@ local function Release(unit)
         f.arrow:Hide()
     end
     e.questOn, e.arrowOn = false, false
-    Unfade(e)
     SyncFrame(e)
 end
 
@@ -267,6 +288,7 @@ local function Track(unit)
     local f = pieces[plate]
     if f then Place(f, plate) end
     if e then return e end
+    -- 0.31.0 (§3): only a forbidden plate is skipped; a protected one is tracked.
     local why = Closed(plate) or Closed(uf)
     if why then
         SkipNote(unit, why)
@@ -276,7 +298,7 @@ local function Track(unit)
     for other, oe in pairs(entries) do
         if oe.plate == plate then Release(other) end
     end
-    e = { plate = plate, unitFrame = uf, questOn = false, arrowOn = false, faded = false }
+    e = { plate = plate, unitFrame = uf, questOn = false, arrowOn = false }
     entries[unit] = e
     TrackedNote(unit)
     return e
@@ -368,6 +390,8 @@ local function ApplyArrow()
         end
         SyncFrame(e)
     end
+    -- 0.31.0 (§3): the line the fade's pass wrote, without its fade count.
+    if PE.debugOn then Note("target plate " .. (tp and "found" or "none")) end
 end
 
 local function HideArrows()
@@ -377,36 +401,6 @@ local function HideArrows()
         e.arrowOn = false
         SyncFrame(e)
     end
-end
-
----------------------------------------------------------------------------
--- Fade other nameplates
----------------------------------------------------------------------------
-
-local function ApplyFade()
-    local tp = PlateFor("target")
-    local fades = 0
-    for unit, e in pairs(entries) do
-        local fade = tp ~= nil and e.plate ~= tp and CanAttack(unit)
-        local why = fade and Closed(e.unitFrame)
-        if why then
-            fade = false
-            SkipNote(unit, why)
-        end
-        if fade then
-            fades = fades + 1
-            local okG, cur = Game(e.unitFrame.GetAlpha, e.unitFrame)
-            cur = Plain(okG, cur)
-            if e.faded and type(cur) == "number" and math.abs(cur - FADE) > 0.001 then
-                Note("alpha reset seen on " .. unit)
-            end
-            e.faded = true
-            SetAlphaOn(e, FADE)
-        else
-            Unfade(e)
-        end
-    end
-    if PE.debugOn then Note("target plate " .. (tp and "found" or "none") .. ", faded " .. fades) end
 end
 
 ---------------------------------------------------------------------------
@@ -444,7 +438,7 @@ local function DebugAdded(unit)
 end
 
 ---------------------------------------------------------------------------
--- The three modules
+-- The two modules
 ---------------------------------------------------------------------------
 
 local function StatusLine()
@@ -485,7 +479,6 @@ local function Switches(enabling)
         return tostring(On(mod))
     end
     return "questMobs=" .. s(questMod, "questMarks") .. ", targetSpot=" .. s(spotMod, "spotTarget")
-        .. ", fadePlates=" .. s(fadeMod, "fadePlates")
 end
 
 questMod = PE:RegisterModule({
@@ -546,37 +539,6 @@ spotMod = PE:RegisterModule({
 
     OnDisable = function(mod)
         HideArrows()
-        DropUnused()
-        Note("watcher off (" .. Switches() .. ")")
-    end,
-})
-
-fadeMod = PE:RegisterModule({
-    key = "fadePlates",
-    label = "Fade other nameplates",
-    desc = "While you have a target, the floating health bars of other enemies fade to half strength.",
-    order = 92,
-    tweak = true,
-    experimental = true,
-    status = StatusLine,
-
-    OnEnable = function(mod)
-        enablingMod = mod
-        mod:RegisterEvent("NAME_PLATE_UNIT_ADDED", function(_, _, unit)
-            SentNote(unit)
-            if Track(unit) then ApplyFade() end
-        end)
-        mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
-        mod:RegisterEvent("PLAYER_TARGET_CHANGED", function() ApplyFade() end)
-        Note("watcher on (" .. Switches(mod) .. ")")
-        SettingsLine()
-        FirstPass(mod, function() end)
-        ApplyFade()
-        enablingMod = nil
-    end,
-
-    OnDisable = function(mod)
-        for _, e in pairs(entries) do Unfade(e) end
         DropUnused()
         Note("watcher off (" .. Switches() .. ")")
     end,

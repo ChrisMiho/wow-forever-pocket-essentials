@@ -187,6 +187,7 @@ GetNumPoints	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerF
 GetNumPoints	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on the game's bar anchors, BottomCenteredAnchor.Bar, the shoulder textures, TargetFrame.totFrame and GamepadPersistentInputLegend (read only)
 GetNumPoints	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Num on MinimapCluster.MinimapContainer (a plain Frame) and its PlayerCoords (MinimapPlayerCoordsMixin has no GetNumPoints; the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:371); read only
 GetNumPoints	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame (the game calls menuFrame:GetNumPoints itself, Blizzard_Menu/Menu.lua:1652-1654; the Lua one is the restricted environment's frame handle); read only, in pcall, for the debug log
+GetNumPoints	addons/PocketEssentials/Nameplates.lua	engine	widget method on the addon's own frame on a plate (the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:371); read only, in pcall, to see that the game took both anchor points
 GetNumPoints	addons/PocketEssentials/QuestTimer.lua	engine	widget method on ObjectiveTrackerFrame (its Edit Mode mixin defines no GetNumPoints, EditModeSystemTemplates.lua; the Lua ones are the restricted environment's frame handle, RestrictedFrames.lua:371, and CatmullRomSplineMixin, Spline.lua:104); read only, in pcall, to move the list's anchors with its scale
 GetNumPoints	probe/PocketProbe/Trials.lua	engine	widget method on the game's bar anchors (plain Frames); read only
 GetOpenMenu	addons/PocketEssentials/MenuBackground.lua	clean	Blizzard_Menu/Menu.lua:2667 MenuManagerProxyMixin:GetOpenMenu > MenuManagerMixin:GetOpenMenu (:1995, self.menus:GetValue(1), SecureTypes.lua:109 a rawget) and menu:ToProxy() (ProxyUtil.lua:76, returns tbl.proxy); no write
@@ -272,7 +273,6 @@ IsInitialized	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_EditMo
 IsOnQuest	addons/PocketEssentials/QuestAuto.lua	engine	C_QuestLog.IsOnQuest (QuestLogDocumentation.lua), read once a second after a hand-in
 IsOnQuest	addons/PocketEssentials/QuestData.lua	engine	C_QuestLog.IsOnQuest
 IsProtected	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags (read only)
-IsProtected	addons/PocketEssentials/Nameplates.lua	engine	widget method on the game plate and its UnitFrame (read only, in pcall)
 IsProtected	probe/PocketProbe/Experimental.lua	engine	widget method on the target's game nameplate (exp.plates, read only, in pcall)
 IsProtected	probe/PocketProbe/Trials.lua	engine	widget method on the game's gamepad bar frames (read only)
 IsShown	*	engine	widget method, called only on the addon's own frames and regions (its own windows are also found by their PocketEssentials... global names)

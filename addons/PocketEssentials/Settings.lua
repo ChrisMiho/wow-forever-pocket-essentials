@@ -42,7 +42,7 @@ local TABS = {
     { id = "quickmenu", label = "Quick Menu", features = { "chat" } },
     { id = "controller", label = "Screen layout", features = { "ctrlLayout" } },
     { id = "combat", label = "Combat", features = {},
-        tweaks = { "spotTarget", "fadePlates", "noFightTips" } },
+        tweaks = { "spotTarget", "noFightTips" } },
     { id = "gameFixes", label = "Game fixes", features = { "menuBg", "sparkles", "graphics" }, heading = true,
         tweaks = { "quietErrors", "smallStun", "queueAlert" } },
     -- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md, section 3): eleven tabs still fit

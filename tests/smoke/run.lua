@@ -90,7 +90,7 @@ local CORE_EVENTS = {
 
 local FEATURES = { "questIcons", "questArrow", "bags", "bagWindow", "sellJunk", "repair", "chat", "menuBg", "sparkles", "errors", "ctrlLayout",
     -- 0.28.0 (spec 2026-12-15-0.28.0-qol.md, Offline tests: the smoke walk with everything on).
-    "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview",
+    "questMarks", "spotTarget", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview",
     -- 0.30.0 (spec 2026-12-17-0.30.0-automation-and-backlog.md): the automations, with every event fired.
     "questTurnIn", "questAccept",
     -- 0.30.0 (spec section 3): the social switches, with their requests fired.
@@ -98,7 +98,7 @@ local FEATURES = { "questIcons", "questArrow", "bags", "bagWindow", "sellJunk", 
 -- Features the setup guide has no screen for (their switch is only in the settings window).
 local NOT_IN_GUIDE = { errors = "Catch all errors (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)" }
 -- 0.28.0: the round's switches are on the Combat and Game fixes tabs only (spec, Owner decisions).
-for _, key in ipairs({ "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview" }) do
+for _, key in ipairs({ "questMarks", "spotTarget", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview" }) do
     NOT_IN_GUIDE[key] = "0.28.0: a switch on a settings tab only (spec 2026-12-15-0.28.0-qol.md)"
 end
 NOT_IN_GUIDE.questTurnIn = "0.30.0: an automation, never offered by the setup guide (spec 2026-12-17, rule 8)"
@@ -442,7 +442,7 @@ local EVENT_ORDER = {
     "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_INTERRUPTIBLE", "UNIT_SPELLCAST_NOT_INTERRUPTIBLE",
     "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
     "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_CHANNEL_STOP",
-    -- 0.28.0: nameplates (Quest mob marks, Spot your target, Fade other nameplates), the queue and
+    -- 0.28.0: nameplates (Quest mob marks, Spot your target), the queue and
     -- invite alert, the quest XP preview and the party boxes' range fade.
     "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_QUEST_LOG_CHANGED", "UNIT_IN_RANGE_UPDATE",
     "PARTY_INVITE_REQUEST", "PARTY_INVITE_CANCEL", "UPDATE_BATTLEFIELD_STATUS", "PLAYER_XP_UPDATE",
@@ -1413,9 +1413,9 @@ end }
 -- together, today's rows and the Gamepad UI on, then all of them switched Off in the middle of a
 -- fight. At once: no event or chat box callback of theirs is held, nothing of ours shows on a
 -- plate, the alert is gone, errors and tooltips show again, and nothing is blocked. When the fight
--- ends: the faded plate is back to full, the chat background is back to what it was, the party
--- box is back to full.
-local MODULES_28 = { "questMarks", "spotTarget", "fadePlates", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview" }
+-- ends: the chat background is back to what it was, the party box is back to full. 0.31.0 (§3): no
+-- plate of the game's is faded at any point.
+local MODULES_28 = { "questMarks", "spotTarget", "quietErrors", "smallStun", "noFightTips", "queueAlert", "xpPreview" }
 -- Events only the round's pieces hold (PLAYER_TARGET_CHANGED and GROUP_ROSTER_UPDATE are left out:
 -- the slim bars hold them too).
 local EVENTS_28 = { "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_QUEST_LOG_CHANGED", "UNIT_IN_RANGE_UPDATE",
@@ -1475,7 +1475,9 @@ scenarios[#scenarios + 1] = { name = "9 every 0.28.0 switch and row On, then all
     c:fire("PARTY_INVITE_REQUEST", "Thrall-Camelot")
     c:advance(1)
     -- Everything runs in the fight.
-    check(math.abs(p2.UnitFrame:GetAlpha() - 0.5) < 0.001, "the other enemy's plate is not faded: " .. tostring(p2.UnitFrame:GetAlpha()))
+    -- 0.31.0 (§3): no plate of the game's is faded any more; the quest mob beside the target has its sword.
+    check(p2.UnitFrame:GetAlpha() == 1, "the other enemy's plate was faded: " .. tostring(p2.UnitFrame:GetAlpha()))
+    check(shownOnPlate(c, p2) > 0, "no sword on the quest mob's plate")
     check(shownOnPlate(c, p1) > 0, "no arrow on the target's plate")
     check(alertShown(c), "no alert for the party invite")
     check(chatBoxCallbacks(c) == #CHAT_BOX_EVENTS, "the chat box callbacks are not held")
@@ -1520,7 +1522,7 @@ scenarios[#scenarios + 1] = { name = "9 every 0.28.0 switch and row On, then all
 
     c:leaveCombat()
     c:advance(1)
-    check(p2.UnitFrame:GetAlpha() == 1, "the fight is over, but the other enemy's plate is still at " .. tostring(p2.UnitFrame:GetAlpha()))
+    check(p2.UnitFrame:GetAlpha() == 1, "the other enemy's plate was changed: it is at " .. tostring(p2.UnitFrame:GetAlpha()))
     check(c.chatAlphas[1] and math.abs(c.chatAlphas[1] - 0.25) < 0.001,
         "the fight is over, but the first chat window was not put back to 25%: " .. tostring(c.chatAlphas[1]))
     check(mateAlpha() == 1, "the fight is over, but the party member's box is still at " .. tostring(mateAlpha()))

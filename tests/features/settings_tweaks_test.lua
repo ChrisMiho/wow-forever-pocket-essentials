@@ -65,7 +65,7 @@ test("tabs in order: Combat sits after Screen layout and before Game fixes", fun
     eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "Social", "General",
         "Help" })
     eq(tabById(PE, "combat").features, {})
-    eq(tabById(PE, "combat").tweaks, { "spotTarget", "fadePlates", "noFightTips" })
+    eq(tabById(PE, "combat").tweaks, { "spotTarget", "noFightTips" })
     eq(tabById(PE, "quests").tweaks, { "questMarks", "xpPreview", "questTurnIn", "questAccept" })
     eq(tabById(PE, "gameFixes").tweaks, { "quietErrors", "smallStun", "queueAlert" })
     c:assertClean()
@@ -151,7 +151,7 @@ test("upgrade from 0.27.0: every new module key and option row reads Off, the ol
     local c, PE = T.new({ saved = { setup = "skipped", enabled = { menuBg = true, chat = true },
         options = { chat = {}, ctrlLayout = { debuffMode = 0 } } } })
     for _, key in ipairs({ "questMarks", "xpPreview", "quietErrors", "smallStun", "queueAlert", "spotTarget",
-            "fadePlates", "noFightTips" }) do
+            "noFightTips" }) do
         check(not PE:IsModuleSavedOn(key), key .. " is saved on after an upgrade")
         check(not PE:IsModuleEnabled(key), key .. " is on after an upgrade")
     end

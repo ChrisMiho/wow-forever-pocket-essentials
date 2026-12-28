@@ -741,6 +741,10 @@ function Client.new(opts)
         CheckNumber(y, "SetPoint() y offset")
         if rel == self then error("SetPoint(): Cannot anchor to itself", 2) end
         if rel and DependsOn(rel, self) then error("SetPoint(): Cannot anchor to a region dependent on it", 2) end
+        -- 0.31.0 (§3): a region the game takes no anchor to (a test sets c._state(region).anchorRefused:
+        -- SetPoint raises; or .anchorIgnored: it returns and sets no point).
+        if rel and W[rel] and W[rel].anchorRefused then error("SetPoint(): refused, the relative region is restricted", 2) end
+        if rel and W[rel] and W[rel].anchorIgnored then return end
         local entry = { point = point, rel = rel, relPoint = relPoint, x = x, y = y }
         for i, p in ipairs(st.points) do
             if p.point == point then st.points[i] = entry return end
@@ -4480,6 +4484,10 @@ function Client.new(opts)
         rawset(unitFrame, "healthBar", healthBar)
         rawset(plate, "UnitFrame", unitFrame)
         plate:SetSize((o and o.w) or 110, (o and o.h) or 12)
+        -- 0.31.0 (§3): every changing call on the game's plate pieces goes into c.calls ("Nameplate...:<call>").
+        LogBlizzardMutations(plate, "Nameplate")
+        LogBlizzardMutations(unitFrame, "Nameplate.UnitFrame")
+        LogBlizzardMutations(healthBar, "Nameplate.UnitFrame.healthBar")
         world.nameplates[unit] = plate
         if o and o.units ~= false then world.units[unit] = world.units[unit] or { level = 10, health = 100, healthMax = 100 } end
         self:fire("NAME_PLATE_UNIT_ADDED", unit)

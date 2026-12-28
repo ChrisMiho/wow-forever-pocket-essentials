@@ -860,8 +860,17 @@ local DROPPED_KEYS = {
     "b22BarsSide",
 }
 -- saved-key drop ends
+-- 0.31.0 (§3): switches that were removed whole. Their saved On/Off (db.enabled) and their saved
+-- options (db.options) are dropped at every load. Both are account-wide; no character keeps a copy.
+local DROPPED_SWITCHES = { "fadePlates" }
 local function DropBatchKeys()
-    local options = PE.db and PE.db.options
+    local db = PE.db
+    if type(db) ~= "table" then return end
+    for _, key in ipairs(DROPPED_SWITCHES) do
+        if type(db.enabled) == "table" then db.enabled[key] = nil end
+        if type(db.options) == "table" then db.options[key] = nil end
+    end
+    local options = db.options
     local saved = type(options) == "table" and options.ctrlLayout
     if type(saved) ~= "table" then return end
     for _, key in ipairs(DROPPED_KEYS) do saved[key] = nil end

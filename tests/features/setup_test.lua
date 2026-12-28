@@ -34,7 +34,6 @@ local NO_SWITCH = { chatLook = 6 }
 local NOT_IN_GUIDE = { errors = "Catch all errors: the guide has no error screen (spec 2026-11-20-error-catcher-and-probe-panel, Part 2)",
     questMarks = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
     spotTarget = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
-    fadePlates = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1 and 7): a row in its settings tab only",
     quietErrors = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
     smallStun = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
     noFightTips = "0.28.0 small tweaks (spec 2026-12-15-0.28.0-qol.md, Owner decisions 1): a row in its settings tab only",
@@ -50,7 +49,7 @@ end
 -- The settings tab of each feature.
 local TAB_OF = { questIcons = "questIcons", questArrow = "questArrow", bagWindow = "bags", bags = "bags",
     sellJunk = "vendors", repair = "vendors", chat = "quickmenu", chatLook = "chat", menuBg = "gameFixes", sparkles = "gameFixes", graphics = "gameFixes", errors = "errors", ctrlLayout = "controller",
-    questMarks = "quests", spotTarget = "combat", fadePlates = "combat", quietErrors = "gameFixes", smallStun = "gameFixes", noFightTips = "combat",
+    questMarks = "quests", spotTarget = "combat", quietErrors = "gameFixes", smallStun = "gameFixes", noFightTips = "combat",
     queueAlert = "gameFixes", xpPreview = "quests", questTurnIn = "quests", questAccept = "quests", readText = "quests",
     duelDecline = "social", inviteAccept = "social", summonAccept = "social", resAccept = "social", inviteDecline = "social" }
 -- Quest icons' rows in the guide: three on its own screen, three on the details screen.
