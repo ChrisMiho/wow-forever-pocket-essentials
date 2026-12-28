@@ -4238,8 +4238,17 @@ Experimental section.
    The panel's status line says what is still waiting (a vendor, a quest window and so on);
    those run by themselves the first time you meet one, so just keep playing.
 
-   PROBE-DETAILS: to be completed from the probe build's report (the exact button texts, and
-   the list of what is still unanswered after the two taps).
+   Before the first tap, stand near a creature with enemy nameplates on and a target selected;
+   a pet, a party member, a debuff on you and a friendly player in view (friendly nameplates
+   on) fill more rows if they are there. The first tap ends with a reload by itself. For the
+   second, pull a mob that lives at least 20 seconds and keep it targeted. Still unanswered
+   after the two taps, each behind its own button because it really acts or needs your answer:
+   the nine "May an addon call ...?" trials (Game calls tab), the three vendor trials that sell
+   or repair, the four guided bar trials, the two guided picture trials and the whisper trial.
+   `scripts/read-probe.sh <PocketProbe.lua>` prints "What the game lets an addon do" (244 rows,
+   out of a fight and in one), the "Open questions" table (our own piece on a nameplate, a cast
+   button and a tap-to-target button moved in a fight, a bar filled from a hidden value, debuffs
+   to dispel on you and a teammate, quick slots) and "Still unanswered".
 10. **If you have a shaman:** log in with a totem up, out of a fight, and look whether the
     totem's slot counts down.
 11. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. Send
