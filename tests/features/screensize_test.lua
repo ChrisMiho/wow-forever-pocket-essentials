@@ -304,6 +304,20 @@ test("screen matrix: Plan.Fit is the pinned list at every size and state, and em
         "buff timer bars + player bar", "focus frame + quest tracker", "outer left diamond + small timer icons",
         "outer right diamond + tooltip" })
     eq({ Plan.SCREEN.w, Plan.SCREEN.h }, { w, h }, "the plan's screen after Plan.FitAdded")
+    -- 0.31.0 (review): a Plan.Fit that raises while the plan is at the built size: the plan's
+    -- screen is the real size again, and the caller hears of it.
+    local real, calls = Plan.Fit, 0
+    Plan.Fit = function(v)
+        calls = calls + 1
+        if calls == 2 then error("no fit") end
+        return real(v)
+    end
+    local ok, err = pcall(Plan.FitAdded, S.opts({ group = "party" }))
+    Plan.Fit = real
+    eq(calls, 2)
+    check(not ok and tostring(err):find("no fit", 1, true), "the caller was not told: " .. tostring(err))
+    eq({ Plan.SCREEN.w, Plan.SCREEN.h }, { w, h }, "the plan's screen after a Plan.Fit that raised")
+    eq(Plan.FitAdded(S.opts({ group = "party" })), S.FIT[1.1].party)
 end)
 
 test("screen matrix: where the overlaps begin as the screen gets narrower (16:9)", function()

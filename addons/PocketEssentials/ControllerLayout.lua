@@ -2023,9 +2023,13 @@ function Plan.FitAdded(v)
     if w == built.w and h == built.h then return {} end
     local now = Plan.Fit(v)
     Plan.SetScreen()
-    local base = {}
-    for _, line in ipairs(Plan.Fit(v)) do base[line] = true end
+    -- 0.31.0 (review): in pcall, so the plan's screen is the real size again whatever happens in
+    -- between; the trouble is then passed on to the caller (the self-check calls this in pcall).
+    local ok, got = pcall(Plan.Fit, v)
     Plan.SetScreen(w, h)
+    if not ok then error(got, 0) end
+    local base = {}
+    for _, line in ipairs(got) do base[line] = true end
     local out = {}
     for _, line in ipairs(now) do if not base[line] then out[#out + 1] = line end end
     return out
@@ -2110,8 +2114,16 @@ end
 --                      Mode keeps whole units); CHAT.h itself with no line read, a line that
 --                      is no positive number, or one taller than CHAT.h. Never over CHAT.h and
 --                      never under one line.
+--   Plan.chatKept      0.31.0 (review): the height the layout was last written with, while no
+--                      line could be read at this login (Snap.ChatLine sets it): the chat
+--                      keeps that height, so a failed read changes nothing. nil otherwise.
 function Plan.ChatHeight()
     local line, full = Plan.chatLine, CHAT.h
+    if line == nil then
+        local kept = Plan.chatKept
+        if type(kept) == "number" and kept > 0 and kept < full then return kept end
+        return full
+    end
     if type(line) ~= "number" or not (line > 0) or line > full then return full end
     -- (A sliver over a whole number of lines, 170 / 8.5 as 19.999..., still counts as that many.)
     local height = math.floor(math.floor(full / line + 1e-6) * line + 0.5)
@@ -4143,45 +4155,73 @@ end
 --   value, so the plan and the record stay the same: a chat text size changed in the session is
 --   written once at the next login. A screen size change reads it again.
 -- One debug line when the value is another than the last one said.
+-- 0.31.0 (review): a read that fails says which step failed (the chat's font, our own text, the
+-- font on our text, the line height), and the chat keeps the height the layout's record holds
+-- (Plan.chatKept; 170 with no record): no line read means no change, so nothing is written and
+-- no reload is asked for because of it.
 Snap.ChatLine = function()
     if PE:InCombat() or (Snap.inStepDone and Snap.chatLineRead) then return Plan.chatLine end
     Snap.chatLineRead = true
     local function plain(x) return not (issecretvalue and issecretvalue(x)) end
-    local line
-    local frame = DEFAULT_CHAT_FRAME
-    if type(frame) == "table" and type(frame.GetFont) == "function" then
+    -- The line, or nil and why not.
+    local function read()
+        local frame = DEFAULT_CHAT_FRAME
+        if type(frame) ~= "table" or type(frame.GetFont) ~= "function" then return nil, "the chat's font could not be read" end
         local ok, file, size, flags = pcall(frame.GetFont, frame)
-        if ok and plain(file) and plain(size) and plain(flags) and type(file) == "string" and file ~= ""
-            and type(size) == "number" and size > 0 then
-            local text = Snap.chatLineText
-            if text == nil then
-                local okMade, made = pcall(function()
-                    local holder = CreateFrame("Frame", nil, UIParent)
-                    holder:Hide()
-                    return holder:CreateFontString(nil, "OVERLAY")
-                end)
-                text = (okMade and type(made) == "table") and made or false
-                Snap.chatLineText = text
-            end
-            if text and type(text.SetFont) == "function" and type(text.GetLineHeight) == "function" then
-                local okSet = pcall(text.SetFont, text, file, size, type(flags) == "string" and flags or "")
-                local okLine, got = pcall(text.GetLineHeight, text)
-                if okSet and okLine and plain(got) and type(got) == "number" and got > 0 and got < math.huge then
-                    line = got
-                end
-            end
+        if not ok then return nil, "the chat's font could not be read" end
+        if not (plain(file) and plain(size) and plain(flags)) then return nil, "the chat's font is hidden" end
+        if type(file) ~= "string" or file == "" or type(size) ~= "number" or not (size > 0) then
+            return nil, "the chat's font could not be read"
         end
+        local text = Snap.chatLineText
+        if text == nil then
+            local okMade, made = pcall(function()
+                local holder = CreateFrame("Frame", nil, UIParent)
+                holder:Hide()
+                return holder:CreateFontString(nil, "OVERLAY")
+            end)
+            text = (okMade and type(made) == "table") and made or false
+            Snap.chatLineText = text
+        end
+        if not (text and type(text.SetFont) == "function" and type(text.GetLineHeight) == "function") then
+            return nil, "our text could not be made"
+        end
+        if not pcall(text.SetFont, text, file, size, type(flags) == "string" and flags or "") then
+            return nil, "the font was refused on our text"
+        end
+        local okLine, got = pcall(text.GetLineHeight, text)
+        if not okLine then return nil, "the line height could not be read" end
+        if not plain(got) then return nil, "the line height is hidden" end
+        if got == nil then return nil, "the line height is nothing" end
+        if type(got) ~= "number" then return nil, "the line height is no number" end
+        if got == 0 then return nil, "the line height is zero" end
+        if not (got > 0) then return nil, "the line height is not above zero" end
+        if not (got < math.huge) then return nil, "the line height is endless" end
+        return got
     end
+    local line, why = read()
     Plan.chatLine = line
-    local said = line or 0
+    Plan.chatKept = nil
+    if not line then
+        local o = mod and mod.opts
+        -- Before the options are loaded (OnLoad, Snap.OwnStart) the record cannot be seen:
+        -- nothing is said yet (the line is read again at every call until the record was compared).
+        if type(o) ~= "table" or not Snap.ownStarted then return nil end
+        local rec = type(o.b22Wrote) == "table" and o.b22Wrote.chatH or nil
+        if type(rec) == "number" and rec > 0 and rec < CHAT.h then Plan.chatKept = rec end
+    end
+    local said = line or (tostring(why) .. "/" .. tostring(Plan.chatKept))
     if PE.debugOn and Snap.chatLineSaid ~= said then
         Snap.chatLineSaid = said
         local N = Snap.ScreenText
         if line then
             PE:Debug("ctrlLayout", "chat height: one line is " .. N(line) .. " high; planned " .. Plan.ChatHeight()
                 .. " high (was 170)")
+        elseif Plan.chatKept then
+            PE:Debug("ctrlLayout", "chat height: no line height read: " .. tostring(why) .. "; planned " .. Plan.chatKept
+                .. " high as recorded")
         else
-            PE:Debug("ctrlLayout", "chat height: no line height read; planned 170 high as before")
+            PE:Debug("ctrlLayout", "chat height: no line height read: " .. tostring(why) .. "; planned 170 high as before")
         end
     end
     return line
@@ -5997,7 +6037,9 @@ Snap.InStep = function()
     -- A layout built from an older template is rebuilt whole first (UpdateTemplate), record and all.
     if (type(o.template) == "number" and o.template or 1) < Plan.TEMPLATE then return end
     local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
-    Snap.ChatLine() -- 0.31.0 (§2): the chat's line as it is now, before the record is compared
+    -- 0.31.0 (§2): the chat's line as it is now, before the record is compared. 0.31.0 (review):
+    -- when it cannot be read, the record's height counts as the height now (Plan.chatKept).
+    Snap.ChatLine()
     local now = Snap.WroteNow(o)
     -- 0.31.0 (§1): on a screen of the built size the timers' spots of 0.30.6 (30) and of 0.31.0
     -- (31) are the same places, so such a layout is in step: nothing is written and no reload is
@@ -7343,6 +7385,7 @@ mod = PE:RegisterModule({
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.SeenStart() -- 0.26.0 (B1): the character's mark, before anything can write it
         Snap.OwnStart() -- 0.22.0 (a layout for each character): before anything reads the options
+        Snap.ownStarted = true -- 0.31.0 (review): from here the layout's record can be read (Snap.ChatLine)
         Snap.ArrangeStart() -- 0.30.6 (review): this character's own `arrange`, before Carry reads it
         -- 0.20.0: values saved for rows that are gone (the "Part: ..." rows) are removed.
         for _, key in ipairs(Plan.GONE) do self.opts[key] = nil end

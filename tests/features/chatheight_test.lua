@@ -285,13 +285,13 @@ end)
 
 test("chat height: an answer that is hidden, junk or raises means no line: the chat stays 170 and nothing is written", function()
     local cases = {
-        { "a hidden line", function(c) return c:secret(13.2) end },
-        { "no number", function() return "13.2" end },
-        { "nothing", function() return nil end },
-        { "zero", function() return 0 end },
-        { "under zero", function() return -13.2 end },
-        { "endless", function() return math.huge end },
-        { "raises", function() error("no line") end },
+        { "a hidden line", function(c) return c:secret(13.2) end, "the line height is hidden" },
+        { "no number", function() return "13.2" end, "the line height is no number" },
+        { "nothing", function() return nil end, "the line height is nothing" },
+        { "zero", function() return 0 end, "the line height is zero" },
+        { "under zero", function() return -13.2 end, "the line height is not above zero" },
+        { "endless", function() return math.huge end, "the line height is endless" },
+        { "raises", function() error("no line") end, "the line height could not be read" },
     }
     for _, case in ipairs(cases) do
         local base = H.placed()
@@ -316,17 +316,41 @@ test("chat height: an answer that is hidden, junk or raises means no line: the c
         eq(H.layoutCalls(c), 0, case[1] .. ": written")
         eq(H.reloadReason(PE), nil, case[1])
         eq(m.opts.b22Wrote.chatH, nil, case[1])
-        eq(H.lines(c, "chat height"), { "chat height: no line height read; planned 170 high as before" }, case[1])
+        -- 0.31.0 (review): the line names the step that failed.
+        eq(H.lines(c, "chat height"), { "chat height: no line height read: " .. case[3] .. "; planned 170 high as before" }, case[1])
         for _, e in ipairs(PE.errors) do
             check(not tostring(e.msg):find("ControllerLayout", 1, true), case[1] .. ": " .. tostring(e.msg))
         end
     end
     -- The chat's font itself hidden, missing or raising: the same.
-    for _, how in ipairs({ "hidden size", "no size", "raises", "no chat window" }) do
+    -- 0.31.0 (review): and our own text not made, or the font refused on it; each names its reason.
+    local whys = {
+        ["hidden size"] = "the chat's font is hidden", ["no size"] = "the chat's font could not be read",
+        ["raises"] = "the chat's font could not be read", ["no chat window"] = "the chat's font could not be read",
+        ["no text"] = "our text could not be made", ["font refused"] = "the font was refused on our text",
+    }
+    for _, how in ipairs({ "hidden size", "no size", "raises", "no chat window", "no text", "font refused" }) do
         local base = H.placed()
         local c, PE, m = H.relogin(base, { size = 14, setup = function(cl)
             local frame = cl.chatWindows[1]
             if how == "no chat window" then rawset(cl.env, "DEFAULT_CHAT_FRAME", nil) return end
+            if how == "no text" or how == "font refused" then
+                local make = cl.env.CreateFrame
+                rawset(cl.env, "CreateFrame", function(...)
+                    local f = make(...)
+                    local makeText = f.CreateFontString
+                    if type(makeText) == "function" then
+                        rawset(f, "CreateFontString", function(...)
+                            if how == "no text" then error("no text") end
+                            local fs = makeText(...)
+                            rawset(fs, "SetFont", function() error("no font") end)
+                            return fs
+                        end)
+                    end
+                    return f
+                end)
+                return
+            end
             rawset(frame, "GetFont", function()
                 if how == "raises" then error("no font") end
                 return "Fonts\\ARIALN.TTF", how == "hidden size" and cl:secret(14) or nil, ""
@@ -336,7 +360,61 @@ test("chat height: an answer that is hidden, junk or raises means no line: the c
         eq(PE.LayoutPlan.ChatHeight(), 170, how)
         eq(H.layoutCalls(c), 0, how .. ": written")
         eq(m.opts.b22Wrote.chatH, nil, how)
+        eq(H.lines(c, "chat height"), { "chat height: no line height read: " .. whys[how] .. "; planned 170 high as before" }, how)
     end
+end)
+
+-- 0.31.0 (review): no line read means no change. A layout written 159 high stays 159 at a login
+-- where the line cannot be read: nothing is written, no reload is asked for, the record stays.
+test("chat height: a login where the line cannot be read keeps the recorded height: nothing written, nothing asked", function()
+    -- The layout written at chat text size 14: 159 high, recorded.
+    local a = H.placed({ size = 14 })
+    eq(H.written(a), 159)
+    local function failing(cl)
+        local make = cl.env.CreateFrame
+        rawset(cl.env, "CreateFrame", function(...)
+            local f = make(...)
+            local makeText = f.CreateFontString
+            if type(makeText) == "function" then
+                rawset(f, "CreateFontString", function(...)
+                    local fs = makeText(...)
+                    rawset(fs, "GetLineHeight", function() return nil end)
+                    return fs
+                end)
+            end
+            return f
+        end)
+    end
+    local c, PE, m = H.relogin(a, { size = 14, setup = failing })
+    c:advance(1)
+    eq(PE.LayoutPlan.chatLine, nil)
+    eq(H.layoutCalls(c), 0, "written at the failed read")
+    eq(H.reloadReason(PE), nil, "a reload asked for at the failed read")
+    eq(H.written(c), 159, "the chat was written back")
+    eq(m.opts.b22Wrote.chatH, 159, "the record")
+    eq(PE.LayoutPlan.ChatHeight(), 159, "the plan keeps the recorded height")
+    eq(H.lines(c, "chat height"), { "chat height: no line height read: the line height is nothing; planned 159 high as recorded" })
+    eq(#H.lines(c, "in step"), 0, T.show(H.lines(c, "in step")))
+    c:assertClean()
+    -- The next good read with the same height: nothing again.
+    local c2, PE2, m2 = H.relogin(c, { size = 14 })
+    c2:advance(1)
+    eq(PE2.LayoutPlan.ChatHeight(), 159)
+    eq(H.layoutCalls(c2), 0, "written at the next good read")
+    eq(H.reloadReason(PE2), nil)
+    eq(m2.opts.b22Wrote.chatH, 159)
+    c2:assertClean()
+    -- A device with no record keeps 170 (the test above); a failed read then a good one of
+    -- another height is written once, as any change of the chat text size.
+    local c3 = H.relogin(c2, { size = 14, setup = failing })
+    c3:advance(1)
+    eq(H.layoutCalls(c3), 0)
+    local c4, PE4, m4 = H.relogin(c3, { size = 16 })
+    c4:advance(1)
+    eq(#c4:callsTo("C_EditMode.SaveLayouts"), 1, "the new height is written once")
+    eq(H.height(16), 166)
+    eq(H.written(c4), 166)
+    eq(m4.opts.b22Wrote.chatH, 166)
 end)
 
 test("chat height: one hidden text of our own is made, once; the chat window's own line functions are never called", function()
