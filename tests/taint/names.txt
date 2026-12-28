@@ -1420,6 +1420,9 @@ NAME	-
 NS	-
 NameKey	-
 NameParts	-
+NameRoom	-
+NameValue	-
+NameValueReset	-
 NavActivate	-
 NavApi	-
 NavArm	-
@@ -1974,6 +1977,7 @@ Rising	-
 Risky	-
 RiskyOn	-
 RoomBox	-
+RoomName	-
 RosterGUID	-
 Round	-
 Round3	-
@@ -2383,6 +2387,7 @@ Text	-
 TextHeight	-
 TextOf	-
 TextSizeAvailable	-
+TextWide	-
 TextWidth	-
 Theme	-
 ThisPrev	-
@@ -2959,6 +2964,7 @@ finish	-
 finished	-
 finishedBy	-
 first	-
+fitText	-
 five	-
 flag	-
 flagged	-
@@ -3503,7 +3509,6 @@ resurrect_no_timer	-
 reward	-
 rh	-
 ring	-
-rise	-
 risky	-
 rogue	-
 room	-
@@ -3762,6 +3767,9 @@ userSeparate	-
 utilityLeft	-
 v	-
 value	-
+valueNext	-
+valueWide	-
+valueWord	-
 values	-
 vendor	-
 vendors	-
@@ -3790,6 +3798,7 @@ where	-
 whispers	-
 whole	-
 why	-
+wide	-
 width	-
 wipe	-
 word	-

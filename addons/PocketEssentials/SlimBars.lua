@@ -575,6 +575,10 @@ local function UpdateTint(bar)
     Widget("Texture:SetAlpha (low-health tint)", region, "SetAlpha", percent)
 end
 
+-- 0.31.0 (§2): the name's room on a big bar follows the texts beside it (NameValue, below the
+-- name's own functions).
+local NameValue
+
 local function UpdateHealth(bar)
     local unit = bar.def.unit
     local okMax, most = Game("UnitHealthMax", unit)
@@ -593,6 +597,9 @@ local function UpdateHealth(bar)
         local okWord, word = MarksCall("Word", unit)
         if okWord and not IsSecret(word) and type(word) == "string" then
             Widget("FontString:SetText (a word for the health number)", bar.value, "SetText", word)
+            NameValue(bar, nil, word)
+        else
+            NameValue(bar, now, nil)
         end
     end
     Mark(bar, "health", ok)
@@ -679,6 +686,89 @@ local function FitName(fs, text, room)
     end
 end
 
+---------------------------------------------------------------------------
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, §2): the name's room on a big bar. Until now it
+-- was the bar's width less a fixed 147 (bar.nameRoom, Build), which leaves room for a level of
+-- two digits and a health number of six. Now the room is what the level and the health number
+-- really leave: the fill's width (w - 2), 4 before the level, the level, 4, the name, 6, the
+-- health number, 4. Never less than bar.nameRoom, and bar.nameRoom itself when the health number
+-- is hidden or a width cannot be read as a plain number.
+--   bar.valueWide   the widest health text measured for the unit behind the bar
+--   bar.valueNext   the smallest health number with more digits than any seen for that unit
+--   bar.valueWord   the word last shown in place of the number
+--   bar.valueHidden true while the health number is a hidden value
+--   bar.room        the room the name was last fitted to; bar.fitText the plain whole name in it
+-- The health number changes on every health event, so that path only compares two numbers; the
+-- text is measured, and the name fitted again, only when the number has more digits than any
+-- before, a new word shows, or the number turns hidden or plain.
+---------------------------------------------------------------------------
+
+-- A font string's text width as a plain number, or nil.
+local function TextWide(fs)
+    local measure = fs.GetUnboundedStringWidth
+    if type(measure) ~= "function" then return nil end
+    local ok, width = pcall(measure, fs)
+    if ok and PlainNumber(width) and width == width and width >= 0 then return width end
+    return nil
+end
+
+local function NameRoom(bar)
+    local base = bar.nameRoom
+    if not (bar.level and bar.wide) or bar.valueHidden or not bar.valueWide then return base end
+    local level = TextWide(bar.level)
+    if not level then return base end
+    local room = math.floor((bar.wide - 2) - 4 - level - 4 - 6 - bar.valueWide - 4)
+    if room > base then return room end
+    return base
+end
+
+-- The name takes the room of now: its width, and a plain whole name is cut for it again.
+-- Nothing when the room is the one it already has, unless `always`.
+local function RoomName(bar, always)
+    local room = NameRoom(bar)
+    if room == bar.room and not always then return end
+    if room ~= bar.room then
+        bar.room = room
+        bar.name:SetWidth(room)
+    end
+    if bar.fitText then FitName(bar.name, bar.fitText, room) end
+end
+
+-- The health text of the bar's unit, measured from the start (a new unit, a new target).
+local function NameValueReset(bar)
+    bar.valueWide, bar.valueNext, bar.valueWord = nil, 0, nil
+    if bar.valueHidden or not bar.value then return end
+    bar.valueWide = TextWide(bar.value)
+end
+
+-- The health number or the word that was just put into bar.value. One of the two is nil; the
+-- number may be hidden.
+NameValue = function(bar, now, word)
+    if not bar.level then return end
+    local hidden = word == nil and not PlainNumber(now)
+    local grown = false
+    if hidden ~= (bar.valueHidden == true) then
+        bar.valueHidden = hidden or nil
+        grown = true
+    end
+    if not hidden then
+        if word ~= nil then
+            if word ~= bar.valueWord then bar.valueWord, grown = word, true end
+        elseif now >= (bar.valueNext or 0) then
+            local digits, n = 1, now
+            while n >= 10 and digits < 16 do n, digits = n / 10, digits + 1 end
+            bar.valueNext, bar.valueWord, grown = 10 ^ digits, nil, true
+        elseif bar.valueWord ~= nil then
+            bar.valueWord = nil -- the number is back in place of a word: no wider than one seen
+        end
+        if grown then
+            local wide = TextWide(bar.value)
+            if wide and (not bar.valueWide or wide > bar.valueWide) then bar.valueWide = wide end
+        end
+    end
+    if grown then RoomName(bar) end
+end
+
 -- changed: the unit behind the bar may be another one than at the last call (a new target,
 -- a new pet), so a text kept from before would be the wrong unit's.
 --
@@ -689,16 +779,20 @@ end
 local function UpdateName(bar, changed)
     local ok, name, second = Game("UnitName", bar.def.unit)
     if not ok or Nothing(name) then return end
+    -- 0.31.0 (§2): another unit: its health text is measured from the start.
+    if changed and bar.level then NameValueReset(bar) end
     if not wholeNames then
-        bar.joined = nil
+        bar.joined, bar.fitText = nil, nil
         Widget("FontString:SetText (a name)", bar.name, "SetText", name)
+        if bar.level then RoomName(bar) end
         return
     end
     if IsSecret(name) or IsSecret(second) then
         Once("a second name is hidden: nothing is joined to it")
         if bar.joined and not changed then return end
-        bar.joined = nil
+        bar.joined, bar.fitText = nil, nil
         Widget("FontString:SetText (a name)", bar.name, "SetText", name)
+        if bar.level then RoomName(bar) end
         return
     end
     local text = name
@@ -709,8 +803,15 @@ local function UpdateName(bar, changed)
     end
     bar.joined = (text ~= name) or nil
     if type(text) == "string" then
-        FitName(bar.name, text, bar.nameRoom)
+        if bar.level then
+            -- 0.31.0 (§2): the room the level and the health number leave now (NameRoom).
+            bar.fitText = text
+            RoomName(bar, true)
+        else
+            FitName(bar.name, text, bar.nameRoom)
+        end
     else
+        bar.fitText = nil
         Widget("FontString:SetText (a name)", bar.name, "SetText", text)
     end
 end
@@ -728,6 +829,7 @@ local function UpdateLevel(bar, level)
         level = (type(level) == "number" and level > 0) and tostring(level) or "??"
     end
     Widget("FontString:SetText (a level)", bar.level, "SetText", level)
+    RoomName(bar) -- 0.31.0 (§2): the level's width is part of the name's room
 end
 
 ---------------------------------------------------------------------------
@@ -1199,7 +1301,9 @@ local function Build(S, T)
             bar.name = Text(bar.health, T.bar)
             bar.name:SetPoint("LEFT", bar.level, "RIGHT", 4, 0)
             -- room for the level before it and the number after: 110 at 12, in step with the text size
+            -- 0.31.0 (§2): the least room; the name gets what the two texts really leave (NameRoom).
             bar.nameRoom = w - math.floor(110 * T.bar / 12 + 0.5)
+            bar.wide = w
             bar.name:SetWidth(bar.nameRoom)
         else
             bar.health = Fill(bar.frame, w, 1, h - 2, COLOUR.friend)
