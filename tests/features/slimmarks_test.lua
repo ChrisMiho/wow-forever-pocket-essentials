@@ -6,10 +6,7 @@
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
-local KNOWN_FAILURES = {
-    ["states: the swords lie on the plan's resting mark rectangle"] =
-        "ControllerLayout.lua:1314 puts the rectangle at the bar's bottom, Plan.REST.h 28 high; the 34 high bar (Text at 16) centres the swords and zzz 3 higher (SlimMarks.lua:1932)",
-}
+local KNOWN_FAILURES = {}
 
 -- (as slimbars_test.lua)
 local function new(opts)
@@ -1893,13 +1890,14 @@ test("states: each mark lies on its rectangle and moves with its bar", function(
     local Plan = PE.LayoutPlan
     local m = marksOf(Slim)
     local rects = Plan.SlimRects()
-    -- The swords stand level with the player bar, on the resting mark's x (whether the plan's
-    -- rectangle is level with the taller bar too: the known failure below).
+    -- 0.31.0 (§2): the swords' frame is the plan's resting mark rectangle; the swords drawn inside
+    -- it stay Plan.StatusSpots' rise above the player bar's middle, where they were before.
     local function swordsOnTheirSpot(what)
         local sw, pb, rm = placeOf(c, m.swords), placeOf(c, Slim.view.bars.player.frame), Plan.SlimRects()["resting mark"]
-        close(sw[1], rm[1], what .. ": left") close(sw[3], rm[3], what .. ": right")
-        close(sw[4] - sw[2], rm[4] - rm[2], what .. ": height")
-        close((sw[2] + sw[4]) / 2, (pb[2] + pb[4]) / 2, what .. ": level with the player bar")
+        sameRect(sw, rm, what .. ": the frame on the plan's rectangle")
+        local drawn = placeOf(c, stOf(c, m.swords).regions[1])
+        close((drawn[2] + drawn[4]) / 2, (pb[2] + pb[4]) / 2 + Plan.StatusSpots().rise, what .. ": drawn where they were")
+        close((drawn[1] + drawn[3]) / 2, (rm[1] + rm[3]) / 2, what .. ": drawn on the room's middle")
     end
     swordsOnTheirSpot("the swords")
     sameRect(placeOf(c, m.pvp), rects["pvp mark"], "your PvP mark")
@@ -1947,9 +1945,11 @@ end)
 -- 0.17.0: the plan's rectangles are where the pieces are drawn (the overlap checks read them).
 -- Plan.SlimRects puts "resting mark" on the player bar's bottom, Plan.REST.h (28) high: level
 -- with 0.24.0's 28 high bar. With Text at 16 (built in) the bar is 34 and the swords and the zzz
--- are drawn level with it (anchored LEFT on its RIGHT), 3 higher than the rectangle.
+-- are drawn level with it, 3 higher than the rectangle's middle.
 -- 0.30.8 (§2): at Status icon size 100%, 0.30.7's spot (above 100% the swords stand in their room,
 -- the status tests below).
+-- 0.31.0 (§2): the swords' frame is the rectangle itself (states.SizeSwords); the swords are
+-- lifted inside it, so they are drawn where they were.
 test("states: the swords lie on the plan's resting mark rectangle", function()
     local c, PE, Slim = new({ saved = saved({ b24States = 1, statusSize = 100 }) })
     check(Slim:Start() == true, "Slim bars did not start")
@@ -3570,16 +3570,18 @@ local function sizesAre(c, PE, Slim, want, what)
     end
 end
 
--- Each on its rectangle of the plan: the swords' frame on the zzz's room's x and height, drawn
--- Plan.StatusSpots' rise above the bar's middle; the swords inside the room; both PvP marks on theirs.
+-- Each on its rectangle of the plan: the swords' frame on the zzz's room (0.31.0 §2: the whole
+-- rectangle), the swords inside it drawn Plan.StatusSpots' rise above the bar's middle, as before
+-- 0.31.0, with the swords' size unchanged; both PvP marks on theirs.
 local function statusOnPlan(c, PE, Slim, what)
     local m, Plan = marksOf(Slim), PE.LayoutPlan
     local rects = Plan.SlimRects()
     local sw, pb, rm = placeOf(c, m.swords), placeOf(c, Slim.view.bars.player.frame), rects["resting mark"]
-    close(sw[1], rm[1], what .. ": swords left") close(sw[3], rm[3], what .. ": swords right")
-    close(sw[4] - sw[2], rm[4] - rm[2], what .. ": swords height")
-    close((sw[2] + sw[4]) / 2, (pb[2] + pb[4]) / 2 + Plan.StatusSpots().rise, what .. ": swords on the room's spot")
-    within(placeOf(c, stOf(c, m.swords).regions[1]), rm, what .. ": the swords in the room")
+    sameRect(sw, rm, what .. ": the swords' frame on the room")
+    local drawn = placeOf(c, stOf(c, m.swords).regions[1])
+    close((drawn[2] + drawn[4]) / 2, (pb[2] + pb[4]) / 2 + Plan.StatusSpots().rise, what .. ": swords drawn where they were")
+    close((drawn[1] + drawn[3]) / 2, (rm[1] + rm[3]) / 2, what .. ": swords drawn on the room's middle")
+    within(drawn, rm, what .. ": the swords in the room")
     sameRect(placeOf(c, m.pvp), rects["pvp mark"], what .. ": your PvP mark")
     sameRect(placeOf(c, m.targetPvp), rects["target pvp mark"], what .. ": the target's PvP mark")
 end

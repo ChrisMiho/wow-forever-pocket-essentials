@@ -1887,15 +1887,22 @@ local statesPart = {
 states.unitEventsFor = { target = { "UNIT_CONNECTION", "UNIT_HEALTH" } }
 
 -- 0.30.8 (§2): the swords' room and the swords at the Status icon size of now (Plan.StatusSpots): the
--- room `gap` past the bar, so it grows away from it, drawn `rise` above the bar's middle; the swords
--- square, 20 times the step, in its middle.
+-- room `gap` past the bar, so it grows away from it; the swords square, 20 times the step, drawn
+-- `rise` above the bar's middle.
+-- 0.31.0 (§2): the frame stands on the room's own middle (as pvp.SizeMark places a mark), so it
+-- is the rectangle the plan names; the swords inside it are lifted by the rest of `rise`, so they
+-- are drawn where they were.
 states.SizeSwords = function()
-    local spots = StatusSpots()
+    local spots, S = StatusSpots(), SlimSize()
     if not states.swords or not spots then return end
     local q, k, swords = spots.room, StatusScale(), states.swords
+    local y = spots.rise
+    if type(S) == "table" then y = (q[2] + q[4]) / 2 - (S.y + S.h / 2) end
     swords:SetSize(q[3] - q[1], q[4] - q[2])
     swords:ClearAllPoints()
-    swords:SetPoint("LEFT", states.swordsBar, "RIGHT", PE.LayoutPlan.REST.gap, spots.rise)
+    swords:SetPoint("LEFT", states.swordsBar, "RIGHT", PE.LayoutPlan.REST.gap, y)
+    states.swordsTex:ClearAllPoints()
+    states.swordsTex:SetPoint("CENTER", swords, "CENTER", 0, spots.rise - y)
     states.swordsTex:SetSize(SWORDS.size * k, SWORDS.size * k)
 end
 
