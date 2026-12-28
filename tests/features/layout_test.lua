@@ -9739,16 +9739,16 @@ test("status 0.30.8: no status icon overlaps a bar, a targeting picture, the map
     c:assertClean()
 end)
 
--- 0.30.8 (§2): the row. Experimental, out of the setup guide, under More settings after Buff icon
--- size; the number control from 100% to 250% in steps of 25, 150 by default. A change writes nothing
--- of the game's layout and asks for no reload.
+-- 0.30.8 (§2): the row. Out of the setup guide, under More settings after Buff icon size (0.31.0
+-- §5: no longer in the Experimental section); the number control from 100% to 250% in steps of 25,
+-- 150 by default. A change writes nothing of the game's layout and asks for no reload.
 test("status 0.30.8: Status icon size row: the number control, no layout write, no reload", function()
     local c, PE, m = TM.client()
     local row = optRow(PE, "statusSize")
     check(row ~= nil, "no row")
     eq(row.label, "Status icon size")
     eq(row.number, { min = 100, max = 250, step = 25, default = 150, suffix = "%", unit = "of normal" })
-    eq({ row.experimental, row.guide }, { true, false })
+    eq({ row.experimental, row.guide }, { nil, false })
     eq(row.help, "The resting zzz, the crossed swords in a fight and the PvP marks beside the bars. "
         .. "The PvP marks grow as far as there is room. Shows at once; in a fight, when it ends.")
     local pos

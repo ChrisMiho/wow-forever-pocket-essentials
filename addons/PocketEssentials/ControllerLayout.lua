@@ -6989,7 +6989,7 @@ do
             default = Plan.STATUS_SIZE.default, suffix = "%", unit = "of normal" },
         help = "The resting zzz, the crossed swords in a fight and the PvP marks beside the bars. "
             .. "The PvP marks grow as far as there is room. Shows at once; in a fight, when it ends.",
-        experimental = true, guide = false, value = Snap.NeedsSlim,
+        guide = false, value = Snap.NeedsSlim,
         OnChange = function()
             PE:RunOutOfCombat("ctrlLayout:statusSize", function()
                 local slim, marks = PE.SlimBars, PE.SlimMarks

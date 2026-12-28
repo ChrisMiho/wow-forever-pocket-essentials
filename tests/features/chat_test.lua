@@ -2346,7 +2346,8 @@ local function lineLike(c, pattern)
 end
 
 -- 0.29.0 (spec §4, §5): the fight notice on the Quick Menu card, the background on the Chat card,
--- both experimental and out of the guide; trace on the Help tab (A only gone in 0.30.3); no stuck check row.
+-- both out of the guide; trace on the Help tab (A only gone in 0.30.3); no stuck check row.
+-- 0.31.0 (§5): the Chat background left the Experimental section; the Late text note stays in it.
 test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup guide", function()
     local c, PE = rows28()
     local function c28Of(mod)
@@ -2354,7 +2355,11 @@ test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup gui
         for _, opt in ipairs(mod.options) do
             if type(opt.c28) == "string" then
                 out[#out + 1] = opt.c28
-                eq(opt.experimental, true, opt.c28)
+                if opt.c28 == "chatDark" then
+                    eq(opt.experimental, nil, opt.c28)
+                else
+                    eq(opt.experimental, true, opt.c28)
+                end
                 eq(opt.guide, false, opt.c28)
                 if opt.get then eq(opt.get(mod), 0, opt.c28 .. " is not Off") end
             end

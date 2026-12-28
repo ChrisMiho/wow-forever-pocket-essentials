@@ -288,7 +288,7 @@ end)
 
 test("test_real_social_and_combat_start_with_the_section", function()
     local c, PE = newAll({})
-    for _, id in ipairs({ "social", "combat" }) do
+    for _, id in ipairs({ "social" }) do
         open(c, PE, id)
         local section = topOf(c, SECTION)
         check(section, id .. ": no section title")
@@ -298,6 +298,40 @@ test("test_real_social_and_combat_start_with_the_section", function()
             local mod = PE:GetModule(key)
             local top = topOf(c, mod.label)
             check(top and top < section, id .. ": " .. mod.label .. " is not under the section")
+        end
+    end
+    c:assertClean()
+end)
+
+-- 0.31.0 (§5): six rows left the Experimental section. On the Combat tab "No tooltips in fights"
+-- is a proven Small tweaks row above the section and "Spot your target" stays under it; on the
+-- Game fixes tab "Quiet red errors" and "Smaller stun alert" are above it and the queue alert
+-- stays under it.
+test("0.31.0: the promoted Small tweaks rows sit above the Experimental section", function()
+    local c, PE = newAll({})
+    for _, key in ipairs({ "noFightTips", "quietErrors", "smallStun" }) do
+        eq(PE:GetModule(key).experimental, nil, key)
+        eq(PE:GetModule(key).tweak, true, key)
+    end
+    for _, key in ipairs({ "spotTarget", "queueAlert", "questMarks", "questTurnIn", "questAccept" }) do
+        eq(PE:GetModule(key).experimental, true, key)
+    end
+    open(c, PE, "combat")
+    eq(count(c, "Small tweaks"), 2, "combat")
+    inOrder(c, { "Small tweaks", "No tooltips in fights", SECTION, SECTION_LINE, { "Small tweaks", 2 }, "Spot your target" }, "combat")
+    open(c, PE, "gameFixes")
+    eq(count(c, "Small tweaks"), 2, "gameFixes")
+    inOrder(c, { "Small tweaks", "Quiet red errors", "Smaller stun alert", SECTION, SECTION_LINE, { "Small tweaks", 2 },
+        PE:GetModule("queueAlert").label }, "gameFixes")
+    -- No promoted row says Experimental any more: not in its help line, not in its text.
+    for _, key in ipairs({ "noFightTips", "quietErrors", "smallStun" }) do
+        local mod = PE:GetModule(key)
+        check(not (mod.desc or ""):lower():find("experimental", 1, true), key .. ": its text still says experimental")
+    end
+    for _, t in ipairs(shownTexts(c)) do
+        if type(t.text) == "string" and t.text:find("Experimental.", 1, true) then
+            check(not t.text:find("Hides red fight messages", 1, true) and not t.text:find("Shrinks the box", 1, true),
+                "a promoted row's help line starts with Experimental: " .. t.text)
         end
     end
     c:assertClean()
@@ -325,15 +359,17 @@ test("test_real_screen_layout_card_rows", function()
     local list = PE:NewListDrawer({ child = c.env.CreateFrame("Frame", nil, c.env.UIParent), navList = {} })
     local rows = list:OptionList(mod, { onlyAlways = false })
     local tail = {}
-    -- 0.30.6 (§3): Pet buffs, the fifth. 0.30.7 (§1): Buff icon size, the sixth. 0.30.8 (§2): Status
-    -- icon size, the seventh.
-    for i = #rows - 6, #rows do tail[#tail + 1] = rows[i].key end
-    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour", "petBuffs", "buffSize", "statusSize" })
-    for i = 1, #rows - 7 do check(rows[i].experimental ~= true, "an experimental row before the last seven") end
+    -- 0.30.6 (§3): Pet buffs, the fifth. 0.30.7 (§1): Buff icon size, the sixth. 0.31.0 (§5): Status
+    -- icon size left the section and sits with the proven rows.
+    for i = #rows - 5, #rows do tail[#tail + 1] = rows[i].key end
+    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "classColour", "petBuffs", "buffSize" })
+    for i = 1, #rows - 6 do check(rows[i].experimental ~= true, "an experimental row before the last six") end
     -- 0.30.8 (§2): under More settings, with the number control "- value +" from 100% to 250%.
-    local status = rows[#rows]
+    local status
+    for i = 1, #rows - 6 do if rows[i].key == "statusSize" then status = rows[i] end end
+    check(status, "Status icon size is not among the proven rows")
     eq(status.label, "Status icon size")
-    eq(status.experimental, true)
+    eq(status.experimental, nil)
     eq(status.number, { min = 100, max = 250, step = 25, default = 150, suffix = "%", unit = "of normal" })
     local listed = false
     PE.LayoutPlan.moreOpen = false

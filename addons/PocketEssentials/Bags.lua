@@ -2011,7 +2011,7 @@ mod = PE:RegisterModule({
               if PE.debugOn then PE:Debug("bags", "sort key choice: " .. SortKeyChoice()) end
               if sorterOn then SyncBinding() end
           end },
-        { key = "freeSlots", label = "Free slots number", experimental = true, guide = false,
+        { key = "freeSlots", label = "Free slots number", guide = false,
           help = "Shows how many bag slots are free, on the bag window.",
           choices = {
               { value = true, label = "On" },

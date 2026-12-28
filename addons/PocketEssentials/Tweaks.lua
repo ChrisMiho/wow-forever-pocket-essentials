@@ -99,7 +99,6 @@ PE:RegisterModule({
     desc = "Hides red fight messages (no energy, out of range, not ready). Inventory full, quest log full and You are dead still show.",
     order = 95,
     tweak = true,
-    experimental = true,
     OnEnable = function() QuietOn() end,
     OnDisable = function() QuietOff() end,
 })
@@ -125,7 +124,6 @@ PE:RegisterModule({
     desc = "Shrinks the box that pops up when you are stunned or feared, to 70%. Needs the Screen layout. Applies after a reload.",
     order = 96,
     tweak = true,
-    experimental = true,
     status = function()
         local m = Layout()
         if StunUsable(m) then return nil end
@@ -179,7 +177,6 @@ PE:RegisterModule({
     desc = "Closes the tooltips the controller cursor keeps opening in a fight. Out of a fight they work as usual.",
     order = 97,
     tweak = true,
-    experimental = true,
     OnEnable = function(mod)
         tipsOn, closed = true, 0
         PlaceHook()

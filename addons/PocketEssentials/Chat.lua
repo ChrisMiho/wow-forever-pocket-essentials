@@ -3281,7 +3281,7 @@ look = PE:RegisterModule({
         { label = "Chat text size", value = TextSizeValue, stepper = TextSizeStepper, always = true,
           help = "All chat windows." },
         { c28 = "chatDark", label = "Chat background", choices = DarkChoices, get = DarkGet,
-          set = function(_, value) Dark.Set(value) end, experimental = true, guide = false,
+          set = function(_, value) Dark.Set(value) end, guide = false,
           always = true, help = "How dark the box behind chat text is. Applies after a reload." },
         { label = "Keep chat over a reload", choices = OFF_ON, get = Keep.RowOn, set = Keep.RowSet,
           experimental = true, guide = false, always = true,
