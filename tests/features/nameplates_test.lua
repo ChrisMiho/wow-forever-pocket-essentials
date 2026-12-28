@@ -761,4 +761,58 @@ test("log: a plate skipped in the first pass at switch-on is logged", function()
     end
 end)
 
+-- 0.31.0 (§7): the plate-added line is written when its two answers differ from the last plate's,
+-- and the quest pass line when "any plates" changes.
+test("debug line: 20 plates with the same answers give at most 2 plate-added lines", function()
+    local c = start()
+    for i = 1, 20 do enemy(c, "nameplate" .. i, false) end
+    local n = count(c, "nameplates: plate added")
+    check(n >= 1 and n <= 2, "plate added lines: " .. n)
+    -- A different answer is news, and so is the old answer after it.
+    enemy(c, "nameplate21", true)
+    check(logged(c, "plate added nameplate21 quest=true idSecret=false"), "the new answer is not logged")
+    enemy(c, "nameplate22", false)
+    check(logged(c, "plate added nameplate22 quest=false idSecret=false"), "the old answer after a new one is not logged")
+    eq(count(c, "nameplates: plate added"), n + 2)
+    c:assertClean()
+end)
+
+test("debug line: no plate-added work with the log off", function()
+    local c, PE = start()
+    PE:SetDebug(false)
+    local asked = 0
+    local secrets = c.env.C_Secrets
+    local real = secrets.ShouldUnitIdentityBeSecret
+    secrets.ShouldUnitIdentityBeSecret = function(...) asked = asked + 1 return real(...) end
+    for i = 1, 5 do enemy(c, "nameplate" .. i, false) end
+    secrets.ShouldUnitIdentityBeSecret = real
+    eq(asked, 0, "the identity question was asked with the log off")
+    eq(count(c, "nameplates: plate added"), 0)
+end)
+
+test("debug line: the quest pass is logged once per change of any plates", function()
+    local c = start()
+    local function pass()
+        c:fire("QUEST_LOG_UPDATE")
+        c:advance(0.3)
+    end
+    pass() pass() pass()
+    eq(count(c, "nameplates: quest pass"), 1, "no plates, three passes")
+    check(logged(c, "quest pass 0 plates"), "the count is missing")
+    enemy(c, "nameplate1", false)
+    enemy(c, "nameplate2", false)
+    pass() pass()
+    eq(count(c, "nameplates: quest pass"), 2, "plates came")
+    check(logged(c, "quest pass 2 plates"), "the count with plates is missing")
+    enemy(c, "nameplate3", false)
+    pass()
+    eq(count(c, "nameplates: quest pass"), 2, "one more plate is no change of any plates")
+    c:removeNameplate("nameplate1")
+    c:removeNameplate("nameplate2")
+    c:removeNameplate("nameplate3")
+    pass() pass()
+    eq(count(c, "nameplates: quest pass"), 3, "plates went")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }
