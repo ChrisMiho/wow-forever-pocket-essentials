@@ -925,7 +925,10 @@ test("refusals 0.30.8: another addon's refusal is saved with its name and action
     eq(others(PE)[1].msg, "The game blocked CastSpellByName() for this addon (in a fight)", "the chat-line kind")
     eq(#T.chatLines(c), chatBefore, "a chat line of ours for another addon's refusal")
     local lines = refusalLines(seen)
-    eq(#lines, 4, "one debug line per refusal")
+    -- 0.31.0 (§7): one debug line per addon and action in a session, not one per refusal
+    -- (four refusals here, two actions).
+    eq(#lines, 2, "one debug line per addon and action")
+    check(lines[2]:find("^errors: refusal: OtherAddon blocked CastSpellByName%(%), features on: ") ~= nil, "the second action's line: " .. tostring(lines[2]))
     check(lines[1]:find("^errors: refusal: OtherAddon forbade UseAction%(%), features on: ") ~= nil, "the debug line: " .. tostring(lines[1]))
     check(lines[1]:find("Catch all errors", 1, true) ~= nil, "the debug line names no features: " .. tostring(lines[1]))
     eq(PE.blockedSerial, 0, "another addon's refusal counted as ours")
@@ -996,6 +999,32 @@ test("refusals 0.30.8: the refusal mark survives the saved file being loaded aga
     eq(#others(PE), 3, "the in-fight one was stored again")
     eq({ others(PE)[1].msg, others(PE)[1].count }, { "The game forbade UseAction() for this addon (in a fight)", 4 }, "the saved one counted up")
     c:assertClean("refusals saved")
+end)
+
+-- 0.31.0 (§7): an addon that retries a refused action must not fill the log: the count goes up
+-- every time, the debug line is written once per addon and action in a session.
+test("refusals 0.31.0: 50 identical refusals give one debug line and a saved count of 50; a second action a second line", function()
+    local c, PE = on()
+    PE:SetDebug(true)
+    local seen = catchDebug(PE)
+    for _ = 1, 50 do c:fire("ADDON_ACTION_BLOCKED", "OtherAddon", "UseAction()") end
+    eq(#others(PE), 1, "one entry")
+    eq(others(PE)[1].count, 50, "the saved count")
+    eq(PE.ErrorCatcher:Entries("other")[1].count, 50, "the count the viewer lists")
+    eq(#refusalLines(seen), 1, "debug lines for 50 identical refusals")
+    c:fire("ADDON_ACTION_BLOCKED", "OtherAddon", "CastSpellByName()")
+    c:fire("ADDON_ACTION_BLOCKED", "OtherAddon", "CastSpellByName()")
+    local lines = refusalLines(seen)
+    eq(#lines, 2, "a second action gives a second line, once")
+    check(lines[2]:find("^errors: refusal: OtherAddon blocked CastSpellByName%(%), features on: ") ~= nil, "the second line: " .. tostring(lines[2]))
+    c:fire("ADDON_ACTION_BLOCKED", "ExampleAddon", "UseAction()")
+    eq(#refusalLines(seen), 3, "the same action of a second addon gives a line")
+    -- With the log off the count still goes up and nothing is written.
+    PE:SetDebug(false)
+    c:fire("ADDON_ACTION_BLOCKED", "OtherAddon", "UseAction()")
+    eq(others(PE)[1].count, 51, "the count with the log off")
+    eq(#refusalLines(seen), 3, "a line with the log off")
+    c:assertClean("refusals repeated")
 end)
 
 return { known = KNOWN_FAILURES }

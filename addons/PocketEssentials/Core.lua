@@ -1869,7 +1869,10 @@ local function RecordOtherRefusal(event, addon, func)
     if type(catcher) ~= "table" or type(catcher.RecordRefusal) ~= "function" or not catcher:Listing() then return end
     local kind = event == "ADDON_ACTION_FORBIDDEN" and "forbade" or "blocked"
     local name, action = catcher:RecordRefusal(addon, kind, func, PE:InCombat())
-    if name and PE.debugOn then
+    -- 0.31.0 (§7): an addon can be refused again and again, even on every frame. The count above
+    -- goes up every time; the line (and the list of features built for it) is written the first
+    -- time in a session for that addon and action.
+    if name and PE.debugOn and PE:DebugFirst("refusal: " .. name .. " " .. action) then
         PE:Debug("errors", "refusal: " .. name .. " " .. kind .. " " .. action .. ", features on: " .. FeaturesOn())
     end
 end
