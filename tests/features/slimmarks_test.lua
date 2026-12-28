@@ -9,8 +9,6 @@ local test, eq, check = T.test, T.eq, T.check
 local KNOWN_FAILURES = {
     ["states: the swords lie on the plan's resting mark rectangle"] =
         "ControllerLayout.lua:1314 puts the rectangle at the bar's bottom, Plan.REST.h 28 high; the 34 high bar (Text at 16) centres the swords and zzz 3 higher (SlimMarks.lua:1932)",
-    ["totems: the slots lie inside the pet bar"] =
-        "Text at 16: totems 24 high (ControllerLayout.lua Plan.B25.totems, Plan.TotemSpec) on the 22 high pet bar (Plan.B25.bars.small.h): 2 above its top",
 }
 
 -- (as slimbars_test.lua)
@@ -661,15 +659,15 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     local slots = marksOf(Slim).totems
     eq(#slots, 4)
     local bar = placeOf(c, petBar(Slim).frame)
-    -- 0.26.0: Text at 16 is built in: the slots are 24, 2 apart (Plan.TotemSpec), from the pet
-    -- bar's bottom left. (Whether they fit inside the 22 high bar: a known failure below.)
+    -- 0.26.0: Text at 16 is built in: the slots are 2 apart (Plan.TotemSpec), from the pet bar's
+    -- bottom left. 0.31.0 (§2): 22, the bar's height (they were 24 and stood 2 above its top).
     local spec = PE.LayoutPlan.TotemSpec()
-    eq({ spec.size, spec.gap }, { 24, 2 })
+    eq({ spec.size, spec.gap }, { 22, 2 })
     local step = spec.size + spec.gap
     for i, slot in ipairs(slots) do
         local r = placeOf(c, slot)
-        sameRect(r, { bar[1] + (i - 1) * step, bar[2], bar[1] + (i - 1) * step + 24, bar[2] + 24 }, "slot " .. i)
-        within(r, { bar[1], bar[2], bar[3], bar[2] + 24 }, "slot " .. i)
+        sameRect(r, { bar[1] + (i - 1) * step, bar[2], bar[1] + (i - 1) * step + 22, bar[2] + 22 }, "slot " .. i)
+        within(r, { bar[1], bar[2], bar[3], bar[2] + 22 }, "slot " .. i)
         eq(slot:IsVisible(), true, "slot " .. i .. " shows (no pet)")
         local cd = cooldownOf(c, slot)
         check(cd ~= nil, "slot " .. i .. ": no Cooldown")
@@ -955,10 +953,9 @@ test("pet row: each mark lies inside the pet bar or on \"pet happiness\", and mo
                 within(placeOf(c, m.petPower), bar, what .. ": the strip")
                 within(placeOf(c, stOf(c, m.pulse).parent), bar, what .. ": the glow")
             else
-                -- 24 high on the 22 high bar (Text at 16): inside its width, on its bottom (the
-                -- height is the known failure "totems: the slots lie inside the pet bar").
+                -- 22 high on the 22 high bar (Text at 16; 0.31.0 §2): inside it, on its bottom.
                 for i, slot in ipairs(m.totems) do
-                    within(placeOf(c, slot), { bar[1], bar[2], bar[3], bar[2] + 24 }, what .. ": slot " .. i)
+                    within(placeOf(c, slot), { bar[1], bar[2], bar[3], bar[2] + 22 }, what .. ": slot " .. i)
                 end
             end
             return bar
@@ -1011,8 +1008,8 @@ test("pet row: a Stop of the bars leaves no pulse, no strip and no guard behind"
     end
 end)
 
--- With Text at 16 (built in) the totems are 24 high (Plan.B25.totems) on a pet bar 22 high
--- (Plan.B25.bars.small.h): they stand 2 above its top.
+-- With Text at 16 (built in) the totems are 22 high (Plan.B25.totems, 0.31.0 §2), as the pet bar
+-- is (Plan.B25.bars.small.h).
 test("totems: the slots lie inside the pet bar", function()
     local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 })
     c:layoutTotems()
@@ -2644,7 +2641,7 @@ test("pet power and druid mana: a refused strip says so once", function()
     c2:assertClean()
 end)
 
-test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 24", function()
+test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 22", function()
     local c, PE, Slim = targetClient("WARRIOR", { b24Debuffs = 1, b25Text = 1 })
     check(Slim:Start() == true, "Slim bars did not start")
     setTarget(c, hostile({ auras = { bite(1, { count = 3 }) } }))
@@ -2658,7 +2655,7 @@ test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 24"
     local slots = marksOf(Slim2).totems
     for i, slot in ipairs(slots) do
         local r = placeOf(c2, slot)
-        eq({ r[3] - r[1], r[4] - r[2] }, { 24, 24 }, "slot " .. i)
+        eq({ r[3] - r[1], r[4] - r[2] }, { 22, 22 }, "slot " .. i)
     end
     c2:assertClean()
 end)

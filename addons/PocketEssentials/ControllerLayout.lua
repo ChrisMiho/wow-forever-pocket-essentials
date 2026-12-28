@@ -1301,7 +1301,7 @@ Plan.B25 = {
     map = { min = 50, max = 200, step = 10, squareOver = 4 },
     questTimer = { w = 150, h = 24 },
     tooltipDown = 6,
-    totems = { size = 24 },
+    totems = { size = 22 }, -- 0.31.0 (§2): the pet bar's height (24 stood 2 above its top)
 }
 
 -- 0.25.0 (row b25Quests): where our quest timer box hangs on UIParent, the quest list's old top
