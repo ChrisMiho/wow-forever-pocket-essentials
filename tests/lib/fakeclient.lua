@@ -68,7 +68,7 @@ end
 
 local function list(s) local t = {} for w in s:gmatch("%S+") do t[#t + 1] = w end return t end
 
-local M_OBJECT = list("GetParent IsForbidden")
+local M_OBJECT = list("GetParent GetName IsForbidden")
 local M_SCRIPT_REGION = list([[Show Hide SetShown IsShown IsVisible GetWidth GetHeight GetCenter GetTop
     GetBottom GetLeft GetRight EnableMouse EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
     SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints GetRect]])
@@ -188,7 +188,7 @@ function Client.new(opts)
     -- spec cites each file); once the audit lists a name this line changes nothing for it.
     for kind, names in pairs({
         global = [[UnitInRange UnitXP UnitXPMax GetQuestLogRewardXP SendChatMessage AuraUtil AuraContainerSortMethod
-            AnchorUtil GamepadMode issecurevariable GetCurrentKeyBoardFocus
+            AnchorUtil GamepadMode GetCurrentKeyBoardFocus
             AuraContainerSortDirection UIErrorsFrame LE_PARTY_CATEGORY_INSTANCE C_NamePlate C_Secrets C_CurveUtil
             GetFontInfo RAID_CLASS_COLORS
             GetBattlefieldStatus GetMaxBattlefieldID GetBattlefieldPortExpiration StatusTrackingBarInfo]],
@@ -314,8 +314,10 @@ function Client.new(opts)
         trackerDefault = false,
         -- outlineModeShowLootEffectWhenDisabled: engine-only (Loot sparkles); the two graphics
         -- presets are what reset it (Blizzard_Settings_Shared/Mainline/GraphicsOverrides.lua).
+        -- chatStyle: "classic" (the box hides when chat closes) or "im" (it stays shown, dimmed;
+        -- ChatFrameEditBox.lua:573-591).
         cvars = { combinedBags = "0", rotateMinimap = "0", outlineModeShowLootEffectWhenDisabled = "0",
-                  graphicsQuality = "3", raidGraphicsQuality = "3" },
+                  graphicsQuality = "3", raidGraphicsQuality = "3", chatStyle = "classic" },
         chatLockdown = false,
         cdm = { available = true, sets = {} }, -- the Cooldown Manager (C_CooldownViewer); sets[category] = { cooldownIDs }
         layouts = { layouts = {}, activeLayout = 1 },        -- C_EditMode.GetLayouts(); presets not included
@@ -627,6 +629,8 @@ function Client.new(opts)
 
     -- Object / ScriptRegion
     function METHODS:GetParent() return St(self).parent end
+    -- A frame's own global name, nil for one made without a name.
+    function METHODS:GetName() return St(self).name end
     function METHODS:IsForbidden() return false end
     -- showCalls counts every Show, Hide and SetShown call on a widget, changed or not.
     local function CountShow(self) local st = St(self) st.showCalls = (st.showCalls or 0) + 1 end
@@ -2386,6 +2390,10 @@ function Client.new(opts)
     chatFrame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 32, 95)
     local editBox = Blizz("EditBox", "ChatFrame1EditBox", chatFrame)
     W[editBox].shown = false
+    -- Each window's typing line hangs under its bottom left corner (FloatingChatFrame.xml:555-559;
+    -- its width comes from a second anchor there, here from a size).
+    editBox:SetSize(440, 32)
+    editBox:SetPoint("TOPLEFT", chatFrame, "BOTTOMLEFT", -5, -2)
     rawset(chatFrame, "editBox", editBox)
     rawset(editBox, "chatFrame", chatFrame)
     local box = { chatType = "SAY" }
@@ -2409,6 +2417,19 @@ function Client.new(opts)
         rawset(f, "GetID", function() return i end)
         f:SetFont("Fonts\\ARIALN.TTF", 18, "")
     end
+    -- The chat's tab row (GENERAL_CHAT_DOCK, FloatingChatFrame.xml:699): every window is docked
+    -- here (isDocked = 1, FloatingChatFrame.lua:2227) and General is the one the row shows
+    -- (dock.selected, :2298-2316). (In the game a docked window that is not the selected one is
+    -- hidden; the stand-in leaves them shown, as the chat background tests expect.) frame.name is
+    -- the tab's title (:1011).
+    rawset(chatWindows[1], "name", "General")
+    rawset(chatWindows[2], "name", "Combat Log")
+    for i = 1, 10 do rawset(chatWindows[i], "isDocked", 1) end
+    local dock = { selected = chatFrame }
+    c.chatDock = dock
+    rawset(env, "GENERAL_CHAT_DOCK", dock)
+    rawset(env, "FCFDock_GetSelectedWindow", function(d) return d.selected end)
+    rawset(env, "SELECTED_CHAT_FRAME", chatFrame)
     rawset(env, "NUM_CHAT_WINDOWS", 10)
     rawset(env, "CHAT_FONT_HEIGHTS", { 12, 14, 16, 18, 20, 24, 27 })    -- FloatingChatFrame.lua:33
     -- FloatingChatFrame.lua:1090-1109, minus the GM and Communities chat (not in this stand-in).
@@ -2653,7 +2674,7 @@ function Client.new(opts)
     -- ClearGamepadFocus -> FrameControlsManager.lua:405-410 FrameShown, :484-492 FrameHidden) and
     -- show its footer (FocusGamepad / UnfocusGamepad, :190-205; PromptedBindingFooter.lua:366-388
     -- keeps isShown). world.chatStuck stands for a FrameHidden the game refused: the frame stays
-    -- listed and the footer up. The box's OnShow / OnHide / focus scripts announce themselves on the
+    -- listed and the footer up (the trace's "closed" line reads both a second later). The box's OnShow / OnHide / focus scripts announce themselves on the
     -- EventRegistry (ChatFrameEditBox.lua:389, 394, 407, 415), and the keyboard focus follows the box
     -- (GetCurrentKeyBoardFocus, EventImplementation.lua:119).
     local shownFrames = {}
@@ -2667,29 +2688,23 @@ function Client.new(opts)
     if snap.global.GetCurrentKeyBoardFocus then
         rawset(env, "GetCurrentKeyBoardFocus", function() return keyboardFocus end)
     end
-    -- issecurevariable(name) (engine global; no use in the forever source): world.tainted[name] set
-    -- means the variable was last written by addon code.
-    if snap.global.issecurevariable then
-        rawset(env, "issecurevariable", function(t, name)
-            if name == nil then name = t end
-            if type(name) ~= "string" then error("Usage: issecurevariable([table,] \"variable\")", 2) end
-            local by = (world.tainted or {})[name]
-            if by then return false, by end
-            return true, nil
-        end)
-    end
-    local activeBox
+    -- 0.31.0: with the "im" chat style (world.cvars.chatStyle) the box stays shown when chat
+    -- closes (ChatFrameEditBox.lua:573-591), so only the focus says that chat opened or closed.
+    -- lastBox: LAST_ACTIVE_CHAT_EDIT_BOX (ChatFrameUtil.lua:515); c.chosenBox: what
+    -- ChooseBoxForSend returns instead of the main chat's box (c:looseChatWindow sets it).
+    local activeBox, lastBox
     local function Announce(event)
         if c.triggerRegistry then c:triggerRegistry(event, editBox) end
     end
     local function OpenChat(text, frame)
         Log("ChatFrameUtil.OpenChat", text, frame)
-        local was = W[editBox].shown
-        activeBox = editBox
+        local was = activeBox == editBox
+        local shown = W[editBox].shown
+        activeBox, lastBox = editBox, editBox
         SetShownState(editBox, true)
         box.text = text
+        if not shown then Announce("ChatFrame.OnEditBoxShow") end
         if not was then
-            Announce("ChatFrame.OnEditBoxShow")
             keyboardFocus = editBox
             Announce("ChatFrame.OnEditBoxFocusGained")
             if world.gamepadUI then
@@ -2702,9 +2717,10 @@ function Client.new(opts)
         return editBox
     end
     rawset(env, "ChatFrameUtil", {
-        ChooseBoxForSend = function() return editBox end,                    -- line 572
+        ChooseBoxForSend = function() return c.chosenBox or editBox end,     -- line 572
         OpenChat = OpenChat,                                                 -- line 448
         GetActiveWindow = function() return activeBox end,                  -- line 511
+        GetLastActiveWindow = function() return lastBox end,                -- line 515
         SendTell = function(name, frame)                                     -- line 383
             Log("ChatFrameUtil.SendTell", name, frame)
             OpenChat("", frame)
@@ -2713,7 +2729,8 @@ function Client.new(opts)
         ResolveChannelName = function(name) return name end,                -- line 987
     })
     c.closeChat = function()
-        local was = W[editBox].shown
+        local was = activeBox == editBox
+        local im = world.cvars.chatStyle == "im"
         activeBox = nil
         if was then
             keyboardFocus = nil
@@ -2725,8 +2742,59 @@ function Client.new(opts)
                 footer.isShown = false
             end
         end
+        if im then return end
+        local shown = W[editBox].shown
         SetShownState(editBox, false)
-        if was then Announce("ChatFrame.OnEditBoxHide") end
+        if shown then Announce("ChatFrame.OnEditBoxHide") end
+    end
+    -- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): chat window i pulled out of the chat's tab
+    -- row (FCF_UnDockFrame, FloatingChatFrame.lua:2266: isDocked = nil) to a place of its own.
+    --   o.minimized  made small (FCF_MinimizeFrame, :1949-1965: minimized = true, the window
+    --                hidden, its small bar minFrame shown)
+    --   o.typing     the game's last used typing line is this window's ("im" chat style), so
+    --                ChooseBoxForSend returns it; it shows while its window does
+    --   o.title      the tab's title (default "Combat Log" for window 2)
+    -- Returns the window and its typing line.
+    c.looseChatWindow = function(_, i, o)
+        o = o or {}
+        local f = chatWindows[i]
+        rawset(f, "isDocked", nil)
+        rawset(f, "name", o.title or (i == 2 and "Combat Log" or ("Window " .. i)))
+        f:ClearAllPoints()
+        f:SetSize(294, 120)
+        f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 149, 265)
+        SetShownState(f, not o.minimized)
+        if o.minimized then
+            rawset(f, "minimized", true)
+            local bar = Blizz("Button", "ChatFrame" .. i .. "Minimized", UIParent)
+            bar:SetSize(120, 24)
+            bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+            rawset(f, "minFrame", bar)
+        end
+        local eb = rawget(f, "editBox")
+        if not eb then
+            -- A typing line is UIParent's child (ChatFrameEditBox.lua:363), so it can show while
+            -- its window is hidden.
+            eb = Blizz("EditBox", "ChatFrame" .. i .. "EditBox", UIParent)
+            eb:SetSize(304, 32)
+            eb:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -5, -2)
+            W[eb].shown = false
+            rawset(f, "editBox", eb)
+            rawset(eb, "chatFrame", f)
+            local own = { chatType = "SAY" }
+            local label = "ChatFrame" .. i .. "EditBox"
+            BlizzMethod(eb, "SetChatType", function(_, t) Log(label .. ":SetChatType", t) own.chatType = t end)
+            BlizzMethod(eb, "SetChannelTarget", function(_, t) Log(label .. ":SetChannelTarget", t) end)
+            BlizzMethod(eb, "SetTellTarget", function(_, t) Log(label .. ":SetTellTarget", t) end)
+            BlizzMethod(eb, "UpdateHeader", function() Log(label .. ":UpdateHeader") end)
+            BlizzMethod(eb, "GetChatType", function() return own.chatType end)
+        end
+        if o.typing then
+            world.cvars.chatStyle = "im"
+            c.chosenBox, lastBox = eb, eb
+            W[eb].shown = true
+        end
+        return f, eb
     end
     -- The player sends what is typed: OnPreSendText announces (ChatFrameEditBox.lua:297, 554-558),
     -- the message goes out with the box's type, and the box closes.

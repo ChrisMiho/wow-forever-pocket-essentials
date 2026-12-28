@@ -64,7 +64,7 @@ function Chat.AnyPieceOn()
 end
 
 -- The pieces that open the game's chat box or send into it: only they need the A button's
--- lending, the fight rails and the stuck check (Mount square alone needs none of them).
+-- lending, the fight rails and the Chat trace (Mount square alone needs none of them).
 local function OpensChat()
     return Chat.PieceOn("talk") or Chat.PieceOn("whispers") or Chat.PieceOn("quick")
 end
@@ -424,13 +424,12 @@ local function PromptShow(name, title, line)
     prompt.font:SetText(line or ("Chat is set to " .. tostring(name)))
     PromptLayout()
     prompt:Show()
-    if PE.debugOn then PE:Debug("chat", "prompt shown") end
 end
 
-local function PromptHide(why)
+-- 0.31.0 (§4): no log line of its own; TypeKeyDisarm says why the A button was given back.
+local function PromptHide()
     if not (prompt and prompt:IsShown()) then return end
     prompt:Hide()
-    if PE.debugOn then PE:Debug("chat", "prompt hidden: " .. tostring(why)) end
 end
 
 -- Only out of a fight, or from PLAYER_REGEN_DISABLED (lockdown starts after it).
@@ -441,10 +440,11 @@ local function TypeKeyDisarm(why)
     -- The A button first: a prompt that fails to hide must not keep it lent.
     if ClearOverrideBindings then pcall(ClearOverrideBindings, typeKeyOwner) end
     PromptHide(why)
-    if PE.debugOn then PE:Debug("chat", "A button given back: " .. tostring(why)) end
+    -- 0.31.0 (§4): "chat opened" is the usual end and is not written; the trace's "opened" line says it.
+    if PE.debugOn and why ~= "chat opened" then PE:Debug("chat", "A button given back: " .. tostring(why)) end
 end
 
-local C28 -- the 0.28.0 rows' state (below); TypeKeyArm tells it the A button was lent
+local C28 -- the Chat trace row's state and what reads the game's chat windows (below)
 
 -- Returns true if the A button now opens chat. name says where the chat goes.
 -- 0.30.3: the test row "Chat: A only" is gone (spec 2026-12-21-0.30.3-chat-picks-set-the-channel.md):
@@ -457,14 +457,11 @@ local function TypeKeyArm(name)
         openChatHooked = true
         hooksecurefunc(ChatFrameUtil, "OpenChat", function()
             if typeKeyArmed and not PE:InCombat() then PE:Safe("chat", TypeKeyDisarm, "chat opened") end
-            -- 0.30.3 (spec 2026-12-21-chat-deep-trace.md): one look a frame later, trace On only.
-            if C28 and C28.AfterStep then PE:Safe("chat", C28.AfterStep, "A opened chat") end
         end)
     end
     if not pcall(SetOverrideBinding, typeKeyOwner, true, TYPE_KEY, "OPENCHAT") then return false end
     typeKeyArmed = true
     mod:Safe(PromptShow, name)
-    if C28 then C28.Watch() end
     typeKeySerial = typeKeySerial + 1
     local serial = typeKeySerial
     mod:After(TYPE_KEY_SECONDS, function()
@@ -472,7 +469,6 @@ local function TypeKeyArm(name)
             PE:RunOutOfCombat("chat:typekey", function() TypeKeyDisarm("time up") end)
         end
     end)
-    if PE.debugOn then PE:Debug("chat", "A button opens chat for " .. TYPE_KEY_SECONDS .. " seconds") end
     return true
 end
 
@@ -516,7 +512,6 @@ local function OpenChatTo(chatType, target, slash)
                     box:SetTellTarget(target)
                 end
                 box:SetChatType(chatType)
-                if PE.debugOn then PE:Debug("chat", "chat type set, box left closed (Gamepad UI)") end
                 return "set", wasOpen
             end
             if not ready and box.chatFrame ~= nil then
@@ -535,7 +530,6 @@ local function OpenChatTo(chatType, target, slash)
                 end
                 box:SetChatType(chatType)
                 box:UpdateHeader()
-                if PE.debugOn then PE:Debug("chat", "chat box opened") end
                 return true, wasOpen
             end
             if PE.debugOn then PE:Debug("chat", "chat box not opened: it did not open") end
@@ -554,46 +548,41 @@ local function OpenChatTo(chatType, target, slash)
 end
 
 ---------------------------------------------------------------------------
--- 0.28.0 (spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md §1): four rows on the Chat
--- card, all Off, for the chat box that stops working after a few messages with the Gamepad UI on.
---   Chat trace (c28Trace)          each step of the game's chat box in the Debug log, and every
---                                  "Interface action failed" call from a pick until 10 s after
---                                  the box closes (Core.lua PE:OnBlockedAction)
---   Chat fight notice (c28Fight)   removed in 0.30.4 (spec 2026-12-21-0.30.4-experimental-switch-
---                                  and-fight-picks.md §3): a pick in a fight is now refused with a
---                                  note (Chat.FightNote), nothing is lent after the fight
---   Chat stuck check               1 s after the box closes, one look: does the game's controller
---                                  code still hold the chat window? Then the window offers
---                                  Fix chat (reload). It never reloads by itself. 0.29.0 (spec
---                                  §5): no row; on while a piece that opens chat is on.
---   Chat: A only (c28AOnly)        a test switch: the tap lent A but set no chat type. Removed in
---                                  0.30.3: with it On, Say went to the last channel used.
--- 0.29.0: Chat trace is on the Help tab (Chat.HelpRows below). Nothing registers while its row, or every piece that opens chat
--- (Talk in, Whispers, Quick messages), is Off. The EventRegistry callbacks
--- (ChatFrameEditBox.lua:389, 394, 407, 415, 558; dispatched by secureexecuterange,
--- CallbackRegistry.lua:204-213) only read: no Show, Hide, focus or binding in them. Every
--- read of a Blizzard table is guarded and reads "?" when it fails. Lines never hold chat text
--- or names: the chat type is a kind ("WHISPER"), never its target.
+-- 0.28.0 (spec docs/superpowers/specs/2026-12-15-0.28.0-qol.md §1), made slimmer in 0.31.0 (spec
+-- docs/superpowers/specs/2026-12-28-0.31.0-stabilise.md §4): the Chat trace row (c28Trace, on the
+-- Help tab, Off) and what reads the game's chat windows.
+--   With the row On (and the Debug log on, and a piece that opens chat on), in the Debug log:
+--     picked <label>, ...                       one line for each pick (TargetClicked)
+--     opened: <snapshot>                        one frame after the typing line took the focus
+--     sent (type X, N letters)                  on every Send, before the game reads the text
+--     text arrived after Send: N letters        only when it happens
+--     closed: open N s, N Sends, held=? foot=?  one second after the focus left
+--     typing line ...                           when a typing line that is not the main chat's
+--                                               shows or hides, and when the game's last used
+--                                               typing line is another one than before
+--   Whatever the row says, while the Debug log is on: the typing line lines at each pick and at
+--   each flag, and the two self-checks (Checks.lua). The guard's note (C28.Guard) needs no log.
+-- Removed in 0.31.0, because they never fired on a device or only wrongly: the looks once a
+-- second, the STUCK SIGN lines, the stuck check with its Fix chat (reload) chip, the watch for
+-- refused steps (Catch all errors saves refusals since 0.30.8) and the taint words.
+-- Nothing registers while the row is Off (the Late text note registers its one callback while its
+-- own row is On). The EventRegistry callbacks (ChatFrameEditBox.lua:389, 394, 407, 415, 558;
+-- dispatched by secureexecuterange, CallbackRegistry.lua:204-213) only read: no Show, Hide, focus
+-- or binding in them. Every read of a Blizzard table is guarded and reads "?" when it fails; no
+-- field of a chat window is ever written and no docking function is ever called. Lines never
+-- hold chat text or a player's name: the chat type is a kind ("WHISPER"), never its target, and
+-- a whisper's own window (named after a player) is written as "a temporary window".
 ---------------------------------------------------------------------------
 
 C28 = {
     registered = {},     -- [event] = true while our callback is on the EventRegistry
     owner = {},          -- our owner key on the EventRegistry
     handlers = nil,      -- [event] = wrapped callback, made the first time
-    pickAt = nil,        -- GetTime() of the last pick
-    watchUntil = nil,    -- refused steps are logged until this time (math.huge while the box is open)
-    refusals = 0,        -- refused steps logged this session
-    lookSerial = 0,      -- the latest stuck look; an older one does nothing
-    stuck = false,
-    reason = nil,
-    told = false,        -- the stuck chat line was said this session
+    guardSaid = false,   -- the guard's note was said this session
 }
 
-local STUCK_LOOK = 1           -- seconds after the box closes for the stuck look
-local WATCH_AFTER = 10         -- seconds after the box closes that refused steps are still logged
-local HIDE_EVENT = "ChatFrame.OnEditBoxHide"
 C28.PRESEND = "ChatFrame.OnEditBoxPreSendText" -- a field, not a local: the file is at Lua's 200
-local C28_EVENTS = { "ChatFrame.OnEditBoxShow", HIDE_EVENT, "ChatFrame.OnEditBoxFocusGained",
+local C28_EVENTS = { "ChatFrame.OnEditBoxShow", "ChatFrame.OnEditBoxHide", "ChatFrame.OnEditBoxFocusGained",
     "ChatFrame.OnEditBoxFocusLost", C28.PRESEND }
 
 local function Now()
@@ -604,12 +593,6 @@ local function RowOn(key)
     return mod ~= nil and type(mod.opts) == "table" and mod.opts[key] == 1
 end
 C28.RowOn = RowOn
-
-local function YesNo(v)
-    if v == true then return "yes" end
-    if v == false then return "no" end
-    return "?"
-end
 
 -- Is the chat window in the game's controller list of shown frames
 -- (GamepadMode.FrameControlsManager.shownFrames, FrameControlsManager.lua:153, 405-410, 484-492)?
@@ -644,51 +627,6 @@ local function FooterUp(frame)
     return nil
 end
 
--- Is the chat window's own controller menu open (isGamepadMenuOpen, FloatingChatFrame.lua:130,
--- 258-263)? Read only; false when it cannot be read.
-local function MenuOpen(frame)
-    if type(frame) ~= "table" then return false end
-    local ok, open = pcall(function() return frame.isGamepadMenuOpen end)
-    return ok and not IsSecret(open) and open == true
-end
-
--- What the A button does now (GetBindingAction("PAD1", true), ColdSwap.lua:153).
-local function PadAction()
-    if type(GetBindingAction) ~= "function" then return "?" end
-    local ok, action = pcall(GetBindingAction, "PAD1", true)
-    if not ok or IsSecret(action) then return "?" end
-    if action == nil or action == "" then return "none" end
-    return PE.Plain(action)
-end
-
--- The box's chat type: the kind only (never a target). A hidden value reads "hidden".
-local function BoxType(box)
-    if type(box) ~= "table" then return "?" end
-    if type(box.GetChatType) ~= "function" then return "?" end
-    local ok, kind = pcall(box.GetChatType, box)
-    if not ok then return "?" end
-    if IsSecret(kind) then return "hidden" end
-    if kind == nil then return "none" end
-    return PE.Plain(kind)
-end
-
--- issecurevariable on the three globals the chat box and the controller code share. Unverified
--- on Forever (no use in its source): through pcall, and "taint ?" when it is missing or fails.
-local TAINT_NAMES = { "ACTIVE_CHAT_EDIT_BOX", "LAST_ACTIVE_CHAT_EDIT_BOX", "SELECTED_CHAT_FRAME" }
-local function TaintText()
-    if type(issecurevariable) ~= "function" then return "taint ?" end
-    local out = {}
-    for i, name in ipairs(TAINT_NAMES) do
-        local ok, secure = pcall(issecurevariable, name)
-        if not ok or IsSecret(secure) or type(secure) ~= "boolean" then
-            out[i] = "?"
-        else
-            out[i] = secure and "no" or "yes"
-        end
-    end
-    return "taint A/L/S " .. table.concat(out, "/")
-end
-
 local function BoxShown(box)
     if type(box) ~= "table" or type(box.IsShown) ~= "function" then return nil end
     local ok, shown = pcall(box.IsShown, box)
@@ -703,162 +641,28 @@ local function KeyFocusIs(box)
     return focus == box
 end
 
+-- The chat window a typing line belongs to (box.chatFrame, FloatingChatFrame.xml:555), or nil.
 local function FrameOf(box)
     if type(box) ~= "table" then return nil end
     local ok, frame = pcall(function() return box.chatFrame end)
-    return ok and frame or nil
+    if not ok or IsSecret(frame) or type(frame) ~= "table" then return nil end
+    return frame
 end
-
--- Refused steps are logged from a pick (and from A lent at a fight's end) until 10 s after the
--- box closes. With the box never opened, the watch ends when A would be given back, plus 10 s.
-function C28.Watch()
-    if not RowOn("c28Trace") then return end
-    local until_ = Now() + TYPE_KEY_SECONDS + WATCH_AFTER
-    if C28.watchUntil ~= math.huge then C28.watchUntil = until_ end
-end
-
-function C28.Picked()
-    C28.pickAt = Now()
-    C28.watchUntil = nil
-    C28.Watch()
-end
-
--- The stuck look, 1 s after the box closed. Read only.
-local function Look(box)
-    if BoxShown(box) ~= false then return end -- opened again meanwhile: nothing to judge
-    local frame = FrameOf(box)
-    -- The game's chat menu (X or Y in the chat window, FloatingChatFrame.lua:258-263) keeps the
-    -- chat window listed while it is open: no judgement then.
-    if MenuOpen(frame) then
-        if PE.debugOn then PE:Debug("chat", "stuck look skipped: chat menu open") end
-        return
-    end
-    local held, footer = Held(frame), FooterUp(frame)
-    if held == true or footer == true then
-        local first = not C28.stuck
-        C28.stuck = true
-        C28.reason = (held == true and "the controller still lists the chat window" or "the chat footer is still up")
-        if PE.debugOn then
-            PE:Debug("chat", "STUCK: box hidden, held " .. YesNo(held) .. ", footer up " .. YesNo(footer)
-                .. ", A=" .. PadAction())
-        end
-        local checks = PE.Checks
-        if first and type(checks) == "table" and type(checks.RunOne) == "function" then checks.RunOne("chatStuck", "chat") end
-        if not C28.told then
-            C28.told = true
-            PE:RunOutOfCombat("chat:stuck", function()
-                mod:Print("Chat looks stuck. Tap the PE button, then Fix chat (reload).")
-            end)
-        end
-    else
-        if C28.stuck and PE.debugOn then PE:Debug("chat", "stuck no more: the box closed cleanly") end
-        C28.stuck, C28.reason = false, nil
-    end
-end
-
--- At login the game's chat box takes and gives back focus about ten times in one instant. Focus
--- lines are held for the instant they arrive in; three or more takes in it become one line with
--- a count, fewer are written as they came. Every other trace line writes the held ones first, so
--- the order of the log stays true.
-local FOCUS_BURST_MIN = 3
-local focusHeld = { at = nil, lines = {}, gained = 0, serial = 0 }
-
-local function FlushFocus()
-    local h = focusHeld
-    if not h.at then return end
-    local lines, gained = h.lines, h.gained
-    h.at, h.lines, h.gained, h.serial = nil, {}, 0, h.serial + 1
-    if gained >= FOCUS_BURST_MIN then
-        PE:Debug("chat", "focus flapped " .. gained .. " times at login")
-        return
-    end
-    for _, line in ipairs(lines) do PE:Debug("chat", line) end
-end
-
-local function HoldFocus(line, gain)
-    local h = focusHeld
-    local now = Now()
-    if h.at and h.at ~= now then FlushFocus() end
-    if not h.at then
-        h.at = now
-        local serial = h.serial
-        mod:After(0, function() if serial == focusHeld.serial then FlushFocus() end end)
-    end
-    h.lines[#h.lines + 1] = line
-    if gain then h.gained = h.gained + 1 end
-end
-
-local function OnShow(box)
-    if not RowOn("c28Trace") then return end
-    if C28.watchUntil then C28.watchUntil = math.huge end
-    if not PE.debugOn then return end
-    FlushFocus()
-    PE:Debug("chat", "box shown: type " .. BoxType(box) .. ", focus " .. YesNo(KeyFocusIs(box)) .. ", A=" .. PadAction()
-        .. ", held " .. YesNo(Held(FrameOf(box))) .. ", " .. TaintText())
-    C28.AfterStep("box shown", box)
-end
-
-local function OnHide(box)
-    if RowOn("c28Trace") then
-        if C28.watchUntil then C28.watchUntil = Now() + WATCH_AFTER end
-        if PE.debugOn then
-            FlushFocus()
-            PE:Debug("chat", "box hidden: held " .. YesNo(Held(FrameOf(box))) .. ", A=" .. PadAction())
-            C28.AfterStep("box hidden", box)
-        end
-    end
-    if running and OpensChat() and PE:GamepadUI() then
-        C28.lookSerial = C28.lookSerial + 1
-        local serial = C28.lookSerial
-        mod:After(STUCK_LOOK, function()
-            if serial == C28.lookSerial and running and OpensChat() then Look(box) end
-        end)
-    end
-end
-
-local function OnFocusGained(box)
-    if not (RowOn("c28Trace") and PE.debugOn) then return end
-    local held = Held(FrameOf(box))
-    HoldFocus("focus gained: held " .. YesNo(held) .. ", A=" .. PadAction(), true)
-    -- 0.30.3, STUCK SIGN 1: the game lists the chat window before it gains the focus, so a window
-    -- already held here was never let go.
-    if held == true and C28.DeepOn() then
-        FlushFocus()
-        PE:Debug("chat", "STUCK SIGN: focus came back while the controller still held the chat window")
-    end
-    C28.AfterStep("focus gained", box)
-end
-
-local function OnFocusLost(box)
-    if not (RowOn("c28Trace") and PE.debugOn) then return end
-    HoldFocus("focus lost: box shown " .. YesNo(BoxShown(box)) .. ", held " .. YesNo(Held(FrameOf(box))), false)
-    C28.AfterStep("focus lost", box)
-    C28.LostLook(box)
-end
-
-local function OnPreSend(box)
-    -- 0.30.7: the Late text note has its own row, apart from the trace and the Debug log.
-    C28.LateSent(box)
-    if not (RowOn("c28Trace") and PE.debugOn) then return end
-    -- The type only: never the text, never who a whisper is for.
-    FlushFocus()
-    PE:Debug("chat", "sent (type " .. BoxType(box) .. ")")
-    -- 0.30.7: letters in the box within 2 s of this are "text arrived after Send".
-    if C28.DeepOn() then C28.deep.sentAt = Now() end
-    C28.AfterStep("sent", box)
-end
-
 
 ---------------------------------------------------------------------------
--- 0.30.3 (spec 2026-12-21-chat-deep-trace.md): the deep trace, inside the Chat trace row. A
--- snapshot of the chat box and the game's controller code around it, one frame after each step,
--- once a second while chat is in use (written only when it changed), and STUCK SIGN lines. Read
--- only; every read guarded; kinds and counts only, never text or names. Nothing runs while the
--- row or the Debug log is off.
+-- What is read from the game's chat windows. Read only; every read guarded; kinds, counts and
+-- window names only, never text or a player's name.
 ---------------------------------------------------------------------------
 
-C28.deep = { beatSerial = 0, beating = false, last = nil, idle = 0, pending = nil }
-local DT = { BEAT = 1, BEAT_IDLE = 5 } -- seconds between looks; idle looks before they stop (one local: Lua's 200)
+-- open: the typing line has the focus ({ at =, sends =, box =, said = }); close: a close whose
+-- line waits for its look a second later; lastBox: the game's last used typing line at the last
+-- look (false: none); lastAt: the last "typing line at" text written this session.
+C28.deep = { open = nil, close = nil, serial = 0, sentSerial = 0, lastBox = nil, lastAt = nil }
+-- One local for the helpers (Lua's 200). CLOSE_LOOK: seconds after the focus left for the close
+-- line; AFTER_SEND: seconds after a Send for the looks at the letter count; NAME, FOCUS: the most
+-- letters of a window's title and of the controller's focused frame in a line (the log cuts a
+-- line at 200); NEAR: units the typing line's top may be from the main chat's bottom.
+local DT = { CLOSE_LOOK = 1, AFTER_SEND = { 0, 0.3, 1.5 }, NAME = 16, FOCUS = 16, NEAR = 4 }
 
 function C28.DeepOn()
     return running and OpensChat() and RowOn("c28Trace") and PE.debugOn == true
@@ -873,12 +677,14 @@ function DT.Kind(box, method)
     return PE.Plain(v)
 end
 
-function DT.Bind(key)
-    if type(GetBindingAction) ~= "function" then return "?" end
-    local ok, action = pcall(GetBindingAction, key, true)
-    if not ok or IsSecret(action) then return "?" end
-    if action == nil or action == "" then return "none" end
-    return (PE.Plain(action):gsub("InputFunctionBindingButton_", "IFB_"):gsub(":LeftButton", ""))
+-- The box's chat type: the kind only (never a target). A hidden value reads "hidden".
+function DT.Type(box)
+    if type(box) ~= "table" or type(box.GetChatType) ~= "function" then return "?" end
+    local ok, kind = pcall(box.GetChatType, box)
+    if not ok then return "?" end
+    if IsSecret(kind) then return "hidden" end
+    if kind == nil then return "none" end
+    return PE.Plain(kind)
 end
 
 function DT.YN(v) return (v == true and "y") or (v == false and "n") or "?" end
@@ -892,21 +698,158 @@ function DT.Letters(box)
     return n
 end
 
--- The chat-related state as one short line.
-function C28.Snapshot(box)
-    local frame = FrameOf(box)
-    local util = ChatFrameUtil
-    local active, last = nil, nil
-    if type(util) == "table" then
-        if type(util.GetActiveWindow) == "function" then
-            local ok, a = pcall(util.GetActiveWindow)
-            if ok then active = (a == box) end
+-- One field of a game table. nil when it is not there, cannot be read or is hidden.
+function DT.Field(t, key)
+    if type(t) ~= "table" then return nil end
+    local ok, v = pcall(function() return t[key] end)
+    if not ok or IsSecret(v) then return nil end
+    return v
+end
+
+-- A field that is set or not, as "y" or "n"; "?" without a frame.
+function DT.Flag(frame, key)
+    if type(frame) ~= "table" then return "?" end
+    return DT.Field(frame, key) and "y" or "n"
+end
+
+-- A game frame's own name ("ChatFrame2"): "none" without a frame, "?" when it cannot be read.
+function DT.Name(frame)
+    if frame == nil then return "none" end
+    if type(frame) ~= "table" or type(frame.GetName) ~= "function" then return "?" end
+    local ok, name = pcall(frame.GetName, frame)
+    if not ok or IsSecret(name) or type(name) ~= "string" or name == "" then return "?" end
+    return name:sub(1, 20)
+end
+
+-- A chat window's title as its tab says it ("Combat Log"; frame.name, FloatingChatFrame.lua:1011),
+-- or nil. A whisper's own window is named after a player (:1012), so a temporary window has none.
+function DT.Title(frame)
+    if DT.Field(frame, "isTemporary") then return nil end
+    local name = DT.Field(frame, "name")
+    if type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+-- The title for a log line: cut short, "a temporary window" or "?".
+function DT.TitleWord(frame)
+    if DT.Field(frame, "isTemporary") then return "a temporary window" end
+    local title = DT.Title(frame)
+    return title and title:sub(1, DT.NAME) or "?"
+end
+
+function DT.Visible(frame)
+    if type(frame) ~= "table" or type(frame.IsVisible) ~= "function" then return nil end
+    local ok, v = pcall(frame.IsVisible, frame)
+    if not ok or IsSecret(v) then return nil end
+    return v and true or false
+end
+
+-- Where a frame is, in the screen's units: left, bottom, width, height. nil when it has no place
+-- yet or a value is hidden.
+function DT.Rect(frame)
+    if type(frame) ~= "table" then return nil end
+    local ok, l, b, w, h = pcall(function()
+        local vals = { frame:GetLeft(), frame:GetBottom(), frame:GetWidth(), frame:GetHeight(),
+            frame:GetEffectiveScale(), UIParent:GetEffectiveScale() }
+        for i = 1, 6 do
+            if IsSecret(vals[i]) or type(vals[i]) ~= "number" then return nil end
         end
-        if type(util.GetLastActiveWindow) == "function" then
-            local ok, l = pcall(util.GetLastActiveWindow)
-            if ok then last = (l == box) end
+        if vals[6] <= 0 then return nil end
+        local k = vals[5] / vals[6]
+        return vals[1] * k, vals[2] * k, vals[3] * k, vals[4] * k
+    end)
+    if not ok or not l then return nil end
+    return l, b, w, h
+end
+
+-- "17,245 450x170" (left, bottom, width by height), or "?".
+function DT.RectText(frame)
+    local l, b, w, h = DT.Rect(frame)
+    if not l then return "?" end
+    return string.format("%d,%d %dx%d", floor(l + 0.5), floor(b + 0.5), floor(w + 0.5), floor(h + 0.5))
+end
+
+-- A frame's first anchor: "TOPLEFT>ChatFrame2.BOTTOMLEFT -5,-2", or "?".
+function DT.Anchor(frame)
+    if type(frame) ~= "table" or type(frame.GetPoint) ~= "function" then return "?" end
+    local ok, point, to, toPoint, x, y = pcall(frame.GetPoint, frame, 1)
+    if not ok or IsSecret(point) or IsSecret(to) or IsSecret(toPoint) or IsSecret(x) or IsSecret(y) then return "?" end
+    if type(point) ~= "string" or type(x) ~= "number" or type(y) ~= "number" then return "?" end
+    return string.format("%s>%s.%s %d,%d", point, DT.Name(to), tostring(toPoint), floor(x + 0.5), floor(y + 0.5))
+end
+
+-- The box the game would type in now (ChooseBoxForSend), for looks made without a box in hand.
+function DT.CurrentBox()
+    local util = ChatFrameUtil
+    if type(util) ~= "table" or type(util.ChooseBoxForSend) ~= "function" then return nil end
+    local ok, box = pcall(util.ChooseBoxForSend)
+    if not ok or IsSecret(box) or type(box) ~= "table" then return nil end
+    return box
+end
+
+-- The typing line the game says is in use (GetActiveWindow) or, with last, the one it used last
+-- (GetLastActiveWindow; ChatFrameUtil.lua:511-517), or nil.
+function DT.Util(last)
+    local util = ChatFrameUtil
+    if type(util) ~= "table" then return nil end
+    local ok, box
+    if last then
+        if type(util.GetLastActiveWindow) ~= "function" then return nil end
+        ok, box = pcall(util.GetLastActiveWindow)
+    else
+        if type(util.GetActiveWindow) ~= "function" then return nil end
+        ok, box = pcall(util.GetActiveWindow)
+    end
+    if not ok or IsSecret(box) or type(box) ~= "table" then return nil end
+    return box
+end
+
+-- The main chat window (DEFAULT_CHAT_FRAME, else ChatFrame1) and its typing line; nil without one.
+function DT.Main()
+    local frame = DEFAULT_CHAT_FRAME
+    if type(frame) ~= "table" then frame = ChatFrame1 end
+    if type(frame) ~= "table" then return nil end
+    return frame, DT.Field(frame, "editBox")
+end
+
+-- The window the chat's tab row shows now (FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK),
+-- FloatingChatFrame.lua:2314: it returns dock.selected and writes nothing), or nil.
+function DT.DockWindow()
+    if type(FCFDock_GetSelectedWindow) ~= "function" or type(GENERAL_CHAT_DOCK) ~= "table" then return nil end
+    local ok, frame = pcall(FCFDock_GetSelectedWindow, GENERAL_CHAT_DOCK)
+    if not ok or IsSecret(frame) or type(frame) ~= "table" then return nil end
+    return frame
+end
+
+-- The game's chat style setting: "im" (each window has its own typing line, and the last one used
+-- is typed in) or "classic" (always the main chat's; ChatFrameUtil.lua:572-583). "?" when unread.
+function DT.Style()
+    if not (C_CVar and type(C_CVar.GetCVar) == "function") then return "?" end
+    local ok, v = pcall(function() return C_CVar.GetCVar("chatStyle") end) -- the audit reads the name
+    if not ok or IsSecret(v) or type(v) ~= "string" or v == "" then return "?" end
+    return v:sub(1, 8)
+end
+
+-- The built-in chat windows after the first that are out of the chat's tab row: not docked
+-- (isDocked, FloatingChatFrame.lua:2227, 2266), not temporary, and shown or minimized (minimized,
+-- :1963). A window never used is hidden and not listed.
+function DT.Loose()
+    local out = {}
+    local n = NUM_CHAT_WINDOWS
+    if IsSecret(n) or type(n) ~= "number" or n < 2 or n > 40 then n = 10 end
+    for i = 2, n do
+        local frame = _G["ChatFrame" .. i]
+        if type(frame) == "table" and not DT.Field(frame, "isDocked") and not DT.Field(frame, "isTemporary")
+            and (BoxShown(frame) == true or DT.Field(frame, "minimized") == true) then
+            out[#out + 1] = frame
         end
     end
+    return out
+end
+
+-- The controller's focus (GamepadMode.FrameControlsManager): "chat" when it is on `frame`, the
+-- focused frame's name, "none", "hidden" or "?"; and whether the controller steers the interface.
+function DT.Focus(frame)
     local cf, ui = "?", nil
     pcall(function()
         local manager = GamepadMode and GamepadMode.FrameControlsManager
@@ -917,133 +860,192 @@ function C28.Snapshot(box)
         elseif focused == frame then cf = "chat"
         elseif type(focused) == "table" and type(focused.GetName) == "function" then
             local name = focused:GetName()
-            cf = (type(name) == "string" and not IsSecret(name)) and name:sub(1, 28) or "other"
+            cf = (type(name) == "string" and not IsSecret(name)) and name:sub(1, DT.FOCUS) or "other"
         else cf = "other" end
         local f = manager.isUIFocused
         if not IsSecret(f) then ui = (f == true) end
     end)
-    local chan = nil
-    pcall(function()
-        if type(ChannelFrame) == "table" and type(ChannelFrame.IsShown) == "function" then chan = ChannelFrame:IsShown() and true or false end
-    end)
+    return cf, ui
+end
+
+-- The chat-related state as one short line.
+function C28.Snapshot(box)
+    local frame = FrameOf(box)
+    local active, last = DT.Util(), DT.Util(true)
+    local cf, ui = DT.Focus(frame)
     local len = "?"
     local n = DT.Letters(box)
-    -- Typed or not only, so typing itself does not write a line every second (the count is
-    -- kept apart, C28.CountLook).
+    -- Typed or not only: the count itself is in the sent line.
     if n then len = (n > 0) and "y" or "0" end
-    return "t=" .. DT.Kind(box, "GetChatType") .. "/" .. DT.Kind(box, "GetStickyType")
-        .. " f=" .. DT.YN(KeyFocusIs(box)) .. " sh=" .. DT.YN(BoxShown(box)) .. " act=" .. DT.YN(active) .. " last=" .. DT.YN(last)
-        .. " held=" .. DT.YN(Held(frame)) .. " cf=" .. cf .. " ui=" .. DT.YN(ui) .. " foot=" .. DT.YN(FooterUp(frame))
-        .. " A=" .. DT.Bind("PAD1") .. " X=" .. DT.Bind("PAD3") .. " m=" .. DT.YN(MenuOpen(frame)) .. " ch=" .. DT.YN(chan)
-        .. " txt=" .. len
+    return "t=" .. DT.Type(box) .. "/" .. DT.Kind(box, "GetStickyType")
+        .. " f=" .. DT.YN(KeyFocusIs(box)) .. " sh=" .. DT.YN(BoxShown(box)) .. " act=" .. DT.YN(active == box)
+        .. " last=" .. DT.YN(last == box) .. " held=" .. DT.YN(Held(frame)) .. " cf=" .. cf .. " ui=" .. DT.YN(ui)
+        .. " foot=" .. DT.YN(FooterUp(frame)) .. " txt=" .. len
+        .. " box=" .. DT.Name(frame) .. " dock=" .. DT.Name(DT.DockWindow())
 end
 
--- The box the game would type in now (ChooseBoxForSend), for looks made without a box in hand.
-function DT.CurrentBox()
-    local util = ChatFrameUtil
-    if type(util) ~= "table" or type(util.ChooseBoxForSend) ~= "function" then return nil end
-    local ok, box = pcall(util.ChooseBoxForSend)
-    return ok and box or nil
-end
-
--- Chat in use: the box has the focus, or the controller still holds the window, or the footer is up.
-function DT.InUse(box)
-    local frame = FrameOf(box)
-    return KeyFocusIs(box) == true or Held(frame) == true or FooterUp(frame) == true
-end
-
--- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): every look of the deep trace also keeps the
--- letter count. "text arrived" when the box goes from empty to holding letters while chat is in
--- use; "text arrived after Send" when letters are in the box within 2 s after a send (once per
--- send). The count only, never the words. Called only while C28.DeepOn().
-DT.AFTER_SEND = 2
-function C28.CountLook(box)
+-- 0.31.0 (§4): the typing line lines. Which window the typing line belongs to and where it is:
+--   typing line: box=ChatFrame2 "Combat Log" docked=n minimized=y bar=y ownerShown=n boxShown=y
+--       boxVisible=n style=im last=ChatFrame2 ui=y cf=chat why=pick
+--   typing line at: box 144,231 315x32 TOPLEFT>ChatFrame2.BOTTOMLEFT -5,-2 | owner 149,265 294x120
+--       | main 17,245 450x170 | active=none selected=ChatFrame2 dock=ChatFrame1
+-- Two lines, because the log cuts a line at 200 letters. The second is written only when it is
+-- not the one written last in this session. box: the typing line to describe; nil asks the game
+-- which one it would use. why: pick, flag, shown, hidden or changed.
+function C28.TypingLine(why, box)
+    if not PE.debugOn then return end
+    box = box or DT.CurrentBox()
     local d = C28.deep
-    local n = DT.Letters(box)
-    if n == nil then return end
-    local prev = d.letters
-    d.letters = n
-    if d.sentAt and Now() - d.sentAt > DT.AFTER_SEND then d.sentAt = nil end
-    if n <= 0 then return end
-    if d.sentAt then
-        d.sentAt = nil
-        FlushFocus()
-        PE:Debug("chat", "text arrived after Send: " .. n .. " letters")
-    elseif prev == 0 and DT.InUse(box) then
-        FlushFocus()
-        PE:Debug("chat", "text arrived: " .. n .. " letters")
+    local owner, main = FrameOf(box), DT.Main()
+    local last, active = DT.Util(true), DT.Util()
+    d.lastBox = last or false
+    local cf, ui = DT.Focus(owner)
+    local bar = DT.Field(owner, "minFrame")
+    PE:Debug("chat", "typing line: box=" .. DT.Name(owner) .. " \"" .. DT.TitleWord(owner) .. "\""
+        .. " docked=" .. DT.Flag(owner, "isDocked") .. " minimized=" .. DT.Flag(owner, "minimized")
+        .. " bar=" .. DT.YN(type(bar) == "table" and BoxShown(bar) == true)
+        .. " ownerShown=" .. DT.YN(BoxShown(owner)) .. " boxShown=" .. DT.YN(BoxShown(box))
+        .. " boxVisible=" .. DT.YN(DT.Visible(box)) .. " style=" .. DT.Style()
+        .. " last=" .. DT.Name(FrameOf(last)) .. " ui=" .. DT.YN(ui) .. " cf=" .. cf .. " why=" .. tostring(why))
+    local selected = SELECTED_CHAT_FRAME
+    if IsSecret(selected) then selected = nil end
+    local at = "box " .. DT.RectText(box) .. " " .. DT.Anchor(box) .. " | owner " .. DT.RectText(owner)
+        .. " | main " .. DT.RectText(main) .. " | active=" .. DT.Name(FrameOf(active))
+        .. " selected=" .. DT.Name(selected) .. " dock=" .. DT.Name(DT.DockWindow())
+    if at ~= d.lastAt then
+        d.lastAt = at
+        PE:Debug("chat", "typing line at: " .. at)
     end
 end
 
--- Once a second while chat is in use; the line only when it changed. One chain at a time.
-function C28.Beat()
+-- "box=ChatFrame1 dock=ChatFrame1": the window of the typing line the game would use, and the
+-- window the chat's tab row shows.
+function C28.Windows()
+    return "box=" .. DT.Name(FrameOf(DT.CurrentBox())) .. " dock=" .. DT.Name(DT.DockWindow())
+end
+
+-- The game's last used typing line is another one than at the last look: the typing line lines.
+-- The first look of a session only remembers it.
+function C28.LastLook()
     local d = C28.deep
-    if d.beating or not C28.DeepOn() then return end
-    d.beating, d.idle = true, 0
-    d.beatSerial = d.beatSerial + 1
-    local serial = d.beatSerial
-    local function Tick()
-        if serial ~= d.beatSerial or not C28.DeepOn() then d.beating = false return end
-        local box = DT.CurrentBox()
-        local snap = C28.Snapshot(box)
-        if snap ~= d.last then
-            d.last = snap
-            FlushFocus()
-            PE:Debug("chat", "now: " .. snap)
+    local last = DT.Util(true) or false
+    if d.lastBox ~= nil and last ~= d.lastBox then
+        C28.TypingLine("changed")
+    end
+    d.lastBox = last
+end
+
+-- 0.31.0 (§4): the guard, asked before a pick opens chat. What is wrong with the chat windows
+-- for typing, as the text of a note and a short reason for the log; nil when nothing is.
+--   The typing line the game would use belongs to a window that is not the one the chat's tab
+--   row shows, or a chat window is out of the tab row, or the main chat is minimized.
+-- With the "classic" chat style the game always types in the main chat's line, whatever the
+-- other windows do (ChatFrameUtil.lua:574), so only a minimized main chat counts there.
+function C28.GuardText()
+    local RESET = " To put it back: the game's Options, Social, \"Reset Chat Positions\"."
+    local main = DT.Main()
+    if DT.Field(main, "minimized") == true then
+        return "The main chat window is minimized, so typing may open in the wrong place." .. RESET, "main chat minimized"
+    end
+    if DT.Style() == "classic" then return nil end
+    local owner, dock = FrameOf(DT.CurrentBox()), DT.DockWindow()
+    local loose = DT.Loose()
+    if type(owner) == "table" and type(dock) == "table" and owner ~= dock and not DT.Field(owner, "isTemporary") then
+        local which = "not the one the chat's tab row shows"
+        for _, frame in ipairs(loose) do
+            if frame == owner then which = "out of the chat's tab row" end
         end
-        C28.CountLook(box)
-        if DT.InUse(box) then d.idle = 0 else d.idle = d.idle + 1 end
-        if d.idle >= DT.BEAT_IDLE then d.beating = false return end
-        mod:After(DT.BEAT, Tick)
+        local title = DT.Title(owner)
+        return (title and ("Chat typing is set to your \"" .. Escape(title) .. "\" chat window, which is " .. which)
+                or ("Chat typing is set to a chat window that is " .. which))
+            .. ", so the typing line may open in the wrong place." .. RESET,
+            "typing line on " .. DT.Name(owner) .. ", tab row shows " .. DT.Name(dock)
     end
-    mod:After(DT.BEAT, Tick)
+    local frame = loose[1]
+    if frame then
+        local title = DT.Title(frame)
+        return (title and ("Your \"" .. Escape(title) .. "\" chat window is") or "One of your chat windows is")
+            .. " out of the chat's tab row" .. (DT.Field(frame, "minimized") == true and " and minimized" or "")
+            .. ", so typing may open in the wrong place." .. RESET,
+            DT.Name(frame) .. " out of the tab row"
+    end
+    return nil
 end
 
--- One frame after a step: "after <step>: <snapshot>". Steps in the same frame share one line.
+-- The note, at most once a session and never in a fight (a pick in a fight asks again at the
+-- next pick). It stops nothing: the pick goes on. Read only.
+function C28.Guard()
+    if C28.guardSaid then return end
+    local okFight, fight = pcall(PE.InCombat, PE)
+    if not okFight or fight ~= false then return end
+    local text, why = C28.GuardText()
+    if not text then return end
+    C28.guardSaid = true
+    mod:Print(text)
+    if PE.debugOn then PE:Debug("chat", "guard note said: " .. tostring(why)) end
+end
+
+-- One frame after the typing line took the focus: "<step>: <snapshot>". A focus that came and
+-- went in the same instant (the game does that about ten times at login) writes nothing.
 function C28.AfterStep(step, box)
     if not C28.DeepOn() then return end
     local d = C28.deep
-    if d.pending then
-        d.pending.n = d.pending.n + 1
-        d.pending.step = step
-        return
-    end
-    d.pending = { step = step, n = 1 }
+    local open = d.open
+    if not open then return end
     mod:After(0, function()
-        local p = d.pending
-        d.pending = nil
-        if not (p and C28.DeepOn()) then return end
-        local b = box or DT.CurrentBox()
-        local snap = C28.Snapshot(b)
-        d.last = snap
-        FlushFocus()
-        PE:Debug("chat", "after " .. p.step .. (p.n > 1 and (" (+" .. (p.n - 1) .. " more)") or "") .. ": " .. snap)
-        C28.CountLook(b)
-        C28.Beat()
+        if d.open ~= open or open.said or not C28.DeepOn() then return end
+        open.said = true
+        C28.CloseLine() -- a close still waiting for its look is written first
+        PE:Debug("chat", step .. ": " .. C28.Snapshot(box))
+        C28.LastLook()
     end)
 end
 
--- STUCK SIGN 2: 1 s after focus was lost, no focus but the window still held or the footer up.
-function C28.LostLook(box)
+-- The typing line took the focus: chat is open.
+function C28.Opened(box)
     if not C28.DeepOn() then return end
-    C28.deep.lostSerial = (C28.deep.lostSerial or 0) + 1
-    local serial = C28.deep.lostSerial
-    mod:After(STUCK_LOOK, function()
-        if serial ~= C28.deep.lostSerial or not C28.DeepOn() then return end
-        if KeyFocusIs(box) == true then return end
-        local frame = FrameOf(box)
-        if MenuOpen(frame) then return end
-        local chan = false
-        pcall(function() chan = type(ChannelFrame) == "table" and ChannelFrame:IsShown() and true or false end)
-        if chan then return end
-        local held, foot = Held(frame), FooterUp(frame)
-        if held == true or foot == true then
-            FlushFocus()
-            PE:Debug("chat", "STUCK SIGN: lost 1 s ago, still held/footer: " .. C28.Snapshot(box))
-        end
+    local d = C28.deep
+    if d.open and d.open.box == box then return end
+    d.open = { at = Now(), sends = 0, box = box, said = false }
+    C28.AfterStep("opened", box)
+end
+
+-- "closed: open 4.9 s, 1 Send, held=n foot=n": how long chat was open, the Sends in it, and
+-- whether the controller still lists the chat window or its footer is still up at the look.
+function C28.CloseLine()
+    local d = C28.deep
+    local close = d.close
+    if not close then return end
+    d.close = nil
+    if not C28.DeepOn() then return end
+    local frame = FrameOf(close.box)
+    PE:Debug("chat", string.format("closed: open %.1f s, %d Send%s, held=%s foot=%s", close.seconds, close.sends,
+        close.sends == 1 and "" or "s", DT.YN(Held(frame)), DT.YN(FooterUp(frame))))
+end
+
+-- The focus left the typing line: chat is closed. Its line is written a second later.
+function C28.Closed(box)
+    local d = C28.deep
+    local open = d.open
+    if not open then return end
+    d.open = nil
+    if not (open.said and C28.DeepOn()) then return end
+    C28.CloseLine()
+    d.close = { seconds = Now() - open.at, sends = open.sends, box = box }
+    d.serial = d.serial + 1
+    local serial = d.serial
+    mod:After(DT.CLOSE_LOOK, function()
+        if serial == d.serial then C28.CloseLine() end
     end)
 end
 
+-- A typing line that is not the main chat's was shown or hidden: the typing line lines.
+function C28.Moved(box, word)
+    if not C28.DeepOn() then return end
+    local _, mainBox = DT.Main()
+    if box == mainBox then return end
+    C28.TypingLine(word, box)
+end
 ---------------------------------------------------------------------------
 -- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): Late text note, an experimental row of the
 -- Quick Menu card, Off. Apart from the trace and the Debug log. While it is On (and a piece that
@@ -1084,81 +1086,130 @@ function C28.LateSent(box)
     end
 end
 
-local C28_ACTIONS = {
-    ["ChatFrame.OnEditBoxShow"] = OnShow,
-    [HIDE_EVENT] = OnHide,
-    ["ChatFrame.OnEditBoxFocusGained"] = OnFocusGained,
-    ["ChatFrame.OnEditBoxFocusLost"] = OnFocusLost,
-    [C28.PRESEND] = OnPreSend,
+-- The game's "about to send" callback: it fires on every Send press, before the text is read,
+-- so the box still holds it. 0.31.0 (§4): the line says how many letters went (0: the handheld's
+-- keyboard handed nothing over), never the words, the type or who a whisper is for. Then three
+-- looks at the box: letters in it again within 1.5 s are "text arrived after Send", once a Send.
+function C28.Sent(box)
+    -- 0.30.7: the Late text note has its own row, apart from the trace and the Debug log.
+    C28.LateSent(box)
+    if not C28.DeepOn() then return end
+    local d = C28.deep
+    if d.open then d.open.sends = d.open.sends + 1 end
+    local n = DT.Letters(box)
+    PE:Debug("chat", "sent (type " .. DT.Type(box) .. ", " .. (n and tostring(n) or "?") .. " letters)")
+    d.sentSerial = d.sentSerial + 1
+    local serial = d.sentSerial
+    for _, delay in ipairs(DT.AFTER_SEND) do
+        mod:After(delay, function()
+            if serial ~= d.sentSerial or not C28.DeepOn() then return end
+            local late = DT.Letters(box)
+            if not (late and late > 0) then return end
+            d.sentSerial = d.sentSerial + 1 -- once a Send: the other looks do nothing
+            PE:Debug("chat", "text arrived after Send: " .. late .. " letters")
+        end)
+    end
+end
+
+-- A field, not a local: the file is at Lua's 200.
+C28.actions = {
+    ["ChatFrame.OnEditBoxShow"] = function(box) C28.Moved(box, "shown") end,
+    ["ChatFrame.OnEditBoxHide"] = function(box) C28.Moved(box, "hidden") end,
+    ["ChatFrame.OnEditBoxFocusGained"] = function(box) C28.Opened(box) end,
+    ["ChatFrame.OnEditBoxFocusLost"] = function(box) C28.Closed(box) end,
+    [C28.PRESEND] = function(box) C28.Sent(box) end,
 }
 
 -- Puts our callbacks on the EventRegistry or takes them off, as the rows and the pieces say: all
--- five while the trace is On, only the hide for the stuck check otherwise. Both only while a piece
--- that opens chat is on. on: the Quick Menu's state (OnEnable / OnDisable pass it; nil asks).
+-- five while the trace is On, only the Send one for the Late text note otherwise, none with both
+-- Off. Only while a piece that opens chat is on. on: the Quick Menu's state (OnEnable /
+-- OnDisable pass it; nil asks).
 function C28.Sync(on)
     if on == nil then on = running end
     on = on and OpensChat()
-    local trace, stuck = on and RowOn("c28Trace"), on
+    local trace = on and RowOn("c28Trace")
     local late = on and RowOn(C28.late.KEY)
     local reg = EventRegistry
     local usable = type(reg) == "table" and type(reg.RegisterCallback) == "function"
         and type(reg.UnregisterCallback) == "function"
     if not C28.handlers then
         C28.handlers = {}
-        for event, fn in pairs(C28_ACTIONS) do
+        for event, fn in pairs(C28.actions) do
             -- Called as func(owner, box) (CallbackRegistry.lua:112-240).
             C28.handlers[event] = mod:Wrap(function(_, box) fn(box) end)
         end
     end
-    local changed = false
     for _, event in ipairs(C28_EVENTS) do
-        local want = trace or (stuck and event == HIDE_EVENT) or (late and event == C28.PRESEND)
+        local want = trace or (late and event == C28.PRESEND)
         if want and not C28.registered[event] and usable then
             if pcall(reg.RegisterCallback, reg, event, C28.handlers[event], C28.owner) then
                 C28.registered[event] = true
-                changed = true
             end
         elseif not want and C28.registered[event] then
             if usable then pcall(reg.UnregisterCallback, reg, event, C28.owner) end
             C28.registered[event] = nil
-            changed = true
         end
     end
     if not trace then
-        C28.watchUntil = nil
-        -- 0.30.3: the deep trace's looks stop with the row.
-        C28.deep.beatSerial, C28.deep.beating, C28.deep.pending = C28.deep.beatSerial + 1, false, nil
-        C28.deep.lostSerial = (C28.deep.lostSerial or 0) + 1
-        C28.deep.letters, C28.deep.sentAt = nil, nil
+        -- The trace's looks stop with the row.
+        local d = C28.deep
+        d.open, d.close = nil, nil
+        d.serial, d.sentSerial = d.serial + 1, d.sentSerial + 1
     end
     -- 0.30.7: the Late text note's looks stop with its row.
     if not late then C28.late.serial = C28.late.serial + 1 end
-    if not on then C28.lookSerial = C28.lookSerial + 1 end
-    if changed and PE.debugOn then
-        local n = 0
-        for _ in pairs(C28.registered) do n = n + 1 end
-        PE:Debug("chat", "0.28.0 rows: trace " .. (trace and "on" or "off") .. ", stuck check " .. (stuck and "on" or "off")
-            .. ", late text note " .. (late and "on" or "off") .. ", " .. n .. " chat box callbacks")
-    end
 end
 
--- Every "Interface action failed" call (Core.lua), while the trace watches.
-PE:OnBlockedAction(function(namesUs)
-    if not (mod and mod:IsEnabled() and RowOn("c28Trace") and PE.debugOn) then return end
-    local now = Now()
-    if not (C28.watchUntil and now <= C28.watchUntil and C28.pickAt) then return end
-    C28.refusals = C28.refusals + 1
-    PE:Debug("chat", string.format("the game refused a controller step %.1f s after a pick (%d this session), our lines on its stack %s",
-        now - C28.pickAt, C28.refusals, YesNo(namesUs)))
-end)
-
--- Read only, for Checks.lua: is chat stuck, and why.
-function PE.Chat.IsStuck()
-    return C28.stuck == true, C28.reason
-end
 -- What a tap on one of the rows does after saving it.
 function PE.Chat.RowsChanged()
     C28.Sync()
+end
+
+-- 0.31.0 (§4), read only, for Checks.lua: the chat windows as the two self-checks need them.
+--   loose   the windows out of the chat's tab row: { name =, title =, minimized =, shown =, rect = }
+--   owner, docked   the window of the typing line the game would use, and whether it is docked
+--   offRow  true: that window is not the one the tab row shows (never said for the "classic"
+--           chat style, where the main chat's line is always the one)
+--   over    the visible typing line's top, in units over the main chat's bottom (the game puts
+--           it 2 under); nil while the line is not visible or has no place
+--   main    the main chat's rectangle as text
+function Chat.TypingState()
+    local box = DT.CurrentBox()
+    local owner, dock, main = FrameOf(box), DT.DockWindow(), DT.Main()
+    local out = { loose = {}, owner = DT.Name(owner), docked = DT.Field(owner, "isDocked") and true or false,
+        main = DT.RectText(main), near = DT.NEAR }
+    for i, frame in ipairs(DT.Loose()) do
+        out.loose[i] = { name = DT.Name(frame), title = DT.TitleWord(frame), minimized = DT.Field(frame, "minimized") == true,
+            shown = BoxShown(frame) == true, rect = DT.RectText(frame) }
+    end
+    out.offRow = type(owner) == "table" and type(dock) == "table" and owner ~= dock and DT.Style() ~= "classic"
+    if DT.Visible(box) == true then
+        local _, bottom, _, height = DT.Rect(box)
+        local _, mainBottom = DT.Rect(main)
+        if bottom and mainBottom then out.over = bottom + height - mainBottom end
+    end
+    return out
+end
+
+-- For Checks.lua at a flag: the typing line lines.
+function Chat.TypingLine(why)
+    C28.TypingLine(why)
+end
+
+-- For the layout's snapshot (ControllerLayout.lua): { { name, frame, flags }, ... }. The typing
+-- line the game would use, while it is visible, and each window out of the chat's tab row (its
+-- small bar when it is minimized). Written as lines only: they take no part in the overlap and
+-- off-screen checks.
+function Chat.SnapshotPieces()
+    local out = {}
+    local box = DT.CurrentBox()
+    if DT.Visible(box) == true then out[#out + 1] = { "chat typing line", box, { skip = true } } end
+    for i, frame in ipairs(DT.Loose()) do
+        local bar = DT.Field(frame, "minFrame")
+        local shown = (DT.Field(frame, "minimized") == true and type(bar) == "table") and bar or frame
+        out[#out + 1] = { i == 1 and "loose chat window" or ("loose chat window " .. i), shown, { skip = true } }
+    end
+    return out
 end
 
 ---------------------------------------------------------------------------
@@ -1594,41 +1645,6 @@ function FlagLine.Away()
     if FlagLine.button then FlagLine.button:Hide() end
 end
 
--- 0.28.0, the stuck check: once the stuck look found chat stuck, the window opens with
--- one chip, Fix chat (reload), above the pieces. A tap reloads (the only fix: what a reload
--- restores is Blizzard's own state, which addon code must not write). Made the first time it is
--- drawn.
-local FixLine = { button = nil }
-
-function FixLine.On()
-    return C28.stuck == true and OpensChat()
-end
-
-function FixLine.Height()
-    return S.button
-end
-
-function FixLine.Tapped()
-    if PE.debugOn then PE:Debug("chat", "Fix chat (reload) tapped") end
-    ReloadUI()
-end
-
--- Draws the chip with its top at y. Returns the y under it.
-function FixLine.Place(y)
-    if not FixLine.button then
-        local btn = UI:CreateButton(area.child, "Fix chat (reload)")
-        UseFont(btn.peText, "font")
-        btn:SetScript("OnClick", mod:Wrap(FixLine.Tapped))
-        FixLine.button = btn
-    end
-    PlaceChip(FixLine.button, "Fix chat (reload)", 1, y, "warn")
-    return y + S.button
-end
-
-function FixLine.Away()
-    if FixLine.button then FixLine.button:Hide() end
-end
-
 -- The height of n chips in rows of three.
 local function GridHeight(n)
     local rows = ceil(n / COLS)
@@ -1874,9 +1890,13 @@ local function DoRefresh()
         end
     end
     local marked = CountUnanswered(list)
-    if PE.debugOn then
-        PE:Debug("chat", "picker drawn: " .. #targets .. " targets, " .. #shown .. " whisper entries, " .. marked .. " marked"
-            .. ", quick messages " .. (quickLines and ("to " .. QM.Channel()) or "off"))
+    -- 0.31.0 (§4): one line when the window opens, with what it drew; a redraw writes none.
+    if Chat.openNote then
+        Chat.openNote = nil
+        if PE.debugOn then
+            PE:Debug("chat", "picker opened: " .. #targets .. " targets, " .. #shown .. " whisper entries, " .. marked .. " marked"
+                .. ", quick messages " .. (quickLines and ("to " .. QM.Channel()) or "off"))
+        end
     end
 
     -- 0.24.0: measured without the arrows bar's room first; when the list scrolls and the
@@ -1892,7 +1912,6 @@ local function DoRefresh()
         quick = QuickState(Live.fight)
         Live.last = quick
         local parts = {}
-        if FixLine.On() then parts[#parts + 1] = FixLine.Height() end
         if talk then parts[#parts + 1] = head + GridHeight(#targets) end
         if quickLines then parts[#parts + 1] = QM.Height(head) end
         if whisper then parts[#parts + 1] = head + (#shown > 0 and GridHeight(#shown + 1) or lineHeight) end
@@ -1932,12 +1951,6 @@ local function DoRefresh()
         local top = drawn and (y + gap * 1.5) or y
         drawn = true
         return top
-    end
-
-    if FixLine.On() then
-        y = FixLine.Place(PartTop())
-    else
-        FixLine.Away()
     end
 
     local used = 0
@@ -2073,11 +2086,6 @@ end
 local function TargetClicked(btn)
     local entry, target = btn.peChatEntry, btn.peChatTarget
     if not (entry or target) then return end
-    if PE.debugOn then
-        -- The kind only: never who a whisper is for.
-        PE:Debug("chat", "tapped: " .. (entry and (entry.bn and "Battle.net whisper" or "whisper")
-            or (PE.Plain(target.chatType) .. (target.target ~= nil and (" " .. PE.Plain(target.target)) or ""))))
-    end
     if not entry and not StillThere(target) then
         if PE.debugOn then PE:Debug("chat", "tapped target is gone: window redrawn") end
         Refresh()
@@ -2113,7 +2121,10 @@ local function TargetClicked(btn)
         end
     end
     local opened, wasOpen, lent
-    C28.Picked()
+    -- 0.31.0 (§4): before chat is opened, one look at the game's chat windows. Read only: a note
+    -- when typing may land on a window out of the chat's tab row, and the typing line lines.
+    mod:Safe(C28.Guard)
+    mod:Safe(C28.TypingLine, "pick")
     if bnToken then
         panel:Hide()
         opened, wasOpen = OpenChatTo("BN_WHISPER", bnToken)
@@ -2140,11 +2151,12 @@ local function TargetClicked(btn)
     elseif not opened then
         mod:Print("The chat box could not be opened.")
     end
-    if PE.debugOn then
-        -- 0.24.0: the chip's label only (never who a whisper is for).
+    if RowOn("c28Trace") and PE.debugOn then
+        -- 0.24.0: the chip's label only (never who a whisper is for). 0.31.0 (§4): with Chat trace
+        -- On only, and with the typing line's window and the window the chat's tab row shows.
         local label = entry and "a whisper" or (type(target.label) == "string" and PE.Plain(target.label) or "that")
         PE:Debug("chat", "picked " .. label .. ", box already open " .. (wasOpen and "yes" or "no")
-            .. ", A lent " .. (lent and "yes" or "no"))
+            .. ", A lent " .. (lent and "yes" or "no") .. ", " .. C28.Windows())
     end
 end
 
@@ -2311,10 +2323,15 @@ local function OpenPanel()
     if PE.Setup and PE.Setup.Close then PE.Setup:Close() end
     HookSettings()
     area.offset = 0
-    if PE.debugOn then PE:Debug("chat", "picker opened") end
+    Chat.openNote = true -- the redraw below writes "picker opened" with what it drew
     if not panel:IsShown() then panel:Show() end
     panel:Raise()
     Refresh()
+    if Chat.openNote then
+        -- The redraw did not get that far.
+        Chat.openNote = nil
+        if PE.debugOn then PE:Debug("chat", "picker opened") end
+    end
 end
 
 -- What a tap on the round button does while a piece is on.
@@ -2616,7 +2633,9 @@ local function PiecesLine()
     local out = {}
     -- The order the spec gives for this line (section 4), not the window's.
     for i, name in ipairs({ "talk", "whispers", "quick", "mount", "reset" }) do out[i] = name .. "=" .. (Chat.PieceOn(name) and 1 or 0) end
-    return "quick menu: pieces " .. table.concat(out, " ")
+    -- 0.31.0 (§4): the two rows on the same line (they had a line of their own at every login).
+    return "quick menu: pieces " .. table.concat(out, " ") .. ", trace " .. (RowOn("c28Trace") and "on" or "off")
+        .. ", late text note " .. (RowOn(C28.late.KEY) and "on" or "off")
 end
 
 ---------------------------------------------------------------------------
@@ -3122,9 +3141,8 @@ function Keep.RowSet(self, value)
 end
 
 -- 0.28.0 (spec §1): the chat test rows, Off / On. Each is saved as opts[key] = 1 for On (nothing
--- saved means Off). 0.29.0 (spec §5): the fight notice is a row of the Quick Menu card (still
--- experimental); Chat trace is on the Help tab's "Report a problem" card
--- (Chat.HelpRows, drawn by Settings.lua); the stuck check has no row any more.
+-- saved means Off). 0.29.0 (spec §5): Chat trace is on the Help tab's "Report a problem" card
+-- (Chat.HelpRows, drawn by Settings.lua).
 local function C28Row(row)
     return {
         c28 = row.key, label = row.label, help = row.help, choices = OFF_ON,

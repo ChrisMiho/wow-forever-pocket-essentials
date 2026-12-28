@@ -878,12 +878,15 @@ end)
 test("chat 0.30.3: the Debug log holds no BattleTag, token or text for Battle.net whispers", function()
     local c, PE = bnChat()
     PE:SetDebug(true)
+    -- 0.31.0: the pick's own line needs Chat trace On.
+    PE.modules.chat.opts.c28Trace = 1
+    PE.Chat.RowsChanged()
     c:bnWhisperIn(1, "secret words")
     openPicker(c, PE)
     c:click(buttonLabelled(c, BNLABEL))
     local all = table.concat(rawget(c.env, "PocketEssentialsDB").debug.lines, "\n")
     check(all:find("Battle.net whisper noted (incoming)", 1, true), "no noted line")
-    check(all:find("tapped: Battle.net whisper", 1, true), "no tapped line")
+    check(all:find("picked a whisper, ", 1, true), "no picked line")
     for _, bad in ipairs({ "Tim", "|Kq7", "secret words" }) do
         check(not all:find(bad, 1, true), "the Debug log holds " .. bad)
     end
@@ -905,6 +908,9 @@ end
 test("debug log: a whisper and a tap on its button are written without the name or the text", function()
     local c, PE = newChat()
     PE:SetDebug(true)
+    -- 0.31.0: the pick's own line needs Chat trace On.
+    PE.modules.chat.opts.c28Trace = 1
+    PE.Chat.RowsChanged()
     c:whisperIn("Zugzug-Camelot", "meet me at the bank")
     openPicker(c, PE)
     c:click(buttonLabelled(c, "Zugzug"))
@@ -913,7 +919,7 @@ test("debug log: a whisper and a tap on its button are written without the name 
     local noted, tapped = false, false
     for _, line in ipairs(lines) do
         if line == "whisper noted (incoming)" then noted = true end
-        if line == "tapped: whisper" then tapped = true end
+        if line:find("^picked a whisper, ") then tapped = true end
     end
     check(noted and tapped, "missing whisper lines: " .. table.concat(lines, " / "))
     for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
@@ -923,20 +929,31 @@ test("debug log: a whisper and a tap on its button are written without the name 
 end)
 
 -- Spec 2026-11-17-debug-log, row "Chat buttons": picker opened, the kind of target tapped, chat
--- box opened or not.
-test("debug log: opening the picker and tapping Say writes the counts, the kind and the result", function()
+-- box opened or not. 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): the window's opening is one
+-- line with what it drew (a redraw writes none); a pick writes the typing line lines, and its own
+-- line only with Chat trace On.
+test("debug log: opening the picker and tapping Say writes the counts and whose typing line it is", function()
     local c, PE = newChat()
     PE:SetDebug(true)
     openPicker(c, PE)
+    c:whisperIn("Ann", "hi") -- the open window is drawn again: no second line
     c:click(buttonLabelled(c, "Say"))
     c:advance(0.2)
     eq(debugLines(c, "chat"), {
-        "picker opened",
-        "picker drawn: 2 targets, 0 whisper entries, 0 marked, quick messages off",
-        "tapped: SAY",
-        "chat box opened",
-        "picked Say, box already open no, A lent no",
+        "picker opened: 2 targets, 0 whisper entries, 0 marked, quick messages off",
+        "whisper noted (incoming)",
+        "typing line: box=ChatFrame1 \"General\" docked=y minimized=n bar=n ownerShown=y boxShown=n boxVisible=n style=classic"
+            .. " last=none ui=n cf=none why=pick",
+        "typing line at: box 27,61 440x32 TOPLEFT>ChatFrame1.BOTTOMLEFT -5,-2 | owner 32,95 430x180 | main 32,95 430x180"
+            .. " | active=none selected=ChatFrame1 dock=ChatFrame1",
     })
+    PE.modules.chat.opts.c28Trace = 1
+    PE.Chat.RowsChanged()
+    c:advance(20)
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Say"))
+    local lines = debugLines(c, "chat")
+    eq(lines[#lines], "picked Say, box already open yes, A lent no, box=ChatFrame1 dock=ChatFrame1")
 end)
 
 
@@ -2085,6 +2102,8 @@ test("chat 0.24: a pick writes the line with the box closed and A lent; nothing 
         local c = T.new({ on = { "chat" }, gamepadUI = true })
         local PE = c.PE
         if debug then PE:SetDebug(true) end
+        PE.modules.chat.opts.c28Trace = 1 -- 0.31.0: the line needs Chat trace On
+        PE.Chat.RowsChanged()
         tapLabel(c, PE, "Say")
         c:advance(0.2)
         local picked = {}
@@ -2092,7 +2111,7 @@ test("chat 0.24: a pick writes the line with the box closed and A lent; nothing 
             if line:find("^picked") then picked[#picked + 1] = line end
         end
         if debug then
-            eq(picked, { "picked Say, box already open no, A lent yes" })
+            eq(picked, { "picked Say, box already open no, A lent yes, box=ChatFrame1 dock=ChatFrame1" })
         else
             eq(#(rawget(c.env, "PocketEssentialsDB").debug.lines or {}), 0, "the log has lines with the Debug log off")
         end
@@ -2102,6 +2121,8 @@ end)
 test("chat 0.24: a pick with the box already open says so", function()
     local c, PE = newChat()
     PE:SetDebug(true)
+    PE.modules.chat.opts.c28Trace = 1 -- 0.31.0: the line needs Chat trace On
+    PE.Chat.RowsChanged()
     openPicker(c, PE)
     rawget(c.env, "ChatFrameUtil").OpenChat("") -- the box is open before the pick
     c:click(buttonLabelled(c, "Say"))
@@ -2118,6 +2139,8 @@ end)
 test("chat 0.24: a whisper pick's line says a whisper and holds no name", function()
     local c, PE = newChat()
     PE:SetDebug(true)
+    PE.modules.chat.opts.c28Trace = 1 -- 0.31.0: the line needs Chat trace On
+    PE.Chat.RowsChanged()
     c:whisperIn("Zelda", "hi")
     openPicker(c, PE)
     local chip = buttonLabelled(c, "Zelda")
@@ -2355,244 +2378,19 @@ test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup gui
     check(not labels["Chat stuck check"], "the stuck check still has a row")
 end)
 
--- 0.29.0 (spec §5): the stuck check has no row; it is on with every piece that opens chat, so
--- its one callback (the hide) is the only one.
-test("chat 0.28.0: rows Off register nothing but the stuck check's hide", function()
-    local c, PE = rows28()
-    PE:SetModuleEnabled("chat", false)
-    eq(callbacks(c), 0, "callbacks left with the Quick Menu off")
-    local before, timers = calledNamed(c, "EventRegistry.RegisterCallback"), #c._timers
-    PE:SetModuleEnabled("chat", true)
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c:sendChat("hello")
-    eq(calledNamed(c, "EventRegistry.RegisterCallback"), before + 1)
-    eq(callbacks(c), 1)
-    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1)
-    -- Only the existing 12 s give-back timer of the tap (it was given back when chat opened),
-    -- and the stuck check's one look after the box closed on the send.
-    check(#c._timers <= timers + 2, "Chat made timers: " .. (#c._timers - timers))
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
-test("chat 0.28.0: trace adds and removes callbacks", function()
-    local c, PE = rows28({ "c28Trace" })
-    eq(callbacks(c), 5)
-    for _, ev in ipairs(TRACE_EVENTS) do eq(c:registryCount(ev), 1, ev) end
-    PE.modules.chat.opts.c28Trace = 0
-    PE.Chat.RowsChanged()
-    eq(callbacks(c), 1, "the stuck check's hide stays")
-    PE.modules.chat.opts.c28Trace = 1
-    PE.Chat.RowsChanged()
-    eq(callbacks(c), 5)
-    PE:SetModuleEnabled("chat", false)
-    eq(callbacks(c), 0, "callbacks left with the Quick Menu off")
-end)
-
-test("chat 0.28.0: trace lines hold no text or names", function()
-    local c, PE = rows28({ "c28Trace" })
-    c:whisperIn("Somebody-Camelot", "hi")
-    openPicker(c, PE)
-    c:click(buttonLabelled(c, "Somebody"))
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c:sendChat("secret words")
-    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
-        check(not line:find("secret", 1, true), "chat text in the log: " .. line)
-        check(not line:lower():find("somebody", 1, true), "a name in the log: " .. line)
-    end
-    check(lineLike(c, "^sent %(type WHISPER%)$"), "no sent line: " .. table.concat(debugLines(c, "chat"), " / "))
-    local shown = lineLike(c, "^box shown: ")
-    check(shown and shown:find("type WHISPER, focus no, A=", 1, true) and shown:find("held no, taint A/L/S no/no/no", 1, true),
-        tostring(shown))
-    check(lineLike(c, "^box hidden: held no, A="), "no hidden line")
-    check(lineLike(c, "^focus lost: box shown yes, held yes"), "no focus lost line: " .. table.concat(debugLines(c, "chat"), " / "))
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
--- 0.29.0 clean-up: the game's chat box flaps focus ten times in one instant at login. One line.
-test("test_trace_login_focus_pairs_collapse", function()
-    local c, PE = rows28({ "c28Trace" })
-    local box = {}
-    for _ = 1, 10 do
-        c:triggerRegistry("ChatFrame.OnEditBoxFocusGained", box)
-        c:triggerRegistry("ChatFrame.OnEditBoxFocusLost", box)
-    end
-    c:advance(0.1)
-    local lines = debugLines(c, "chat")
-    local flapped, singles = 0, 0
-    for _, l in ipairs(lines) do
-        if l == "focus flapped 10 times at login" then flapped = flapped + 1 end
-        if l:find("^focus gained") or l:find("^focus lost") then singles = singles + 1 end
-    end
-    eq(flapped, 1, table.concat(lines, " / "))
-    eq(singles, 0, "single focus lines left: " .. table.concat(lines, " / "))
-    -- Outside a burst: one line per event, as before.
-    c:advance(2)
-    c:triggerRegistry("ChatFrame.OnEditBoxFocusGained", box)
-    c:advance(0.1)
-    c:triggerRegistry("ChatFrame.OnEditBoxFocusLost", box)
-    c:advance(0.1)
-    local gained, lost = 0, 0
-    for _, l in ipairs(debugLines(c, "chat")) do
-        if l:find("^focus gained") then gained = gained + 1 end
-        if l:find("^focus lost") then lost = lost + 1 end
-    end
-    eq({ gained, lost }, { 1, 1 })
-end)
-
-test("chat 0.28.0: trace: a refused controller step after a pick is logged even when the stack does not name us", function()
-    local c, PE = rows28({ "c28Trace" })
-    tapLabel(c, PE, "Say")
-    c:advance(3)
-    c.env.DisplayInterfaceActionBlockedMessage()
-    check(lineLike(c, "^the game refused a controller step 3%.%d s after a pick %(1 this session%)"),
-        table.concat(debugLines(c, "chat"), " / "))
-    eq(PE.blockedSerial, 0, "a block not ours was recorded as ours")
-end)
-
-test("chat 0.28.0: trace: a refused step long after the box closed is not logged", function()
-    local c, PE = rows28({ "c28Trace" })
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c.closeChat()
-    c:advance(11)
-    c.env.DisplayInterfaceActionBlockedMessage()
-    check(not lineLike(c, "refused a controller step"), "logged outside the watch")
-end)
-
-local function fixChip(c)
-    local panel = panelOf(c)
-    if not (panel and panel:IsShown()) then return nil end
-    for _, b in ipairs(visibleButtons(c, panel)) do
-        if T.labelOf(b) == "Fix chat (reload)" then return b end
-    end
-    return nil
-end
-
-test("chat 0.28.0: stuck found", function()
-    local c, PE = rows28({ "c28Stuck" })
-    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1)
-    eq(callbacks(c), 1, "the stuck check alone needs only the hide")
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c.world.chatStuck = true
-    c.closeChat()
-    eq(PE.Chat.IsStuck(), false, "judged before the look")
-    c:advance(1.1)
-    check(lineLike(c, "^STUCK: "), table.concat(debugLines(c, "chat"), " / "))
-    local stuck, reason = PE.Chat.IsStuck()
-    eq(stuck, true)
-    eq(type(reason), "string")
-    check(saidLine(c, "Fix chat (reload)"), "no chat line: " .. table.concat(T.chatLines(c), " / "))
-    openPicker(c, PE)
-    local chip = fixChip(c)
-    check(chip, "no Fix chat chip")
-    eq(c.reloads, 0, "reloaded by itself")
-    c:click(chip)
-    eq(c.reloads, 1)
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
-test("chat 0.28.0: clean hide", function()
-    local c, PE = rows28({ "c28Stuck" })
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c.closeChat()
-    c:advance(1.1)
-    check(not lineLike(c, "STUCK"), "STUCK line on a clean hide")
-    eq(PE.Chat.IsStuck(), false)
-    openPicker(c, PE)
-    check(fixChip(c) == nil, "Fix chat chip on a clean hide")
-end)
-
--- 0.30.3 (spec 2026-12-21-chat-deep-trace.md): the deep trace inside Chat trace.
-local function deepLines(c)
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): the trace's own lines. Everything else in the
+-- chat log is written whatever the row says.
+local TRACE_SHAPES = { "^picked ", "^opened: ", "^sent %(", "^closed: ", "^text arrived" }
+local function traceLines(c)
     local out = {}
     for _, line in ipairs(debugLines(c, "chat")) do
-        if line:find("^after ") or line:find("^now: ") or line:find("^STUCK SIGN") then out[#out + 1] = line end
+        for _, shape in ipairs(TRACE_SHAPES) do
+            if line:find(shape) then out[#out + 1] = line break end
+        end
     end
     return out
 end
 
-test("chat 0.30.3 deep trace: a pick, A and a send give after lines with the snapshot, no text", function()
-    local c, PE = rows28({ "c28Trace" })
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c:advance(0.05)
-    local after = lineLike(c, "^after .*: t=")
-    check(after, table.concat(debugLines(c, "chat"), " / "))
-    check(after:find("t=SAY/", 1, true) and after:find(" f=y ", 1, true) and after:find(" held=y ", 1, true), after)
-    c:sendChat("my secret words")
-    c:advance(0.05)
-    -- Sent, focus lost and hidden in one frame share one line, named after the last.
-    check(lineLike(c, "^after box hidden %(%+2 more%): t=SAY/.* f=n "), table.concat(debugLines(c, "chat"), " / "))
-    for _, line in ipairs(debugLines(c, "chat")) do
-        check(#line < 190, "a long line: " .. line)
-        check(not line:find("secret words", 1, true), "chat text in the log")
-    end
-    eq(#PE.errors, 0)
-end)
-
-test("chat 0.30.3 deep trace: the once-a-second look writes only changes and stops when chat is not in use", function()
-    local c, PE = rows28({ "c28Trace" })
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c:advance(3.2)
-    local n = #deepLines(c)
-    c:advance(3)
-    eq(#deepLines(c), n, "lines written with nothing changed")
-    c.closeChat()
-    c:advance(10)
-    local m = #deepLines(c)
-    local before = #c._timers
-    c:advance(10)
-    eq(#deepLines(c), m, "the looks went on after chat was closed")
-    eq(#c._timers, before, "a timer still runs")
-    eq(#PE.errors, 0)
-end)
-
-test("chat 0.30.3 deep trace: STUCK SIGN lines when the controller keeps the chat window", function()
-    local c, PE = rows28({ "c28Trace" })
-    tapLabel(c, PE, "Say")
-    c.world.chatStuck = true
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c.closeChat()
-    c:advance(1.1)
-    check(lineLike(c, "^STUCK SIGN: lost 1 s ago"), table.concat(debugLines(c, "chat"), " / "))
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c:advance(0.05)
-    check(lineLike(c, "^STUCK SIGN: focus came back"), table.concat(debugLines(c, "chat"), " / "))
-    eq(T.chatLines(c)[1] == nil or not T.chatLines(c)[1]:find("STUCK", 1, true), true, "a stuck sign said in chat")
-    eq(#PE.errors, 0)
-end)
-
-test("chat 0.30.3 deep trace: with Chat trace Off nothing of it runs", function()
-    local c, PE = rows28({})
-    tapLabel(c, PE, "Say")
-    c.world.chatStuck = true
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c.closeChat()
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c:advance(5)
-    eq(deepLines(c), {})
-    eq(#PE.errors, 0)
-end)
-
-test("chat 0.30.3 deep trace: Chat trace switched Off stops the looks", function()
-    local c, PE = rows28({ "c28Trace" })
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c:advance(1.5)
-    PE.modules.chat.opts.c28Trace = 0
-    PE.Chat.RowsChanged()
-    local n = #deepLines(c)
-    c.world.chatStuck = true
-    c.closeChat()
-    c:advance(10)
-    eq(#deepLines(c), n)
-end)
-
--- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): what the handheld keyboard hands over.
 -- The stand-in box gets a letter count the test sets (EditBox:GetNumLetters).
 local function letters(c)
     local box = { n = 0 }
@@ -2617,7 +2415,203 @@ local function lateNotes(c)
     return n
 end
 
-test("chat 0.30.7 deep trace: with Chat trace Off no text arrived line", function()
+-- 0.31.0 (§4): the stuck check is gone, so with the rows Off nothing is on the EventRegistry and
+-- no trace line is written.
+test("chat 0.31.0: rows Off register no chat box callback, make no timer and write no trace line", function()
+    local c, PE = rows28()
+    PE:SetModuleEnabled("chat", false)
+    eq(callbacks(c), 0, "callbacks left with the Quick Menu off")
+    local before, timers = calledNamed(c, "EventRegistry.RegisterCallback"), #c._timers
+    PE:SetModuleEnabled("chat", true)
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    box.n = 5
+    c:sendChat("hello")
+    eq(calledNamed(c, "EventRegistry.RegisterCallback"), before)
+    eq(callbacks(c), 0)
+    -- Only the existing 12 s give-back timer of the tap (it was given back when chat opened).
+    check(#c._timers <= timers + 1, "Chat made timers: " .. (#c._timers - timers))
+    box.n = 2
+    c:advance(5)
+    eq(traceLines(c), {})
+    check(not lineLike(c, "^A button given back"), "the usual give-back is written")
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.28.0: trace adds and removes callbacks", function()
+    local c, PE = rows28({ "c28Trace" })
+    eq(callbacks(c), 5)
+    for _, ev in ipairs(TRACE_EVENTS) do eq(c:registryCount(ev), 1, ev) end
+    PE.modules.chat.opts.c28Trace = 0
+    PE.Chat.RowsChanged()
+    eq(callbacks(c), 0, "0.31.0: nothing stays with the row Off")
+    PE.modules.chat.opts.c28Trace = 1
+    PE.Chat.RowsChanged()
+    eq(callbacks(c), 5)
+    PE:SetModuleEnabled("chat", false)
+    eq(callbacks(c), 0, "callbacks left with the Quick Menu off")
+end)
+
+test("chat 0.31.0 trace: a pick, the open, a Send and the close write one line each, with no text or names", function()
+    local c, PE = rows28({ "c28Trace" })
+    local box = letters(c)
+    c:whisperIn("Somebody-Camelot", "hi")
+    openPicker(c, PE)
+    c:click(buttonLabelled(c, "Somebody"))
+    eq(traceLines(c), { "picked a whisper, box already open no, A lent yes, box=ChatFrame1 dock=ChatFrame1" })
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    box.n = 12
+    c:advance(1.95)
+    c:sendChat("secret words")
+    box.n = 0
+    c:advance(1.1)
+    local got = traceLines(c)
+    eq(#got, 4, table.concat(got, " / "))
+    eq(got[2], "opened: t=WHISPER/? f=y sh=y act=y last=y held=y cf=none ui=n foot=y txt=0 box=ChatFrame1 dock=ChatFrame1")
+    eq(got[3], "sent (type WHISPER, 12 letters)")
+    check(got[4]:find("^closed: open 2%.%d s, 1 Send, held=n foot=n$"), got[4])
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        check(not line:find("secret", 1, true), "chat text in the log: " .. line)
+        check(not line:lower():find("somebody", 1, true), "a name in the log: " .. line)
+        check(#line < 200, "a line the log would cut: " .. line)
+    end
+    -- Gone in 0.31.0: the lines that said the same at every pick, and the fields that never varied.
+    for _, gone in ipairs({ "^tapped", "^chat type set", "^prompt ", "^A button ", "^box shown", "^box hidden", "^focus ",
+        "^after ", "^now: ", "STUCK", "taint", " A=", " X=", " m=", " ch=" }) do
+        check(not lineLike(c, gone), "still written: " .. tostring(lineLike(c, gone)))
+    end
+    eq(#PE.errors, 0)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.31.0 trace: the sent line counts the letters, and 0 when the box is empty", function()
+    local c, PE = rows28({ "c28Trace" })
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    box.n = 5
+    c:sendChat("hello")
+    box.n = 0
+    c:advance(2)
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    c:sendChat("")
+    c:advance(2)
+    local sent = {}
+    for _, line in ipairs(traceLines(c)) do
+        if line:find("^sent ") then sent[#sent + 1] = line end
+    end
+    eq(sent, { "sent (type SAY, 5 letters)", "sent (type SAY, 0 letters)" })
+    -- A box whose count cannot be read says so and raises nothing.
+    rawset(c.editBox, "GetNumLetters", function() error("no count") end)
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    c:sendChat("x")
+    check(lineLike(c, "^sent %(type SAY, %? letters%)$"), table.concat(traceLines(c), " / "))
+    eq(#PE.errors, 0)
+end)
+
+-- The game's chat box takes and gives back the focus about ten times in one instant at login.
+test("chat 0.31.0 trace: the focus flicker at login writes nothing", function()
+    local c, PE = rows28({ "c28Trace" })
+    for _ = 1, 10 do
+        c:triggerRegistry("ChatFrame.OnEditBoxFocusGained", c.editBox)
+        c:triggerRegistry("ChatFrame.OnEditBoxFocusLost", c.editBox)
+    end
+    c:advance(3)
+    eq(traceLines(c), {})
+    check(not lineLike(c, "^focus "), "a focus line is written")
+    eq(#PE.errors, 0)
+end)
+
+-- The devices use the "im" chat style: the box stays shown when chat closes, so only the focus
+-- says that chat opened or closed.
+test("chat 0.31.0 trace: with the im chat style, where the box stays shown, an open and a close are still one line each", function()
+    local c, PE = rows28({ "c28Trace" }, function(cl) cl.world.cvars.chatStyle = "im" end)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(11)
+    c.closeChat()
+    check(c.editBox:IsShown(), "the stand-in hid the box in the im style")
+    c:advance(1.1)
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.5)
+    c.closeChat()
+    c:advance(1.1)
+    local got = traceLines(c)
+    eq(#got, 5, table.concat(got, " / "))
+    check(got[2]:find("^opened: t=SAY/"), got[2])
+    eq(got[3], "closed: open 11.0 s, 0 Sends, held=n foot=n")
+    check(got[4]:find("^opened: t=SAY/.* sh=y "), got[4])
+    eq(got[5], "closed: open 0.5 s, 0 Sends, held=n foot=n")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0 trace: the close line says what the controller still holds a second later", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(1)
+    c.world.chatStuck = true
+    c.closeChat()
+    check(not lineLike(c, "^closed: "), "the close line did not wait for its look")
+    c:advance(1.1)
+    check(lineLike(c, "^closed: open 1%.0 s, 0 Sends, held=y foot=y$"), table.concat(traceLines(c), " / "))
+    eq(#T.chatLines(c), 1, "something about it was said in chat: " .. table.concat(T.chatLines(c), " / "))
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0 trace: an open within the second after a close comes after that close's line", function()
+    local c, PE = rows28({ "c28Trace" })
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(2)
+    c.closeChat()
+    c:advance(0.3)
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(3)
+    local got = traceLines(c)
+    eq(#got, 4, table.concat(got, " / "))
+    check(got[3]:find("^closed: open 2%.0 s"), got[3])
+    check(got[4]:find("^opened: "), got[4])
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0 trace: with Chat trace Off nothing of it runs", function()
+    local c, PE = rows28({})
+    tapLabel(c, PE, "Say")
+    c.world.chatStuck = true
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c.closeChat()
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(5)
+    eq(traceLines(c), {})
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0 trace: Chat trace switched Off drops the close line that waited, and its timers do nothing", function()
+    local c, PE = rows28({ "c28Trace" })
+    local box = letters(c)
+    tapLabel(c, PE, "Say")
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(1.5)
+    c:sendChat("hello")
+    PE.modules.chat.opts.c28Trace = 0
+    PE.Chat.RowsChanged()
+    local n = #traceLines(c)
+    box.n = 3
+    c:advance(10)
+    eq(#traceLines(c), n)
+    local before = #c._timers
+    c:advance(10)
+    check(#c._timers <= before, "a timer was made after the row went Off")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.30.7 trace: with Chat trace Off no text arrived line", function()
     local c, PE = rows28({})
     local box = letters(c)
     tapLabel(c, PE, "Say")
@@ -2633,47 +2627,272 @@ test("chat 0.30.7 deep trace: with Chat trace Off no text arrived line", functio
     eq(#PE.errors, 0)
 end)
 
-test("chat 0.30.7 deep trace: the box going from empty to holding letters writes one line, no line per letter", function()
+-- 0.31.0 (§4): typing itself writes nothing (the looks once a second are gone).
+test("chat 0.31.0 trace: typing writes no line", function()
     local c, PE = rows28({ "c28Trace" })
     local box = letters(c)
     tapLabel(c, PE, "Say")
     c.env.ChatFrameUtil.OpenChat(nil)
     c:advance(0.05)
-    box.n = 3
-    c:advance(1.1)
-    eq(arrivedLines(c), { "text arrived: 3 letters" })
-    local n = #deepLines(c)
-    for i = 4, 9 do
+    local n = #debugLines(c, "chat")
+    local timers = #c._timers
+    for i = 1, 9 do
         box.n = i
         c:advance(1)
     end
-    eq(arrivedLines(c), { "text arrived: 3 letters" }, "a line per letter")
-    eq(#deepLines(c), n, "the snapshot line was written while typing")
-    for _, line in ipairs(debugLines(c, "chat")) do
-        check(not line:find("txt=[1-9]"), "a count in the snapshot: " .. line)
-    end
+    eq(#debugLines(c, "chat"), n, "a line was written while typing")
+    check(#c._timers <= timers, "a timer was made while typing")
     eq(#PE.errors, 0)
 end)
 
-test("chat 0.30.7 deep trace: letters in the box just after a send write the after-Send line once", function()
+test("chat 0.30.7 trace: letters in the box just after a send write the after-Send line once", function()
     local c, PE = rows28({ "c28Trace" })
     local box = letters(c)
     tapLabel(c, PE, "Say")
     c.env.ChatFrameUtil.OpenChat(nil)
     c:advance(0.05)
     box.n = 6
-    c:advance(1.1)
-    box.n = 0
     c:sendChat("did fi")
+    box.n = 0
+    c:advance(0.1)
+    eq(arrivedLines(c), {}, "an empty box after Send wrote a line")
     box.n = 1 -- the "x" lands after Send
-    c:advance(0.05)
-    eq(arrivedLines(c), { "text arrived: 6 letters", "text arrived after Send: 1 letters" })
+    c:advance(0.3)
+    eq(arrivedLines(c), { "text arrived after Send: 1 letters" })
+    box.n = 2
     c:advance(3)
-    eq(#arrivedLines(c), 2, table.concat(arrivedLines(c), " / "))
+    eq(#arrivedLines(c), 1, table.concat(arrivedLines(c), " / "))
     for _, line in ipairs(debugLines(c, "chat")) do
         check(not line:find("did fi", 1, true), "chat text in the log")
     end
     eq(lateNotes(c), 0, "the trace said the note")
+    eq(#PE.errors, 0)
+end)
+
+---------------------------------------------------------------------------
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): a chat window out of the chat's tab row. The
+-- guard's note at a pick, the typing line lines, the snapshot's pieces. (The two self-checks are
+-- in checks_test.lua.)
+---------------------------------------------------------------------------
+
+local RESET = " To put it back: the game's Options, Social, \"Reset Chat Positions\"."
+local function guardNotes(c)
+    local out = {}
+    for _, line in ipairs(T.chatLines(c)) do
+        local at = line:find(RESET, 1, true)
+        if at then out[#out + 1] = line:sub(1, at - 1) end
+    end
+    return out
+end
+
+-- What must never happen: a field of a chat window written, or a docking function called.
+local function windowFields(c)
+    local out = {}
+    for i, f in ipairs(c.chatWindows) do
+        out[i] = { tostring(rawget(f, "isDocked")), tostring(rawget(f, "minimized")), tostring(rawget(f, "name")),
+            tostring(rawget(f, "minFrame")), f:IsShown() }
+    end
+    out.selected = tostring(c.chatDock.selected)
+    return out
+end
+local function noDocking(c)
+    for _, call in ipairs(c.calls) do
+        check(not tostring(call.name):find("^FCF"), "a chat window function was called: " .. tostring(call.name))
+    end
+end
+
+test("chat 0.31.0 guard: with every chat window in the tab row a pick says no note", function()
+    for _, style in ipairs({ "classic", "im" }) do
+        local c, PE = rows28({}, function(cl) cl.world.cvars.chatStyle = style end)
+        tapLabel(c, PE, "Say")
+        eq(guardNotes(c), {}, style)
+        check(not lineLike(c, "^guard note"), style)
+        eq(#PE.errors, 0)
+    end
+end)
+
+test("chat 0.31.0 guard: the typing line on a minimized Combat Log out of the tab row: one note a session, and the pick goes on", function()
+    local c, PE, owner = rows28()
+    c:looseChatWindow(2, { minimized = true, typing = true })
+    local before = windowFields(c)
+    tapLabel(c, PE, "Say")
+    eq(guardNotes(c), { "Chat typing is set to your \"Combat Log\" chat window, which is out of the chat's tab row, "
+        .. "so the typing line may open in the wrong place." })
+    check(hasLine(c, "guard note said: typing line on ChatFrame2, tab row shows ChatFrame1"), table.concat(debugLines(c, "chat"), " / "))
+    -- The pick was not stopped: the chat type is set on the box the game chose and A is lent.
+    eq(calledNamed(c, "ChatFrame2EditBox:SetChatType"), 1)
+    eq(c._state(owner).bindings ~= nil, true, "A not lent")
+    tapLabel(c, PE, "Yell")
+    c:advance(20)
+    tapLabel(c, PE, "Say")
+    eq(#guardNotes(c), 1, "said again in the same session")
+    eq(windowFields(c), before, "a chat window's field was written")
+    noDocking(c)
+    eq(#PE.errors, 0)
+    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
+end)
+
+test("chat 0.31.0 guard: the note needs no Debug log", function()
+    local c = T.new({ on = { "chat" }, gamepadUI = true })
+    local PE = c.PE
+    c:looseChatWindow(2, { typing = true })
+    tapLabel(c, PE, "Say")
+    eq(#guardNotes(c), 1)
+    eq(#(rawget(c.env, "PocketEssentialsDB").debug.lines or {}), 0, "the log has lines with the Debug log off")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0 guard: a window out of the tab row while typing stays on the main chat, im style", function()
+    local c, PE = rows28({}, function(cl) cl.world.cvars.chatStyle = "im" end)
+    c:looseChatWindow(3, { title = "Loot", minimized = true })
+    tapLabel(c, PE, "Say")
+    eq(guardNotes(c), { "Your \"Loot\" chat window is out of the chat's tab row and minimized, so typing may open in the wrong place." })
+    check(hasLine(c, "guard note said: ChatFrame3 out of the tab row"), table.concat(debugLines(c, "chat"), " / "))
+    eq(calledNamed(c, "ChatFrame1EditBox:SetChatType"), 1, "the pick was stopped")
+    noDocking(c)
+    eq(#PE.errors, 0)
+end)
+
+-- With the "classic" chat style the game always types in the main chat's line
+-- (ChatFrameUtil.lua:574), so a window pulled out on purpose is no reason for a note.
+test("chat 0.31.0 guard: classic chat style: a window out of the tab row gives no note, a minimized main chat does", function()
+    local c, PE = rows28()
+    c:looseChatWindow(2)
+    tapLabel(c, PE, "Say")
+    eq(guardNotes(c), {})
+    rawset(c.chatFrame, "minimized", true)
+    c:advance(20)
+    tapLabel(c, PE, "Say")
+    eq(guardNotes(c), { "The main chat window is minimized, so typing may open in the wrong place." })
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0 guard: never in a fight; the first pick after it says the note", function()
+    for _, pad in ipairs({ true, false }) do
+        local c = T.new({ on = { "chat" }, gamepadUI = pad })
+        local PE = c.PE
+        PE:SetDebug(true)
+        c:looseChatWindow(2, { typing = true })
+        openPicker(c, PE)
+        c:enterCombat()
+        c:click(buttonLabelled(c, "Say"))
+        c:advance(5)
+        eq(guardNotes(c), {}, "a note in a fight, Gamepad UI " .. tostring(pad))
+        c:leaveCombat()
+        c:advance(5)
+        eq(guardNotes(c), {}, "a note at the fight's end, Gamepad UI " .. tostring(pad))
+        tapLabel(c, PE, "Say")
+        eq(#guardNotes(c), 1, "no note at the pick after the fight, Gamepad UI " .. tostring(pad))
+        eq(#PE.errors, 0)
+    end
+end)
+
+test("chat 0.31.0 guard: a title with a pipe is written plain, a whisper's own window is not named, a broken read says nothing", function()
+    local c, PE = rows28()
+    c:looseChatWindow(2, { typing = true, title = "My |cffff0000log" })
+    tapLabel(c, PE, "Say")
+    eq(guardNotes(c), { "Chat typing is set to your \"My ||cffff0000log\" chat window, which is out of the chat's tab row, "
+        .. "so the typing line may open in the wrong place." })
+    -- The typing line on a whisper's own window (named after a player): that is the player's own
+    -- doing and no note; the log never holds the name.
+    local c2, PE2 = rows28()
+    local f = c2:looseChatWindow(4, { typing = true, title = "Zugzug" })
+    rawset(f, "isTemporary", true)
+    tapLabel(c2, PE2, "Say")
+    eq(guardNotes(c2), {})
+    for _, line in ipairs(rawget(c2.env, "PocketEssentialsDB").debug.lines) do
+        check(not line:lower():find("zugzug", 1, true), "a player's name in the log: " .. line)
+    end
+    check(lineLike(c2, "^typing line: box=ChatFrame4 \"a temporary window\" "), table.concat(debugLines(c2, "chat"), " / "))
+    -- The game's own functions missing or raising: no note, no error, the pick goes on.
+    local c3, PE3 = rows28()
+    c3:looseChatWindow(2, { typing = true })
+    rawset(c3.env, "FCFDock_GetSelectedWindow", function() error("no dock") end)
+    rawset(c3.env, "NUM_CHAT_WINDOWS", nil)
+    c3.env.ChatFrameUtil.GetLastActiveWindow = nil
+    tapLabel(c3, PE3, "Say")
+    eq(#guardNotes(c3), 1, "the window out of the tab row is still seen")
+    eq(calledNamed(c3, "ChatFrame2EditBox:SetChatType"), 1)
+    eq(#PE3.errors, 0)
+    eq(#PE2.errors, 0)
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0: the typing line lines at a pick say whose line it is and where, whatever the trace row says", function()
+    local c, PE = rows28()
+    c:looseChatWindow(2, { minimized = true, typing = true })
+    tapLabel(c, PE, "Say")
+    eq(lineLike(c, "^typing line: "), "typing line: box=ChatFrame2 \"Combat Log\" docked=n minimized=y bar=y ownerShown=n boxShown=y"
+        .. " boxVisible=y style=im last=ChatFrame2 ui=n cf=none why=pick")
+    eq(lineLike(c, "^typing line at: "), "typing line at: box 144,231 304x32 TOPLEFT>ChatFrame2.BOTTOMLEFT -5,-2 | owner 149,265 294x120"
+        .. " | main 32,95 430x180 | active=none selected=ChatFrame1 dock=ChatFrame1")
+    -- The second line only when it changed; the first at each pick.
+    c:advance(20)
+    tapLabel(c, PE, "Yell")
+    local first, second = 0, 0
+    for _, line in ipairs(debugLines(c, "chat")) do
+        if line:find("^typing line: ") then first = first + 1 end
+        if line:find("^typing line at: ") then second = second + 1 end
+        check(#line < 181, "a line the log would cut: " .. line)
+    end
+    eq({ first, second }, { 2, 1 })
+    eq(traceLines(c), {}, "a trace line with the row Off")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0: the longest typing line still fits the log's line", function()
+    local c, PE = rows28()
+    local f = c:looseChatWindow(10, { minimized = true, typing = true, title = "A very long window title indeed" })
+    c.world.cvars.chatStyle = "classic"
+    c.env.GamepadMode.FrameControlsManager.focusedFrame = { GetName = function() return string.rep("F", 40) end }
+    c.env.GamepadMode.FrameControlsManager.isUIFocused = true
+    PE.Chat.TypingLine("changed")
+    local line = lineLike(c, "^typing line: ")
+    check(line and #line < 181, tostring(line))
+    check(line:find("\"A very long windo\"", 1, true) == nil and line:find("\"A very long wind\"", 1, true), line)
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0 trace: a typing line that is not the main chat's shown or hidden, and another last used line, write the typing line lines", function()
+    local c, PE = rows28({ "c28Trace" })
+    local _, loose = c:looseChatWindow(2)
+    c:triggerRegistry("ChatFrame.OnEditBoxShow", c.editBox)
+    c:triggerRegistry("ChatFrame.OnEditBoxHide", c.editBox)
+    check(not lineLike(c, "^typing line"), "the main chat's own line wrote one")
+    c:triggerRegistry("ChatFrame.OnEditBoxShow", loose)
+    check(lineLike(c, "^typing line: box=ChatFrame2 .* why=shown$"), table.concat(debugLines(c, "chat"), " / "))
+    c:triggerRegistry("ChatFrame.OnEditBoxHide", loose)
+    check(lineLike(c, "^typing line: box=ChatFrame2 .* why=hidden$"), table.concat(debugLines(c, "chat"), " / "))
+    -- The game's last used typing line is another one at the next open.
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    check(lineLike(c, "^typing line: box=ChatFrame1 .* last=ChatFrame1 .* why=changed$"), table.concat(debugLines(c, "chat"), " / "))
+    local n = #debugLines(c, "chat")
+    c.closeChat()
+    c:advance(2)
+    c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
+    for i, line in ipairs(debugLines(c, "chat")) do
+        check(i <= n or not line:find("^typing line"), "written again with nothing changed: " .. line)
+    end
+    -- With the row Off none of it.
+    local c2 = rows28()
+    local _, loose2 = c2:looseChatWindow(2)
+    c2:triggerRegistry("ChatFrame.OnEditBoxShow", loose2)
+    check(not lineLike(c2, "^typing line"), "written with the row Off")
+    eq(#PE.errors, 0)
+end)
+
+test("chat 0.31.0: the snapshot lists the visible typing line and a window out of the tab row, and judges neither", function()
+    local c, PE = rows28()
+    eq(PE.Chat.SnapshotPieces(), {}, "pieces with the box closed and every window in the tab row")
+    c:looseChatWindow(2, { minimized = true, typing = true })
+    local pieces = PE.Chat.SnapshotPieces()
+    eq(#pieces, 2)
+    eq({ pieces[1][1], pieces[1][3].skip }, { "chat typing line", true })
+    eq({ pieces[2][1], pieces[2][3].skip }, { "loose chat window", true })
+    check(pieces[1][2] == rawget(c.chatWindows[2], "editBox"), "not the typing line the game would use")
+    check(pieces[2][2] == rawget(c.chatWindows[2], "minFrame"), "not the minimized window's small bar")
     eq(#PE.errors, 0)
 end)
 
@@ -2700,7 +2919,7 @@ end)
 test("chat 0.30.7 late text note: row Off registers no send callback", function()
     local c = rows28({})
     eq(c:registryCount("ChatFrame.OnEditBoxPreSendText"), 0)
-    eq(callbacks(c), 1, "only the stuck check's hide")
+    eq(callbacks(c), 0, "0.31.0: nothing is registered with every row Off")
 end)
 
 test("chat 0.30.7 late text note: row On with the trace Off registers only the send callback for it", function()
@@ -2709,7 +2928,7 @@ test("chat 0.30.7 late text note: row On with the trace Off registers only the s
     eq(c:registryCount("ChatFrame.OnEditBoxShow"), 0)
     eq(c:registryCount("ChatFrame.OnEditBoxFocusGained"), 0)
     eq(c:registryCount("ChatFrame.OnEditBoxFocusLost"), 0)
-    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1, "the stuck check's hide")
+    eq(c:registryCount("ChatFrame.OnEditBoxHide"), 0, "0.31.0: the stuck check and its hide callback are gone")
     PE.modules.chat.opts.chatLateNote = 0
     PE.Chat.RowsChanged()
     eq(c:registryCount("ChatFrame.OnEditBoxPreSendText"), 0)
@@ -2815,34 +3034,6 @@ test("chat 0.30.3: a saved A only On still sets the channel", function()
     check(not lineLike(c, "A only"), "an A only line in the Debug log")
     check(not saidLine(c, "A only"), "an A only line in chat")
     eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-end)
-
-test("chat 0.28.0: trace: a refused step whose stack was not read says '?'", function()
-    local c, PE = rows28({ "c28Trace" })
-    tapLabel(c, PE, "Say")
-    -- The hooked function, kept: the stand-in swaps the global out after its first call.
-    local fire = c.env.DisplayInterfaceActionBlockedMessage
-    for _ = 1, 22 do fire() end
-    local lines = {}
-    for _, line in ipairs(debugLines(c, "chat")) do
-        if line:find("refused a controller step", 1, true) then lines[#lines + 1] = line end
-    end
-    eq(#lines, 22)
-    check(lines[1]:find("our lines on its stack no$"), lines[1])
-    check(lines[22]:find("our lines on its stack %?$"), lines[22])
-end)
-
-test("chat 0.28.0: stuck look skipped while the chat menu is open", function()
-    local c, PE = rows28({ "c28Stuck" })
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c.world.chatStuck = true
-    rawset(c.chatFrame, "isGamepadMenuOpen", true)
-    c.closeChat()
-    c:advance(1.1)
-    check(hasLine(c, "stuck look skipped: chat menu open"), table.concat(debugLines(c, "chat"), " / "))
-    check(not lineLike(c, "^STUCK"), "judged stuck with the menu open")
-    eq(PE.Chat.IsStuck(), false)
 end)
 
 ---------------------------------------------------------------------------
@@ -3264,27 +3455,17 @@ local function rows28NoPad(on, setup)
     return c, PE, rawget(c.env, "PocketEssentialsChatKeyOwner")
 end
 
-test("chat 0.28.0, Gamepad UI off: the stuck look stays quiet", function()
-    local c, PE = rows28NoPad({ "c28Stuck" })
-    tapLabel(c, PE, "Say")
-    c.env.ChatFrameUtil.OpenChat(nil)
-    c.world.chatStuck = true
-    c.closeChat()
-    c:advance(1.1)
-    check(not lineLike(c, "^STUCK"), "judged stuck without the Gamepad UI")
-    eq(PE.Chat.IsStuck(), false)
-    eq(#c:problems(), 0, table.concat(c:problems(), " / "))
-    c:assertClean()
-end)
-
 test("chat 0.28.0, Gamepad UI off: trace lines are written without errors", function()
     local c, PE = rows28NoPad({ "c28Trace" })
     tapLabel(c, PE, "Say")
     c.env.ChatFrameUtil.OpenChat(nil)
+    c:advance(0.05)
     c:sendChat("secret words")
     c.closeChat()
-    check(lineLike(c, "^box shown: "), table.concat(debugLines(c, "chat"), " / "))
-    check(lineLike(c, "^box hidden: "), table.concat(debugLines(c, "chat"), " / "))
+    c:advance(1.1)
+    check(lineLike(c, "^picked Say, box already open no, A lent no, box=ChatFrame1 dock=ChatFrame1$"), table.concat(debugLines(c, "chat"), " / "))
+    check(lineLike(c, "^sent %(type SAY, "), table.concat(debugLines(c, "chat"), " / "))
+    check(lineLike(c, "^closed: open "), table.concat(debugLines(c, "chat"), " / "))
     for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
         check(not line:find("secret", 1, true), "chat text in the log: " .. line)
     end
@@ -3517,7 +3698,7 @@ test("test_type_key_and_fight_rails_only_with_a_chat_opening_piece", function()
     for _, name in ipairs({ "talk", "whispers", "quick" }) do
         setPiece(c, PE, name, true)
         check(isReg("PLAYER_REGEN_DISABLED"), name .. ": no fight rail")
-        eq(c:registryCount("ChatFrame.OnEditBoxHide"), 1, name .. ": no stuck check")
+        eq(c:registryCount("ChatFrame.OnEditBoxHide"), 0, name .. ": 0.31.0: no stuck check any more")
         setPiece(c, PE, name, false)
         check(not isReg("PLAYER_REGEN_DISABLED"), name .. " off: the fight rail stays")
         eq(c:registryCount("ChatFrame.OnEditBoxHide"), 0, name .. " off: the stuck check stays")
@@ -3594,7 +3775,9 @@ end)
 
 test("test_login_line_names_the_pieces", function()
     local c = carried(true, { c28Quick = 1 }, true)
-    check(lineLike(c, "^quick menu: pieces talk=1 whispers=1 quick=1 mount=0 reset=0$"), table.concat(debugLines(c, "chat"), " / "))
+    -- 0.31.0 (§4): the two rows are on the same line; no line of their own at login.
+    check(lineLike(c, "^quick menu: pieces talk=1 whispers=1 quick=1 mount=0 reset=0, trace off, late text note off$"), table.concat(debugLines(c, "chat"), " / "))
+    check(not lineLike(c, "rows: "), "the rows still have a login line of their own")
 end)
 
 test("test_piece_switched_in_a_fight_waits", function()

@@ -586,7 +586,7 @@ end
 -- Screen layout, More settings: saved 1 in its options (gameDebuffs needs the Slim bars, so it
 -- runs in scenario 8; lowTint and rangeFade run where the slim bars and party boxes do).
 -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): Talk in, Whispers and Quick messages are
--- Quick Menu pieces, saved the same way; the stuck check has no row (it runs with them); Chat
+-- Quick Menu pieces, saved the same way; the stuck check is gone since 0.31.0; Chat
 -- background is on the Chat card and is set through its row, which writes at once.
 local CHAT_ROWS_28 = { "qmTalk", "qmWhispers", "c28Trace", "c28Fight", "c28Quick" }
 local LAYOUT_ROWS_28 = { "gameDebuffs", "lowTint", "rangeFade" }
@@ -612,7 +612,7 @@ local function rows28On(PE)
     for _, key in ipairs(LAYOUT_ROWS_28) do layoutOpts[key] = 1 end
 end
 
--- Our callbacks on the game's EventRegistry for the chat box (Chat trace, Chat stuck check).
+-- Our callbacks on the game's EventRegistry for the chat box (Chat trace).
 local function chatBoxCallbacks(c)
     local n = 0
     for _, e in ipairs(CHAT_BOX_EVENTS) do n = n + c:registryCount(e) end
@@ -861,7 +861,7 @@ local function everythingOn(c, PE, hasQDB, gamepad)
             check(s.state == "on", key .. " is " .. tostring(s.state) .. " (" .. tostring(s.detail) .. "), expected on")
         end
     end
-    -- 0.28.0: the chat rows run (Chat trace and the stuck check hold the five chat box callbacks)
+    -- 0.28.0: the chat rows run (Chat trace holds the five chat box callbacks)
     -- and Chat background saved its darkness for every window.
     check(chatBoxCallbacks(c) == #CHAT_BOX_EVENTS, "with Chat trace On, " .. chatBoxCallbacks(c)
         .. " chat box callbacks are held, expected " .. #CHAT_BOX_EVENTS)

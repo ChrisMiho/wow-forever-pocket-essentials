@@ -101,7 +101,7 @@ function Checks.Run(reason)
     return found
 end
 
--- Runs one check only (0.28.0: the Chat stuck check asks right after it found something).
+-- Runs one check only (0.28.0, for the Chat stuck check, which is gone since 0.31.0; kept for a check that asks alone).
 -- Returns how many findings there were, or nil while the Debug log is off or the id is unknown.
 function Checks.RunOne(id, reason)
     if not PE.debugOn or type(id) ~= "string" or not fns[id] then return nil end
@@ -320,17 +320,55 @@ Checks.Add("error", function()
     return { { text = new .. (new == 1 and " new error" or " new errors") .. " on the Help tab since the last check (" .. now .. " this session)" } }
 end)
 
--- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1 c): the Quick Menu's stuck check (0.29.0: no row, on
--- with every piece that opens chat) found the
--- chat box closed while the game's controller code still holds the chat window (Chat.lua,
--- PE.Chat.IsStuck). Not visible here: Chat.lua says it in chat itself, with the fix.
-Checks.Add("chatStuck", function()
-    local chat = PE.Chat
-    if type(chat) ~= "table" or type(chat.IsStuck) ~= "function" then return nil end
-    local ok, stuck, reason = pcall(chat.IsStuck)
-    if not ok or stuck ~= true then return nil end
-    return { { text = "the chat box is closed but the game still holds the chat window ("
-        .. tostring(reason or "?") .. "); Fix chat (reload) offered", key = "stuck" } }
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): the game's chat windows, read by Chat.lua
+-- (PE.Chat.TypingState; read only). Not visible here: Chat.lua says its own note at a pick.
+--   chat-window-loose  a built-in chat window after the first is out of the chat's tab row (not
+--                      docked, not temporary) and shown or minimized
+--   chat-box-astray    the typing line the game would use belongs to a window that is not the
+--                      one the tab row shows, or the visible typing line's top is more than 4
+--                      units from the main chat's bottom
+-- At a flag the first of them also asks Chat.lua for its typing line lines.
+local function ChatState(ctx)
+    if ctx.chat == nil then
+        ctx.chat = false
+        local chat = PE.Chat
+        if type(chat) == "table" and type(chat.TypingState) == "function" then
+            local ok, state = pcall(chat.TypingState)
+            if ok and type(state) == "table" then ctx.chat = state end
+            if ctx.reason == "flag" and type(chat.TypingLine) == "function" then pcall(chat.TypingLine, "flag") end
+        end
+    end
+    return ctx.chat or nil
+end
+
+Checks.Add("chat-window-loose", function(ctx)
+    local s = ChatState(ctx)
+    if not s or type(s.loose) ~= "table" then return nil end
+    local out = {}
+    for _, w in ipairs(s.loose) do
+        out[#out + 1] = {
+            text = format("%s \"%s\" is out of the chat's tab row (minimized %s, shown %s), %s", tostring(w.name),
+                tostring(w.title), w.minimized and "yes" or "no", w.shown and "yes" or "no", tostring(w.rect)),
+            key = tostring(w.name),
+        }
+    end
+    return out
+end)
+
+Checks.Add("chat-box-astray", function(ctx)
+    local s = ChatState(ctx)
+    if not s then return nil end
+    local far = type(s.over) == "number" and math.abs(s.over) > (tonumber(s.near) or 4)
+    if s.offRow ~= true and not far then return nil end
+    local top = "not visible now"
+    if type(s.over) == "number" then
+        top = format("top %d %s the main chat's bottom", floor(math.abs(s.over) + 0.5), s.over >= 0 and "over" or "under")
+    end
+    return { {
+        text = format("typing line belongs to %s (docked %s), %s; main chat %s", tostring(s.owner),
+            s.docked and "yes" or "no", top, tostring(s.main)),
+        key = tostring(s.owner) .. (s.offRow == true and " off the row" or " far"),
+    } }
 end)
 
 ---------------------------------------------------------------------------
