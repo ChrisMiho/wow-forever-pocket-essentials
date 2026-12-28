@@ -140,10 +140,10 @@ size 100% it fits (top 52.4); where it does not (120%, or 110% with larger spell
 button stands on the chat's top.
 
 A size change in the session (`UI_SCALE_CHANGED`, `DISPLAY_SIZE_CHANGED`) places our own pieces
-again at once, after the fight when it comes in one. The game's pieces in our Edit Mode layout
-need no rewrite for a new size, except the two timer pieces above: a layout written before
-0.31.0 on a screen of another size than the built one is written again once at login, with the
-usual one reload.
+again at once, after the fight when it comes in one. Whenever the screen's size or the chat's
+whole-line height differs from the layout's record (first login on 0.31.0, or any later change
+of UI scale or chat text size, in the session too), the tooltip's corner, the game's timers and
+the chat are written again once, with the usual one reload.
 
 ## Pieces added since 0.26.0
 

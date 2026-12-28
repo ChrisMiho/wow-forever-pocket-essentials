@@ -4201,14 +4201,16 @@ send one saved file. The Debug log is on by itself in this test build.
 scale 110% the large timer icons and the tracked buff icons stand where they belong (they were
 62 units too far right). The two nameplate rows that never drew anything are mended. Chat says
 so when one of the game's chat windows is out of place. The Debug log stopped repeating itself.
-Fade other nameplates and the chat stuck check are gone. Six helpers you use every day left the
+Fade other nameplates and the chat stuck check are gone. Six rows you use every day left the
 Experimental section.
 
 **Set up once (about five minutes).**
 
-1. Update **both** addons, PocketEssentials and PocketProbe (QuestieDB stays), and log in. At
-   UI scale 110% the addon asks **once** for a reload: a chat line says "The Screen layout was
-   updated". Open the settings and tap **Reload now**. It must not ask again at later logins.
+1. Update **both** addons, PocketEssentials and PocketProbe (QuestieDB stays), and log in. The
+   addon asks **once** for a reload, at UI scale 110% always, and at 100% when the chat's new
+   whole-line height is not 170 at your chat text size (most text sizes): a chat line says "The
+   Screen layout was updated". Open the settings and tap **Reload now**. It must not ask again
+   at later logins. (It asks once more after you change the UI scale or the chat text size.)
 2. **Three looks, standing still:**
    - the **large timer icons** by your target and the **tracked buff icons** above your pet's
      bar: do they line up with the target bar and with the end of your bar now?
@@ -4219,47 +4221,59 @@ Experimental section.
    your target** On.
 4. Quests tab: **Auto turn-in** Off for now. Screen layout, More settings: **Debuffs drawn by
    the game** On.
+5. Help tab, Report a problem: switch **Chat trace** On (it may be On already). Without it the
+   log has no `sent (type ...)` lines and the report cannot count Sends with 0 letters. Tim
+   does the same.
 
 **Then play. Along the way:**
 
-5. **Nameplates:** is there a small yellow **sword** on mobs you need for a quest, and a bright
+6. **Nameplates:** is there a small yellow **sword** on mobs you need for a quest, and a bright
    **arrow** over the mob you have targeted? Look once out of a fight and once in one. A
    screenshot of each is the best answer.
-6. **Hand in a few quests that offer a choice of reward**, with Auto turn-in still Off. Does the
+7. **Hand in a few quests that offer a choice of reward**, with Auto turn-in still Off. Does the
    game's "Interface action failed because of an AddOn" message, or its "ignore or disable"
    window for the other guide addon, still come? Nothing else to do: it is saved either way.
-7. **One fight with your DoTs on the target:** do your debuff icons stay on the target through
+8. **One fight with your DoTs on the target:** do your debuff icons stay on the target through
    the whole fight (Debuffs drawn by the game)?
-8. **Outline tests** (Quests tab, under Blue quest areas at Hide): switch one on, reload, look
+9. **Outline tests** (Quests tab, under Blue quest areas at Hide): switch one on, reload, look
    at a quest area on the minimap, switch it off, reload. Once for each of the three. Say which
    one, if any, removes the pale outline.
-9. **The probe, two taps.** Open the probe's panel and tap **Check everything** out of a fight.
-   Then pull a mob and tap the round **Fight** button. After the fight tap **Save results**.
-   The panel's status line says what is still waiting (a vendor, a quest window and so on);
-   those run by themselves the first time you meet one, so just keep playing.
+10. **The probe, two taps.** Open the probe's panel and tap **Check everything** out of a fight.
+    Then pull a mob and tap the round **Fight** button. After the fight tap **Save results**.
+    The panel's status line says what is still waiting (a vendor, a quest window and so on);
+    those run by themselves the first time you meet one, so just keep playing. One yellow chat
+    line, "Interface action failed because of an AddOn", during the fight check is expected.
 
-   Before the first tap, stand near a creature with enemy nameplates on and a target selected;
-   a pet, a party member, a debuff on you and a friendly player in view (friendly nameplates
-   on) fill more rows if they are there. The first tap ends with a reload by itself. For the
-   second, pull a mob that lives at least 20 seconds and keep it targeted. Still unanswered
-   after the two taps, each behind its own button because it really acts or needs your answer:
-   the nine "May an addon call ...?" trials (Game calls tab), the three vendor trials that sell
-   or repair, the four guided bar trials, the two guided picture trials and the whisper trial.
-   `scripts/read-probe.sh <PocketProbe.lua>` prints "What the game lets an addon do" (244 rows,
-   out of a fight and in one), the "Open questions" table (our own piece on a nameplate, a cast
-   button and a tap-to-target button moved in a fight, a bar filled from a hidden value, debuffs
-   to dispel on you and a teammate, quick slots) and "Still unanswered".
-10. **If you have a shaman:** log in with a totem up, out of a fight, and look whether the
+    Before the first tap, stand near a creature with enemy nameplates on and a target selected;
+    a pet, a party member, a debuff on you and a friendly player in view (friendly nameplates
+    on) fill more rows if they are there. The first tap ends with a reload by itself. For the
+    second, pull a mob that lives at least 20 seconds and keep it targeted. Still unanswered
+    after the two taps, each behind its own button because it really acts or needs your answer:
+    the nine "May an addon call ...?" trials (Game calls tab), the three vendor trials that sell
+    or repair, the four guided bar trials, the two guided picture trials and the whisper trial.
+    `scripts/read-probe.sh <PocketProbe.lua>` prints "What the game lets an addon do" (244 rows,
+    out of a fight and in one), the "Open questions" table (our own piece on a nameplate, a cast
+    button and a tap-to-target button moved in a fight, a bar filled from a hidden value, debuffs
+    to dispel on you and a teammate, quick slots) and "Still unanswered".
+11. **If you have a shaman:** log in with a totem up, out of a fight, and look whether the
     totem's slot counts down.
-11. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. Send
+12. **If you have 15 minutes:** open the probe's panel and tap **Start recording** in its title
+    bar (when the title bar already says "Recording", it started by itself at login), then
+    play as usual: five fights of half a minute or more using both triggers (one against three
+    or more enemies), a walk through a town with enemy and friendly nameplates on, two quests
+    taken and one handed in, the world map opened and closed, the bags opened, one reload in
+    the middle; then open the panel again, tap **Stop**, and log out. Read with
+    `scripts/read-probe.sh <PocketProbe.lua> --perf`.
+13. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. Send
     `SavedVariables/PocketEssentials.lua` and `SavedVariables/PocketProbe.lua`, and any
     screenshots. Tap **Flag this** (the PE button's window, or Help) whenever something looks
     wrong, and take a screenshot right then.
 
 **For Tim.**
 
-1. Update both addons and play as usual. (If your screen is not at UI scale 100% you get the
-   one reload prompt of step 1 above too.)
+1. Update both addons, switch **Chat trace** On (Help tab, Report a problem; it may be On
+   already) and play as usual. (You will most likely get the one reload prompt of step 1 above
+   too, also at UI scale 100%: the chat's new height asks for it.)
 2. The first time you pick a channel in the Quick Menu, a chat line may tell you that one of
    your chat windows is out of the chat's tab row. That is the note working.
 3. **If the typing line shows in the wrong place again:** first tap the PE button and **Flag
@@ -4271,9 +4285,9 @@ Experimental section.
 
 - No error popup, and no "blocked action" line that names Pocket Essentials.
 - At 110% a few pieces are known to lie on each other and are only reported in this build: the
-  **buff timer bars** over your bar and your pet's bar and buffs; in a party, **teammate 4** and
-  the outer left spell panel; in a raid, the **XP bars** and the raid frames. The log lists
-  them. Say which of these bothers you most: they are the first items of the mockup round.
+  **buff timer bars** over your bar and your pet's bar and buffs; the **focus frame** and the
+  game's quest list (only while that list shows); in a party, **teammate 4** and the outer left
+  spell panel; in a raid, the **XP bars** and the raid frames. The log lists them. Say which of these bothers you most: they are the first items of the mockup round.
 - The rows No tooltips in fights, Free slots number, Status icon size, Quiet red errors, Smaller
   stun alert and Chat background now sit among the proven rows of their tabs. Nothing about them
   changed.
@@ -4296,6 +4310,11 @@ Sends with 0 letters, empty closes over 10 seconds). Then
 - `marks anchored` whether the nameplate marks hang on the health bar or on the plate.
 - `check: FOUND` every self-check finding: `layout-screen-small`, `chat-window-loose`,
   `chat-box-astray` are this round's.
+- `chat height:` the chat's line as it was read at login and the height planned for it; when
+  it could not be read, why, and that the chat keeps the height it has.
+
+A `screen: changed` line right after a login you did not cause, or two different
+`chat height: one line is` values on two logins: stop and send the file.
 
 `scripts/read-log.sh <file> --errors` lists the other guide addon's refused actions, if any
 came. The probe's answers: `scripts/read-probe.sh <PocketProbe.lua>`.

@@ -22,18 +22,23 @@ build: the Debug log switches itself on. Comes with PocketProbe 0.11.0.
     were 62 units too far right at 110%. They are now counted from the bottom middle of the
     screen, like your bars, so they stand where they belong at any size.
   - On a screen of another size than 1365 by 768 the first login asks once for a reload ("The
-    Screen layout was updated ... tap Reload now"). On a screen of that size nothing is
+    Screen layout was updated ... tap Reload now"). On a screen of that size the only thing
+    that can ask is the chat's new height: if the chat no longer stays 170 high at your chat
+    text size, the first login asks once for the same reload; if it stays 170, nothing is
     written and nothing is asked.
   - The **PE button**'s raised spot over the game's Battle.net notification is used only where
     it fits on the screen; where it does not, the button stands on the chat's top.
   - **Arrange**'s edge of the screen is the real edge. Moves you saved are kept as they are.
 - **Chat height is a whole number of lines**, so the top line is no longer cut in half. The
-  chat is never taller than before.
+  chat is never taller than before. The height is the most whole lines of your chat text size
+  that fit in 170; changing the chat text size asks for one reload at the next login. A login
+  where the line's height cannot be read changes nothing: the chat keeps the height it has.
 - **The target's name gets the room that was empty** beside the level and the health number,
-  so long names are cut later or not at all.
+  so long names are cut later or not at all. The room is worked out from the real widths of
+  the level and the health number, never less than before.
 - **Proven rows leave the Experimental section**, with nothing else about them changed: No
   tooltips in fights, Free slots number, Status icon size, Quiet red errors, Smaller stun alert
-  and Chat background (both of its rows). The quest list kept away in fights is recorded as
+  and Chat background. The quest list kept away in fights is recorded as
   proven too (192 fights on 0.30.8). Auto turn-in keeps its Experimental mark for now.
 - **Quest mob marks** and **Spot your target** (enemy nameplates) were mended: since 0.28.0
   they never drew anything, because every nameplate on this game is "protected" and the addon
@@ -51,6 +56,14 @@ build: the Debug log switches itself on. Comes with PocketProbe 0.11.0.
   and then only when something changes. The "fight ended" line carries the counts instead
   ("fight ended: aggro changes 4, target changes 2"). On the owner's 18 sessions of 0.30.8
   these lines drop from about 11,450 to about 1,180.
+- **Lighter in play:** the nameplate rows write their `plate added` and `quest pass` lines
+  only on news; another addon's refused action writes one debug line per addon and action in a
+  session (every refusal is still counted and saved); the spell pictures no longer build their
+  `follows` line at every trigger press; and when the last quest helper is switched off,
+  QuestieDB is asked to drop the rows it had read for us.
+- From the last review of this build: the nameplate note for a refused anchor and the chat
+  height note for a line that could not be read each name their reason in the Debug log, and
+  the screen-size self-check always puts the layout's own size back.
 - Three few-pixel misfits with Text at 16 are fixed: the health fill no longer covers the
   bar's top border, the totem slots fit inside the pet bar's row, and the fight swords and
   the zzz sit in the middle of their room.
@@ -62,8 +75,9 @@ build: the Debug log switches itself on. Comes with PocketProbe 0.11.0.
   Menu can open in the wrong place. The first pick of a session, out of a fight, now says so
   in one chat line and names the way back: the game's Options, Social, **Reset Chat
   Positions**. The addon moves no chat window itself.
-- Debug log, for chat reports: at every Quick Menu pick two lines, `typing line:` and
-  `typing line at:`, say which chat window the typing line belongs to and where it is; every
+- Debug log, for chat reports: at every Quick Menu pick a `typing line:` line, and a
+  `typing line at:` line whenever the places changed, say which chat window the typing line
+  belongs to and where it is; every
   Send writes `sent (type X, N letters)`, a count only, never the words.
 - Three more self-checks (ten in all): **layout-screen-small** lists what does not fit because
   of the screen's size, one finding per pair, with no chat line; **chat-window-loose** and
@@ -96,6 +110,10 @@ build: the Debug log switches itself on. Comes with PocketProbe 0.11.0.
   status line says what is still left.
 - The nine "May an addon call ...?" trials really act, so they stay behind their own buttons.
 - The plate fade trial was dropped (probe 0.10.4, folded into this release).
+- From the last review of this build: the quest window's check waits for a real quest window
+  (a talk with an innkeeper or a flight master no longer uses it up); a button of the probe's
+  whose mouse does not read as switched off stays hidden; and whatever a fight kept the probe
+  from putting back is put back once, when the fight is over.
 
 ### Known
 

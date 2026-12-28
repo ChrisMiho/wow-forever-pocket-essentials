@@ -172,9 +172,9 @@ marks, Spot your target) are mended and Fade other nameplates is removed. Chat: 
 chat window is out of the tab row (the best-supported cause of the second player's misplaced
 typing line), typing line lines in the log, a slimmer Chat trace, and the stuck check with its
 "Fix chat (reload)" button removed. A totem's time is set from its start time and length when
-the game's timer cannot be used. The Debug log no longer repeats lines that carry no news. Seven
+the game's timer cannot be used. The Debug log no longer repeats lines that carry no news. Six
 proven rows leave the Experimental section (No tooltips in fights, Free slots number, Status
-icon size, Quiet red errors, Smaller stun alert, and both rows of Chat background); the target's
+icon size, Quiet red errors, Smaller stun alert, Chat background); the target's
 name gets more room; the chat is a whole number of lines high; the three known test failures are
 fixed. The probe answers everything it can ask by itself in two taps. Spec
 `docs/superpowers/specs/2026-12-28-0.31.0-stabilise.md`; waiting for the device test:
