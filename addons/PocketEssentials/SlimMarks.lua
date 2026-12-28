@@ -354,7 +354,9 @@ end
 --     SetCooldownFromDurationObject (DOC/FrameAPICooldownDocumentation.lua:308), the call the
 --     face pictures use and the device allowed in a fight on our frame (FaceBars.lua). The game's
 --     own totem button uses SetCooldown with the numbers (U/Mainline/TotemFrame.lua:82-93); that
---     one is documented as protected (:281) and is never called here. The game counts the time.
+--     one is documented as protected (:281) and the restriction probe saw it raise in a fight.
+--     0.31.0 (§6): it is the second way, out of a fight only and with plain numbers only, when
+--     the duration object cannot be used (totems.Time). The game counts the time.
 --     Its numbers on: SetHideCountdownNumbers (:461). No totem: Clear (:10).
 --   * The tap guard: the game's totem buttons (U/Mainline/TotemFrame.xml:3-55, 37 by 37; a right
 --     tap destroys a totem, TotemFrame.lua:61-68) sit in TotemFrame (:56-71), laid out in
@@ -689,10 +691,67 @@ local function TotemsFailed(err)
     Note("totems: the totems could not be read: " .. text)
 end
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, 6): a totem's time on its Cooldown. First the
+-- game's duration object (it may be a hidden value; only a plain nil is not passed), as
+-- FaceBars.lua does. When that cannot be used, the start time and length GetTotemInfo gave, as
+-- the game's own totem button does (U/Mainline/TotemFrame.lua:82-93), only when both are plain
+-- numbers and out of a fight (in a fight that call raises); in a fight the time stays unset and
+-- the slots are read again once the fight is over. Every call in pcall. The note says which step
+-- failed, what was done, and the error's text; once a session per kind (totems.timeSaid).
+-- (Hung on the totems table: this file has no room for another local at the top.)
+totems.timeSaid = {}
+function totems.Time(cd, i, start, length)
+    local step, err
+    local okDur, object = Game(GetTotemDuration, i)
+    if not okDur then
+        if type(GetTotemDuration) == "function" then
+            step, err = "the duration call raised", object
+        else
+            step = "the duration call is missing"
+        end
+    elseif Nothing(object) then
+        step = "the duration call returned nothing"
+    else
+        local okSet, why = pcall(cd.SetCooldownFromDurationObject, cd, object)
+        if okSet then return end
+        step, err = "the cooldown call raised", why
+    end
+    local set, did, err2 = false, nil, nil
+    if not (PlainNumber(start) and PlainNumber(length)) then
+        did = "left unset, the start time and length are hidden"
+    elseif length <= 0 then
+        did = "left unset, the totem has no length"
+    elseif PE:InCombat() then
+        did = "left unset in a fight"
+        PE:RunOutOfCombat("ctrlLayout:totemTime", totems.Again)
+    else
+        set, err2 = pcall(cd.SetCooldown, cd, start, length)
+        did = set and "set from the start time and length" or "the start time and length were refused too"
+    end
+    if not set then pcall(cd.Clear, cd) end
+    local kind = step .. "; " .. did
+    if totems.timeSaid[kind] or not PE.debugOn then return end
+    totems.timeSaid[kind] = true
+    -- What was done comes first: the log cuts a long line, and an error's text can be long.
+    local text = "totems: a totem's time: " .. step .. "; " .. did
+    if err ~= nil then
+        err = tostring(err)
+        if #err > TOTEM_ERROR_LEN then err = err:sub(1, TOTEM_ERROR_LEN) .. "..." end
+        text = text .. "; the error: " .. err
+    end
+    Note(text)
+    -- The second way's own error on a line of its own (one line would be cut before it).
+    if not set and err2 ~= nil then
+        err2 = tostring(err2)
+        if #err2 > TOTEM_ERROR_LEN then err2 = err2:sub(1, TOTEM_ERROR_LEN) .. "..." end
+        Note("totems: a totem's time: the start time and length were refused: " .. err2)
+    end
+end
+
 local function ReadTotems()
     local up, hidden, failed, err = 0, false, false, nil
     for i, slot in ipairs(totems.slots) do
-        local ok, have, _, _, _, icon = Game(GetTotemInfo, i)
+        local ok, have, _, start, length, icon = Game(GetTotemInfo, i)
         if not ok then
             -- Game answers a plain false for a missing call, and pcall's false and the error for
             -- a raise. The slot is left as it was.
@@ -704,19 +763,7 @@ local function ReadTotems()
             up = up + 1
             slot.frame:SetAlpha(1)
             pcall(slot.icon.SetTexture, slot.icon, icon)
-            -- The game's duration object straight into our Cooldown, as FaceBars.lua does (it may
-            -- be a hidden value; only a plain nil is not passed).
-            local set = false
-            if slot.cd then
-                local okDur, object = Game(GetTotemDuration, i)
-                if okDur and (IsSecret(object) or object ~= nil) then
-                    set = pcall(slot.cd.SetCooldownFromDurationObject, slot.cd, object)
-                end
-            end
-            if not set then
-                if slot.cd then pcall(slot.cd.Clear, slot.cd) end
-                Once("totems: a totem's time could not be shown")
-            end
+            if slot.cd then totems.Time(slot.cd, i, start, length) end
         else
             EmptySlot(slot)
         end
@@ -730,6 +777,11 @@ local function ReadTotems()
         totems.up = up
         Note("totems: " .. up .. " up")
     end
+end
+
+-- The read after a fight that left a totem's time unset (totems.Time).
+function totems.Again()
+    if totems.on then ReadTotems() end
 end
 
 -- Out of a fight only (the game may hide a frame's place in a fight; in a fight the guard keeps

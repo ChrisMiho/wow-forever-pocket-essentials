@@ -3714,16 +3714,21 @@ function Client.new(opts)
         local w = CreateWidget(kind, name, parent)
         if kind == "AuraContainer" then c:_makeAuraContainer(w) end
         if kind == "Cooldown" then
-            -- Present although the addon must never call it (documented as protected,
-            -- FrameAPICooldownDocumentation.lua:281; refused with the game's secret numbers): a
-            -- call is recorded in c.cdCalls, so a test can see that none was made. A secret number
-            -- raises, as the game refuses one from addon code. rec.cooldown = { start =, duration = }.
+            -- Documented as protected (FrameAPICooldownDocumentation.lua:281; refused with the
+            -- game's secret numbers): a call is recorded in c.cdCalls, so a test can see whether
+            -- one was made. A secret number raises, as the game refuses one from addon code.
+            -- 0.31.0 (the totems' second way): in a fight it raises (what the restriction probe
+            -- saw on the device), and with world.cooldownNumbersRefused it raises out of one too.
+            -- rec.cooldown = { start =, duration = }, and the frame shows.
             rawset(w, "SetCooldown", function(self, start, duration)
                 c.cdCalls[#c.cdCalls + 1] = { frame = self, method = "SetCooldown", args = Pack(start, duration) }
                 if world.secrets[start] or world.secrets[duration] then
                     error("SetCooldown(): Secret values are only allowed during untainted execution", 2)
                 end
+                if world.inCombat then error("SetCooldown(): not allowed from addon code in a fight", 2) end
+                if world.cooldownNumbersRefused then error("SetCooldown(): refused", 2) end
                 W[self].cooldown = { start = start, duration = duration }
+                W[self].shown = true
             end)
             if world.noCountdownFont then rawset(w, "SetCountdownFont", false) end
             if cooldownTemplate then
@@ -4022,13 +4027,16 @@ function Client.new(opts)
             local function S(v) if world.totemsHidden then return c:secret(v) end return v end
             local t = world.totems[slot]
             if not t then return S(false), S(""), S(0), S(0), S(0), S(1), S(0) end
-            return S(true), S(t.name or "Totem"), S(t.start or 0), S(t.duration or 0), S(t.icon or 0), S(1), S(t.spellID or 0)
+            local function N(v) if world.totemNumbersHidden then return c:secret(v) end return S(v) end
+            return S(true), S(t.name or "Totem"), N(t.start or 0), N(t.duration or 0), S(t.icon or 0), S(1), S(t.spellID or 0)
         end, true)
     end
     -- TotemDocumentation.lua:44-57: the slot's duration object, { duration = seconds } as the
     -- stand-in's duration objects are (C_ActionBar.GetActionCooldownDuration below); a slot with
     -- no totem gives a zero one. world.totemDurationHidden: a secret value; world.totemDurationNil:
-    -- nothing (a plain nil).
+    -- nothing (a plain nil). The failing cases (0.31.0): world.unitCallFails.GetTotemDuration (it
+    -- raises), world.durationObjectRefused (the Cooldown refuses the object), and
+    -- world.totemNumbersHidden (GetTotemInfo's start time and length alone are secret values).
     if snap.global.GetTotemDuration then
         Global("GetTotemDuration", function(slot)
             if world.unitCallFails.GetTotemDuration then error("GetTotemDuration failed", 2) end

@@ -684,7 +684,7 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     eq(#c:callsTo("GetTotemDuration"), 2, "asked for each totem")
     eq(c:callsTo("GetTotemDuration")[1].args[1], 1)
     eq(cd1:IsShown(), true)
-    -- Cooldown:SetCooldown (documented as protected) is never called.
+    -- Cooldown:SetCooldown (documented as protected) is not called while the duration object works.
     for _, call in ipairs(c.cdCalls) do check(call.method ~= "SetCooldown", "SetCooldown was called") end
     eq(stOf(c, slots[2]).alpha, 0.25, "an empty slot is faint")
     eq(stOf(c, iconOf(c, slots[2])).texture, nil)
@@ -729,16 +729,6 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     eq(c.secretValue[last.args[1]].duration, 60)
     eq(cd1:IsShown(), true)
     c.world.totemDurationHidden = false
-    -- No duration object at all: the time is cleared, said once; the totem still shows.
-    c.world.totemDurationNil = true
-    local before = #cdCallsOf(c, cd1)
-    totemsAt(c, { [1] = searing() })
-    local after = cdCallsOf(c, cd1)
-    eq(#after, before + 1)
-    eq(after[#after].method, "Clear", "a nil was passed on")
-    eq(stOf(c, slots[1]).alpha, 1)
-    eq(noted(c, "totems: a totem's time could not be shown"), 1)
-    c.world.totemDurationNil = false
     for _, call in ipairs(c.cdCalls) do check(call.method ~= "SetCooldown", "SetCooldown was called") end
     -- A hunter or a warlock: nothing made.
     for _, class in ipairs({ "HUNTER", "WARLOCK" }) do
@@ -782,6 +772,109 @@ local function uiRect(c, w)
     local l, r, t, b = c._rect(w)
     return { l, b, r, t }
 end
+
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, 6): when the duration object cannot be used the
+-- note says which step failed, and the time comes from GetTotemInfo's start time and length, out
+-- of a fight and with plain numbers only.
+local function totemTime(setup)
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, setup)
+    c:layoutTotems()
+    check(Slim:Start() == true, "Slim bars did not start")
+    local slot = marksOf(Slim).totems[1]
+    return c, cooldownOf(c, slot), slot, PE, Slim
+end
+local function lastCd(c, cd)
+    local calls = cdCallsOf(c, cd)
+    return calls[#calls]
+end
+local function numberCalls(c)
+    local n = 0
+    for _, call in ipairs(c.cdCalls) do if call.method == "SetCooldown" then n = n + 1 end end
+    return n
+end
+
+test("totems: the duration call raised: the time from the start time and length, the note names the step", function()
+    local c, cd, slot = totemTime(function(x)
+        x.world.totems = { [1] = searing(), [3] = stoneskin() } -- up at login, not in a fight
+        x.world.unitCallFails.GetTotemDuration = true
+    end)
+    local last = lastCd(c, cd)
+    eq(last.method, "SetCooldown")
+    eq({ last.args[1], last.args[2] }, { 1000, 60 }, "the start time and length GetTotemInfo gave")
+    eq(cd:IsShown(), true)
+    eq(stOf(c, slot).alpha, 1)
+    eq(numberCalls(c), 2, "each totem")
+    eq(rowLines(c, "^totems: a totem's time: the duration call raised; set from the start time and length; the error: .*GetTotemDuration failed$"), 1,
+        "once a session, with the error's text")
+    eq(rowLines(c, "^totems: a totem's time"), 1)
+    totemsAt(c, { [1] = searing() })
+    eq(rowLines(c, "^totems: a totem's time"), 1, "said again")
+    eq(noted(c, "totems: 2 up"), 1)
+    c:assertClean()
+end)
+
+test("totems: the duration call returned nothing: the time from the start time and length", function()
+    local c, cd = totemTime(function(x)
+        x.world.totems = { [1] = searing() }
+        x.world.totemDurationNil = true
+    end)
+    eq(lastCd(c, cd).method, "SetCooldown")
+    eq(cd:IsShown(), true)
+    eq(noted(c, "totems: a totem's time: the duration call returned nothing; set from the start time and length"), 1)
+    c:assertClean()
+end)
+
+test("totems: the cooldown call raised: the note has its error; the numbers refused too: cleared, no error", function()
+    local c, cd, slot = totemTime(function(x)
+        x.world.totems = { [1] = searing() }
+        x.world.durationObjectRefused = true
+    end)
+    eq(lastCd(c, cd).method, "SetCooldown")
+    eq(cd:IsShown(), true)
+    eq(rowLines(c, "^totems: a totem's time: the cooldown call raised; set from the start time and length; the error: .*Secret values are only allowed"), 1)
+    -- Both ways refused: the time is cleared, the totem still shows, another kind of note.
+    c.world.cooldownNumbersRefused = true
+    totemsAt(c, { [1] = searing() })
+    eq(lastCd(c, cd).method, "Clear")
+    eq(cd:IsShown(), false)
+    eq(stOf(c, slot).alpha, 1)
+    eq(rowLines(c, "^totems: a totem's time: the cooldown call raised; the start time and length were refused too; the error: .*Secret values"), 1)
+    eq(rowLines(c, "^totems: a totem's time: the start time and length were refused: .*SetCooldown%(%): refused$"), 1)
+    eq(rowLines(c, "^totems: a totem's time"), 3)
+    totemsAt(c, { [1] = searing() })
+    eq(rowLines(c, "^totems: a totem's time"), 3, "said again")
+    c:assertClean()
+end)
+
+test("totems: a hidden start time or length is never given to the Cooldown", function()
+    local c, cd, slot = totemTime(function(x)
+        x.world.totems = { [1] = searing() }
+        x.world.totemDurationNil = true
+        x.world.totemNumbersHidden = true
+    end)
+    eq(numberCalls(c), 0, "SetCooldown was called with hidden numbers")
+    eq(lastCd(c, cd).method, "Clear")
+    eq(stOf(c, slot).alpha, 1)
+    eq(noted(c, "totems: a totem's time: the duration call returned nothing; left unset, the start time and length are hidden"), 1)
+    c:assertClean()
+end)
+
+test("totems: in a fight the numbers are not used; the read after the fight sets the time", function()
+    local c, cd, slot = totemTime(function(x) x.world.unitCallFails.GetTotemDuration = true end)
+    c:enterCombat()
+    totemsAt(c, { [1] = searing() })
+    eq(numberCalls(c), 0, "SetCooldown was called in a fight")
+    eq(lastCd(c, cd).method, "Clear")
+    eq(stOf(c, slot).alpha, 1, "the totem still shows")
+    eq(rowLines(c, "^totems: a totem's time: the duration call raised; left unset in a fight; the error: "), 1)
+    c:leaveCombat()
+    local last = lastCd(c, cd)
+    eq(last.method, "SetCooldown", "not read again after the fight")
+    eq({ last.args[1], last.args[2] }, { 1000, 60 })
+    eq(cd:IsShown(), true)
+    eq(rowLines(c, "^totems: a totem's time: the duration call raised; set from the start time and length; the error: "), 1)
+    c:assertClean()
+end)
 
 test("totems: every point of the game's totem buttons lies under the guard", function()
     local full = { [1] = searing(), [2] = stoneskin(), [3] = searing(), [4] = stoneskin() }
