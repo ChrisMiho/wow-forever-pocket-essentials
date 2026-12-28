@@ -4238,17 +4238,21 @@ Experimental section.
 9. **Outline tests** (Quests tab, under Blue quest areas at Hide): switch one on, reload, look
    at a quest area on the minimap, switch it off, reload. Once for each of the three. Say which
    one, if any, removes the pale outline.
-10. **The probe, two taps.** Open the probe's panel and tap **Check everything** out of a fight.
-    Then pull a mob and tap the round **Fight** button. After the fight tap **Save results**.
-    The panel's status line says what is still waiting (a vendor, a quest window and so on);
-    those run by themselves the first time you meet one, so just keep playing. One yellow chat
-    line, "Interface action failed because of an AddOn", during the fight check is expected.
+10. **The probe (0.11.1).** Stand near a creature with it targeted and enemy nameplates on.
+    Open the probe, tap **Check everything**, wait for the status to say it is done, tap
+    **Save** (the game reloads). Then get into one fight of 20 seconds or more: the fight check
+    starts by itself (one yellow "Interface action failed because of an AddOn" line is
+    expected). After the fight tap **Save results**.
+    The chat window says "Pocket Probe: fight check running, about 20 seconds." when it starts
+    and "fight check done" when it ends; if the fight was too short it says so and runs again
+    in your next fight. The panel's status says what is still waiting (a vendor, a quest window
+    and so on); those run by themselves the first time you meet one, so just keep playing.
 
-    Before the first tap, stand near a creature with enemy nameplates on and a target selected;
-    a pet, a party member, a debuff on you and a friendly player in view (friendly nameplates
-    on) fill more rows if they are there. The first tap ends with a reload by itself. For the
-    second, pull a mob that lives at least 20 seconds and keep it targeted. Still unanswered
-    after the two taps, each behind its own button because it really acts or needs your answer:
+    A pet, a party member, a debuff on you and a friendly player in view (friendly nameplates
+    on) fill more rows if they are there at the first tap. The probe never reloads by itself
+    any more (the game refuses that): only your tap on Save or Save results does. In the fight,
+    keep the mob targeted. Still unanswered
+    after that, each behind its own button because it really acts or needs your answer:
     the nine "May an addon call ...?" trials (Game calls tab), the three vendor trials that sell
     or repair, the four guided bar trials, the two guided picture trials and the whisper trial.
     `scripts/read-probe.sh <PocketProbe.lua>` prints "What the game lets an addon do" (244 rows,

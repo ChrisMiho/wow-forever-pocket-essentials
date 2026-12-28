@@ -96,6 +96,19 @@ build: the Debug log switches itself on. Comes with PocketProbe 0.11.0.
   rightly on either device, and the keyboard fault they hunted belongs to the handheld's
   controller app. Chat trace, Late text note and the "In a fight" note on a pick stay.
 
+### Probe 0.11.1 (testing only, its own zip: `PocketProbe-0.11.1.zip`)
+
+- **Probe 0.11.1:** the probe no longer reloads without a tap, because the game refuses a
+  reload that no tap asked for (on the device the reload after Check everything was blocked,
+  with the game's "blocked from an action only available to the Blizzard UI" box). After Check
+  everything the button reads **Save** and your tap reloads; the **fight check then starts by
+  itself** a moment after your next fight starts (again in the fight after, if that one was
+  too short), with one chat line when it starts and one when it ends; after it the button reads
+  **Save results**. **Run all safe** and **Fight tests** now work while a recording runs (it
+  pauses for them), a dim button says why when tapped, and the few words beside the Check
+  button fit their place (the whole status is on the wide line under the rows). Pocket
+  Essentials 0.31.0 itself is unchanged.
+
 ### Probe 0.11.0 (testing only, its own zip)
 
 - **Two taps answer everything the probe can ask by itself:** Check everything out of a fight,
