@@ -49,6 +49,7 @@ FrameShown	Blizzard_GamepadSharedUtility/FrameControlsManager.lua:384
 Get	Blizzard_ObjectAPI/Mainline/ObjectCache.lua:5
 GetActionButtonByIndex	Blizzard_GamepadActionBars/ActionBar.lua:296
 GetActionCooldown	Blizzard_DeprecatedActionBar/Deprecated_ActionBar.lua:26
+GetActionInfo	Blizzard_RestrictedAddOnEnvironment/RestrictedEnvironment.lua:172
 GetActiveBar	Blizzard_GamepadActionBars/PageUnit.lua:542
 GetActiveFrame	Blizzard_GamepadSharedUtility/FrameControlsManager.lua:834
 GetActiveInputDeviceIconSet	Blizzard_SharedXML/Shared/InputIcons/InputDeviceIconSetManager.lua:58
@@ -92,6 +93,7 @@ GetParent	Blizzard_AuraContainer/Blizzard_AuraContainerFrameProviders.lua:44
 GetPinFrameLevelsManager	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:1029
 GetPoint	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:375
 GetPortrait	Blizzard_SharedXML/PortraitFrame.lua:34
+GetQuestID	Blizzard_ObjectiveTracker/Blizzard_BonusObjectiveTracker.lua:695
 GetRealmName	Blizzard_GlueXML/Mainline/CharacterServicesPaidCharacterTransfer.lua:89
 GetRect	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:136
 GetRight	Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua:34
@@ -100,14 +102,17 @@ GetScript	Blizzard_PrivateAurasUI/Blizzard_PrivateAurasUI.lua:319
 GetScrollTarget	Blizzard_SharedXML/Shared/Scroll/ScrollBox.lua:106
 GetSetting	Blizzard_Settings_Shared/Blizzard_SettingControls.lua:271
 GetShownBar	Blizzard_StatusTrackingBar/Shared/StatusTrackingManager.lua:268
+GetSpacing	Blizzard_SharedXML/FontableFrameMixin.lua:74
 GetStatusBarTexture	Blizzard_DamageMeter/DamageMeterEntry.lua:11
 GetStickyType	Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:22
 GetSuperTrackedQuestID	Blizzard_FrameXMLUtil/Mainline/Blizzard_QuestSuperTracking.lua:66
 GetText	Blizzard_Menu/MenuTemplates.lua:727
 GetTexture	Blizzard_PlayerSpells/SpellBook/Blizzard_SpellBookItem.lua:137
+GetTitleText	Blizzard_SharedXML/PortraitFrame.lua:4
 GetTop	Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua:10
 GetUIPanel	Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:596
 GetValidFrameLevel	Blizzard_MapCanvas/MapCanvas_PinFrameLevelsManager.lua:146
+GetValue	Blizzard_DamageMeter/DamageMeterEntry.lua:19
 GetVertexColor	Blizzard_VisualAlerts/VisualAlertTemplates.lua:32
 GetWidth	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:120
 GetXY	Blizzard_SharedXML/Vector2D.lua:77
@@ -206,6 +211,7 @@ SetAllPoints	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:500
 SetAlpha	Blizzard_FrameXMLBase/PowerDependencyLine.lua:209
 SetApplicationCount	Blizzard_AuraContainer/Blizzard_CustomAuraButton.lua:87
 SetAtlas	Blizzard_POIButton/POIButton.lua:59
+SetAttribute	Blizzard_PrivateAurasUI/Blizzard_PrivateAurasUI.lua:311
 SetAuraGroupEnabled	Blizzard_AuraContainer/Blizzard_AuraContainerGroups.lua:77
 SetAuraGroupLayout	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:409
 SetAuraGroupMaxFrameCount	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:381
@@ -316,12 +322,14 @@ ZoomOut	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:854
 action	Blizzard_Gamepad/UI/Radials/GamepadRadial.lua:159
 atan2	Blizzard_SharedXMLBase/Compat.lua:25
 checked	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:105
+class	middleclass/middleclass.lua:122
 cos	Blizzard_SharedXMLBase/Compat.lua:27
 disabled	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:343
 down	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:976
 func	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:100
 handler	Blizzard_AuraContainer/Blizzard_ManagedAuraContainer.lua:76
 hidden	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:350
+isEnabled	Blizzard_Gamepad/UI/Radials/GamepadRadial.lua:630
 item	Blizzard_Gamepad/SmartNavigationInGame/FrameBoltOns/GamepadItemPickupCursor.lua:5
 left	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:863
 money	Blizzard_SecureTransferUI/Blizzard_SecureTransferUI.lua:134
@@ -340,6 +348,7 @@ AGAIN	-
 ARRANGE	-
 ARRANGEMENT	-
 AcceptBlocked	-
+AcceptDuel	-
 AcceptGroup	-
 AcceptNow	-
 AcceptReason	-
@@ -431,6 +440,7 @@ AtStage	-
 AtlasOf	-
 AttachNav	-
 AttachOptions	-
+AuraArgs	-
 AuraCall	-
 AuraChanged	-
 AuraContainer	-
@@ -534,6 +544,7 @@ ButtonDown	-
 ButtonOf	-
 ButtonUp	-
 ButtonsWanted	-
+BuyMerchantItem	-
 BySideActive	-
 Bye	-
 C28Row	-
@@ -544,6 +555,8 @@ CVarText	-
 CalculateTotalNumberOfFreeBagSlots	-
 Call	-
 CallTrial	-
+CallsLeft	-
+CallsLeftText	-
 CanAct	-
 CanAddress	-
 CanAttack	-
@@ -566,6 +579,7 @@ CastSize	-
 CastTextWidth	-
 CastTextX	-
 CastTick	-
+Casting	-
 Cell	-
 CenterDisc	-
 CenterOn	-
@@ -602,7 +616,9 @@ CheckRange	-
 CheckSave	-
 CheckStage	-
 CheckState	-
+CheckStatusNow	-
 CheckWaitingFight	-
+CheckWords	-
 Checksum	-
 Child	-
 Chime	-
@@ -677,6 +693,7 @@ ControllerSpot	-
 Cooldown	-
 CooldownFrameTemplate	-
 CooldownViewer	-
+Cooldowns	-
 CoordsPoint	-
 CoordsText	-
 CopyIcon	-
@@ -768,6 +785,7 @@ DebugWrite	-
 DecideDebuffs	-
 DeclineBlocked	-
 DeclineGroup	-
+DeclineResurrect	-
 DeclineStep	-
 DecodeIdMap	-
 DeepCopy	-
@@ -890,10 +908,15 @@ Fire	-
 First	-
 FirstAura	-
 FirstColumn	-
+FirstItem	-
 FirstLines	-
 FirstNameOf	-
 FirstPass	-
+FirstPlate	-
+FirstQuest	-
 FirstQuestID	-
+FirstSlot	-
+FirstSpell	-
 FirstStop	-
 Fit	-
 FitLabel	-
@@ -980,11 +1003,13 @@ GetBuildInfo	-
 GetCVarInfo	-
 GetChatWindowInfo	-
 GetChecked	-
+GetComboPoints	-
 GetContainerItemInfo	-
 GetContainerNumSlots	-
 GetContentDifficultyCreatureForPlayer	-
 GetCooldownDuration	-
 GetCooldownViewerCategorySet	-
+GetCorpseRecoveryDelay	-
 GetCurrentKeyBoardFocus	-
 GetCurrentStyle	-
 GetEffectiveAlpha	-
@@ -992,22 +1017,30 @@ GetFontInfo	-
 GetFramerate	-
 GetGameTime	-
 GetGuildRosterInfo	-
+GetInventoryItemCooldown	-
 GetItemInfoInstant	-
+GetLineHeight	-
 GetMapInfo	-
 GetMapWorldSize	-
 GetMaxBattlefieldID	-
+GetMerchantNumItems	-
 GetMinimapZoneText	-
 GetModule	-
 GetModuleState	-
 GetMoney	-
 GetMountIDs	-
 GetNamePlates	-
+GetNumActiveQuests	-
+GetNumAvailableQuests	-
+GetNumGroupMembers	-
 GetNumGuildMembers	-
 GetNumLetters	-
 GetNumQuestChoices	-
 GetNumQuestLogEntries	-
+GetNumQuestRewards	-
 GetNumQuestWatches	-
 GetOffset	-
+GetPetActionCooldown	-
 GetPetFoodTypes	-
 GetPetHappiness	-
 GetPins	-
@@ -1028,10 +1061,14 @@ GetStringHeight	-
 GetTexCoord	-
 GetTime	-
 GetTitleForQuestID	-
+GetTotemDuration	-
+GetTotemInfo	-
+GetTotemTimeLeft	-
 GetTrackedQuest	-
 GetUnboundedStringWidth	-
 GetWatchedQuests	-
 GetZonePVPInfo	-
+GetZoneText	-
 GetZoom	-
 Ghost	-
 GiveBack	-
@@ -1077,6 +1114,7 @@ HasOffset	-
 HasOldEntry	-
 HasPlaces	-
 HasRoom	-
+HasSecretRestrictions	-
 HealthOf	-
 Height	-
 HeightHundreds	-
@@ -1201,6 +1239,7 @@ IsPlainString	-
 IsPlayerMoving	-
 IsPoint	-
 IsProtectedNow	-
+IsQuestCompletable	-
 IsQuestInLog	-
 IsRaid	-
 IsRect	-
@@ -1332,6 +1371,7 @@ MakeButton	-
 MakeFallback	-
 MakeGuard	-
 MakeHandlers	-
+MakePair	-
 MakePetBox	-
 MakePicture	-
 MakePin	-
@@ -1373,6 +1413,7 @@ MenusShown	-
 MerchantFrame	-
 Merge	-
 MergeErrors	-
+Met	-
 Metric	-
 Metrics	-
 Middle	-
@@ -1395,6 +1436,10 @@ ModuleBlockedReason	-
 ModuleLabel	-
 ModuleOnNow	-
 ModuleShown	-
+MomentsArm	-
+MomentsDisarm	-
+MomentsLoad	-
+MomentsWaiting	-
 Money	-
 More	-
 MoreActive	-
@@ -1420,6 +1465,7 @@ NAME	-
 NS	-
 NameKey	-
 NameParts	-
+Nameplates	-
 NavActivate	-
 NavApi	-
 NavArm	-
@@ -1587,11 +1633,13 @@ PageGiver	-
 PageStep	-
 PageUnit	-
 Paint	-
+PairSteps	-
 PairedStamp	-
 Panel	-
 PanelLayout	-
 PanelLift	-
 PanelSize	-
+PanelStatus	-
 ParentOf	-
 Part	-
 PartTop	-
@@ -1607,6 +1655,7 @@ PartyRow	-
 PassDone	-
 PassOver	-
 PassResults	-
+PayloadClasses	-
 PeakTime	-
 Pending	-
 Percent	-
@@ -1673,6 +1722,7 @@ PlainTrue	-
 Plan	-
 PlanCells	-
 PlateFor	-
+PlateUnit	-
 PlaySound	-
 Player	-
 PlayerCoords	-
@@ -1807,6 +1857,7 @@ RaidKept	-
 RaidListen	-
 RaidShown	-
 RaiseTestError	-
+Raised	-
 RangeFade	-
 RangeIndicator	-
 RangeRowOn	-
@@ -1941,6 +1992,7 @@ RescaleMapPins	-
 ResetArmed	-
 ResetCovered	-
 ResetDebugSession	-
+ResetPairs	-
 ResetTap	-
 ResolvePendingCVar	-
 Rest	-
@@ -1960,6 +2012,8 @@ RestoreScreen	-
 RestrictionOn	-
 Results	-
 ResurrectGetOfferer	-
+ResurrectHasSickness	-
+ResurrectHasTimer	-
 RewardReason	-
 RewardStep	-
 RewritePieces	-
@@ -1988,6 +2042,7 @@ RowOnNow	-
 RowSet	-
 RowStops	-
 RowY	-
+Rule	-
 RunAllSafe	-
 RunCleanTrial	-
 RunDisabled	-
@@ -1995,6 +2050,7 @@ RunFightTests	-
 RunOne	-
 RunOutOfCombat	-
 RunPart	-
+RunSurvey	-
 RunSweep	-
 RunTrial	-
 Running	-
@@ -2048,6 +2104,7 @@ ScrollTo	-
 SecondTap	-
 SecondaryStatusTrackingBarContainer	-
 Section	-
+SecureActionButtonTemplate	-
 Seen	-
 SeenStart	-
 SeenText	-
@@ -2128,6 +2185,7 @@ SetTaskBlobRingScalar	-
 SetTaskBlobRingTexture	-
 SetTexCoord	-
 SetThisPrev	-
+SetTimerDuration	-
 SetToAlpha	-
 SetToFinalAlpha	-
 SetTurn	-
@@ -2149,13 +2207,21 @@ Shadows	-
 Shape	-
 ShapeOr	-
 SharedFont	-
+Sheet	-
 Short	-
 ShortPath	-
 Shorten	-
 Shot	-
 ShotsNote	-
+ShouldAurasBeSecret	-
+ShouldCooldownsBeSecret	-
 ShouldExpand	-
+ShouldTotemSlotBeSecret	-
+ShouldUnitHealthMaxBeSecret	-
 ShouldUnitIdentityBeSecret	-
+ShouldUnitPowerBeSecret	-
+ShouldUnitSpellCastBeSecret	-
+ShouldUnitThreatStateBeSecret	-
 ShoulderEdge	-
 Shoulders	-
 ShowBar	-
@@ -2183,6 +2249,7 @@ Showable	-
 Shown	-
 ShownChildren	-
 ShownFrame	-
+ShownNow	-
 ShowsExperimental	-
 ShowsNow	-
 Side	-
@@ -2191,6 +2258,7 @@ Signal	-
 Since	-
 Situation	-
 SituationCount	-
+Situations	-
 SizeAndPlace	-
 SizeMark	-
 SizeRest	-
@@ -2277,6 +2345,7 @@ StepSizes	-
 StepWish	-
 SteppedAside	-
 SteppingBack	-
+StepsText	-
 StillFaded	-
 StillThere	-
 StopDrag	-
@@ -2310,6 +2379,7 @@ SummonStep	-
 SunLeft	-
 Supported	-
 SurnameJoin	-
+Survey	-
 Swatter	-
 Sweep	-
 SweepNow	-
@@ -2334,6 +2404,7 @@ SyncFrame	-
 SyncIcons	-
 SyncPieces	-
 SyncScale	-
+T	-
 TEXT	-
 TEXTURES	-
 TEXT_DEBUG_FIRST	-
@@ -2377,6 +2448,7 @@ TextOf	-
 TextSizeAvailable	-
 TextWidth	-
 Theme	-
+There	-
 ThisPrev	-
 Tick	-
 TidyHolder	-
@@ -2444,27 +2516,39 @@ Unconscious	-
 UnderRaid	-
 UndoCurrent	-
 UnfadeMain	-
+UnitAffectingCombat	-
 UnitCanAttack	-
+UnitCastingDuration	-
 UnitCastingInfo	-
+UnitChannelDuration	-
 UnitChannelInfo	-
 UnitClassBase	-
+UnitClassification	-
+UnitCreatureType	-
+UnitDetailedThreatSituation	-
 UnitFrame	-
+UnitGUID	-
 UnitHealth	-
 UnitHealthMax	-
 UnitHealthPercent	-
 UnitInRange	-
 UnitIsConnected	-
 UnitIsDeadOrGhost	-
+UnitIsEnemy	-
 UnitIsPlayer	-
 UnitIsRelatedToActiveQuest	-
 UnitIsTapDenied	-
 UnitIsUnit	-
 UnitLevel	-
 UnitNames	-
+UnitPosition	-
 UnitPowerMax	-
 UnitPowerType	-
+UnitReaction	-
+UnitThreatSituation	-
 UnitXP	-
 UnitXPMax	-
+Units	-
 Unknown	-
 Unlower	-
 UnregisterCoreEvent	-
@@ -2502,6 +2586,7 @@ VendorList	-
 VendorOn	-
 VendorWindowShown	-
 Vendors	-
+Verdict	-
 Version	-
 View	-
 ViewerEntries	-
@@ -2619,6 +2704,7 @@ announcement	-
 another	-
 answer	-
 answered	-
+any	-
 app	-
 applications	-
 applied	-
@@ -2627,6 +2713,7 @@ area	-
 areaIdToUiMapId	-
 areaIdToUiMapIdOverride	-
 arena	-
+args	-
 arrange	-
 arrangeBase	-
 arrow	-
@@ -2639,7 +2726,11 @@ atAnswer	-
 atFightEnd	-
 atlas	-
 attachments	-
+attack	-
+attribute	-
 aura	-
+auraInstanceID	-
+auras	-
 auto	-
 autoRefused	-
 available	-
@@ -2725,6 +2816,7 @@ boss	-
 both	-
 bottom	-
 box	-
+buff	-
 buffIcons	-
 buffSize	-
 buffs	-
@@ -2763,7 +2855,9 @@ challenge	-
 change	-
 changed	-
 channel	-
+channelend	-
 channelling	-
+channeltimer	-
 charDB	-
 charOffsets	-
 character	-
@@ -2819,6 +2913,7 @@ contractVersion	-
 controller	-
 cooldown	-
 cooldownViewerEnabled	-
+cooldowns	-
 cooldownviewerenabled	-
 coords	-
 core	-
@@ -2827,6 +2922,7 @@ cost	-
 count	-
 countIn	-
 create	-
+creature	-
 ctrlArrange	-
 ctrlArrangeOn	-
 ctrlAside	-
@@ -2857,6 +2953,7 @@ date	-
 db	-
 dbgState	-
 dead	-
+debuff	-
 debuffMode	-
 debuffUp	-
 debuffs	-
@@ -2882,6 +2979,7 @@ distCode	-
 distLabel	-
 distText	-
 divider	-
+docked	-
 done	-
 dotOn	-
 dotPin	-
@@ -2893,6 +2991,7 @@ dpad	-
 dragon	-
 draw	-
 dropped	-
+duel	-
 duelDecline	-
 duel_requested	-
 duel_to_the_death_requested	-
@@ -2911,6 +3010,7 @@ empty	-
 enabled	-
 encounter	-
 ended	-
+enemy	-
 entries	-
 entry	-
 enum	-
@@ -2934,7 +3034,9 @@ fallback	-
 farclip	-
 feat	-
 features	-
+feed	-
 fight	-
+fighting	-
 fill	-
 filter	-
 final	-
@@ -3029,6 +3131,8 @@ heading	-
 healer	-
 health	-
 healthBar	-
+healthmax	-
+healthpct	-
 healthy	-
 held	-
 hello	-
@@ -3055,6 +3159,7 @@ hyperlink	-
 i	-
 icon	-
 id	-
+ignored	-
 im	-
 impossible	-
 inGroup	-
@@ -3086,6 +3191,7 @@ isHeader	-
 isLocked	-
 isSelected	-
 isUIFocused	-
+isplayer	-
 issecretvalue	-
 issecurevariable	-
 itemID	-
@@ -3191,6 +3297,12 @@ msgBig	-
 n	-
 name	-
 nameRoom	-
+nameplate	-
+nameplateMaxAlpha	-
+nameplateMinAlpha	-
+nameplateNotSelectedAlpha	-
+nameplateOccludedAlphaMult	-
+nameplateSelectedAlpha	-
 nameplateShowAll	-
 nameplateShowEnemies	-
 nameplates	-
@@ -3368,6 +3480,8 @@ position	-
 possess	-
 possessBar	-
 power	-
+powermax	-
+powertype	-
 ppAnswer	-
 ppChip	-
 ppChipText	-
@@ -3384,6 +3498,7 @@ prev	-
 previous	-
 probe	-
 progress	-
+protected	-
 pulse	-
 put	-
 putback	-
@@ -3440,6 +3555,7 @@ rawequal	-
 rawget	-
 rawset	-
 reached	-
+reaction	-
 read	-
 readText	-
 readTextWas	-
@@ -3481,7 +3597,9 @@ result	-
 results	-
 resurrect_no_sickness	-
 resurrect_no_timer	-
+resurrection	-
 reward	-
+rewards	-
 rh	-
 ring	-
 rise	-
@@ -3581,11 +3699,14 @@ sort	-
 sortKey	-
 sorting	-
 source	-
+sourceUnit	-
 sources	-
+spacing	-
 sparkle	-
 sparkles	-
 spawns	-
 spell	-
+spellId	-
 spell_cooldown	-
 spell_out_of_range	-
 spells	-
@@ -3599,6 +3720,7 @@ square	-
 ssao	-
 stack	-
 stackCount	-
+stacks	-
 stance	-
 stanceBar	-
 standard	-
@@ -3632,6 +3754,7 @@ sub	-
 summon	-
 summonAccept	-
 surname	-
+survey	-
 switch	-
 sword	-
 swords	-
@@ -3659,6 +3782,7 @@ take	-
 taken	-
 talk	-
 tank	-
+tapped	-
 target	-
 targettarget	-
 tconcat	-
@@ -3695,6 +3819,7 @@ top	-
 tostring	-
 tot	-
 totFrame	-
+totem	-
 totems	-
 touch	-
 touched	-
@@ -3786,6 +3911,7 @@ y	-
 y1	-
 yes	-
 yn	-
+you	-
 z	-
 zone	-
 zzz	-

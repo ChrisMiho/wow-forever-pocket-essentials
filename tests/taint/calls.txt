@@ -24,6 +24,7 @@
 # runs when an engine method shows, hides or focuses one of its frames.
 AcceptQuest	addons/PocketEssentials/QuestAuto.lua	engine	the C global AcceptQuest (called by QuestFrame.lua:646 and GameDialogDefs.lua); the Blizzard Lua function of that name is AdventureMapQuestChoiceDialogMixin:AcceptQuest (Blizzard_AdventureMap/AM_QuestDialog.lua:257), a mixin method we never call
 AcceptQuest	probe/PocketProbe/Calls.lua	engine	the C global AcceptQuest, called on purpose by the "May an addon call AcceptQuest?" trial (the probe asks the game whether an addon may); the Blizzard Lua function of that name is AdventureMapQuestChoiceDialogMixin:AcceptQuest (Blizzard_AdventureMap/AM_QuestDialog.lua:257), a mixin method we never call
+AcceptQuest	probe/PocketProbe/Moments.lua	engine	never called: the name is only looked up (is the C global there?) by the quest window situation trial, which reads and never acts; the Blizzard Lua function of that name is AdventureMapQuestChoiceDialogMixin:AcceptQuest (Blizzard_AdventureMap/AM_QuestDialog.lua:257), a mixin method
 Acquire	*	ours	QD:Acquire (QuestData.lua) and the list drawer's Drawer:Acquire (Settings.lua)
 Add	*	ours	local Add in probe/PocketProbe/Trials.lua (also P.Add, used by Errors.lua): adds a trial to the probe's own list
 Add	addons/PocketEssentials/Checks.lua	ours	Checks.Add (Checks.lua): adds a self-check to the addon's own list
@@ -102,6 +103,7 @@ FrameShown	*	ours	local FrameShown in probe/PocketProbe/Perf.lua
 Get	addons/PocketEssentials/QuestData.lua	ours	not Blizzard's and not a frame: L.Support.Get of the QuestieDB data addon (LibQuestieDB), which this addon loads as its quest data
 GetActionButtonByIndex	addons/PocketEssentials/FaceBars.lua	clean	Blizzard_GamepadActionBars/ActionBar.lua:296 returns self.actionButtons[inIndex]; no write
 GetActionCooldown	addons/PocketEssentials/FaceBars.lua	engine	C_ActionBar.GetActionCooldown (the Lua global GetActionCooldown of Blizzard_DeprecatedActionBar is a different function and is not called)
+GetActionInfo	probe/PocketProbe/Survey.lua	engine	the C global GetActionInfo(slot) (Blizzard calls it at Blizzard_NewPlayerExperience/Blizzard_TutorialServices.lua:166), called through pcall by the survey to find a spell to ask about; the Lua one is the restricted environment's own wrapper (Blizzard_RestrictedAddOnEnvironment/RestrictedEnvironment.lua:172)
 GetActiveBar	addons/PocketEssentials/FaceBars.lua	clean	Blizzard_GamepadActionBars/PageUnit.lua:542 returns self.activeBar; no write
 GetActiveBar	probe/PocketProbe/Watch.lua	clean	Blizzard_GamepadActionBars/PageUnit.lua:542 returns self.activeBar; no write
 GetActiveFrame	probe/PocketProbe/Core.lua	clean	Blizzard_GamepadSharedUtility/FrameControlsManager.lua:834 returns self.focusedFrame; no write
@@ -111,6 +113,7 @@ GetAtlas	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method on a 
 GetAtlas	probe/PocketProbe/Perf.lua	engine	Texture widget method on the probe's own texture
 GetAtlas	probe/PocketProbe/Trials.lua	engine	Texture widget method on a game button's ButtonIcon.NormalTexture and on the probe's own texture (read only)
 GetAttribute	addons/PocketEssentials/FaceBars.lua	engine	widget method (SimpleFrameAPIDocumentation.lua:290), called on the game's targeting-bar buttons to read "type" and "unit"; the buttons' mixins have no Lua GetAttribute (the only Lua one is a debug tool's, Blizzard_DebugTools/Blizzard_TableInspectorAttributeDataProvider.lua:121); it only reads
+GetAttribute	probe/PocketProbe/Survey.lua	engine	widget method (SimpleFrameAPIDocumentation.lua:290) on the probe's own buttons (secure.button reads back the mark it set); the only Lua one is a debug tool's (Blizzard_DebugTools/Blizzard_TableInspectorAttributeDataProvider.lua:121)
 GetAuraDuration	addons/PocketEssentials/SlimMarks.lua	engine	C_UnitAuras.GetAuraDuration (UnitAuraDocumentation.lua:286), a C_ function, for your debuffs on the target; Blizzard's Lua GetAuraDuration is an aura button's own method (Blizzard_AuraContainer/Blizzard_AuraButton.lua:121), never reached from here
 GetAuraDuration	probe/PocketProbe/Trials.lua	engine	C_UnitAuras.GetAuraDuration, looked up by name through AuraCall
 GetAuraGroupFrame	probe/PocketProbe/Trials.lua	clean	Blizzard_CustomAuraContainer.lua:335 (through the template's secure delegate) returns auraGroup:GetFrameProvider():GetOwnedFrame(index) (self.ownedFrames[index]); no write
@@ -183,6 +186,7 @@ GetName	probe/PocketProbe/Core.lua	engine	Frame widget method on whichever windo
 GetName	probe/PocketProbe/Trials.lua	engine	Frame widget method, called by name through Ask on the target frame's aura container and its parents (none has a Lua GetName); read only
 GetNamePlateForUnit	addons/PocketEssentials/Nameplates.lua	engine	C_NamePlate.GetNamePlateForUnit, the game call (not the driver mixin method of the same name); read only, in pcall
 GetNumMessages	addons/PocketEssentials/Chat.lua	clean	Blizzard_SharedXML/ScrollingMessageFrame.lua:26 ScrollingMessageFrameMixin:GetNumMessages returns self.historyBuffer:GetNumElements() (CircularBuffer.lua:116, #self.elements): writes nothing
+GetNumMessages	probe/PocketProbe/Survey.lua	clean	Blizzard_SharedXML/ScrollingMessageFrame.lua:26 ScrollingMessageFrameMixin:GetNumMessages returns self.historyBuffer:GetNumElements() (CircularBuffer.lua:116, #self.elements): writes nothing; called once per survey on ChatFrame1, in pcall
 GetNumPoints	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags and the bag's item buttons and bag pictures (read only)
 GetNumPoints	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on the game's bar anchors, BottomCenteredAnchor.Bar, the shoulder textures, TargetFrame.totFrame and GamepadPersistentInputLegend (read only)
 GetNumPoints	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Num on MinimapCluster.MinimapContainer (a plain Frame) and its PlayerCoords (MinimapPlayerCoordsMixin has no GetNumPoints; the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:371); read only
@@ -205,8 +209,10 @@ GetPoint	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on th
 GetPoint	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.MinimapContainer (a plain Frame) and its PlayerCoords (MinimapPlayerCoordsMixin has no GetPoint; the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:375); read only
 GetPoint	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame (the game calls menuFrame:GetPoint itself, Blizzard_Menu/Menu.lua:1652-1654; the Lua one is the restricted environment's frame handle); read only, in pcall, for the debug log
 GetPoint	addons/PocketEssentials/QuestTimer.lua	engine	widget method on ObjectiveTrackerFrame (its Edit Mode mixin defines no GetPoint, EditModeSystemTemplates.lua; the Lua ones are the restricted environment's frame handle, RestrictedFrames.lua:375, and CatmullRomSplineMixin, Spline.lua:98); read only, in pcall, to move the list's anchors with its scale
+GetPoint	probe/PocketProbe/Survey.lua	engine	widget method on the probe's own buttons (secure.button reads back where it put them); the Lua one is the restricted environment's frame handle (RestrictedFrames.lua:375)
 GetPoint	probe/PocketProbe/Trials.lua	engine	widget method on the bag frame and the game's bar anchors (read only)
 GetPortrait	addons/PocketEssentials/Hub.lua	clean	Blizzard_SharedXML/PortraitFrame.lua:34 returns self.PortraitContainer.portrait; no write
+GetQuestID	probe/PocketProbe/Moments.lua	engine	the C global GetQuestID() (Blizzard calls it at Blizzard_NewPlayerExperience/Blizzard_TutorialWatchers.lua:431), called through pcall by the quest window situation trial; the Lua functions of that name are mixin methods (Blizzard_ObjectiveTracker/Blizzard_BonusObjectiveTracker.lua:695 and others) we never call
 GetRealmName	addons/PocketEssentials/ControllerLayout.lua	engine	the C global GetRealmName (the Lua functions of this name are TransferRealmEditboxMixin methods of the login screen)
 GetRect	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame and its item buttons (read only; RestrictedFrames.lua:136 is the restricted environment's frame handle)
 GetRight	*	engine	widget method; on the addon's own frames and on UIParent (a plain Frame)
@@ -220,6 +226,7 @@ GetScript	*	engine	widget method, called only on the addon's own frames
 GetScrollTarget	addons/PocketEssentials/MenuBackground.lua	clean	Blizzard_SharedXML/Shared/Scroll/ScrollBox.lua:106 returns self.ScrollTarget; no write
 GetSetting	*	ours	local GetSetting in probe/PocketProbe/Errors.lua
 GetShownBar	addons/PocketEssentials/Alerts.lua	clean	Blizzard_StatusTrackingBar/Shared/StatusTrackingManager.lua:268-270 returns self.bars[self.shownBarIndex]; no write
+GetSpacing	probe/PocketProbe/Survey.lua	engine	FontString widget method (SimpleFontStringAPIDocumentation.lua:312) on the probe's own text (text.line), in pcall; the Lua one is FontableFrameMixin's (Blizzard_SharedXML/FontableFrameMixin.lua:74), which our plain FontString does not have
 GetStatusBarTexture	addons/PocketEssentials/SlimBars.lua	engine	widget method on our own target-bar StatusBar (a plain CreateFrame StatusBar, no mixin); Blizzard_DamageMeter/DamageMeterEntry.lua:11 is DamageMeter's own method
 GetStatusBarTexture	addons/PocketEssentials/SlimMarks.lua	engine	the StatusBar widget's own engine method on our cast bar (SimpleStatusBarAPIDocumentation.lua:136-147); Blizzard's DamageMeterEntryMixin:GetStatusBarTexture is another object's method and is never reached
 GetStickyType	addons/PocketEssentials/Chat.lua	clean	Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:22 returns self:GetAttribute("stickyType"); no write
@@ -228,11 +235,13 @@ GetSuperTrackedQuestID	addons/PocketEssentials/QuestData.lua	engine	C_SuperTrack
 GetText	*	engine	FontString widget method on the addon's own font strings
 GetText	addons/PocketEssentials/FaceBars.lua	engine	FontString widget method on a game button's Count font string (read only)
 GetTexture	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method on a game button's icon and SpecialActionIcon textures (read only)
+GetTitleText	probe/PocketProbe/Moments.lua	engine	the C global GetTitleText() (Blizzard calls it at Blizzard_UIPanels_Game/Mainline/QuestInfo.lua:143), called through pcall by the quest window situation trial, its answer classed and never kept; the Lua one is a portrait frame mixin's method (Blizzard_SharedXML/PortraitFrame.lua:4)
 GetTop	*	engine	widget method; on the addon's own frames and on UIParent (a plain Frame)
 GetTop	addons/PocketEssentials/Setup.lua	engine	widget method on UIParent and on the Minimap widget (neither has a Lua GetTop)
 GetTop	probe/PocketProbe/Trials.lua	engine	widget method, called by name through Dim on UIParent; read only
 GetUIPanel	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:946-948 returns FramePositionDelegate:GetUIPanel(key) (:596-602): reads FRAME_POSITION_KEYS[key] (:32-38) and self[key], returns the frame or nil; no write
 GetValidFrameLevel	addons/PocketEssentials/QuestIcons.lua	clean	Blizzard_MapCanvas/MapCanvas_PinFrameLevelsManager.lua:146 reads self.definitions and returns definition.startLevel + offset; no write
+GetValue	probe/PocketProbe/Survey.lua	engine	StatusBar widget method (SimpleStatusBarAPIDocumentation.lua:162) on the probe's own bar (bar.fill reads the bar back); the Lua functions of this name belong to other mixins (Blizzard_DamageMeter/DamageMeterEntry.lua:19)
 GetVertexColor	addons/PocketEssentials/FaceBars.lua	engine	Texture widget method on a game button's textures (read only)
 GetWidth	*	engine	widget method; on the addon's own frames and font strings and on UIParent (a plain Frame)
 GetWidth	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags and its parent (read only)
@@ -274,6 +283,7 @@ IsOnQuest	addons/PocketEssentials/QuestAuto.lua	engine	C_QuestLog.IsOnQuest (Que
 IsOnQuest	addons/PocketEssentials/QuestData.lua	engine	C_QuestLog.IsOnQuest
 IsProtected	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags (read only)
 IsProtected	probe/PocketProbe/Experimental.lua	engine	widget method on the target's game nameplate (exp.plates, read only, in pcall)
+IsProtected	probe/PocketProbe/Survey.lua	engine	widget method (SimpleScriptRegionAPIDocumentation.lua:540) on a game nameplate (read only, in pcall) and on the probe's own cast button; the Lua one is the restricted environment's frame handle (RestrictedFrames.lua:187)
 IsProtected	probe/PocketProbe/Trials.lua	engine	widget method on the game's gamepad bar frames (read only)
 IsShown	*	engine	widget method, called only on the addon's own frames and regions (its own windows are also found by their PocketEssentials... global names)
 IsShown	addons/PocketEssentials/Bags.lua	engine	widget method on our own frames and on ContainerFrameCombinedBags, its item buttons and bag pictures, and BankFrame (no Lua IsShown on them); read only
@@ -416,6 +426,7 @@ SetAlpha	addons/PocketEssentials/SlimBars.lua	engine	widget method on the game's
 SetAlpha	probe/PocketProbe/Trials.lua	engine	widget method on the probe's own frame and on the game's bar anchors and their Bar frames (no Lua SetAlpha): the probe's deliberate trial
 SetApplicationCount	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_CustomAuraButton.lua:87: writes self.applicationCount and gives our count FontString the secret Text and Shown aspects (and forbids re-parenting it), then UpdateAuraDisplay; on one of the buttons of the aura box SlimMarks.lua made, from our initializeFrame (Blizzard_AuraContainerFrameProviders.lua:75-80), reached through the button's secure delegate (Blizzard_CustomAuraButton.xml:7, secureDelegates)
 SetAtlas	*	engine	Texture widget method on the addon's own textures (in FaceBars.lua the name is also given to hooksecurefunc on a game button's texture: hooked, never called)
+SetAttribute	probe/PocketProbe/Survey.lua	engine	widget method (SimpleFrameAPIDocumentation.lua:1169) on the probe's own buttons only (secure.button sets a mark of its own, "pocketprobe-mark"); the Lua one is a private aura anchor's (Blizzard_PrivateAurasUI/Blizzard_PrivateAurasUI.lua:311)
 SetAuraGroupEnabled	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:356 > Blizzard_AuraContainerGroups.lua:77: writes the group's enabled state and marks the container dirty; on the aura box SlimMarks.lua made itself from CustomAuraContainerTemplate for your debuffs (0.28.0, option gameDebuffs), reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates)
 SetAuraGroupLayout	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:409: writes self.layoutOptionsByAuraGroup[auraGroup] and marks the container dirty; on the aura box SlimMarks.lua made itself from CustomAuraContainerTemplate for your debuffs (0.28.0, option gameDebuffs), reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates)
 SetAuraGroupMaxFrameCount	addons/PocketEssentials/SlimMarks.lua	writes-known	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:381: writes the group's max frame count and asks for a frame refresh; on the aura box SlimMarks.lua made itself from CustomAuraContainerTemplate for your debuffs (0.28.0, option gameDebuffs), reached through the template's secure delegate (Blizzard_CustomAuraContainer.xml:7, secureDelegates)
@@ -461,10 +472,12 @@ SetMessageTypeEnabled	probe/PocketProbe/Experimental.lua	writes-known	Blizzard_U
 SetMinMaxValues	addons/PocketEssentials/SlimBars.lua	engine	StatusBar widget method on the addon's own status bars (the Lua function of this name is an input box mixin's, Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282); the strings are the same method's name for a guarded call on our own bar
 SetMinMaxValues	addons/PocketEssentials/SlimMarks.lua	engine	StatusBar widget method on the addon's own pet power strip (the Lua function of this name is an input box mixin's, Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282)
 SetMinMaxValues	addons/PocketEssentials/TeamBoxes.lua	engine	StatusBar widget method on the addon's own teammate bars (the Lua function of this name is an input box mixin's, Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282); the strings are the same method's name for a guarded call on our own bar
+SetMinMaxValues	probe/PocketProbe/Survey.lua	engine	StatusBar widget method on the probe's own bar (bar.fill); the Lua function of this name is an input box mixin's (Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:282)
 SetOwner	addons/PocketEssentials/SlimMarks.lua	engine	GameTooltip widget method on the game's tooltip (no Lua SetOwner in GameTooltipDataMixin or TooltipDataHandlerMixin; the Lua one is AzeriteEmpoweredItemTierMixin's), with the addon's own happiness face as its owner
 SetOwner	probe/PocketProbe/Experimental.lua	engine	GameTooltip widget method on the game's tooltip (no Lua SetOwner in GameTooltipDataMixin or TooltipDataHandlerMixin; the Lua one is AzeriteEmpoweredItemTierMixin's), with a probe frame as its owner (exp.tooltip)
 SetParent	addons/PocketEssentials/Alerts.lua	engine	widget method on our own XP band frame, moved onto the XP StatusBar the player sees; Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:614 is the restricted environment's own wrapper
 SetParent	addons/PocketEssentials/SlimBars.lua	engine	widget method on our own font strings, moved onto our own frame (the second-status-bar fallback only); Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:614 is the restricted environment's own wrapper
+SetParent	probe/PocketProbe/Survey.lua	engine	widget method on the probe's own 1 by 1 frame (plate.child hangs it on a nameplate and takes it off again: the probe's deliberate trial); Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:614 is the restricted environment's own wrapper
 SetParent	probe/PocketProbe/Trials.lua	engine	widget method on the probe's own buttons (moved under its own holder or under a game window): the probe's deliberate trial
 SetPoint	*	engine	widget method, called only on the addon's own frames, textures and font strings (some anchored to game frames, which writes nothing on those)
 SetPoint	addons/PocketEssentials/Bags.lua	engine	widget method; on our own frames and on ContainerFrameCombinedBags and the bag's item buttons and bag pictures, none of which is an Edit Mode system or has a Lua SetPoint (only EditModeSystemMixin replaces it, EditModeSystemTemplates.lua:14)
@@ -513,6 +526,7 @@ SetUnit	probe/PocketProbe/Trials.lua	writes-known	Blizzard_AuraContainer/Blizzar
 SetValue	addons/PocketEssentials/SlimBars.lua	engine	StatusBar widget method on the addon's own status bars (the Lua functions of this name belong to other mixins); the strings are the same method's name for a guarded call on our own bar
 SetValue	addons/PocketEssentials/SlimMarks.lua	engine	StatusBar widget method on the addon's own pet power strip (the Lua functions of this name belong to other mixins)
 SetValue	addons/PocketEssentials/TeamBoxes.lua	engine	StatusBar widget method on the addon's own teammate bars (the Lua functions of this name belong to other mixins); the strings are the same method's name for a guarded call on our own bar
+SetValue	probe/PocketProbe/Survey.lua	engine	StatusBar widget method on the probe's own bar (bar.fill); the Lua functions of this name belong to other mixins
 SetVertexColor	*	engine	Texture widget method on the addon's own textures (in FaceBars.lua the name is also given to hooksecurefunc on the game buttons' textures: hooked, never called)
 SetWidth	*	engine	widget method, called only on the addon's own frames, textures and font strings
 Setup	*	ours	local Setup in Bags.lua
@@ -550,6 +564,7 @@ StaticPopup_Visible	addons/PocketEssentials/Alerts.lua	clean	Blizzard_StaticPopu
 StaticPopup_Visible	addons/PocketEssentials/GameOptions.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 StaticPopup_Visible	addons/PocketEssentials/Social.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 StaticPopup_Visible	probe/PocketProbe/Calls.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
+StaticPopup_Visible	probe/PocketProbe/Moments.lua	clean	Blizzard_StaticPopup/StaticPopup.lua:179-181 returns securecallfunction(SecureStaticPopup_Visible, which) (:170-177), which loops over shownDialogFrames and returns dialog:GetName() and the dialog when dialog.which matches; no write
 Status	addons/PocketEssentials/ControllerLayout.lua	ours	the Face table's Status (FaceBars.lua), looked up by this name through FaceCall, and the Slim table's Status (SlimBars.lua), looked up by this name through Snap.SlimCall
 Status	addons/PocketEssentials/FaceBars.lua	ours	Face["Status"] is defined here (FaceBars.lua)
 Status	addons/PocketEssentials/QuestIcons.lua	ours	local Status in QuestIcons.lua
@@ -607,6 +622,7 @@ action	*	engine	never called: the plain string "action" (a trial kind), or a gam
 action	addons/PocketEssentials/Settings.lua	ours	a field of the addon's own option tables that holds its own function, run through PE:Safe
 atan2	addons/PocketEssentials/QuestArrow.lua	engine	math.atan2 of the Lua standard library, kept in a local
 checked	addons/PocketEssentials/FaceBars.lua	engine	only read as the field pic.checked, our own picture's texture (Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:105 is an unrelated chat function); never called
+class	probe/PocketProbe/Survey.lua	engine	never called: a plain string (a row's key and label in the survey list)
 cos	*	engine	math.cos of the Lua standard library (also kept in a local)
 disabled	*	engine	never called: a style name string
 down	*	engine	never called: a plain string, or a field of the addon's own tables that is read
@@ -614,8 +630,10 @@ down	addons/PocketEssentials/Settings.lua	ours	a field of the addon's own number
 func	*	engine	never called: a text field of the probe's own result tables
 handler	*	ours	the addon's own error handler or event handler function, kept in its own tables or locals
 hidden	*	engine	never called: a plain string
+isEnabled	probe/PocketProbe/Survey.lua	engine	never called: a plain string (the field of the cooldown answer the survey classes)
 item	addons/PocketEssentials/QuestData.lua	engine	never called: a plain string
 left	*	engine	never called: a plain string, or a number field of the addon's own tables
+money	probe/PocketProbe/Moments.lua	engine	never called: a plain string
 money	probe/PocketProbe/Trials.lua	engine	never called: a plain string
 msg	*	engine	never called: a text field of the addon's own error records
 new	probe/PocketProbe/Perf.lua	engine	C_Timer.NewTicker (a C function) kept in a local named new

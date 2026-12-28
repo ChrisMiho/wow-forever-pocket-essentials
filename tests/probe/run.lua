@@ -521,7 +521,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.10.4")
+    eq(db.probe, "0.11.0")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1104,7 +1104,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     end
     c.env.DisplayInterfaceActionBlockedMessage()
     noErrors(c)
-    eq(db.spoiled[KEY_AUTO], "exp.stun", "the last trial of the pass (probe 0.10.0: Experimental.lua's last value)")
+    eq(db.spoiled[KEY_AUTO], "text.line", "the last trial of the pass (probe 0.11.0: the last value in Survey.lua)")
     eq(cell(db, "after.InteractUnit", KEY_AUTO), "forbidden")
     eq(cell(db, "after.ClearTarget", KEY_AUTO), "forbidden")
     eq(cell(db, "after.message", KEY_AUTO), "blocked")
@@ -1118,7 +1118,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     eq(entries, 1, "one detail entry per refused function and situation")
     local d = detail(db, "after.InteractUnit")
     eq(d.result, "forbidden"); eq(d.func, "InteractUnit()"); eq(d.situation, KEY_AUTO)
-    eq(d.message, "seen 60 times this session; first seen after: exp.stun")
+    eq(d.message, "seen 60 times this session; first seen after: text.line")
     check(type(d.stack) == "string" and d.stack ~= "", "stack kept")
     eq(countLog(db, "after.InteractUnit: forbidden"), 1, "one log line on first sight")
     local summaries = countLog(db, "more refusal")
@@ -1133,7 +1133,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     local c2, P2 = new({ saved = saved, setup = function(cl) rawset(cl.env, "UnitName", nil) end })
     eq(#saved.trials, trialCount + 3)
     c2:fire("ADDON_ACTION_FORBIDDEN", "PocketProbe", "InteractUnit()")
-    eq(saved.spoiled[KEY_AUTO], "exp.stun / no trial yet")
+    eq(saved.spoiled[KEY_AUTO], "text.line / no trial yet")
     eq(#saved.trials, trialCount + 3)
     eq(detail(saved, "after.InteractUnit").message, "seen 1 time this session; first seen after: no trial yet")
     noErrors(c2)
@@ -1151,7 +1151,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.10.4")
+    eq(db.probe, "0.11.0")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1360,7 +1360,7 @@ test("details stop at 400 and the log at 2000", function()
     c:click(button(c, "PocketProbeRunAllButton")); c:advance(40)
     noErrors(c)
     eq(#db.details, 400)
-    eq(db.details[400].trial, "exp.stun", "newest last (probe 0.10.0: Experimental.lua's last value)")
+    eq(db.details[400].trial, "text.line", "newest last (probe 0.11.0: the last value in Survey.lua)")
     check(db.details[1].at ~= "old 1", "oldest dropped")
     check(#db.log <= 2000, "log has " .. #db.log .. " lines")
     check(#db.log >= 1700, "the log drops its oldest lines in blocks, not everything")
@@ -1440,11 +1440,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.10.4" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.11.0" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.10.4")
+    check(titleText, "titled Pocket Probe 0.11.0")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -1465,7 +1465,8 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     local rowless = 0
     for _, t in ipairs(db.trials) do if P.trialById[t.id] and P.trialById[t.id].noRow then rowless = rowless + 1 end end
     -- Probe 0.10.0: also the Experimental trials (15 in probe 0.10.3, 14 since 0.10.4) and the two snapshots (the tabs are full).
-    eq(rowless, 22, "the six buff trials, the 14 Experimental trials and the two snapshots have no row")
+    -- Probe 0.11.0: also the survey, the five trials for open questions and the six situation trials.
+    eq(rowless, 34, "the six buff trials, the 14 Experimental trials, the two snapshots and the twelve of probe 0.11.0 have no row")
     eq(total, #db.trials + 2 - rowless, "every other trial is on a tab")
     for _, rec in ipairs(c:frames()) do
         check(rec.type ~= "ScrollFrame" or not rec.addonFile or not rec.addonFile:find("Panel", 1, true), "the panel made a scroll frame")
@@ -3766,7 +3767,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.10.4", perf = { on = true, runs = {
+    local saved = { probe = "0.11.0", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -5051,8 +5052,9 @@ test("fight button: tap during a recording pauses, runs the pass, resumes; next 
     local c, P, db = newPerf({ saved = { options = { auto = false } } })
     c:advance(20)
     local r = lastRun(db)
-    c:enterCombat(); c:advance(9)
-    -- The ticker's next turn (30 s after the start) falls inside the pass.
+    c:enterCombat(); c:advance(12)
+    -- The ticker's next turn (45 s after the start) falls inside the pass. (Probe 0.11.0: the pass is
+    -- longer, so it starts 3 s later; its end no longer falls on a turn of the ticker.)
     local n0, at = #r.samples, c.now
     c:click(floatFight(c))
     eq(P.Recording(), true, "still recording")

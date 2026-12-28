@@ -12,6 +12,12 @@
 -- --details also prints the watchers' armings (probe 0.7.0), as does the
 -- full report.
 --
+-- Probe 0.11.0: after the trial tables comes the survey ("What the game lets an addon
+-- do": a row per call, a column for out of a fight and one for in a fight), then "Still
+-- unanswered" (trials that never ran and why, and what the survey could not ask). With
+-- --markdown the survey is a section ready to paste into docs/ARCHITECTURE.md. A file
+-- from an older probe has no survey and prints without one.
+--
 -- The saved file is Lua that sets PocketProbeDB. It is run in an empty
 -- environment (no os, io, require or any other global), text only (compiled
 -- code is refused), with a limit on how long it may run.
@@ -480,6 +486,169 @@ function M.formatLog(db)
     return lines
 end
 
+---------------------------------------------------------------------------
+-- Probe 0.11.0: the survey (the saved "survey" table; its layout is at the top of
+-- probe/PocketProbe/Survey.lua) and the list of what is still unanswered
+---------------------------------------------------------------------------
+
+local SURVEY_TITLE = "What the game lets an addon do"
+local SURVEY_SIDES = { { key = "out", head = "Out of a fight" }, { key = "fight", head = "In a fight" } }
+
+-- The survey's rows grouped by area, in the file's order:
+-- { { area = "Units", rows = { { id, label, out = "plain number", fight = "-" }, ... } }, ... }.
+-- Empty when the file has no survey (an older probe, or Check everything never tapped).
+function M.survey(db)
+    local saved = tbl(tbl(db).survey)
+    local areas, byArea, seen = {}, {}, {}
+    local function cellOf(side, id)
+        local v = tbl(tbl(saved[side]).cells)[id]
+        if v == nil then return "-" end
+        v = clean(v)
+        return v ~= "" and v or "-"
+    end
+    for _, e in ipairs(tbl(saved.list)) do
+        if type(e) == "table" and type(e.id) == "string" and not seen[e.id] then
+            seen[e.id] = true
+            local area = type(e.area) == "string" and e.area ~= "" and clean(e.area) or OTHER
+            if not byArea[area] then
+                byArea[area] = { area = area, rows = {} }
+                areas[#areas + 1] = byArea[area]
+            end
+            local rows = byArea[area].rows
+            rows[#rows + 1] = {
+                id = e.id, label = type(e.label) == "string" and e.label ~= "" and clean(e.label) or clean(e.id),
+                out = cellOf("out", e.id), fight = cellOf("fight", e.id),
+            }
+        end
+    end
+    return areas
+end
+
+-- When each side of the survey was asked ("out of a fight 2026-12-28 20:01:02, in a fight not yet").
+local function surveyWhen(db)
+    local saved = tbl(tbl(db).survey)
+    local parts = {}
+    for _, side in ipairs(SURVEY_SIDES) do
+        local at = tbl(saved[side.key]).at
+        parts[#parts + 1] = side.head:lower() .. " " .. ((at ~= nil and clean(at) ~= "") and clean(at) or "not yet")
+    end
+    return table.concat(parts, ", ")
+end
+
+-- The survey as one table per area: a row per call, a column for each side of a fight.
+-- Markdown: a section ready to paste into docs/ARCHITECTURE.md.
+function M.formatSurvey(db, markdown)
+    local areas = M.survey(db)
+    if #areas == 0 then return {} end
+    db = tbl(db)
+    local out = {}
+    local rowCount = 0
+    for _, a in ipairs(areas) do rowCount = rowCount + #a.rows end
+    local from = "Game " .. (db.game ~= nil and clean(db.game) or "unknown") .. ", probe " .. (db.probe ~= nil and clean(db.probe) or "unknown")
+    local words = "plain: an ordinary value. hidden: a value the game hides (an addon cannot compare it or print it). "
+        .. "nothing: no value came back. raised: the call raised an error. missing: not on this client. -: not asked yet."
+    if markdown then
+        out[#out + 1] = "### " .. SURVEY_TITLE
+        out[#out + 1] = ""
+        out[#out + 1] = from .. ". " .. plural(rowCount, "call", "calls") .. " asked: " .. surveyWhen(db) .. "."
+        out[#out + 1] = ""
+        out[#out + 1] = words
+    else
+        out[#out + 1] = SURVEY_TITLE .. " (the survey: " .. plural(rowCount, "call", "calls") .. "; " .. surveyWhen(db) .. ")"
+        out[#out + 1] = "  " .. words
+    end
+    local head = { "Call", SURVEY_SIDES[1].head, SURVEY_SIDES[2].head }
+    for _, a in ipairs(areas) do
+        out[#out + 1] = ""
+        if markdown then
+            out[#out + 1] = "#### " .. a.area
+            out[#out + 1] = ""
+            out[#out + 1] = "| " .. table.concat(head, " | ") .. " |"
+            out[#out + 1] = "|---|---|---|"
+            for _, r in ipairs(a.rows) do
+                out[#out + 1] = "| " .. mdCell(r.label) .. " | " .. mdCell(r.out) .. " | " .. mdCell(r.fight) .. " |"
+            end
+        else
+            out[#out + 1] = "  " .. a.area
+            local w1, w2 = #head[1], #head[2]
+            for _, r in ipairs(a.rows) do
+                if #r.label > w1 then w1 = #r.label end
+                if #r.out > w2 then w2 = #r.out end
+            end
+            out[#out + 1] = "    " .. pad(head[1], w1) .. "  " .. pad(head[2], w2) .. "  " .. head[3]
+            for _, r in ipairs(a.rows) do
+                out[#out + 1] = "    " .. pad(r.label, w1) .. "  " .. pad(r.out, w2) .. "  " .. r.fight
+            end
+        end
+    end
+    return out
+end
+
+-- Why a trial with no result has none, from what the saved list says about it.
+local SITUATION_WORDS = {
+    ["sit.vendor"] = "a vendor", ["sit.quest"] = "a quest window", ["sit.invite"] = "a group invite",
+    ["sit.summon"] = "a summon", ["sit.duel"] = "a duel request", ["sit.res"] = "a resurrection offer",
+}
+local function whyUnanswered(t)
+    local id = t.id
+    if SITUATION_WORDS[id] then return "waits for " .. SITUATION_WORDS[id] .. " (once Check everything was tapped)" end
+    if id:find("^sit%.") then return "waits for its situation (once Check everything was tapped)" end
+    if id:find("^call%.") then return "its own button on the Game calls tab (it really makes the call)" end
+    if id:find("^vendor%.") then return "its own Run button with a vendor open (it really sells or repairs)" end
+    if id == "val.whisper" then return "waits for a whisper to arrive" end
+    if t.kind == "guided" then return "its own Start button, then your answer" end
+    return "not run yet"
+end
+
+-- The survey's rows that had nothing to ask about on one side, counted by the reason
+-- ("no target", "no nameplate in view"): what a second run in a better spot would fill in.
+local SURVEY_GAPS = { "no target", "no pet", "no party member", "no nameplate in view" }
+
+-- "Still unanswered": the trials that never ran in any situation and why, the sides of
+-- the survey not asked, and the survey rows that had nothing to ask about.
+function M.formatUnanswered(db, areas, markdown)
+    db = tbl(db)
+    local items = {}
+    local results = tbl(db.results)
+    for _, a in ipairs(areas) do
+        for _, t in ipairs(a.trials) do
+            local row = results[t.id]
+            if not (type(row) == "table" and next(row) ~= nil) then
+                items[#items + 1] = t.label .. ": " .. whyUnanswered(t)
+            end
+        end
+    end
+    local surveyAreas = M.survey(db)
+    if #surveyAreas > 0 then
+        local saved = tbl(db.survey)
+        for _, side in ipairs(SURVEY_SIDES) do
+            if type(saved[side.key]) ~= "table" then
+                items[#items + 1] = "The survey, " .. side.head:lower() .. ": not asked yet ("
+                    .. (side.key == "fight" and "tap the round Fight button in a fight" or "tap Check everything out of a fight") .. ")"
+            else
+                local counts = {}
+                for _, a in ipairs(surveyAreas) do
+                    for _, r in ipairs(a.rows) do counts[r[side.key]] = (counts[r[side.key]] or 0) + 1 end
+                end
+                local parts = {}
+                for _, gap in ipairs(SURVEY_GAPS) do
+                    if counts[gap] then parts[#parts + 1] = plural(counts[gap], "row", "rows") .. " had " .. gap end
+                end
+                if #parts > 0 then
+                    items[#items + 1] = "The survey, " .. side.head:lower() .. ": " .. table.concat(parts, ", ")
+                end
+            end
+        end
+    end
+    if #items == 0 then return {} end
+    local out = { markdown and "#### Still unanswered" or "Still unanswered: " .. plural(#items, "item", "items") }
+    if markdown then out[#out + 1] = "" end
+    for _, item in ipairs(items) do
+        out[#out + 1] = (markdown and "- " or "  ") .. (markdown and mdCell(item) or item)
+    end
+    return out
+end
+
 -- Everything the command prints for one file.
 -- opts: { markdown = bool, detailsOnly = bool, logOnly = bool }.
 -- Which trial had just run when the game first refused something outside a
@@ -530,6 +699,9 @@ function M.format(db, opts)
         add({ "No results in this file yet." }, true)
     end
     add(M.formatTables(db, situations, areas, opts.markdown), true)
+    -- Probe 0.11.0: the survey as one table, then what is still unanswered.
+    add(M.formatSurvey(db, opts.markdown), true)
+    add(M.formatUnanswered(db, areas, opts.markdown), true)
     if not opts.markdown then
         add(M.formatSpoiled(db, byKey), true)
         add(M.formatGuided(db), true)

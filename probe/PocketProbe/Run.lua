@@ -429,6 +429,13 @@ statusBg:SetAllPoints(statusFrame)
 statusBg:SetColorTexture(0, 0, 0, 0.5)
 local statusText = statusFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 statusText:SetPoint("TOP", statusFrame, "TOP", 0, -3)
+-- Probe 0.11.0: the line also says what is still waited for, so it may wrap once.
+local STATUS_WIDTH, STATUS_LINE, STATUS_WRAP = 560, 20, 78   -- width, one line's height, letters on a line
+statusText:SetWidth(STATUS_WIDTH)
+pcall(function()
+    statusText:SetWordWrap(true)
+    statusText:SetMaxLines(2)
+end)
 statusText:SetText("loading")
 local warningText = statusFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 warningText:SetPoint("BOTTOM", statusFrame, "BOTTOM", 0, 3)
@@ -440,7 +447,7 @@ warningText:Hide()
 ShowWarning = function()
     if P.warning then return end
     P.warning = WARNING
-    statusFrame:SetHeight(38)
+    statusFrame:SetHeight(((P.status and #P.status > STATUS_WRAP) and 2 * STATUS_LINE - 4 or STATUS_LINE) + 18)
     warningText:SetText(WARNING)
     warningText:Show()
     if P.OnStatus then pcall(P.OnStatus) end
@@ -496,6 +503,7 @@ local function SetStatus(text)
     if note then text = text .. " — " .. note end
     P.status = text
     statusText:SetText(text)
+    statusFrame:SetHeight(((#text > STATUS_WRAP) and 2 * STATUS_LINE - 4 or STATUS_LINE) + (P.warning and 18 or 0))
     if Busy() then stopButton:Show() else stopButton:Hide() end
     if P.OnStatus then pcall(P.OnStatus) end
 end
@@ -885,18 +893,44 @@ P.CheckOutList = CheckOutList
 local CHECK_FIGHT_EXTRA = { "snap.chat", "chat.type", "chat.open", "chat.focus", "chat.close" }
 function P.CheckFightList()
     local list, listed = {}, {}
-    -- The chat snapshot first: a short fight still gets it.
-    local snap = P.trialById["snap.chat"]
-    if snap then list[1] = snap; listed[snap.id] = true end
+    -- The chat snapshot first, then the survey (probe 0.11.0): a short fight still gets both.
+    for _, id in ipairs({ "snap.chat", "survey.read" }) do
+        local first = P.trialById[id]
+        if first then list[#list + 1] = first; listed[id] = true end
+    end
     for _, t in ipairs(FightList(true)) do
-        list[#list + 1] = t
-        listed[t.id] = true
+        if not listed[t.id] then
+            list[#list + 1] = t
+            listed[t.id] = true
+        end
     end
     for _, id in ipairs(CHECK_FIGHT_EXTRA) do
         local t = P.trialById[id]
         if t and not listed[id] then list[#list + 1] = t; listed[id] = true end
     end
     return list
+end
+
+-- Probe 0.11.0: what is left of Check everything, for the status line. The two taps first,
+-- then the situations still waited for (Moments.lua). Two lines at most.
+local function CheckWords()
+    local stage = CheckStage()
+    local waiting = P.MomentsWaiting and P.MomentsWaiting() or nil
+    local tail = waiting and (" Waiting for: " .. waiting .. ".") or ""
+    if stage == "out" then return "Out of a fight: done. In a fight: tap the round Fight button." .. tail end
+    if stage == "fight" then return "Out of a fight: done. In a fight: done, tap Save results." .. tail end
+    if stage == "done" then
+        if not waiting then return "All done: send PocketProbe.lua." end
+        return "Both checks saved: send PocketProbe.lua now, or after: " .. waiting .. "."
+    end
+    return "Out of a fight: tap Check everything. Then in a fight: the round Fight button."
+end
+P.CheckWords = CheckWords
+
+-- A situation was just recorded (Moments.lua): the status line says what is left now.
+function P.CheckStatusNow()
+    if not db or Busy() or P.CheckCountingDown() then return end
+    SetStatus(CheckWords())
 end
 
 -- A save, out of a fight only: in one it waits for the fight's end.
@@ -923,6 +957,8 @@ local function CheckEverything()
     if why then return SetStatus(why) end
     if InFight() then return SetStatus("Check everything: out of a fight first.") end
     TakeOver("Check everything takes over")
+    -- Probe 0.11.0: from this tap on the situation trials wait for their moment (Moments.lua).
+    if P.MomentsArm then P.MomentsArm() end
     local paused = P.PerfPause and P.PerfPause() or false
     local list = CheckOutList()
     StartPass("press", list, true, true, "check everything", nil, function(p)
@@ -996,6 +1032,7 @@ local function CheckButton()
     if stage == "done" then
         saveWaiting = false
         SetStage(nil)
+        if P.MomentsDisarm then P.MomentsDisarm() end
         return SetStatus("Started over: tap Check everything.")
     end
     CheckEverything()
@@ -1697,21 +1734,14 @@ local handlers = {}
 function handlers.ADDON_LOADED(name)
     if db or Str(name) ~= P.name then return end
     db = P.InitDB()
+    -- Probe 0.11.0: the situations still waited for listen again after a reload (Moments.lua).
+    if P.MomentsLoad then P.MomentsLoad() end
     P.UpdateProbeButton()
     cleanHold = db.clean.running
     if cleanHold then
         SetStatus("clean trials: the next one runs in a moment")
     else
-        local stage = CheckStage()
-        if stage == "out" then
-            SetStatus("Step 1 saved. Start a fight and tap the round Fight button.")
-        elseif stage == "fight" then
-            SetStatus("The fight check is not saved yet: tap Save results.")
-        elseif stage == "done" then
-            SetStatus("All done: send PocketProbe.lua.")
-        else
-            SetStatus("Out of a fight: tap Check everything. Then in a fight: the round Fight button.")
-        end
+        SetStatus(CheckWords())
     end
 end
 

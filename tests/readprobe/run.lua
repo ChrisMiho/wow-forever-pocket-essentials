@@ -229,6 +229,9 @@ eq(R.format(fixture()), {
     "  broken.row  -        -   -   -   -   -   -",
     "  old.trial   missing  -   -   -   -   -   -",
     "",
+    "Still unanswered: 1 item",          -- probe 0.11.0: a trial with no result at all, and why
+    "  broken.row: not run yet",
+    "",
     "Not allowed: 4 entries",
     "",
     "Open the chat box (chat.open)",

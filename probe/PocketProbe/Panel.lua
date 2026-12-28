@@ -306,6 +306,7 @@ for i = 1, POOL_TABS do
     t.ppIndex = i
     t:SetScript("OnClick", Guard(function()
         selectedPage, selectedRow = i, 1
+        P.panelLeft = false         -- the line under the rows goes back to the row's details
         Refresh()
     end))
     t:Hide()
@@ -347,6 +348,7 @@ for i = 1, POOL_ROWS do
     end
     r:SetScript("OnClick", Guard(function()
         selectedRow = i
+        P.panelLeft = false
         Refresh()
     end))
     r:Hide()
@@ -815,8 +817,14 @@ local function ShowRows()
     end
     local sel = entries[selectedRow]
     -- While a recording runs the trial buttons are dim: the reason comes first.
-    details:SetText((Recording() and ("|cffffd100" .. RECORDING_NOTE .. "|r ") or "")
-        .. "|cffffd100Details:|r " .. DetailsFor(sel))
+    -- Probe 0.11.0: with the d-pad on Check everything (where the panel opens) this wide line
+    -- says what is left; the status line in the title bar is narrow beside the recording button.
+    if P.panelLeft and Nav and Nav.zone == "card" and P.PanelStatus then
+        details:SetText("|cffffd100What is left:|r " .. P.PanelStatus())
+    else
+        details:SetText((Recording() and ("|cffffd100" .. RECORDING_NOTE .. "|r ") or "")
+            .. "|cffffd100Details:|r " .. DetailsFor(sel))
+    end
 end
 
 local function ShowRecording()
@@ -856,6 +864,21 @@ local function ShowFooter()
     end
 end
 
+-- The panel's status text (two lines at most; in the title bar, and in full on the line under
+-- the rows while the d-pad is on Check everything): what Run.lua says, then, once Check everything
+-- was tapped and nothing runs, which of the nine "May an addon call" trials still wait for
+-- their own buttons (probe 0.11.0; Moments.lua names them, as many as the line has room for).
+local STATUS_ROOM = 190     -- letters that fit two lines of the wide line under the rows
+function P.PanelStatus()
+    local text = tostring(P.status or "") .. (P.warning and (" — " .. P.warning) or "")
+    local started = P.CheckStage and P.CheckStage() ~= nil
+    if started and P.CallsLeftText and not (P.Busy and P.Busy()) then
+        local calls = P.CallsLeftText(math.max(STATUS_ROOM - #text, 60))
+        if calls then text = text .. " " .. calls end
+    end
+    return text
+end
+
 Refresh = function()
     if not panel:IsShown() or not m.button then return end
     local keep = pages[selectedPage] and pages[selectedPage].label
@@ -870,7 +893,7 @@ Refresh = function()
     local count = pages[selectedPage] and #pages[selectedPage].entries or 0
     if selectedRow > count then selectedRow = max(count, 1) end
     title:SetText("Pocket Probe " .. tostring((P.db and P.db.probe) or P.VERSION))
-    statusLine:SetText(tostring(P.status or "") .. (P.warning and (" — " .. P.warning) or ""))
+    statusLine:SetText(P.PanelStatus())
     ShowTabs()
     ShowRows()
     ShowFooter()
@@ -884,7 +907,7 @@ P.OnRecord = function() if panel:IsShown() then Refresh() end end
 P.OnWatchChanged = function() if panel:IsShown() then Refresh() end end
 P.OnStatus = function()
     if not panel:IsShown() then return end
-    statusLine:SetText(tostring(P.status or "") .. (P.warning and (" — " .. P.warning) or ""))
+    statusLine:SetText(P.PanelStatus())
     Refresh()
 end
 
@@ -967,6 +990,7 @@ local function Move(key)
             end
             if key == "UP" and selectedPage == 1 then
                 Nav.zone = "card"
+            P.panelLeft = true
                 return
             end
             selectedPage = (selectedPage - 1 + (key == "UP" and -1 or 1)) % n + 1
@@ -985,6 +1009,7 @@ local function Move(key)
             Nav.zone = "tabs"
         elseif key == "LEFT" then
             Nav.zone = "card"
+            P.panelLeft = true
         end
     elseif zone == "rows" then
         if key == "UP" then
@@ -1090,6 +1115,7 @@ panel:SetScript("OnShow", Guard(function()
     Layout()
     -- Probe 0.10.0: the panel opens on the Check everything button, so A starts it.
     Nav.zone, Nav.sub, Nav.foot = "card", 1, 1
+    P.panelLeft = true
     Refresh()
     Nav.Arm()
 end))
@@ -1103,6 +1129,7 @@ end))
 P.panelTabs, P.panelRows, P.panelFooter, P.panelSizes = tabs, rows, footer, m
 P.panelRecordText = recordText
 P.panelCheckButton = checkButton
+P.panelStatusLine = statusLine    -- for the offline tests
 
 function P.TogglePanel()
     if panel:IsShown() then panel:Hide() else panel:Show() end
