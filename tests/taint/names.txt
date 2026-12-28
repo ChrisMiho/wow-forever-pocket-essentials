@@ -585,6 +585,8 @@ ChatBoxWanted	-
 ChatEditBox	-
 ChatFrame	-
 ChatFrame1	-
+ChatHeight	-
+ChatLine	-
 ChatState	-
 ChatWindows	-
 CheapestJunk	-
@@ -996,6 +998,7 @@ GetFramerate	-
 GetGameTime	-
 GetGuildRosterInfo	-
 GetItemInfoInstant	-
+GetLineHeight	-
 GetMapInfo	-
 GetMapWorldSize	-
 GetMaxBattlefieldID	-
@@ -2793,8 +2796,11 @@ chat	-
 chatDark	-
 chatDarkWas	-
 chatFrame	-
+chatH	-
 chatKeep	-
 chatLateNote	-
+chatLine	-
+chatLineRead	-
 chatLook	-
 chatPrompt	-
 chatStyle	-

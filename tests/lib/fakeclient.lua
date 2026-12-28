@@ -1015,12 +1015,14 @@ function Client.new(opts)
         for line in (PlainText(st.text) .. "\n"):gmatch("(.-)\n") do widest = max(widest, #line) end
         return widest * f[2] * 0.5
     end
-    -- 0.31.0 (§1): one line of the font, as GetStringHeight counts a line here
-    -- (SimpleFontStringAPIDocumentation.lua GetLineHeight). 0 with no font set.
+    -- 0.31.0 (§1): one line of the font (SimpleFontStringAPIDocumentation.lua GetLineHeight). 0
+    -- with no font set. 0.31.0 (§2): 17/18 of the text size, so the stand-in's default chat text
+    -- (18, below) has lines 17 high and the layout's built chat height of 170 is ten whole lines:
+    -- a test of another chat height changes the chat text size, as a player would.
     function METHODS:GetLineHeight()
         local f = FontOf(St(self))
         if not f then return 0 end
-        return f[2] * 1.2
+        return f[2] * 17 / 18
     end
     function METHODS:GetStringHeight()
         local st = St(self)
