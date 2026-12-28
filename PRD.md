@@ -154,6 +154,53 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**The stabilise phase (since 2026-12-28).** The builds outran the testing: thirteen builds
+followed 0.27.0 before one of them had a recorded result from a real fight. So until the open
+items are closed there are **no new features**. Every open item ends in one of four boxes:
+**works** (proven on a device), **fixed** (then proven), **retired** (row and code removed) or
+**parked** (written down with a reason). One build per round, one download, play as normal, one
+saved file back. The list of open items, the rounds and what waits for a mockup are in
+`docs/superpowers/plans/2026-12-28-game-plan.md`.
+
+**0.31.0, the first stabilise round, built 2026-12-28, not yet tested on a device** (branch
+`round-0.31.0`, with probe 0.11.0). No new features. The layout reads the real screen size
+(the owner plays at UI scale 110% since 12-26: 1241 by 698 units, not the 1365 by 768 the layout
+was built for): the large timer icons and the tracked buff icons are written from the bottom
+middle, a size change is followed (after a fight when it comes in one), and what does not fit at
+a smaller size is reported, not moved. The two nameplate rows that never drew anything (Quest mob
+marks, Spot your target) are mended and Fade other nameplates is removed. Chat: a note when a
+chat window is out of the tab row (the best-supported cause of the second player's misplaced
+typing line), typing line lines in the log, a slimmer Chat trace, and the stuck check with its
+"Fix chat (reload)" button removed. A totem's time is set from its start time and length when
+the game's timer cannot be used. The Debug log no longer repeats lines that carry no news. Seven
+proven rows leave the Experimental section (No tooltips in fights, Free slots number, Status
+icon size, Quiet red errors, Smaller stun alert, and both rows of Chat background); the target's
+name gets more room; the chat is a whole number of lines high; the three known test failures are
+fixed. The probe answers everything it can ask by itself in two taps. Spec
+`docs/superpowers/specs/2026-12-28-0.31.0-stabilise.md`; waiting for the device test:
+`docs/TESTING.md` 46. Known and only reported at 110%: the buff timer bars over the player bar,
+pet bar and pet buffs, the focus frame against the game's quest list, teammate 4 against the
+outer left spell panel in a party, the XP bars against the raid corner in a raid
+(`docs/SCREEN-MAP.md`, "Smaller screens"); they wait for the mockup round.
+
+**0.30.8, the holiday feedback round, built 2026-12-26, played on the device** (branch
+`round-0.30.8`): the game's quest list kept see-through and shrunk in fights too, **Status icon
+size** (100% to 250%), other addons' refused actions saved with Catch all errors On, and a Debug
+log of 120,000 lines. Spec `docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md`.
+**Device evidence, the owner's saved file of 2026-12-28:** 18 sessions and 192 fights on 0.30.8
+with 0 errors of ours and 0 self-check failures; the game's quest list stayed away in the
+fights; Status icon size ran at 150%; the log reached 20% full with no trouble reported. The same
+file holds 78 refused actions of another guide addon in 8 bursts, 7 of them starting at a quest
+hand-in with a reward choice (none ours; whether our Auto turn-in plays a part is test 46's
+question). Steps 5 to 7 of `docs/TESTING.md` 45 were not reported. The file also carries the
+0.30.x builds before it in daily play; their own steps (tests 43 and 44) were not walked.
+
+**0.30.7, the clean-up round, built 2026-12-22, its own steps not run** (with probe 0.10.3):
+**Buff icon size** (Small, Medium, Large) for the tracked buff icons, the **Late text note**
+(one chat line when the handheld's keyboard hands over part of a message after Send), two more
+Chat trace lines, and a settings scroll bar whose gold block can be dragged. Spec
+`docs/superpowers/specs/2026-12-22-0.30.7-cleanup-round.md`.
+
 **0.30.6, walking NPCs, dungeon wording, buff row, QuestieDB 1.1.16, Reset dungeons, Arrange without
 the switch, built 2026-12-22, not yet tested on a device** (branch `round-0.30.6`). Spec
 `docs/superpowers/specs/2026-12-22-0.30.6-walking-npcs-and-buff-row.md`.
@@ -200,8 +247,9 @@ Experimental tag, and Quest XP preview switches itself On once for a player who 
 Spec `docs/superpowers/specs/2026-12-16-0.29.0-after-test-42.md`; waiting for the device test:
 `docs/TESTING.md` 43.
 
-**0.28.0, the quality-of-life round, built 2026-12-15 and 12-16, not yet tested on its own**
-(branch `feature-0.28.0`, on top of 0.27.0): a new **Combat** tab after Screen layout, and a
+**0.28.0, the quality-of-life round, built 2026-12-15 and 12-16, device-tested 2026-12-16**
+(branch `feature-0.28.0`, on top of 0.27.0; test 42 passed that day, with no fight in it, so the
+fight rows had no result; its feedback started 0.29.0): a new **Combat** tab after Screen layout, and a
 **Small tweaks** card at the bottom of a tab (one On/Off line per small tweak). Chat gets rows to
 find out why typing stops after a few messages (Chat trace, Chat fight notice, Chat stuck check,
 Chat: A only), three quick messages and a Chat background darkness. Your debuffs on the target can
@@ -210,14 +258,14 @@ teammates out of range, quest mob marks, spot your target, fade other nameplates
 fights, quiet red errors, smaller stun alert, queue and invite alert, quest XP preview. Everything
 new is Off by default and marked Experimental. The three quest objective icons are our own art now,
 Loot sparkles was rewritten from the game's own source, and the credits name QuestieDB only. Spec
-`docs/superpowers/specs/2026-12-15-0.28.0-qol.md`; waiting for the device test: `docs/TESTING.md` 42.
+`docs/superpowers/specs/2026-12-15-0.28.0-qol.md`; device steps: `docs/TESTING.md` 42.
 
 **0.27.0 (2026-12-15, device-tested):** 0.26.0 made safer (layout changes wait for Edit Mode to
 close, no put-back at every login, the focus frame moved, wording). Spec
 `docs/superpowers/specs/2026-12-15-0.26.0-hardening.md`. The device test (`docs/TESTING.md` 41)
-passed: six sessions, no errors; its feedback started 0.28.0.
+passed on 2026-12-15: six sessions, no errors; its feedback started 0.28.0.
 
-**0.26.0, the clean-up build, built 2026-12-14, not yet tested on a device** (branch
+**0.26.0, the clean-up build, built 2026-12-14, tested as 0.27.0 (above)** (branch
 `cleanup-0.26.0`, on top of 0.25.0): the 37 batch rows of 0.22.0 to 0.25.0 are folded in (33 built
 in, four kept as ordinary settings), the Controller tab is "Screen layout" with about eleven rows
 and a "More settings" row, ten tabs are eight (Errors and Debug log are "Help", Quest icons and
@@ -230,7 +278,7 @@ forgotten, then a reload). While the Debug log is on the addon checks itself (la
 screen, new overlaps, a missing bar, refused actions, errors), and "Flag this" marks a moment. The
 log reader has `--report`. Grey items Auto sell junk would sell carry a gold coin in the bag
 ("Coin on junk", Bigger bag card). The code paths a folded-in row no longer reaches are still in the
-files; removing them is a later change. Waiting for the device test: `docs/TESTING.md` 41.
+files; removing them is a later change. Device test: `docs/TESTING.md` 41 (passed 2026-12-15, as 0.27.0).
 Unproven off the device: `docs/ARCHITECTURE.md` ("Unverified API": `OnLayoutDeleted`, the switch
 back at login, the coin overlay). Spec `2026-12-14-0.26.0-cleanup.md`. Next, on mockups first: the
 look of the bars, map, empty slots and PE button.
@@ -483,6 +531,11 @@ The device test plan is in `docs/TESTING.md`.
 ## Roadmap
 
 Rules 1 and 2 apply: one phase at a time, one item at a time.
+
+**Now: the stabilise phase** (2026-12-28, see the top of "Status"). No new features until every
+open item is works, fixed, retired or parked. The rounds and their order are in
+`docs/superpowers/plans/2026-12-28-game-plan.md`; 0.31.0 is the first build of it. The numbered
+phases below are the plan from before and resume when this phase is done.
 
 1. **Device testing.** Test 0.0.6 first: the spots limit, the arrow's spot,
    the icon key, the Reload UI button, and 0.0.5's two arrow-text changes

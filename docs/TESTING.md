@@ -3570,7 +3570,11 @@ Things to watch for (known, not fixed):
 
 ### 41. Version 0.27.0: the clean-up build (0.26.0) made safer
 
-Not yet tested on a device. One build on top of 0.25.0. This test is different
+**Result, 2026-12-15: passed.** Six sessions on the handheld, no errors. The feedback from
+it (chat typing that stops after a few messages, debuffs that vanish in fights, a corner taken
+by another guide addon's window, quick messages, a tidier map) started 0.28.0.
+
+One build on top of 0.25.0. This test is different
 from the ones before it: there is no checklist to walk. You set up once, then
 play for as long as you like, and one file comes back.
 
@@ -3685,7 +3689,12 @@ on 12-15: the switch is now called **Screen layout**, the round button is the
 
 ### 42. Version 0.28.0: chat typing, debuffs in fights, quick messages, and small quality-of-life tweaks
 
-Not yet tested on a device. One build on top of 0.27.0. Like test 41 there is
+**Result, 2026-12-16: passed, with no fight in it.** Its
+feedback started 0.29.0. Because nobody fought, the rows that only matter in a fight (debuffs
+drawn by the game, low-health colour, no tooltips in fights, the nameplate rows) got no result
+from this test; they were carried into tests 43 and later.
+
+One build on top of 0.27.0. Like test 41 there is
 no checklist to walk: you set up once, then play for as long as you like, and
 one file comes back. Everything new starts Off, so nothing changes until you
 switch a row on.
@@ -4137,6 +4146,19 @@ and guild functions are there and what Battle.net reports (`BNConnected: true` /
 Spec `docs/superpowers/specs/2026-12-26-0.30.8-holiday-feedback.md`. This is a test build: the
 Debug log switches itself on. Play as normal and send the saved file afterwards.
 
+**Result, from the owner's saved file of 2026-12-28** (18 sessions and 192 fights on 0.30.8, no
+errors of ours, no self-check failure):
+
+- Step 1, the quest list in a fight: **worked**, over all 192 fights. The d-pad question was
+  not answered.
+- Step 2, Status icon size: ran at 150% the whole time; 100% and 250% were not reported.
+- Step 3, another addon's refused actions: **saved as meant.** 78 of them, all named for
+  another guide addon by the game, none ours, in 8 bursts; 7 of the 8 bursts began at a quest
+  hand-in with a reward choice. Test 46 asks whether our Auto turn-in plays a part.
+- Step 4, the bigger log: reached 20% full, no trouble reported.
+- Steps 5 to 7 (the quest list back in its own spot, Edit Mode, the settings with a large
+  log): not reported.
+
 1. **The game's quest list in a fight.** With the Quest list row On, take a quest with progress
    (kill or collect something) and go into a fight. The game's own quest list must never show,
    in the fight or when it ends. In the fight, tap the top right corner: the other guide's
@@ -4167,3 +4189,111 @@ Debug log switches itself on. Play as normal and send the saved file afterwards.
    the log is large, reload and check that your settings are all still there. A saved file too
    large for the game to read would reset them; 120,000 lines is well inside the known limit,
    and this confirms it.
+
+### 46. Version 0.31.0: the real screen size, nameplate marks mended, a chat window note, a lighter log, probe 0.11.0
+
+Not yet tested on a device. Spec `docs/superpowers/specs/2026-12-28-0.31.0-stabilise.md`. This
+is the first "stabilise" build: nothing new to learn, only things mended, proven or removed.
+Like the tests before it there is no checklist to walk: set up once, play as long as you like,
+send one saved file. The Debug log is on by itself in this test build.
+
+**What changed, in short.** The layout now reads the size your screen really has, so at UI
+scale 110% the large timer icons and the tracked buff icons stand where they belong (they were
+62 units too far right). The two nameplate rows that never drew anything are mended. Chat says
+so when one of the game's chat windows is out of place. The Debug log stopped repeating itself.
+Fade other nameplates and the chat stuck check are gone. Six helpers you use every day left the
+Experimental section.
+
+**Set up once (about five minutes).**
+
+1. Update **both** addons, PocketEssentials and PocketProbe (QuestieDB stays), and log in. At
+   UI scale 110% the addon asks **once** for a reload: a chat line says "The Screen layout was
+   updated". Open the settings and tap **Reload now**. It must not ask again at later logins.
+2. **Three looks, standing still:**
+   - the **large timer icons** by your target and the **tracked buff icons** above your pet's
+     bar: do they line up with the target bar and with the end of your bar now?
+   - the **chat's top line**: is it whole, not cut in half?
+   - a target with a **long name**: is more of the name shown than before?
+3. **Nameplates.** In the game's options switch enemy nameplates on. In our settings: General,
+   **Show experimental features** On; Quests tab, **Quest mob marks** On; Combat tab, **Spot
+   your target** On.
+4. Quests tab: **Auto turn-in** Off for now. Screen layout, More settings: **Debuffs drawn by
+   the game** On.
+
+**Then play. Along the way:**
+
+5. **Nameplates:** is there a small yellow **sword** on mobs you need for a quest, and a bright
+   **arrow** over the mob you have targeted? Look once out of a fight and once in one. A
+   screenshot of each is the best answer.
+6. **Hand in a few quests that offer a choice of reward**, with Auto turn-in still Off. Does the
+   game's "Interface action failed because of an AddOn" message, or its "ignore or disable"
+   window for the other guide addon, still come? Nothing else to do: it is saved either way.
+7. **One fight with your DoTs on the target:** do your debuff icons stay on the target through
+   the whole fight (Debuffs drawn by the game)?
+8. **Outline tests** (Quests tab, under Blue quest areas at Hide): switch one on, reload, look
+   at a quest area on the minimap, switch it off, reload. Once for each of the three. Say which
+   one, if any, removes the pale outline.
+9. **The probe, two taps.** Open the probe's panel and tap **Check everything** out of a fight.
+   Then pull a mob and tap the round **Fight** button. After the fight tap **Save results**.
+   The panel's status line says what is still waiting (a vendor, a quest window and so on);
+   those run by themselves the first time you meet one, so just keep playing.
+
+   PROBE-DETAILS: to be completed from the probe build's report (the exact button texts, and
+   the list of what is still unanswered after the two taps).
+10. **If you have a shaman:** log in with a totem up, out of a fight, and look whether the
+    totem's slot counts down.
+11. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. Send
+    `SavedVariables/PocketEssentials.lua` and `SavedVariables/PocketProbe.lua`, and any
+    screenshots. Tap **Flag this** (the PE button's window, or Help) whenever something looks
+    wrong, and take a screenshot right then.
+
+**For Tim.**
+
+1. Update both addons and play as usual. (If your screen is not at UI scale 100% you get the
+   one reload prompt of step 1 above too.)
+2. The first time you pick a channel in the Quick Menu, a chat line may tell you that one of
+   your chat windows is out of the chat's tab row. That is the note working.
+3. **If the typing line shows in the wrong place again:** first tap the PE button and **Flag
+   this**, and take a photo or screenshot. Then put it right in the game's own menu: **Options,
+   Social, Reset Chat Positions**.
+4. Send your saved file (`SavedVariables/PocketEssentials.lua`) after that session.
+
+**Things to notice while you play.**
+
+- No error popup, and no "blocked action" line that names Pocket Essentials.
+- At 110% a few pieces are known to lie on each other and are only reported in this build: the
+  **buff timer bars** over your bar and your pet's bar and buffs; in a party, **teammate 4** and
+  the outer left spell panel; in a raid, the **XP bars** and the raid frames. The log lists
+  them. Say which of these bothers you most: they are the first items of the mockup round.
+- The rows No tooltips in fights, Free slots number, Status icon size, Quiet red errors, Smaller
+  stun alert and Chat background now sit among the proven rows of their tabs. Nothing about them
+  changed.
+- The row Fade other nameplates is gone, and the Quick Menu no longer has a "Fix chat (reload)"
+  button.
+
+**Reading it afterwards** (on the computer): `scripts/read-log.sh --report <the file or folder>`
+first: sessions, errors, self-checks, and the new "chat typing" line (opens, opens with a Send,
+Sends with 0 letters, empty closes over 10 seconds). Then
+`scripts/read-log.sh <PocketEssentials.lua> --grep "<tag>"` with this round's tags:
+
+- `screen:` the size the layout was drawn for (`screen: UIParent 1241.2 by 698.2, scale ...;
+  plan drawn for ...`), what does not fit (`screen: 4 not fitting: ...` or `screen: every piece
+  fits`), and any change in the session (`screen: changed ... placed again` or `held for after
+  the fight`).
+- `typing line` which chat window the typing line belonged to at each pick, and where it was.
+- `sent (type` every Send with its number of letters; a Send with 0 letters is the keyboard
+  fault of the handheld's controller app showing again.
+- `totems:` a totem's time: which step failed and what was done instead.
+- `marks anchored` whether the nameplate marks hang on the health bar or on the plate.
+- `check: FOUND` every self-check finding: `layout-screen-small`, `chat-window-loose`,
+  `chat-box-astray` are this round's.
+
+`scripts/read-log.sh <file> --errors` lists the other guide addon's refused actions, if any
+came. The probe's answers: `scripts/read-probe.sh <PocketProbe.lua>`.
+
+**Known limits.**
+
+- Everything in this build is unproven on the device. The unverified game calls and their worst
+  cases are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.31.0).
+- The overlaps at 110% are reported, not fixed (`docs/SCREEN-MAP.md`, "Smaller screens").
+- The chat window note rests on one photo; Tim's saved file decides whether that was the cause.
