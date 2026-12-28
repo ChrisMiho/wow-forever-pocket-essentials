@@ -1429,6 +1429,52 @@ local function drawnLines(c, what)
     return out
 end
 
+-- 0.31.0 (§7): the "group follows" lines (one per group and per kind of bar, each once a session).
+local function groupLines(c)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ ctrlLayout: spell pictures: (%a+ group follows .*)$")
+        if text then out[#out + 1] = text end
+    end
+    return out
+end
+
+test("0.31.0 face: a group's follows line is written once per kind of bar, not on a repeated bar swap", function()
+    local c, PE, Face = new({ setup = function(cl) cl:addTargetingBars() end })
+    PE:SetDebug(true)
+    check(Face:Start() == true, "Start failed")
+    c:advance(0.1)
+    local function of(lines, text)
+        local n = 0
+        for _, line in ipairs(lines) do if line == text then n = n + 1 end end
+        return n
+    end
+    eq(of(groupLines(c), "main group follows its own bar"), 1, "the first line")
+    eq(of(groupLines(c), "main group follows another bar"), 0)
+    c:showOverrideBar("friendlyTargetingBar", "TopCenteredAnchor")
+    c:advance(0.1)
+    eq(of(groupLines(c), "main group follows another bar"), 1, "the real change")
+    local n = #groupLines(c)
+    for _ = 1, 5 do
+        c:hideOverrideBar("friendlyTargetingBar", "TopCenteredAnchor")
+        c:advance(0.1)
+        c:showOverrideBar("friendlyTargetingBar", "TopCenteredAnchor")
+        c:advance(0.1)
+    end
+    eq(#groupLines(c), n, "a line on a repeated bar swap")
+    -- Switched off and on: the memories start again, and the next swap is written.
+    PE:SetDebug(false)
+    PE:SetDebug(true)
+    c:hideOverrideBar("friendlyTargetingBar", "TopCenteredAnchor")
+    c:advance(0.1)
+    eq(of(groupLines(c), "main group follows its own bar"), 2, "the line again after the log was switched off and on")
+    -- With the log off nothing is asked and nothing is written.
+    PE:SetDebug(false)
+    c:showOverrideBar("friendlyTargetingBar", "TopCenteredAnchor")
+    c:advance(0.1)
+    c:assertClean()
+end)
+
 test("0.16.4 face: the debug log says which state, active bar and halves were drawn, once per change", function()
     local c, PE, Face = new({ setup = function(cl) cl:addTargetingBars() end })
     PE:SetDebug(true)

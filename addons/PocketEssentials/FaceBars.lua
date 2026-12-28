@@ -1290,9 +1290,18 @@ local function Rebind()
             g.bar = bar
             -- 0.31.0 (§6): each different line once a session (the two take turns with every
             -- change of the bar).
+            -- 0.31.0 (§7): this runs with every press of a trigger, so the log is asked first,
+            -- with a key that is built once per group, and the line is built only when written.
             if PE.debugOn then
-                local line = g.def.key .. " group follows " .. ((bar and bar == Field(g.anchor, "Bar")) and "its own bar" or "another bar")
-                if PE:DebugFirst("spell pictures: " .. line) then Note(line) end
+                local ownBar = (bar and bar == Field(g.anchor, "Bar")) and true or false
+                local keys = g.followsKeys
+                if not keys then
+                    keys = { [true] = "face.follows." .. g.def.key .. ".own", [false] = "face.follows." .. g.def.key .. ".other" }
+                    g.followsKeys = keys
+                end
+                if PE:DebugNews(keys[ownBar], true) then
+                    Note(g.def.key .. " group follows " .. (ownBar and "its own bar" or "another bar"))
+                end
             end
         end
         for n, pic in ipairs(g.pics) do

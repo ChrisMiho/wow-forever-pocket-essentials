@@ -1217,6 +1217,7 @@ InputDeviceInterfaceType	-
 InputFunctionBindingButton	-
 InsideName	-
 Instance	-
+InvalidateCache	-
 InvitePending	-
 InviteStillOpen	-
 IsAddOnLoaded	-

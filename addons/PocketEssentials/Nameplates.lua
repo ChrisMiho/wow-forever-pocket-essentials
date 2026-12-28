@@ -359,7 +359,8 @@ local function QuestPass()
         UpdateQuest(unit, e, inside)
         n = n + 1
     end
-    if PE.debugOn then Note("quest pass " .. n .. " plates") end
+    -- 0.31.0 (§7): only when "any plates" changes, not after every pass.
+    if PE.debugOn and PE:DebugNews("plates.pass", n > 0) then Note("quest pass " .. n .. " plates") end
     NoPlatesNote(n)
 end
 
@@ -423,19 +424,29 @@ local function FirstPass(mod, fn)
     end
 end
 
+-- 0.31.0 (§7): plates are really tracked now, so this line would be written for every plate that comes
+-- up. With the log off it does nothing. With it on, each of the two answers becomes a small number
+-- (no text is built), and the line is written only when the pair differs from the last plate's.
+local ANSWER_TEXT = { "n/a", "error", "secret", "true", "false" }
+
+-- 1 no such call, 2 the call failed, 3 a hidden value, 4 true, 5 false, 6 anything else (given back too).
+local function Answer(fn, unit)
+    if type(fn) ~= "function" then return 1 end
+    local ok, v = pcall(fn, unit)
+    if not ok then return 2 end
+    if IsSecret(v) then return 3 end
+    if v == true then return 4 end
+    if v == false then return 5 end
+    return 6, v
+end
+
 local function DebugAdded(unit)
     if not PE.debugOn then return end
-    local quest = "n/a"
-    if C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest then
-        local ok, v = pcall(C_QuestLog.UnitIsRelatedToActiveQuest, unit)
-        quest = not ok and "error" or (IsSecret(v) and "secret" or tostring(v))
-    end
-    local idSecret = "n/a"
-    if C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret then
-        local ok, v = pcall(C_Secrets.ShouldUnitIdentityBeSecret, unit)
-        idSecret = not ok and "error" or (IsSecret(v) and "secret" or tostring(v))
-    end
-    Note("plate added " .. unit .. " quest=" .. quest .. " idSecret=" .. idSecret)
+    local quest, questOther = Answer(C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest, unit)
+    local id, idOther = Answer(C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret, unit)
+    if not PE:DebugNews("plates.added", quest * 8 + id) then return end
+    Note("plate added " .. unit .. " quest=" .. (ANSWER_TEXT[quest] or tostring(questOther))
+        .. " idSecret=" .. (ANSWER_TEXT[id] or tostring(idOther)))
 end
 
 ---------------------------------------------------------------------------
