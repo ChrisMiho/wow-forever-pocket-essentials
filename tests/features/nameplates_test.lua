@@ -349,12 +349,67 @@ for _, how in ipairs({ "anchorRefused", "anchorIgnored" }) do
             if line:find("marks anchored to the plate", 1, true) then n = n + 1 end
         end
         eq(n, 1, "the fallback is logged once per session")
+        -- 0.31.0 (review): the line carries the reason: the game's error text, or that nothing raised.
+        local want = "marks anchored to the plate: the health bar refused the anchor: " .. (how == "anchorRefused"
+            and "SetPoint(): refused, the relative region is restricted" or "no error, 0 points set")
+        local said
+        for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+            if line:find("marks anchored to the plate", 1, true) then said = line end
+        end
+        check(said and said:sub(-#want) == want, "the fallback's line: " .. tostring(said))
         eq(#PE.errors, 0)
         eq(gameWrites(c), {})
         c:leaveCombat()
         c:assertClean()
     end)
 end
+
+test("anchor: a plate that refuses the anchor too: one line with the reason, cut to 100 letters, the line under 200", function()
+    for _, how in ipairs({ "anchorRefused", "anchorIgnored", "long" }) do
+        local c, PE = T.new({})
+        PE:SetDebug(true)
+        c.world.units.nameplate1 = { level = 10, health = 100, healthMax = 100, attackable = true }
+        c.world.units.nameplate2 = { level = 10, health = 100, healthMax = 100, attackable = true }
+        c.world.questMobs.nameplate1 = true
+        c.world.questMobs.nameplate2 = true
+        local a, b = c:addNameplate("nameplate1"), c:addNameplate("nameplate2")
+        local long = "refused,\n  " .. string.rep("a very long reason ", 20)
+        if how == "long" then
+            -- The game's error text of any length and over several lines: one line, 100 letters.
+            local make = c.env.CreateFrame
+            rawset(c.env, "CreateFrame", function(kind, name, parent, ...)
+                local f = make(kind, name, parent, ...)
+                if parent == a or parent == b then rawset(f, "SetPoint", function() error(long, 0) end) end
+                return f
+            end)
+        else
+            for _, plate in ipairs({ a, b }) do
+                c._state(plate.UnitFrame.healthBar)[how] = true
+                c._state(plate)[how] = true
+            end
+        end
+        PE:SetModuleEnabled("questMarks", true)
+        PE:SetModuleEnabled("spotTarget", true)
+        local lines = {}
+        for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+            if line:find("marks not anchored", 1, true) then lines[#lines + 1] = line end
+            check(not line:find("marks anchored", 1, true), how .. ": " .. line)
+        end
+        eq(#lines, 1, how .. ": one line a session")
+        local head = "marks not anchored: the plate refused the anchor too: "
+        local at = lines[1]:find(head, 1, true)
+        check(at, how .. ": " .. lines[1])
+        local why = lines[1]:sub(at + #head)
+        if how == "anchorRefused" then eq(why, "SetPoint(): refused, the relative region is restricted") end
+        if how == "anchorIgnored" then eq(why, "no error, 0 points set") end
+        if how == "long" then
+            eq(#why, 100, why)
+            eq(why, (long:gsub("%s+", " ")):sub(1, 100))
+        end
+        check(#lines[1] < 200, how .. ": the line is " .. #lines[1] .. " letters")
+        eq(#PE.errors, 0, how)
+    end
+end)
 
 test("nothing of the game's is changed: no Set, Clear, Show or Hide on a plate, its UnitFrame or its health bar", function()
     local c, PE = start({ spot = true })

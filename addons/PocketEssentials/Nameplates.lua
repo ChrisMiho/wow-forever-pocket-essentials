@@ -181,21 +181,31 @@ end
 
 -- Both corners of our frame on `anchor`, in pcall. True when the game took both points (a refusal can
 -- raise, or return with no point set).
+-- 0.31.0 (review): when it did not, the second answer says why in at most 100 letters: the game's own
+-- error text on one line, or "no error, 0 points set" when nothing raised.
 local function Pin(f, anchor)
     f:ClearAllPoints()
-    local ok = pcall(f.SetPoint, f, "TOPLEFT", anchor, "TOPLEFT")
-    ok = ok and pcall(f.SetPoint, f, "BOTTOMRIGHT", anchor, "BOTTOMRIGHT")
-    if not ok then return false end
+    local ok, err = pcall(f.SetPoint, f, "TOPLEFT", anchor, "TOPLEFT")
+    if ok then ok, err = pcall(f.SetPoint, f, "BOTTOMRIGHT", anchor, "BOTTOMRIGHT") end
+    if not ok then
+        local why = (IsSecret(err) and "hidden error text") or (type(err) == "string" and err) or tostring(err)
+        why = why:gsub("%s+", " ")
+        if #why > 100 then why = why:sub(1, 100) end
+        return false, why
+    end
     local okN, n = pcall(f.GetNumPoints, f)
-    return okN and n == 2
+    if okN and not IsSecret(n) and n == 2 then return true end
+    return false, "no error, " .. ((okN and not IsSecret(n) and type(n) == "number") and tostring(n) or "?") .. " points set"
 end
 
 local anchorLogged = {}    -- [text] = true once that anchor was logged this session
 
-local function AnchorNote(text)
+-- 0.31.0 (review): `why` (Pin's reason) is added to the line; the once-a-session rule goes by `text`
+-- alone, so two reasons for the same fallback write one line.
+local function AnchorNote(text, why)
     if anchorLogged[text] or not PE.debugOn then return end
     anchorLogged[text] = true
-    Note(text)
+    Note(why and (text .. ": " .. why) or text)
 end
 
 -- 0.31.0 (§3): anchors our frame on `plate` to the health bar of the plate's current UnitFrame. The
@@ -203,17 +213,26 @@ end
 -- itself, which is its parent. Only our own frame is placed; nothing of the game's is moved.
 local function Place(f, plate)
     local anchor = Anchor(plate)
-    if anchor ~= plate and Pin(f, anchor) then
-        AnchorNote("marks anchored to the health bar")
-        return
+    local barWhy
+    if anchor ~= plate then
+        local pinned, why = Pin(f, anchor)
+        if pinned then
+            AnchorNote("marks anchored to the health bar")
+            return
+        end
+        barWhy = why
     end
-    if Pin(f, plate) then
-        AnchorNote(anchor ~= plate and "marks anchored to the plate: the health bar refused the anchor"
-            or "marks anchored to the plate: it has no health bar to read")
+    local pinned, why = Pin(f, plate)
+    if pinned then
+        if anchor ~= plate then
+            AnchorNote("marks anchored to the plate: the health bar refused the anchor", barWhy)
+        else
+            AnchorNote("marks anchored to the plate: it has no health bar to read")
+        end
         return
     end
     pcall(f.ClearAllPoints, f)
-    AnchorNote("marks not anchored: the plate refused the anchor too")
+    AnchorNote("marks not anchored: the plate refused the anchor too", why)
 end
 
 -- Our frame on a plate: made on first need, then kept for that plate.
