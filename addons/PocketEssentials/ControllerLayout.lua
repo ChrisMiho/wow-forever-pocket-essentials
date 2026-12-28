@@ -497,7 +497,9 @@ local FULL_SPOTS = {
 -- (Plan.HubSpot): BOTTOMLEFT, 10 in, its bottom 6 over the player frame's top, left of the
 -- pet frame (the corner itself is inside the player frame's rectangle). The size presets of
 -- UI.lua:22-24 are 56, 60 and 72 px on a 720 px screen, 768 / 720 UI units each; the
--- largest one is used.
+-- largest one is used. 0.31.0 (§1): HUB.size is the largest button at UI scale 1 (100%); at a
+-- higher UI scale the real button is fewer units across (UI.lua counts in pixels), so the plan
+-- keeps a little more room for it than it takes.
 local HUB = { x = 10, over = 6, size = 72 * 768 / 720 }
 
 -- The quest tracker. 0.16.0: top right, TOPRIGHT -5, -5 (until 0.15.0 top left, where the
@@ -1700,7 +1702,9 @@ end
 --            values Always 0, InCombat 1, Hidden 2, :148-157; read by the game at
 --            EditModeSystemTemplates.lua:3007 and CooldownViewer.lua:1919-1924): the option
 --            bigCooldowns, 0 Always (as before) or 1 In combat
---   version  30 (0.30.6): a layout written with the 0.23.0 spots (23) is written again once
+--   version  31 (0.31.0, §1): the large icons by the target and the tracked buff icons are
+--            written from the screen's middle; a layout written with older spots (30 at 0.30.6,
+--            23 at 0.23.0) is written again once
 --   release  the version named in the log line of that write
 -- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md, §1): the option buffSize picks the tracked buff
 -- icons' size:
@@ -1719,7 +1723,7 @@ Plan.CDM = {
     icon = { Essential = 50, Utility = 30, BuffIcon = 40 }, bar = { w = 220, h = 30, count = 3 },
     limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 },
     right = 291, diamondGap = 8, essentialY = 35, utilityY = 8,
-    version = 30, release = "0.30.6", wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
+    version = 31, release = "0.31.0", wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
     buffIcons = { size = 60, gap = 5 }, buffSizes = { 60, 80, 100 },
     -- Orientation Horizontal 0, IconDirection Right 1 (EditModeManagerConstantsDocumentation.lua:131-144).
     horizontal = 0, rightward = 1,
@@ -1766,7 +1770,8 @@ end
 
 -- The four pieces' spots, settings and rectangles at their built-in places, for v (an options
 -- table), or nil while they are not placed (Plan.TimersActive). A fresh table:
---   [index name] = { point, x, y (on UIParent's BOTTOMLEFT), settings, key (Plan.ARRANGE),
+--   [index name] = { point, x, y (on UIParent's BOTTOMLEFT, or on the corner `rel` names:
+--                    BOTTOM, the bottom edge's middle), settings, key (Plan.ARRANGE),
 --                    rect = { left, bottom, right, top } from the screen's bottom centre,
 --                    limit (icons in a row; the bars: nil) }
 --   room     the rectangle kept for a second row of large icons
@@ -1817,6 +1822,11 @@ function Plan.TimerSpots(v)
             local e = out[name]
             e.point, e.x, e.y, e.limit = "BOTTOMLEFT", x, y, limit
             e.rect = { x - half, y, x - half + w, y + icon }
+            -- 0.31.0 (§1): the large icons stand at the target bar, which is counted from the
+            -- screen's middle: written from the middle (rel BOTTOM) too, so their place does not
+            -- depend on the screen's width. The small icons stay counted from the left edge, as
+            -- the teammate boxes over them are.
+            if name == "Essential" then e.rel, e.x = "BOTTOM", dl end
             e.settings.IconLimit = limit
         end
     end
@@ -1830,9 +1840,10 @@ function Plan.TimerSpots(v)
     local BI, pct = C.buffIcons, Plan.BuffIconSize(v)
     local pets = slim["pet buffs"]
     local iconY = pets[2]
-    local iconX = half + pets[3] + BI.gap
-    out.BuffIcon = { point = "BOTTOMLEFT", x = iconX, y = iconY, key = C.keys.BuffIcon,
-        rect = { iconX - half, iconY, slim["player bar"][3], iconY + C.icon.BuffIcon * pct / 100 },
+    -- 0.31.0 (§1): counted from the screen's middle (rel BOTTOM), as the pet bar is.
+    local iconX = pets[3] + BI.gap
+    out.BuffIcon = { point = "BOTTOMLEFT", rel = "BOTTOM", x = iconX, y = iconY, key = C.keys.BuffIcon,
+        rect = { iconX, iconY, slim["player bar"][3], iconY + C.icon.BuffIcon * pct / 100 },
         settings = { IconSize = (pct - 50) / 10, IconPadding = C.pad.buffs, Orientation = C.horizontal,
             IconDirection = C.rightward } }
     -- 0.30.6 (§3): the large row shown always or only in fights (the option bigCooldowns).
@@ -1962,6 +1973,46 @@ end
 -- 0.18.0: the screen the plan is drawn for, in UI units.
 Plan.SCREEN = { w = SCREEN_W, h = SCREEN_H }
 
+-- 0.31.0 (§1): the size the plan was built for (UIParent at UI scale 100% on a 16:9 screen), and
+-- the size it is drawn for now. Plan.SetScreen(w, h) takes UIParent's real size (Snap.Screen
+-- reads it): from then on every piece counted from an edge is counted from the real edge, and
+-- the pieces counted from the middle keep their place. nil, a value that is no number, or one
+-- under 100 puts the built size back. Plan.SCREEN is changed in place (Arrange.lua reads it).
+-- Returns the size now in use.
+Plan.SCREEN_BUILT = { w = SCREEN_W, h = SCREEN_H }
+function Plan.SetScreen(w, h)
+    local built = Plan.SCREEN_BUILT
+    local function usable(x) return type(x) == "number" and x >= 100 and x < math.huge end
+    if not (usable(w) and usable(h)) then w, h = built.w, built.h end
+    SCREEN_W, SCREEN_H = w, h
+    Plan.SCREEN.w, Plan.SCREEN.h = w, h
+    return w, h
+end
+
+-- 0.31.0 (§1): what does not fit on the screen the plan is drawn for, for v (as Plan.Rects takes
+-- it): the pairs of pieces that overlap ("a + b", as Plan.Overlaps orders them; the rooms kept
+-- for later pieces are left out, as the Arrange window leaves them out), then the pieces that
+-- reach past an edge of the screen ("name off the screen"). Empty when everything fits. It only
+-- reports: no piece is moved or made smaller because of it.
+function Plan.Fit(v)
+    local rects, out = Plan.Rects(v), {}
+    local function room(name) return name:sub(-5) == " room" end
+    for _, o in ipairs(Plan.Overlaps(rects)) do
+        if not room(o.a) and not room(o.b) then out[#out + 1] = o.a .. " + " .. o.b end
+    end
+    local names = {}
+    for name in pairs(rects) do if not room(name) then names[#names + 1] = name end end
+    sort(names)
+    local half, top, slack = SCREEN_W / 2, SCREEN_H, 1e-6
+    for _, name in ipairs(names) do
+        local r = rects[name]
+        if r[1] < -half - slack or r[3] > half + slack or r[2] < -slack or r[4] > top + slack then
+            out[#out + 1] = name .. " off the screen"
+        end
+    end
+    return out
+end
+
 -- 0.18.0: the Edit Mode pieces whose distance from this file's spot (Plan.Moved, as opts
 -- asks for it now: the built-in amount alone while opts.arrange is not 1) differs from the
 -- one our Edit Mode layout holds (opts.offsetsWritten, kept by Plan.MarkWritten): their
@@ -2064,6 +2115,8 @@ end
 -- keeps its spot of before: the Controls reminder On (the hint box at its tallest stays over the
 -- button, as 0.23.0 has it) and a raid (the raid frames' rule below). Without the timers placed
 -- the button stands under the chat, well clear of the notification.
+-- 0.31.0 (§1): the heights counted from the top (the hint box, the raid frames) are counted from
+-- the real screen's top (Plan.SetScreen); HUB.size is the largest button at UI scale 100%.
 function Plan.HubSpot(opts, size)
     if type(size) ~= "number" or size <= 0 then size = HUB.size end
     local rise = Rising(opts)
@@ -2073,7 +2126,9 @@ function Plan.HubSpot(opts, size)
         local hub = Plan.CDM.hub
         x, y = hub.x, math.max(SCREEN_H - hub.top - size, rise.chatY + CHAT.h)
         clear = Plan.ToastRect(opts)[4] + Plan.TOAST.spare + Plan.TOAST.clear
-        if y >= clear or Fill(opts).hints == 1 then clear = nil end
+        -- 0.31.0 (§1): nor where the screen is too low for it (the real screen at a UI scale over
+        -- 100%: at 110% with Spell panels at 110%, the button would reach past the top edge).
+        if y >= clear or Fill(opts).hints == 1 or clear + size > SCREEN_H then clear = nil end
     end
     local function UnderRaid(px, py)
         if not Plan.RaidShown(opts) then return px, py end
@@ -2414,7 +2469,7 @@ function Plan.Pieces(opts)
     if cdm then
         for _, name in ipairs(Plan.CDM.order) do
             local t = cdm[name]
-            add("CooldownViewer", name, Spot(t.point, "BOTTOMLEFT", t.x, t.y), t.settings, t.key)
+            add("CooldownViewer", name, Spot(t.point, t.rel or "BOTTOMLEFT", t.x, t.y), t.settings, t.key)
         end
     end
     -- 0.22.0 (the cast bar and focus frame): the cast bar and the focus frame at the preset's spots, with the
@@ -5398,7 +5453,9 @@ Snap.TimersLog = function(layout, e)
                 local set = p.settings
                 local last = p.index == "BuffBar" and ("width " .. N(set.BarWidthScale + 50) .. "%")
                     or (set.IconLimit and (N(set.IconLimit) .. " per row") or "all in one row")
-                D(name .. (layout and " written at " or " planned at ") .. N(p.anchor.x) .. ", " .. N(p.anchor.y) .. ", size " .. N(set.IconSize * 10 + 50)
+                -- 0.31.0 (§1): a piece counted from the screen's middle says so.
+                local across = N(p.anchor.x) .. (p.anchor.relativePoint == "BOTTOM" and " from the middle" or "")
+                D(name .. (layout and " written at " or " planned at ") .. across .. ", " .. N(p.anchor.y) .. ", size " .. N(set.IconSize * 10 + 50)
                     .. "%, " .. last)
             end
         end
