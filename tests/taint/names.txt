@@ -13,7 +13,6 @@ Arrange	Blizzard_SharedXML/TableBuilder.lua:290
 Attach	Blizzard_FrameEffects/EffectFactory.lua:21
 BackFillMessage	Blizzard_SharedXML/ScrollingMessageFrame.lua:20
 Begin	Blizzard_BoostTutorial/Blizzard_Tutorial.lua:10
-Bind	Blizzard_GamepadSharedUtility/InputBindingStack/InputActionBinding.lua:21
 Build	Blizzard_CombatLogBase/CombatLogUtil.lua:165
 Cancel	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseBuyDialog.lua:272
 Check	Blizzard_BoostTutorial/Blizzard_TutorialRangeManager.lua:55
@@ -39,6 +38,7 @@ Draw	Blizzard_SharedXML/MixinUtil.lua:88
 Empty	Blizzard_SavedSets/Blizzard_SavedSets.lua:73
 EnableMouse	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:631
 EnumeratePinsByTemplate	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:373
+FCFDock_GetSelectedWindow	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua:2314
 FCF_SetChatWindowFontSize	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua:1090
 Find	Blizzard_SharedXML/DataProvider.lua:216
 FindFrame	Blizzard_SharedXML/Shared/Scroll/ScrollBox.lua:344
@@ -336,6 +336,7 @@ text	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:341
 tooltip	Blizzard_CharacterCreate/Camelot/Blizzard_CharacterCreate.lua:101
 up	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:972
 update	Blizzard_Channels/Classic/ChannelRoster.lua:143
+AFTER_SEND	-
 AGAIN	-
 ARRANGE	-
 ARRANGEMENT	-
@@ -443,7 +444,6 @@ AutoReason	-
 Away	-
 B25	-
 B25On	-
-BEAT	-
 BLANK	-
 BNConnected	-
 BNGetNumFriends	-
@@ -481,7 +481,6 @@ BattleNet	-
 BattleNetOn	-
 BattleNetWhy	-
 BattlegroundWaiting	-
-Beat	-
 BeginClean	-
 BeginPulse	-
 BigCooldowns	-
@@ -502,7 +501,6 @@ BoxPlaced	-
 BoxRefresh	-
 BoxSaid	-
 BoxShown	-
-BoxType	-
 BoxWaits	-
 Broken	-
 BuffBar	-
@@ -539,6 +537,7 @@ Bye	-
 C28Row	-
 CANT_TELL	-
 CDM	-
+CLOSE_LOOK	-
 CVarOn	-
 CVarText	-
 CalculateTotalNumberOfFreeBagSlots	-
@@ -586,6 +585,7 @@ ChatBoxWanted	-
 ChatEditBox	-
 ChatFrame	-
 ChatFrame1	-
+ChatState	-
 ChatWindows	-
 CheapestJunk	-
 CheckAccept	-
@@ -640,6 +640,7 @@ ClockText	-
 CloseBox	-
 CloseChat	-
 CloseLast	-
+CloseLine	-
 ClosePop	-
 CloseSettings	-
 CloseTip	-
@@ -684,7 +685,6 @@ CopyOfPresets	-
 CopySpecial	-
 CountAction	-
 CountCasts	-
-CountLook	-
 CountOthersBlock	-
 CountSale	-
 CountShown	-
@@ -789,6 +789,7 @@ DoBack	-
 DoLighter	-
 DoSet	-
 DoSort	-
+DockWindow	-
 Done	-
 DoneKey	-
 Down	-
@@ -846,6 +847,7 @@ Experimental	-
 Explore	-
 ExternalEventURLButton	-
 FACE	-
+FOCUS	-
 FULL_HIGH	-
 Face	-
 FaceBars	-
@@ -903,7 +905,6 @@ FitName	-
 Fits	-
 Flag	-
 FlushCombatQueue	-
-FlushFocus	-
 FlushQuiet	-
 Fmt	-
 Focus	-
@@ -1057,6 +1058,7 @@ GroupOfBar	-
 GroupUnits	-
 Grow	-
 Guard	-
+GuardText	-
 Guarded	-
 GuardsDown	-
 GuidedAfterLogin	-
@@ -1115,7 +1117,6 @@ High	-
 Highest	-
 HintsDown	-
 Hold	-
-HoldFocus	-
 Hook	-
 HookAvailable	-
 HookButton	-
@@ -1167,7 +1168,6 @@ InitData	-
 InputDeviceIconSetManager	-
 InputDeviceInterfaceType	-
 InputFunctionBindingButton	-
-InputFunctionBindingButton_	-
 InsideName	-
 Instance	-
 InvitePending	-
@@ -1212,7 +1212,6 @@ IsRoom	-
 IsSecret	-
 IsShownNow	-
 IsSquare	-
-IsStuck	-
 IsStun	-
 IsTab	-
 IsTakenNote	-
@@ -1240,6 +1239,7 @@ Large	-
 LargeAboveTarget	-
 Larger	-
 Largest	-
+LastLook	-
 LastRowStart	-
 LateSent	-
 LayName	-
@@ -1305,11 +1305,9 @@ LogRim	-
 LogShapes	-
 Login	-
 LoginLater	-
-Look	-
 Loose	-
 Loot	-
 LossOfControl	-
-LostLook	-
 Lots	-
 Low	-
 LowRowOn	-
@@ -1324,6 +1322,7 @@ MARKS	-
 MESSAGE_MAX	-
 MailFrame	-
 MailTextFontNormal	-
+Main	-
 MainButton	-
 MainChatWindow	-
 MainHand	-
@@ -1370,7 +1369,6 @@ MeasuredCall	-
 Medium	-
 MemoryField	-
 MenuActive	-
-MenuOpen	-
 MenusShown	-
 MerchantFrame	-
 Merge	-
@@ -1515,7 +1513,6 @@ On	-
 OnActionBlocked	-
 OnActionEvent	-
 OnBag	-
-OnBlockedAction	-
 OnBlockedMessage	-
 OnChange	-
 OnCombat	-
@@ -1548,6 +1545,7 @@ OpenChatTo	-
 OpenPanel	-
 OpenPop	-
 OpenSettings	-
+Opened	-
 OpenedOk	-
 OpensChat	-
 Opt	-
@@ -1583,7 +1581,6 @@ PANEL_SIZES	-
 PANEL_SIZE_DEFAULT	-
 PRESEND	-
 Pack	-
-PadAction	-
 PageColumn	-
 PageGiver	-
 PageStep	-
@@ -2067,6 +2064,7 @@ SellReport	-
 SellStep	-
 SellStop	-
 SendBox	-
+Sent	-
 SentNote	-
 SeparateGroupsVertical	-
 SessionAverageTime	-
@@ -2312,6 +2310,7 @@ StunKept	-
 StunOn	-
 StunRow	-
 StunUsable	-
+Style	-
 StylePetButton	-
 StylePin	-
 SummonBlocked	-
@@ -2360,7 +2359,6 @@ TabWidth	-
 TagOf	-
 TagSize	-
 TagText	-
-TaintText	-
 Take	-
 TakeOver	-
 Tally	-
@@ -2408,8 +2406,10 @@ TimersRow	-
 TintCurve	-
 TintRegion	-
 Tiny	-
+Title	-
 TitleContainer	-
 TitleFor	-
+TitleWord	-
 ToastRect	-
 ToastRectAt	-
 ToggleOption	-
@@ -2440,8 +2440,11 @@ TryVendor	-
 TurnInReason	-
 TweakRow	-
 Twins	-
+Type	-
 TypeKeyArm	-
 TypeKeyDisarm	-
+TypingLine	-
+TypingState	-
 U	-
 UI	-
 UIErrorsFrame	-
@@ -2500,6 +2503,7 @@ UseContainerItem	-
 UseFont	-
 UseMine	-
 UsesTouch	-
+Util	-
 Utility	-
 VERSION	-
 VISIBILITY	-
@@ -2609,6 +2613,7 @@ accountName	-
 act	-
 actionBars	-
 actionButtons	-
+actions	-
 active	-
 activeLayout	-
 add	-
@@ -2715,8 +2720,6 @@ bars	-
 base	-
 batch	-
 battleTag	-
-beatSerial	-
-beating	-
 bg	-
 big	-
 bigCooldowns	-
@@ -2786,7 +2789,6 @@ chatKeep	-
 chatLateNote	-
 chatLook	-
 chatPrompt	-
-chatStuck	-
 chatStyle	-
 chatType	-
 chatY	-
@@ -2914,6 +2916,7 @@ dy	-
 e	-
 each	-
 edge	-
+editBox	-
 editJobs	-
 editOrder	-
 elite	-
@@ -2981,7 +2984,6 @@ fromY	-
 full	-
 fullscreen	-
 g	-
-gained	-
 game	-
 gameDebuffs	-
 gameFixes	-
@@ -3091,13 +3093,14 @@ invited	-
 ipairs	-
 isActive	-
 isComplete	-
+isDocked	-
 isGamepadMenuOpen	-
 isHeader	-
 isLocked	-
 isSelected	-
+isTemporary	-
 isUIFocused	-
 issecretvalue	-
-issecurevariable	-
 itemID	-
 item_cooldown	-
 joined	-
@@ -3142,6 +3145,7 @@ log	-
 login	-
 looks	-
 lookup	-
+loose	-
 loot	-
 loot_mono	-
 low	-
@@ -3178,6 +3182,7 @@ messageMax	-
 meta	-
 mid	-
 min	-
+minFrame	-
 minH	-
 minW	-
 mine	-
@@ -3185,6 +3190,7 @@ mineWaiting	-
 mini	-
 minimap	-
 minimapShowPlayerCoords	-
+minimized	-
 missing	-
 mode	-
 module	-
@@ -3210,6 +3216,7 @@ navColumn	-
 navCross	-
 navList	-
 navOnFocus	-
+near	-
 needs	-
 needsOn	-
 neutral	-
@@ -3289,6 +3296,7 @@ outerLeft	-
 outerRight	-
 outline	-
 outlineModeShowLootEffectWhenDisabled	-
+over	-
 overlap	-
 owner	-
 ox	-
@@ -3356,7 +3364,6 @@ petBuffs	-
 petPower	-
 pi	-
 pick	-
-pickAt	-
 picked	-
 pics	-
 picture	-
@@ -3462,7 +3469,6 @@ rect	-
 rectOf	-
 rects	-
 refresh	-
-refusals	-
 refused	-
 registered	-
 rel	-
@@ -3529,6 +3535,7 @@ screenH	-
 screenW	-
 scriptErrors	-
 scrollFrame	-
+seconds	-
 secret	-
 section	-
 secure	-
@@ -3541,7 +3548,8 @@ selX	-
 selY	-
 select	-
 sellJunk	-
-sent	-
+sends	-
+serial	-
 session	-
 set	-
 seterrorhandler	-
@@ -3638,7 +3646,6 @@ string	-
 strip	-
 strips	-
 strsub	-
-stuck	-
 style	-
 sub	-
 summon	-
@@ -3777,7 +3784,6 @@ weatherDensity	-
 welcome	-
 what	-
 where	-
-whisper	-
 whispers	-
 whole	-
 why	-

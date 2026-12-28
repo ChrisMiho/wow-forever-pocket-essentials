@@ -4,6 +4,7 @@ cvar	SoftTargetIconGameObject	Blizzard_Gamepad/Core.lua used
 cvar	SoftTargetIconInteract	Blizzard_Gamepad/Core.lua used
 cvar	SoftTargetInteract	Blizzard_Gamepad/Core.lua used
 cvar	SoftTargetLowPriorityIcons	Blizzard_SettingsDefinitions_Frame/Accessibility.lua used
+cvar	chatStyle	Blizzard_ChatFrameBase/Mainline/ChatFrameOverrides.lua used
 cvar	combinedBags	Blizzard_SettingsDefinitions_Shared/Preset.lua used
 cvar	cooldownViewerEnabled	Blizzard_CooldownViewer/CooldownViewer.lua used
 cvar	graphicsOutlineMode	Blizzard_SettingsDefinitions_Shared/Graphics.lua used
@@ -202,7 +203,6 @@ frame	BankFrame	Blizzard_UIPanels_Game/Camelot/BankFrame.xml used
 frame	BuffFrame	Blizzard_BuffFrame/BuffFrame.xml used
 frame	CHAT_FONT_HEIGHTS	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua used
 frame	CHAT_FRAME_TEXTURES	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua used
-frame	ChannelFrame	Blizzard_Channels/Mainline/ChannelFrame.xml used
 frame	ChatFrame1	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.xml used
 frame	ChatFrameUtil	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua used
 frame	Constants	Blizzard_AchievementUI/Camelot/Blizzard_AchievementUI.lua used
@@ -241,6 +241,7 @@ frame	Enum.RaidGroupDisplayType	Blizzard_APIDocumentationGenerated/EditModeManag
 frame	Enum.SummonReason	Blizzard_APIDocumentationGenerated/SummonConstantsDocumentation.lua documented
 frame	GAINING_LOYALTY	Blizzard_FrameXML/PetHappiness.lua used
 frame	GAMEPAD_FACE_BOTTOM	Blizzard_SharedXML/Shared/GamepadConstants.lua used
+frame	GENERAL_CHAT_DOCK	Blizzard_Channels/Mainline/ChannelFrame.lua used
 frame	GameFontHighlight	Blizzard_Fonts_Shared/Shared/FontStyles.xml used
 frame	GameFontHighlightLarge	Blizzard_Fonts_Shared/Shared/FontStyles.xml used
 frame	GameFontNormal	Blizzard_Fonts_Shared/Shared/FontStyles.xml used
@@ -281,6 +282,7 @@ frame	PlayerFrame	Blizzard_UnitFrame/Mainline/PlayerFrame.xml used
 frame	QuestFrame	Blizzard_UIPanels_Game/Mainline/QuestFrame.xml used
 frame	QueueStatusButton	Blizzard_QueueStatusFrame/Mainline/QueueStatusFrame.xml used
 frame	RAID_CLASS_COLORS	Blizzard_SharedXML/ClassColors.lua used
+frame	SELECTED_CHAT_FRAME	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua used
 frame	SMART_NAV_INPUT_DIRECTION	Blizzard_AchievementUI/Mainline/Blizzard_AchievementUI.lua used
 frame	SOUNDKIT	Blizzard_SharedXML/Mainline/SoundKitConstants.lua used
 frame	STANDARD_TEXT_FONT	Blizzard_Fonts_Shared/Shared/GameFonts.xml used
@@ -323,6 +325,7 @@ global	DeclineGroup	Blizzard_FrameXML/QuestSession.lua used
 global	DisplayInterfaceActionBlockedMessage	Blizzard_ChatFrameBase/Mainline/ChatFrameUtilOverrides.lua used
 global	EditModePresetLayoutManager	Blizzard_EditMode/Shared/EditModePresetLayoutsManager.lua used
 global	EventRegistry	Blizzard_SharedXMLBase/GlobalCallbackRegistry.lua used
+global	FCFDock_GetSelectedWindow	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua used
 global	FCF_SetChatWindowFontSize	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua used
 global	GamepadMode	Blizzard_GamepadSharedUtility/GamepadSharedUtility.lua used
 global	GetActiveQuestID	Blizzard_UIPanels_Game/Mainline/QuestFrame.lua used
@@ -377,8 +380,8 @@ global	IsInInstance	Blizzard_APIDocumentationGenerated/InstanceDocumentation.lua
 global	IsInRaid	Blizzard_Calendar/Mainline/Blizzard_Calendar.lua used
 global	IsIndoors	Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua documented
 global	IsModifierKeyDown	Blizzard_APIDocumentationGenerated/InputDocumentation.lua documented
-global	IsMouseButtonDown	Blizzard_APIDocumentationGenerated/InputDocumentation.lua documented
 global	IsMounted	Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua documented
+global	IsMouseButtonDown	Blizzard_APIDocumentationGenerated/InputDocumentation.lua documented
 global	IsQuestCompletable	Blizzard_UIPanels_Game/Mainline/QuestFrame.lua used
 global	IsResting	Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua documented
 global	Menu	Blizzard_Menu/Menu.lua used

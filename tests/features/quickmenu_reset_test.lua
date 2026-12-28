@@ -213,7 +213,7 @@ test("reset: the login line names the piece", function()
     local c, PE = client()
     local c2 = T.new({ saved = { debug = { on = true }, enabled = { chat = true },
         options = { chat = { qmCarried = 1, qmReset = 1 } } } })
-    check(hasLine(c2, "quick menu: pieces talk=0 whispers=0 quick=0 mount=0 reset=1"), table.concat(debugLines(c2), " / "))
+    check(hasLine(c2, "quick menu: pieces talk=0 whispers=0 quick=0 mount=0 reset=1, trace off, late text note off"), table.concat(debugLines(c2), " / "))
     c:assertClean()
     c2:assertClean()
 end)

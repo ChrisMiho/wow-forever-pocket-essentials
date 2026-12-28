@@ -297,7 +297,7 @@ M.CAME_UP = {
     { "sell junk",      "^selling bag ",                     "sellJunk" },    -- Vendor.lua, one line per item sold
     { "repair",         "^repaired for ",                    "repair" },      -- Vendor.lua "repaired for N copper"
     { "bag sort",       "^sorting",                          "bags" },        -- Bags.lua DoSort
-    { "chat picker",    "^picker opened",                    "chat" },        -- Chat.lua
+    { "chat picker",    "^picker opened",                    "chat" },        -- Chat.lua ("picker opened: N targets, ..." since 0.31.0)
     { "mount square",   { "^quick slots: mount tapped", "^quick slots: mount square redrawn" }, "chat" }, -- QuickSlots.lua, Chat.lua
     { "arrange",        { "^arrange: step: ", "^arrange: offset: ", "^arrange: apply: ", "^arrange: reset all: " }, "ctrlLayout" }, -- Arrange.lua: a piece moved, or saved moves
     { "quest icons",    { "^minimap icons started", "^world map shows map %d+: [1-9]%d* icons" }, "questIcons" }, -- QuestIcons.lua
@@ -491,6 +491,64 @@ local function cameUpLines(sessions)
     return out
 end
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): one line on typing in chat, from the lines the
+-- Chat trace row writes (Chat.lua), so the handheld keyboard's fix can be counted:
+--   opens                      "opened: ..."
+--   opens with a Send          an open with at least one "sent (type X, N letters)" before it closed
+--   Sends with 0 letters       the keyboard handed nothing over
+--   empty closes over 10 s     "closed: open N s, 0 Sends, ..." with N over 10
+-- A file from before 0.31.0 has other shapes for the same events ("focus gained: ...",
+-- "focus lost: ...", "sent (type X)" with no count); they are counted by their times, and a Send
+-- with no count is said apart. nil when the sessions hold none of these lines (Chat trace Off).
+M.CHAT_EMPTY_SECONDS = 10
+
+local function stampSeconds(stamp)
+    local h, m, sec = stamp:match("^(%d%d):(%d%d):(%d%d)")
+    if not h then return nil end
+    return tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(sec)
+end
+
+function M.chatLine(sessions)
+    local opens, withSend, sends, zero, counted, empty = 0, 0, 0, 0, 0, 0
+    for _, session in ipairs(sessions) do
+        local cur -- the open not yet closed: { at = seconds, sent = false }
+        for _, line in ipairs(session.lines) do
+            local stamp, key, text = splitLine(line)
+            if stamp and key == "chat" then
+                if text:find("^opened: ") or text:find("^focus gained: ") then
+                    opens = opens + 1
+                    cur = { at = stampSeconds(stamp), sent = false }
+                elseif text:find("^sent %(type ") then
+                    sends = sends + 1
+                    local n = tonumber(text:match(", (%d+) letters%)"))
+                    if n then
+                        counted = counted + 1
+                        if n == 0 then zero = zero + 1 end
+                    end
+                    if cur and not cur.sent then
+                        cur.sent = true
+                        withSend = withSend + 1
+                    end
+                elseif text:find("^closed: ") then
+                    local seconds, n = text:match("^closed: open ([%d%.]+) s, (%d+) Sends?")
+                    if tonumber(seconds) and tonumber(seconds) > M.CHAT_EMPTY_SECONDS and tonumber(n) == 0 then empty = empty + 1 end
+                    cur = nil
+                elseif text:find("^focus lost: ") then
+                    local now = stampSeconds(stamp)
+                    if cur and not cur.sent and cur.at and now and now - cur.at > M.CHAT_EMPTY_SECONDS then empty = empty + 1 end
+                    cur = nil
+                end
+            end
+        end
+    end
+    if opens == 0 and sends == 0 then return nil end
+    local zeroText = zero .. " with 0 letters"
+    if counted < sends then zeroText = zeroText .. " (" .. (sends - counted) .. " with no count)" end
+    return "chat typing: " .. plural(opens, "open", "opens") .. ", " .. withSend .. " with a Send; "
+        .. plural(sends, "Send", "Sends") .. ", " .. zeroText .. "; "
+        .. plural(empty, "empty close", "empty closes") .. " over " .. M.CHAT_EMPTY_SECONDS .. " seconds"
+end
+
 -- The whole report as output lines (without the line naming the file).
 function M.formatReport(db)
     local lines = M.ordered(type(db) == "table" and db.debug or nil)
@@ -522,6 +580,8 @@ function M.formatReport(db)
         end
         out[#out + 1] = ""
         for _, line in ipairs(cameUpLines(shown)) do out[#out + 1] = line end
+        local chat = M.chatLine(shown)
+        if chat then out[#out + 1] = chat end
     end
     out[#out + 1] = ""
     for _, line in ipairs(M.formatErrors(db)) do out[#out + 1] = line end

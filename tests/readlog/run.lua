@@ -352,6 +352,73 @@ do
     }, "a report from a file with an empty log")
     eq(R.formatReport({ debug = "junk", errors = "junk" })[2], "No debug lines: nothing to report from the log.", "a report from damaged tables")
 
+    -- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): the chat typing line of the report, from the
+    -- lines the Chat trace row writes.
+    do
+        local S = "08:00:00.000 core: ---- session ---- 2026-12-29 addon=0.31.0 game=1.60.1 (71619) build=test"
+        local function chatLine(lines)
+            for _, line in ipairs(R.formatReport({ debug = { lines = lines } })) do
+                if line:find("^chat typing: ") then return line end
+            end
+            return nil
+        end
+        eq(chatLine({ S, "08:00:01.000 chat: picker opened: 5 targets, 2 whisper entries, 0 marked, quick messages to SAY",
+            "08:00:02.000 chat: typing line: box=ChatFrame1 \"General\" docked=y minimized=n bar=n why=pick" }), nil,
+            "no chat typing line without a trace line")
+        local lines = {
+            S,
+            "08:00:01.000 chat: picker opened: 5 targets, 2 whisper entries, 0 marked, quick messages to SAY",
+            "08:00:02.000 chat: picked Guild, box already open no, A lent yes, box=ChatFrame1 dock=ChatFrame1",
+            -- An open with one Send.
+            "08:00:03.000 chat: opened: t=GUILD/GUILD f=y sh=y act=y last=y held=y cf=chat ui=y foot=y txt=0 box=ChatFrame1 dock=ChatFrame1",
+            "08:00:07.000 chat: sent (type GUILD, 14 letters)",
+            "08:00:09.000 chat: closed: open 4.9 s, 1 Send, held=n foot=n",
+            -- An open with two Sends, the second with nothing in the box.
+            "08:01:00.000 chat: opened: t=SAY/SAY f=y sh=y act=y last=y held=y cf=chat ui=y foot=y txt=0 box=ChatFrame1 dock=ChatFrame1",
+            "08:01:05.000 chat: sent (type SAY, 5 letters)",
+            "08:01:06.000 chat: text arrived after Send: 1 letters",
+            "08:01:09.000 chat: sent (type SAY, 0 letters)",
+            "08:01:11.000 chat: closed: open 10.4 s, 2 Sends, held=n foot=n",
+            -- Opened and left with nothing sent: a long one and a short one.
+            "08:02:00.000 chat: opened: t=SAY/SAY f=y sh=y act=y last=y held=y cf=chat ui=y foot=y txt=0 box=ChatFrame1 dock=ChatFrame1",
+            "08:02:13.000 chat: closed: open 12.3 s, 0 Sends, held=n foot=n",
+            "08:03:00.000 chat: opened: t=SAY/SAY f=y sh=y act=y last=y held=y cf=chat ui=y foot=y txt=0 box=ChatFrame1 dock=ChatFrame1",
+            "08:03:03.000 chat: closed: open 2.0 s, 0 Sends, held=y foot=y",
+            -- A Send whose count could not be read, and an open the session ended on.
+            "08:04:00.000 chat: opened: t=SAY/SAY f=y sh=y act=y last=y held=y cf=chat ui=y foot=y txt=0 box=ChatFrame1 dock=ChatFrame1",
+            "08:04:02.000 chat: sent (type SAY, ? letters)",
+        }
+        eq(chatLine(lines), "chat typing: 5 opens, 3 with a Send; 4 Sends, 1 with 0 letters (1 with no count); "
+            .. "1 empty close over 10 seconds", "the chat typing line")
+        local report = R.formatReport({ debug = { lines = lines } })
+        local at
+        for i, line in ipairs(report) do
+            if line:find("^never came up: ") then at = i end
+        end
+        check(at and report[at + 1] and report[at + 1]:find("^chat typing: "), "the chat typing line is not under What came up")
+        -- A file from 0.30.8: its shapes are read without failing, the opens and closes by their times.
+        eq(chatLine({
+            "08:42:40.000 core: ---- session ---- 2026-12-28 addon=0.30.8 game=1.60.1 (71619) build=test",
+            "08:42:41.000 chat: focus flapped 10 times at login",
+            "08:42:48.230 chat: picker opened",
+            "08:42:48.230 chat: picker drawn: 5 targets, 2 whisper entries, 0 marked, quick messages to SAY",
+            "08:42:49.405 chat: tapped: GUILD",
+            "08:42:49.405 chat: picked Guild, box already open no, A lent yes",
+            "08:42:51.489 chat: focus gained: held no, A=OPENCHAT",
+            "08:42:51.489 chat: after A opened chat (+1 more): t=GUILD/GUILD f=y sh=y act=y last=y held=y cf=chat ui=y foot=y A=CLICK IFB_PAD1 X=CLICK IFB_PAD3 m=n ch=n txt=0",
+            "08:42:55.447 chat: sent (type GUILD)",
+            "08:42:56.298 chat: focus lost: box shown yes, held no",
+            "08:43:00.000 chat: focus gained: held no, A=OPENCHAT",
+            "08:43:15.000 chat: focus lost: box shown yes, held no",
+            "08:43:16.000 chat: now: t=SAY/SAY f=n sh=y act=n last=y held=n cf=none ui=n foot=n A=none X=none m=n ch=n txt=0",
+            "08:43:17.000 chat: STUCK SIGN: focus came back while the controller still held the chat window",
+        }), "chat typing: 2 opens, 1 with a Send; 1 Send, 0 with 0 letters (1 with no count); 1 empty close over 10 seconds",
+            "the chat typing line from a 0.30.8 file")
+        -- The picker's new line still counts as the chat picker coming up.
+        local text = table.concat(report, "\n")
+        check(text:find("\nchat picker: 1 line\n", 1, true), "picker opened with its counts is not counted: " .. text)
+    end
+
     -- More than 10 sessions: the newest 10, and what came up only from those.
     do
         local lines = {}

@@ -43,7 +43,6 @@ Attach	*	ours	local Attach in MenuBackground.lua
 BackFillMessage	addons/PocketEssentials/Chat.lua	writes-known	Blizzard_SharedXML/ScrollingMessageFrame.lua:810 ScrollingMessageFrameSecureMixin:BackFillMessage (a secure elevation barrier, per the comment at :795-802: it runs ScrollingMessageFrameMixin.BackFillMessage as if untainted) > :19 ScrollingMessageFrameMixin:BackFillMessage: PackageEntry (:737) builds a new table, then CircularBuffer.lua:57 PushBack writes self.elements (table.insert) and headIndex (a secure number), and MarkDisplayDirty (:700) writes self.isDisplayDirty. Called only by Keep.Tick in Chat.lua, for the saved lines of 'Keep chat over a reload', in pcall, at most 25 per tick, out of a fight. Unverified (docs/ARCHITECTURE.md): may taint the chat frame; worst case chat typing is refused until a reload. Device proof: typing still works after a restore
 BackFillMessage	probe/PocketProbe/Calls.lua	engine	only looked for with type() on ChatFrame1, never called (the "Does ChatFrame1 have BackFillMessage?" trial)
 Begin	*	ours	local Begin (ControllerLayout.lua, probe Perf.lua) and the list drawer's Drawer:Begin (Settings.lua)
-Bind	addons/PocketEssentials/Chat.lua	ours	DT.Bind (Chat.lua, the deep trace): reads GetBindingAction for one key
 Build	*	ours	Plan.Build and Snap.Build (ControllerLayout.lua) and the local Build of FaceBars.lua and QuestArrow.lua
 Build	addons/PocketEssentials/SlimBars.lua	ours	local Build in SlimBars.lua
 Cancel	addons/PocketEssentials/Alerts.lua	engine	ticker:Cancel() on the ticker returned by C_Timer.NewTicker (UITimerDocumentation.lua:22-37), an engine object, as Blizzard_Menu/Compositor.lua:350 stops one (the Lua Cancel functions belong to other mixins)
@@ -91,6 +90,7 @@ Empty	addons/PocketEssentials/Settings.lua	engine	never called: the string is a 
 Empty	probe/PocketProbe/Watch.lua	ours	local Empty in probe/PocketProbe/Watch.lua
 EnableMouse	*	engine	widget method, called only on the addon's own frames
 EnumeratePinsByTemplate	addons/PocketEssentials/QuestIcons.lua	clean	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:373 (WorldMapFrame is a MapCanvasMixin) returns self.pinPools[pinTemplate]:EnumerateActive() (Pools.lua:166 pairs(self.activeObjects)) or nop; no write
+FCFDock_GetSelectedWindow	addons/PocketEssentials/Chat.lua	clean	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua:2314 returns dock.selected; no write (0.31.0: which window the chat's tab row shows, read through pcall for the guard's note, the typing line lines and the self-checks)
 FCF_SetChatWindowFontSize	addons/PocketEssentials/Chat.lua	writes-known	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua:1090: chatFrame:SetFont (ScrollingMessageFrameSecureMixin.SetFont, ScrollingMessageFrame.lua:932 > FontableFrameMixin.SetFont, FontableFrameMixin.lua:20) writes fontObject and hasOwnFontObject (MakeFontObjectCustom, :131) and isLayoutDirty = true on the chat window, and for ChatFrame1 the same on GMChatFrame and CommunitiesFrame.Chat.MessageFrame when they exist; then the C call SetChatWindowSize. Blizzard's comment (ScrollingMessageFrame.lua:797-802) calls the frame's SetFont a secure elevation barrier
 Find	*	ours	P.Find (probe/PocketProbe/Core.lua)
 FindFrame	*	ours	local FindFrame in Bags.lua
@@ -201,6 +201,7 @@ GetParent	addons/PocketEssentials/UI.lua	engine	widget method on the addon's own
 GetParent	probe/PocketProbe/Trials.lua	engine	widget method on our own buttons and, by name through Ask, on the target frame's aura icons and their parents (frames; the Lua GetParent functions belong to AuraContainerCustomFrameProviderMixin and TreeNodeMixin, which are not frames); read only
 GetPinFrameLevelsManager	addons/PocketEssentials/QuestIcons.lua	clean	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:1029 returns self.pinFrameLevelsManager; no write
 GetPoint	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags and the bag's item buttons and bag pictures (read only)
+GetPoint	addons/PocketEssentials/Chat.lua	engine	widget method on the game's chat typing line (ChatFrameEditBoxMixin has no GetPoint; the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:375), through pcall; read only (0.31.0, the typing line lines)
 GetPoint	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on the game's bar anchors, BottomCenteredAnchor.Bar, the shoulder textures, TargetFrame.totFrame and GamepadPersistentInputLegend (read only)
 GetPoint	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.MinimapContainer (a plain Frame) and its PlayerCoords (MinimapPlayerCoordsMixin has no GetPoint; the Lua one is the restricted environment's frame handle, RestrictedFrames.lua:375); read only
 GetPoint	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame (the game calls menuFrame:GetPoint itself, Blizzard_Menu/Menu.lua:1652-1654; the Lua one is the restricted environment's frame handle); read only, in pcall, for the debug log
@@ -384,7 +385,6 @@ Reload	addons/PocketEssentials/Core.lua	engine	C_UI.Reload
 Reload	addons/PocketEssentials/Settings.lua	engine	never called: the string is a button label
 Reload	probe/PocketProbe/Panel.lua	ours	P.Reload (probe/PocketProbe/Run.lua)
 Reload	probe/PocketProbe/Run.lua	ours	local Reload in probe/PocketProbe/Run.lua
-ReloadUI	addons/PocketEssentials/Chat.lua	clean	Blizzard_SharedXML/InterfaceUtil.lua:1 calls C_UI.Reload(); no write (the Fix chat (reload) chip, 0.28.0)
 ReloadUI	addons/PocketEssentials/Core.lua	clean	Blizzard_SharedXML/InterfaceUtil.lua:1 calls C_UI.Reload(); no write (used only when C_UI.Reload is missing)
 ReloadUI	probe/PocketProbe/Run.lua	clean	Blizzard_SharedXML/InterfaceUtil.lua:1 calls C_UI.Reload(); no write (used only when C_UI.Reload is missing)
 Remove	addons/PocketEssentials/ControllerLayout.lua	engine	never called: the string is a button label (the row "Remove the old shared layout")

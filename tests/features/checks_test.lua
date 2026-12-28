@@ -497,14 +497,99 @@ test("off-screen and overlap: the PE button on the open map's book icon is not j
     eq(#PE.errors, 0)
 end)
 
--- 0.28.0 (spec 2026-12-15-0.28.0-qol.md §1 c): the Chat stuck check's finding.
-test("chatStuck check", function()
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md §4): the game's chat windows (Chat.lua reads them).
+local function chatLines(c, pattern)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ chat: (.*)$")
+        if text and text:find(pattern) then out[#out + 1] = text end
+    end
+    return out
+end
+
+test("chat-window-loose, chat-box-astray: nothing with every chat window in the tab row, box open or closed", function()
     local c, PE = placed()
-    eq(#found(c, "chatStuck"), 0)
-    PE.Chat.IsStuck = function() return true, "test" end
+    eq(PE.Checks.Run("asked"), 0, T.show(checkLines(c)))
+    c.env.ChatFrameUtil.OpenChat(nil)
+    eq(PE.Checks.Run("asked"), 0, T.show(checkLines(c)))
+    eq(found(c, "chat-window-loose"), {})
+    eq(found(c, "chat-box-astray"), {})
+    eq(#PE.errors, 0)
+end)
+
+test("chat-window-loose: a minimized Combat Log out of the tab row is found once, in the log only", function()
+    local c, PE = placed()
+    c:looseChatWindow(2, { minimized = true })
     PE.Checks.Run("asked")
-    eq(#found(c, "chatStuck"), 1, T.show(checkLines(c)))
+    PE.Checks.Run("asked")
+    eq(found(c, "chat-window-loose"),
+        { "ChatFrame2 \"Combat Log\" is out of the chat's tab row (minimized yes, shown no), 149,265 294x120" })
+    eq(found(c, "chat-box-astray"), {}, "the typing line is still the main chat's")
     eq(shots(c), 0)
+    -- A second one is its own finding; a window that is only shown says so.
+    c:looseChatWindow(3, { title = "Loot" })
+    PE.Checks.Run("asked")
+    eq(found(c, "chat-window-loose")[2], "ChatFrame3 \"Loot\" is out of the chat's tab row (minimized no, shown yes), 149,265 294x120")
+    eq(#PE.errors, 0)
+end)
+
+test("chat-box-astray: the typing line of a window out of the tab row is found, with how far it is from the main chat", function()
+    local c, PE = placed()
+    local _, _, _, mainBottom = c._rect(c.chatFrame)
+    c:looseChatWindow(2, { minimized = true, typing = true })
+    PE.Checks.Run("asked")
+    PE.Checks.Run("asked")
+    local got = found(c, "chat-box-astray")
+    eq(#got, 1, T.show(checkLines(c)))
+    local over = math.floor(math.abs(263 - mainBottom) + 0.5)
+    check(got[1]:find("^typing line belongs to ChatFrame2 %(docked no%), top " .. over .. " %a+ the main chat's bottom; main chat %d+,%d+ %d+x%d+$"), got[1])
+    eq(#found(c, "chat-window-loose"), 1)
+    eq(shots(c), 0)
+    eq(#PE.errors, 0)
+end)
+
+test("chat-box-astray: reads that fail or are hidden say nothing and raise nothing", function()
+    local c, PE = placed()
+    c:looseChatWindow(2, { typing = true })
+    rawset(c.env, "FCFDock_GetSelectedWindow", function() error("no dock") end)
+    c.env.ChatFrameUtil.ChooseBoxForSend = function() return c:secret({}) end
+    eq(PE.Checks.Run("asked"), 1, T.show(checkLines(c)))
+    eq(found(c, "chat-box-astray"), {})
+    PE.Chat.TypingState = function() error("broken") end
+    PE.Checks.Run("asked")
+    eq(#PE.errors, 0)
+end)
+
+test("flag: the snapshot lists the typing line and the window out of the tab row; neither is judged as a piece", function()
+    local c, PE = placed()
+    PE.Checks.Run("asked") -- the overlap check's first look
+    c:looseChatWindow(2, { minimized = true, typing = true })
+    PE:Flag()
+    c:advance(1)
+    local pieces = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local name = line:match("^%S+ snapshot: piece: (.-) | ")
+        if name and name:find("chat", 1, true) then pieces[#pieces + 1] = name end
+    end
+    eq(pieces, { "chat", "chat typing line", "loose chat window" })
+    eq(found(c, "off-screen"), {})
+    eq(found(c, "overlap"), {})
+    eq(#found(c, "chat-box-astray"), 1)
+    eq(#PE.errors, 0)
+end)
+
+test("flag: the typing line lines are written at a flag", function()
+    local c, PE = placed()
+    eq(chatLines(c, "^typing line"), {})
+    PE.Checks.Run("asked")
+    eq(chatLines(c, "^typing line"), {}, "written at a run that is no flag")
+    PE:Flag()
+    c:advance(1)
+    local got = chatLines(c, "^typing line")
+    eq(#got, 2, T.show(got))
+    check(got[1]:find("^typing line: box=ChatFrame1 \"General\" docked=y .* why=flag$"), got[1])
+    check(got[2]:find("^typing line at: box "), got[2])
+    eq(#PE.errors, 0)
 end)
 
 return { known = KNOWN_FAILURES }

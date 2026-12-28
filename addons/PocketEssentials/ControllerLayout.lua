@@ -7515,6 +7515,13 @@ Snap.Build = function()
             for _, p in ipairs((ok and type(list) == "table") and list or {}) do add(p[1], p[2], p[3]) end
         end
         add("chat", ChatFrame1)
+        -- 0.31.0 (§4): the typing line the game would use, while it is visible, and a chat window out
+        -- of the chat's tab row (Chat.lua reads them; nothing when there is neither).
+        local chat = Child(PE, "Chat")
+        if chat and type(chat.SnapshotPieces) == "function" then
+            local ok, list = pcall(chat.SnapshotPieces)
+            for _, p in ipairs((ok and type(list) == "table") and list or {}) do add(p[1], p[2], p[3]) end
+        end
         add("buffs", BuffFrame)
         add("debuffs", DebuffFrame)
         add("quest tracker", ObjectiveTrackerFrame)
