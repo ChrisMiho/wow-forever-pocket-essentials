@@ -497,7 +497,9 @@ local FULL_SPOTS = {
 -- (Plan.HubSpot): BOTTOMLEFT, 10 in, its bottom 6 over the player frame's top, left of the
 -- pet frame (the corner itself is inside the player frame's rectangle). The size presets of
 -- UI.lua:22-24 are 56, 60 and 72 px on a 720 px screen, 768 / 720 UI units each; the
--- largest one is used.
+-- largest one is used. 0.31.0 (§1): HUB.size is the largest button at UI scale 1 (100%); at a
+-- higher UI scale the real button is fewer units across (UI.lua counts in pixels), so the plan
+-- keeps a little more room for it than it takes.
 local HUB = { x = 10, over = 6, size = 72 * 768 / 720 }
 
 -- The quest tracker. 0.16.0: top right, TOPRIGHT -5, -5 (until 0.15.0 top left, where the
@@ -1700,7 +1702,9 @@ end
 --            values Always 0, InCombat 1, Hidden 2, :148-157; read by the game at
 --            EditModeSystemTemplates.lua:3007 and CooldownViewer.lua:1919-1924): the option
 --            bigCooldowns, 0 Always (as before) or 1 In combat
---   version  30 (0.30.6): a layout written with the 0.23.0 spots (23) is written again once
+--   version  31 (0.31.0, §1): the large icons by the target and the tracked buff icons are
+--            written from the screen's middle; a layout written with older spots (30 at 0.30.6,
+--            23 at 0.23.0) is written again once
 --   release  the version named in the log line of that write
 -- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md, §1): the option buffSize picks the tracked buff
 -- icons' size:
@@ -1719,7 +1723,7 @@ Plan.CDM = {
     icon = { Essential = 50, Utility = 30, BuffIcon = 40 }, bar = { w = 220, h = 30, count = 3 },
     limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 },
     right = 291, diamondGap = 8, essentialY = 35, utilityY = 8,
-    version = 30, release = "0.30.6", wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
+    version = 31, release = "0.31.0", wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
     buffIcons = { size = 60, gap = 5 }, buffSizes = { 60, 80, 100 },
     -- Orientation Horizontal 0, IconDirection Right 1 (EditModeManagerConstantsDocumentation.lua:131-144).
     horizontal = 0, rightward = 1,
@@ -1766,7 +1770,8 @@ end
 
 -- The four pieces' spots, settings and rectangles at their built-in places, for v (an options
 -- table), or nil while they are not placed (Plan.TimersActive). A fresh table:
---   [index name] = { point, x, y (on UIParent's BOTTOMLEFT), settings, key (Plan.ARRANGE),
+--   [index name] = { point, x, y (on UIParent's BOTTOMLEFT, or on the corner `rel` names:
+--                    BOTTOM, the bottom edge's middle), settings, key (Plan.ARRANGE),
 --                    rect = { left, bottom, right, top } from the screen's bottom centre,
 --                    limit (icons in a row; the bars: nil) }
 --   room     the rectangle kept for a second row of large icons
@@ -1817,6 +1822,11 @@ function Plan.TimerSpots(v)
             local e = out[name]
             e.point, e.x, e.y, e.limit = "BOTTOMLEFT", x, y, limit
             e.rect = { x - half, y, x - half + w, y + icon }
+            -- 0.31.0 (§1): the large icons stand at the target bar, which is counted from the
+            -- screen's middle: written from the middle (rel BOTTOM) too, so their place does not
+            -- depend on the screen's width. The small icons stay counted from the left edge, as
+            -- the teammate boxes over them are.
+            if name == "Essential" then e.rel, e.x = "BOTTOM", dl end
             e.settings.IconLimit = limit
         end
     end
@@ -1830,9 +1840,10 @@ function Plan.TimerSpots(v)
     local BI, pct = C.buffIcons, Plan.BuffIconSize(v)
     local pets = slim["pet buffs"]
     local iconY = pets[2]
-    local iconX = half + pets[3] + BI.gap
-    out.BuffIcon = { point = "BOTTOMLEFT", x = iconX, y = iconY, key = C.keys.BuffIcon,
-        rect = { iconX - half, iconY, slim["player bar"][3], iconY + C.icon.BuffIcon * pct / 100 },
+    -- 0.31.0 (§1): counted from the screen's middle (rel BOTTOM), as the pet bar is.
+    local iconX = pets[3] + BI.gap
+    out.BuffIcon = { point = "BOTTOMLEFT", rel = "BOTTOM", x = iconX, y = iconY, key = C.keys.BuffIcon,
+        rect = { iconX, iconY, slim["player bar"][3], iconY + C.icon.BuffIcon * pct / 100 },
         settings = { IconSize = (pct - 50) / 10, IconPadding = C.pad.buffs, Orientation = C.horizontal,
             IconDirection = C.rightward } }
     -- 0.30.6 (§3): the large row shown always or only in fights (the option bigCooldowns).
@@ -1962,6 +1973,62 @@ end
 -- 0.18.0: the screen the plan is drawn for, in UI units.
 Plan.SCREEN = { w = SCREEN_W, h = SCREEN_H }
 
+-- 0.31.0 (§1): the size the plan was built for (UIParent at UI scale 100% on a 16:9 screen), and
+-- the size it is drawn for now. Plan.SetScreen(w, h) takes UIParent's real size (Snap.Screen
+-- reads it): from then on every piece counted from an edge is counted from the real edge, and
+-- the pieces counted from the middle keep their place. nil, a value that is no number, or one
+-- under 100 puts the built size back. Plan.SCREEN is changed in place (Arrange.lua reads it).
+-- Returns the size now in use.
+Plan.SCREEN_BUILT = { w = SCREEN_W, h = SCREEN_H }
+function Plan.SetScreen(w, h)
+    local built = Plan.SCREEN_BUILT
+    local function usable(x) return type(x) == "number" and x >= 100 and x < math.huge end
+    if not (usable(w) and usable(h)) then w, h = built.w, built.h end
+    SCREEN_W, SCREEN_H = w, h
+    Plan.SCREEN.w, Plan.SCREEN.h = w, h
+    return w, h
+end
+
+-- 0.31.0 (§1): what does not fit on the screen the plan is drawn for, for v (as Plan.Rects takes
+-- it): the pairs of pieces that overlap ("a + b", as Plan.Overlaps orders them; the rooms kept
+-- for later pieces are left out, as the Arrange window leaves them out), then the pieces that
+-- reach past an edge of the screen ("name off the screen"). Empty when everything fits. It only
+-- reports: no piece is moved or made smaller because of it.
+function Plan.Fit(v)
+    local rects, out = Plan.Rects(v), {}
+    local function room(name) return name:sub(-5) == " room" end
+    for _, o in ipairs(Plan.Overlaps(rects)) do
+        if not room(o.a) and not room(o.b) then out[#out + 1] = o.a .. " + " .. o.b end
+    end
+    local names = {}
+    for name in pairs(rects) do if not room(name) then names[#names + 1] = name end end
+    sort(names)
+    local half, top, slack = SCREEN_W / 2, SCREEN_H, 1e-6
+    for _, name in ipairs(names) do
+        local r = rects[name]
+        if r[1] < -half - slack or r[3] > half + slack or r[2] < -slack or r[4] > top + slack then
+            out[#out + 1] = name .. " off the screen"
+        end
+    end
+    return out
+end
+
+-- 0.31.0 (§1): what the screen's size adds to Plan.Fit(v): its lines that a screen of the built
+-- size does not have (two pairs are there at the two largest Spell panel sizes on any screen).
+-- Empty on a screen of the built size. The plan's screen is the same before and after.
+function Plan.FitAdded(v)
+    local w, h, built = SCREEN_W, SCREEN_H, Plan.SCREEN_BUILT
+    if w == built.w and h == built.h then return {} end
+    local now = Plan.Fit(v)
+    Plan.SetScreen()
+    local base = {}
+    for _, line in ipairs(Plan.Fit(v)) do base[line] = true end
+    Plan.SetScreen(w, h)
+    local out = {}
+    for _, line in ipairs(now) do if not base[line] then out[#out + 1] = line end end
+    return out
+end
+
 -- 0.18.0: the Edit Mode pieces whose distance from this file's spot (Plan.Moved, as opts
 -- asks for it now: the built-in amount alone while opts.arrange is not 1) differs from the
 -- one our Edit Mode layout holds (opts.offsetsWritten, kept by Plan.MarkWritten): their
@@ -2064,6 +2131,8 @@ end
 -- keeps its spot of before: the Controls reminder On (the hint box at its tallest stays over the
 -- button, as 0.23.0 has it) and a raid (the raid frames' rule below). Without the timers placed
 -- the button stands under the chat, well clear of the notification.
+-- 0.31.0 (§1): the heights counted from the top (the hint box, the raid frames) are counted from
+-- the real screen's top (Plan.SetScreen); HUB.size is the largest button at UI scale 100%.
 function Plan.HubSpot(opts, size)
     if type(size) ~= "number" or size <= 0 then size = HUB.size end
     local rise = Rising(opts)
@@ -2073,7 +2142,9 @@ function Plan.HubSpot(opts, size)
         local hub = Plan.CDM.hub
         x, y = hub.x, math.max(SCREEN_H - hub.top - size, rise.chatY + CHAT.h)
         clear = Plan.ToastRect(opts)[4] + Plan.TOAST.spare + Plan.TOAST.clear
-        if y >= clear or Fill(opts).hints == 1 then clear = nil end
+        -- 0.31.0 (§1): nor where the screen is too low for it (the real screen at a UI scale over
+        -- 100%: at 110% with Spell panels at 110%, the button would reach past the top edge).
+        if y >= clear or Fill(opts).hints == 1 or clear + size > SCREEN_H then clear = nil end
     end
     local function UnderRaid(px, py)
         if not Plan.RaidShown(opts) then return px, py end
@@ -2414,7 +2485,7 @@ function Plan.Pieces(opts)
     if cdm then
         for _, name in ipairs(Plan.CDM.order) do
             local t = cdm[name]
-            add("CooldownViewer", name, Spot(t.point, "BOTTOMLEFT", t.x, t.y), t.settings, t.key)
+            add("CooldownViewer", name, Spot(t.point, t.rel or "BOTTOMLEFT", t.x, t.y), t.settings, t.key)
         end
     end
     -- 0.22.0 (the cast bar and focus frame): the cast bar and the focus frame at the preset's spots, with the
@@ -4002,6 +4073,138 @@ Snap.GroupNow = function()
     return (yes(IsInRaid) and "raid") or (yes(IsInGroup) and "party") or nil
 end
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, §1): the plan is drawn for the real screen.
+--   Snap.ScreenRead()  UIParent's size, or nil for the built size: a size that does not read,
+--          is hidden, is no number or is under 100, and a size within half a unit of the built
+--          one (UIParent at UI scale 100% is 1365.333 wide, the plan's 1365.33). It only reads.
+--   Snap.Screen()  hands that size to the plan (Plan.SetScreen); returns the size the plan is
+--          drawn for. Called before anything asks the plan (OnLoad, Snap.View). In a fight,
+--          once the pieces are placed for a size, the plan keeps that size: what is on screen
+--          and the plan stay the same until the fight is over (Snap.ScreenApply).
+--   Snap.ScreenLogin()  once a session, at the first Snap.View: notes the size the pieces are
+--          placed for (Snap.screenAt) and writes the debug lines.
+--   Snap.FitLog()  the debug line of what does not fit (Plan.Fit), three to a line: the log
+--          cuts a line at 200 characters.
+--   Snap.ScreenEvent  UI_SCALE_CHANGED and DISPLAY_SIZE_CHANGED while the feature is on: one
+--          0.2 s timer folds a burst of them, then Snap.ScreenApply runs out of a fight
+--          (PE:RunOutOfCombat keeps one wish of a key, so after a fight it runs once).
+--   Snap.ScreenApply()  when the size differs from Snap.screenAt by more than half a unit: one
+--          debug line, the layout checked against its record again (Snap.InStep) and every
+--          piece of ours placed again (SyncBars, the marks' sizes). Nothing in a fight.
+Snap.ScreenRead = function()
+    local w, h
+    local parent = UIParent
+    if type(parent) == "table" then
+        local okW, gotW = pcall(parent.GetWidth, parent)
+        local okH, gotH = pcall(parent.GetHeight, parent)
+        if okW and okH then w, h = gotW, gotH end
+    end
+    local function plain(x)
+        return not (issecretvalue and issecretvalue(x)) and type(x) == "number" and x >= 100 and x < math.huge
+    end
+    if not (plain(w) and plain(h)) then return nil end
+    local built = Plan.SCREEN_BUILT
+    if math.abs(w - built.w) <= 0.5 and math.abs(h - built.h) <= 0.5 then return nil end
+    return w, h
+end
+Snap.Screen = function()
+    if Snap.screenAt and PE:InCombat() then return Plan.SCREEN.w, Plan.SCREEN.h end
+    return Plan.SetScreen(Snap.ScreenRead())
+end
+Snap.ScreenText = function(x)
+    if type(x) ~= "number" or (issecretvalue and issecretvalue(x)) then return "?" end
+    if x == math.floor(x) then return tostring(x) end
+    return string.format("%.1f", x)
+end
+Snap.FitLog = function()
+    if not PE.debugOn or type(Snap.view) ~= "table" then return end
+    local list = Plan.Fit(Snap.view)
+    if #list == 0 then
+        PE:Debug("ctrlLayout", "screen: every piece fits")
+        return
+    end
+    for i = 1, #list, 3 do
+        PE:Debug("ctrlLayout", (i == 1 and ("screen: " .. #list .. " not fitting: ") or "screen: also not fitting: ")
+            .. table.concat(list, "; ", i, math.min(i + 2, #list)))
+    end
+end
+Snap.ScreenLogin = function()
+    Snap.screenAt = { w = Plan.SCREEN.w, h = Plan.SCREEN.h }
+    if not PE.debugOn then return end
+    local N = Snap.ScreenText
+    local w, h, scale
+    local parent = UIParent
+    if type(parent) == "table" then
+        local okW, gotW = pcall(parent.GetWidth, parent)
+        local okH, gotH = pcall(parent.GetHeight, parent)
+        local okS, gotS = pcall(parent.GetEffectiveScale, parent)
+        w, h, scale = okW and gotW or nil, okH and gotH or nil, okS and gotS or nil
+    end
+    if type(scale) == "number" and not (issecretvalue and issecretvalue(scale)) then
+        scale = string.format("%.2f", scale)
+    else
+        scale = "?"
+    end
+    local built = Plan.SCREEN_BUILT
+    PE:Debug("ctrlLayout", "screen: UIParent " .. N(w) .. " by " .. N(h) .. ", scale " .. scale .. "; plan drawn for "
+        .. N(Plan.SCREEN.w) .. " by " .. N(Plan.SCREEN.h) .. " (built for " .. N(built.w) .. " by " .. N(built.h) .. ")")
+    Snap.FitLog()
+end
+-- The screen's size now (the built size where it does not read), and whether it differs by more
+-- than half a unit from the one the pieces were placed for (true before anything was placed).
+-- It only reads: the plan is not changed.
+Snap.ScreenDiffers = function()
+    local w, h = Snap.ScreenRead()
+    if not w then w, h = Plan.SCREEN_BUILT.w, Plan.SCREEN_BUILT.h end
+    local at = Snap.screenAt
+    return w, h, not at or math.abs(w - at.w) > 0.5 or math.abs(h - at.h) > 0.5
+end
+Snap.ScreenApply = function()
+    Snap.screenHeld = nil
+    if not wanted then return end
+    local at = Snap.screenAt
+    local _, _, differs = Snap.ScreenDiffers()
+    if not at or not differs then return end -- nothing placed yet (the login does it), or the same size again
+    local w, h = Snap.Screen() -- out of a fight: the plan takes the new size
+    if PE.debugOn then
+        local N = Snap.ScreenText
+        PE:Debug("ctrlLayout", "screen: changed " .. N(at.w) .. " by " .. N(at.h) .. " -> " .. N(w) .. " by " .. N(h)
+            .. " (" .. tostring(Snap.screenEvent or "?") .. "); placed again")
+    end
+    Snap.screenAt = { w = w, h = h }
+    Snap.inStepDone = nil -- the layout's record is compared with the new size (Snap.InStep)
+    SyncBars()
+    -- The marks beside the slim bars count the target's PvP mark from the screen's middle to its edge.
+    local marks = PE.SlimMarks
+    if Snap.slimOn and type(marks) == "table" and type(marks["StatusSize"]) == "function" then marks["StatusSize"]() end
+    Snap.FitLog()
+    -- The self-check of the new size, now (Checks.lua; nothing while the Debug log is off).
+    local checks = PE.Checks
+    if type(checks) == "table" and type(checks.RunOne) == "function" then checks.RunOne("layout-screen-small", "screen") end
+end
+Snap.ScreenFold = function()
+    Snap.screenTimer = nil
+    if not wanted then return end
+    local at = Snap.screenAt
+    local w, h, differs = Snap.ScreenDiffers()
+    if not at or not differs then return end
+    if PE:InCombat() and not Snap.screenHeld then
+        Snap.screenHeld = true
+        if PE.debugOn then
+            local N = Snap.ScreenText
+            PE:Debug("ctrlLayout", "screen: changed " .. N(at.w) .. " by " .. N(at.h) .. " -> " .. N(w) .. " by " .. N(h)
+                .. " (" .. tostring(Snap.screenEvent or "?") .. "); held for after the fight")
+        end
+    end
+    PE:RunOutOfCombat("ctrlLayout:screen", Snap.ScreenApply)
+end
+Snap.ScreenEvent = function(self, event)
+    Snap.screenEvent = event
+    if Snap.screenTimer then return end -- one timer for a burst of events
+    Snap.screenTimer = true
+    self:After(0.2, Snap.ScreenFold)
+end
+
 -- 0.18.0: what this session is drawn with, as one options table for the plan: the Spell panel
 -- size and Slim bars of the session, the rows that count at once, and, when the session
 -- began with "Arrange it yourself" On, the saved offsets themselves (by reference: a step in
@@ -4009,6 +4212,7 @@ end
 -- Plan.session, so every function of the plan adds the offsets, and tells Arrange.lua once;
 -- Off sets nothing. nil before the options are loaded.
 Snap.View = function()
+    Snap.Screen() -- 0.31.0 (§1): the real screen's size, before the plan is asked anything
     local opts = type(mod and mod.opts) == "table" and mod.opts or nil
     if not opts then return nil end
     if Snap.arrangeOn == nil then
@@ -4051,6 +4255,7 @@ Snap.View = function()
     view.raidHints = opts.raidHints -- 0.25.0: the hint box in a raid (Plan.RaidHints)
     -- Our spell pictures are off (FaceBars.lua says why): no panel is drawn.
     view.faceOff = FaceStatus() ~= nil and true or nil
+    if not Snap.screenAt then Snap.ScreenLogin() end -- 0.31.0 (§1): once a session
     if Snap.arrangeOn and not Snap.arrangeStarted then
         Snap.arrangeStarted = true
         Snap.ArrangeCall("Started")
@@ -5398,7 +5603,9 @@ Snap.TimersLog = function(layout, e)
                 local set = p.settings
                 local last = p.index == "BuffBar" and ("width " .. N(set.BarWidthScale + 50) .. "%")
                     or (set.IconLimit and (N(set.IconLimit) .. " per row") or "all in one row")
-                D(name .. (layout and " written at " or " planned at ") .. N(p.anchor.x) .. ", " .. N(p.anchor.y) .. ", size " .. N(set.IconSize * 10 + 50)
+                -- 0.31.0 (§1): a piece counted from the screen's middle says so.
+                local across = N(p.anchor.x) .. (p.anchor.relativePoint == "BOTTOM" and " from the middle" or "")
+                D(name .. (layout and " written at " or " planned at ") .. across .. ", " .. N(p.anchor.y) .. ", size " .. N(set.IconSize * 10 + 50)
                     .. "%, " .. last)
             end
         end
@@ -5629,6 +5836,10 @@ end
 --           b25Party with Slim bars On, Plan.PartyActive)
 --   raid    0.25.0: 1 when the game's raid frames were written in the top left corner (the row
 --           raid frames, Plan.RaidActive)
+--   screen  0.31.0 (§1): the screen's size the layout was written for, in whole units (screenW,
+--           screenH), or 0 and 0 for the built size (1365 by 768), so a layout on that size has
+--           nothing new in its record. On another size the tooltip's corner and the game's
+--           timers are written again once (Snap.InStep)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
@@ -5636,16 +5847,22 @@ end
 --   Snap.InStep()  once a login, where Snap.ArrangeBack runs (the layout placed, out of a fight):
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
-Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map" }
+Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map", "screen" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
     timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize" }, text = { "text16" },
-    party = { "party" }, raid = { "raid" }, map = { "mapSize" } }
+    party = { "party" }, raid = { "raid" }, map = { "mapSize" }, screen = { "screenW", "screenH" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
     text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames",
-    map = "the map's size" }
+    map = "the map's size", screen = "the screen's size" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
+    -- 0.31.0 (§1): the screen's size in whole units; 0 and 0 for the built size.
+    local screenW, screenH = math.floor(Plan.SCREEN.w + 0.5), math.floor(Plan.SCREEN.h + 0.5)
+    if screenW == math.floor(Plan.SCREEN_BUILT.w + 0.5) and screenH == math.floor(Plan.SCREEN_BUILT.h + 0.5) then
+        screenW, screenH = 0, 0
+    end
     return {
+        screenW = screenW, screenH = screenH,
         menuLift = Plan.MenuActive(o) and 1 or 0,
         more = Plan.MORE.version, -- 0.26.0: the version of their spots (Plan.MORE)
         timers = timers and 1 or 0,
@@ -5698,6 +5915,16 @@ Snap.InStep = function()
     if (type(o.template) == "number" and o.template or 1) < Plan.TEMPLATE then return end
     local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
     local now = Snap.WroteNow(o)
+    -- 0.31.0 (§1): on a screen of the built size the timers' spots of 0.30.6 (30) and of 0.31.0
+    -- (31) are the same places, so such a layout is in step: nothing is written and no reload is
+    -- asked for. On another size both the spots and the screen differ, and it is written once.
+    if was.spots == 30 and now.spots == 31 and now.screenW == 0 and now.screenH == 0
+        and (type(was.screenW) == "number" and was.screenW or 0) == 0 then
+        local same = {}
+        for k, x in pairs(was) do same[k] = x end
+        same.spots = now.spots
+        was = same
+    end
     local parts, names = {}, {}
     for _, part in ipairs(Snap.WROTE_ORDER) do
         for _, f in ipairs(Snap.WROTE_FIELDS[part]) do
@@ -5737,7 +5964,9 @@ Snap.InStep = function()
             or (parts.more and (bump and p.system == "UnitFrame" and p.index == "Focus" or not bump and REWRITES.castFocus(p)))
             or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.tooltipText(p))
             or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p))
-            or (parts.map and REWRITES.mapSize(p)) or false
+            or (parts.map and REWRITES.mapSize(p))
+            -- 0.31.0 (§1): the pieces whose written spot can depend on the screen's size.
+            or (parts.screen and REWRITES.tooltipText(p)) or false
     end
     -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
@@ -7023,6 +7252,7 @@ mod = PE:RegisterModule({
     -- remembered for this character (it was switched off on another one), Settle puts it back.
     -- With the feature on, OnEnable (right after) does the same check.
     OnLoad = function(self)
+        Snap.Screen() -- 0.31.0 (§1): the plan is drawn for the real screen from the start
         if type(self.opts) ~= "table" then return end
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.SeenStart() -- 0.26.0 (B1): the character's mark, before anything can write it
@@ -7056,6 +7286,15 @@ mod = PE:RegisterModule({
         HookRefresh()
         self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED", SyncBars)
         self:RegisterEvent("PLAYER_ENTERING_WORLD", SyncBars)
+        -- 0.31.0 (§1): the screen's size changed in the session (the UI scale, the window).
+        Snap.screenTimer = nil
+        self:RegisterEvent("UI_SCALE_CHANGED", Snap.ScreenEvent)
+        self:RegisterEvent("DISPLAY_SIZE_CHANGED", Snap.ScreenEvent)
+        -- Switched on again in the session: the size may have changed while nothing listened.
+        if Snap.screenAt then
+            Snap.screenEvent = "switched on"
+            PE:RunOutOfCombat("ctrlLayout:screen", Snap.ScreenApply)
+        end
         if ThisPrev() then
             -- Switched on before on this character (this is a login, or on again before the
             -- switch-off ran): the layouts are left as they are; only the bars are placed.
@@ -7086,6 +7325,8 @@ mod = PE:RegisterModule({
     OnDisable = function(self)
         wanted = false
         rowNote = nil
+        self:UnregisterEvent("UI_SCALE_CHANGED") -- 0.31.0 (§1)
+        self:UnregisterEvent("DISPLAY_SIZE_CHANGED")
         Snap.mineAsked = nil
         StopFace() -- at once, also in a fight: the game's bars show again
         RestoreBars() -- bars placed by any path are always put back
@@ -7135,6 +7376,16 @@ end
 --               off), "the Gamepad UI is off", "switched back at the last two logins"; else nil
 function mod:CheckState()
     return Snap.CheckState()
+end
+-- 0.31.0 (§1), for the self-check "layout-screen-small" (Checks.lua). It only reads: the size
+-- the plan is drawn for (w, h), the size it was built for (builtW, builtH) and what does not
+-- fit because of the size (list: Plan.FitAdded for this session's view). nil before the
+-- session's view is there.
+function mod:ScreenFit()
+    local view = Snap.view
+    if type(view) ~= "table" then return nil end
+    return { w = Plan.SCREEN.w, h = Plan.SCREEN.h, builtW = Plan.SCREEN_BUILT.w, builtH = Plan.SCREEN_BUILT.h,
+        list = Plan.FitAdded(view) }
 end
 Snap.CheckState = function()
     local out = { on = wanted == true, waiting = pending == true or (wanted == true and Snap.settled ~= true), placed = placed == true }

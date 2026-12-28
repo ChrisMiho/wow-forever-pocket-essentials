@@ -5236,6 +5236,8 @@ end)
 -- 0.22.0 (spec item 8, rows b22Timers and b22BarsSide): the game's timers (the Cooldown
 -- Manager) placed through our layout. Units as Plan.Rects has them; the spots written into the
 -- layout count from the screen's left edge (BOTTOMLEFT), 682.665 left of Plan.Rects' x.
+-- 0.31.0 (§1): the large icons by the target and the tracked buff icons are written from the
+-- screen's middle (BOTTOM) instead, at Plan.Rects' own x.
 ---------------------------------------------------------------------------
 -- The helpers hang on one table: a test file has Lua's limit of 200 locals too.
 local TM = { HALF = 1365.33 / 2,
@@ -5326,11 +5328,12 @@ test("0.22.0 timers: placed, the four pieces by side, their spots and settings a
         local ess, uti = piece(list, "CooldownViewer", "Essential"), piece(list, "CooldownViewer", "Utility")
         local bic, bar = piece(list, "CooldownViewer", "BuffIcon"), piece(list, "CooldownViewer", "BuffBar")
         for _, p in ipairs(TM.cdm(list)) do
-            eq({ p.anchor.point, p.anchor.relativeTo, p.anchor.relativePoint }, { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT" }, size .. "% " .. p.index)
+            local rel = (p.index == "Essential" or p.index == "BuffIcon") and "BOTTOM" or "BOTTOMLEFT" -- 0.31.0 (§1)
+            eq({ p.anchor.point, p.anchor.relativeTo, p.anchor.relativePoint }, { "BOTTOMLEFT", "UIParent", rel }, size .. "% " .. p.index)
             eq(p.moved, true, p.index)
         end
         -- The large icons where your debuffs stand (one room for both, the debuff mode Auto).
-        near(ess.anchor.x, TM.HALF + r["target debuffs"][1], size .. "% large x")
+        near(ess.anchor.x, r["target debuffs"][1], size .. "% large x")
         near(ess.anchor.y, r["target debuffs"][2], size .. "% large y")
         local s = with(ICONS); s.IconLimit = 6
         s.VisibleSetting = 0 -- 0.30.6 (§3): Big cooldowns, Always by default
@@ -5341,7 +5344,7 @@ test("0.22.0 timers: placed, the four pieces by side, their spots and settings a
         s = with(ICONS); s.IconLimit = 7
         eq(uti.settings, s)
         -- 0.30.6 (§3): the tracked buff icons 5 past the pet's four places, on their bottom, at 60%.
-        near(bic.anchor.x, TM.HALF + r["pet buffs"][3] + 5, size .. "% tracked x")
+        near(bic.anchor.x, r["pet buffs"][3] + 5, size .. "% tracked x")
         near(bic.anchor.y, r["pet buffs"][2], size .. "% tracked y")
         eq(bic.settings, { IconSize = 1, IconPadding = 5, Orientation = 0, IconDirection = 1 })
         -- The bars on the left at the wall, level with the player bar, Bar Width 85% (stored as 35).
@@ -5452,7 +5455,7 @@ test("0.22.0 timers: without the game's timers in the enums the pieces are skipp
     Plan.Apply(l, pieces, full)
     local ess = TM.entry(l, full.system.CooldownViewer, 1)
     -- 0.26.0: by side (see above), at your debuffs' spot: 236 right of the centre, 187 up.
-    eq({ ess.anchorInfo.point, ess.anchorInfo.offsetX, ess.anchorInfo.offsetY }, { "BOTTOMLEFT", 236 + TM.HALF, 187 })
+    eq({ ess.anchorInfo.point, ess.anchorInfo.relativePoint, ess.anchorInfo.offsetX, ess.anchorInfo.offsetY }, { "BOTTOMLEFT", "BOTTOM", 236, 187 })
     eq(ess.isInDefaultPosition, false)
     eq(settingValue(ess, full.setting.CooldownViewer.IconLimit), 6)
     -- 0.23.0 (spec item 4): the bars on the left at Bar Width 85%, stored as 35.
@@ -5506,7 +5509,7 @@ test("0.22.0 timers: three Arrange pieces, listed only while placed, move their 
     eq(r["round button"], base["round button"], "the PE button keeps its built-in spot")
     local list = Plan.Pieces(o)
     local ess = piece(list, "CooldownViewer", "Essential")
-    eq({ ess.anchor.x, ess.anchor.y, ess.dx, ess.dy }, { 236 + TM.HALF + 5, 187 + 3, 5, 3 })
+    eq({ ess.anchor.x, ess.anchor.y, ess.dx, ess.dy }, { 236 + 5, 187 + 3, 5, 3 })
     local uti = piece(list, "CooldownViewer", "Utility")
     eq({ uti.anchor.x, uti.anchor.y, uti.dx, uti.dy }, { 17 + 5, 8 + 3, 5, 3 }, "the small icons move with the large ones")
     local bar = piece(list, "CooldownViewer", "BuffBar")
@@ -5568,7 +5571,7 @@ test("0.22.0 timers: On writes the four pieces and the chat and asks for the rel
     eq(#c:callsTo("C_EditMode.SaveLayouts"), saves + 1, "one write")
     eq(reloadReason(PE), RELOAD)
     local ess = TM.timer(c, 1)
-    eq({ ess.anchorInfo.point, ess.anchorInfo.relativePoint, ess.anchorInfo.offsetX, ess.anchorInfo.offsetY }, { "BOTTOMLEFT", "BOTTOMLEFT", 236 + TM.HALF, 187 })
+    eq({ ess.anchorInfo.point, ess.anchorInfo.relativePoint, ess.anchorInfo.offsetX, ess.anchorInfo.offsetY }, { "BOTTOMLEFT", "BOTTOM", 236, 187 })
     eq({ TM.timer(c, 2).anchorInfo.offsetX, TM.timer(c, 2).anchorInfo.offsetY }, { 17, 8 }, "the small icons under the team")
     eq(settingValue(ess, 1), 6, "six large icons a row")
     eq(settingValue(ess, 3), 3, "80%")
@@ -5602,9 +5605,9 @@ test("0.22.0 timers: the log says where each piece went, the side, the chat, the
     -- team). 0.30.6 (§3): the tracked icons 5 past the pet's four places (-516 + 93 + 5 from the
     -- middle), on the pet bar's top + 3, at 60%.
     for _, line in ipairs({
-        "large timer icons written at 918.7, 187, size 80%, 6 per row",
+        "large timer icons written at 236 from the middle, 187, size 80%, 6 per row",
         "small timer icons written at 17, 8, size 80%, 7 per row",
-        "tracked buff icons written at 264.7, 187, size 60%, all in one row",
+        "tracked buff icons written at -418 from the middle, 187, size 60%, all in one row",
         "buff timer bars written at 9, 125, size 80%, width 85%",
         "by side (large by the target, small under the team)",
         "bars on the left",
@@ -6422,7 +6425,7 @@ test("0.22.0 own layout: the timers row writes into this character's layout and 
     -- icons at the target bar's left, 187 up (as "0.25 timers: Turn all on ..." derives it).
     local ess = TM.entry(OL.find(c2, OL.OWN, 2), 20, 1).anchorInfo
     eq({ ess.point, ess.offsetY }, { "BOTTOMLEFT", 187 }, "not written into the own layout")
-    near(ess.offsetX, TM.HALF + 236, "the large icons at the target bar's left")
+    near(ess.offsetX, 236, "the large icons at the target bar's left")
     eq(OL.find(c2, NAME, 1), shared, "the shared layout was written")
     check(type(charDB(c2).ctrlOwn.b22TimersBefore) == "table", "the copies are not this character's")
     eq(PE2.db.options.ctrlLayout.b22TimersBefore, nil, "the copies went to the account's options")
@@ -6600,7 +6603,7 @@ end)
 -- with Slim bars), more (b22More; 2: the version of its spots, Plan.MORE.version), timers/size/spots (b22Timers, kept, On for a new player; the
 -- default 100%; Plan.CDM.version 30 since 0.30.6), bySide (b25Timers), text16 (b25Text, with Slim bars), party
 -- (b25Party, kept, On, with Slim bars), raid (b25Raid). Panels 0: no lift at 100%.
-IS.FRESH = { menuLift = 1, more = 2, timers = 1, size = 100, spots = 30, bySide = 1, text16 = 1, party = 1, raid = 1 }
+IS.FRESH = { menuLift = 1, more = 2, timers = 1, size = 100, spots = 31, bySide = 1, text16 = 1, party = 1, raid = 1 }
 
 test("0.22.0 in step: a record that matches writes nothing; with Slim bars Off it keeps only what does not need them", function()
     -- (0.26.0: "a layout with no record and every row Off" is gone: the rows are built in.)
@@ -6920,8 +6923,8 @@ test("timers 0.30.6: tracked buff icons past the pet's four places, at 60%, up t
             local bic = piece(Plan.Pieces(o), "CooldownViewer", "BuffIcon")
             -- A left point, so the row starts at the same spot whatever the number of tracked buffs
             -- (the game keeps a hidden place for each one).
-            eq({ bic.anchor.point, bic.anchor.relativeTo, bic.anchor.relativePoint }, { "BOTTOMLEFT", "UIParent", "BOTTOMLEFT" }, what)
-            near(bic.anchor.x, TM.HALF + slim["player bar"][1] + 93 + 5, what .. ": 5 past the pet's four places")
+            eq({ bic.anchor.point, bic.anchor.relativeTo, bic.anchor.relativePoint }, { "BOTTOMLEFT", "UIParent", "BOTTOM" }, what)
+            near(bic.anchor.x, slim["player bar"][1] + 93 + 5, what .. ": 5 past the pet's four places")
             near(bic.anchor.y, slim["pet bar"][4] + 3, what .. ": on the pet bar's top + 3")
             eq(bic.settings, { IconSize = 1, IconPadding = 5, Orientation = 0, IconDirection = 1 }, what)
             eq(bic.moved, true, what .. ": in default position, the game would place it")
@@ -6940,9 +6943,9 @@ test("timers 0.30.6: tracked buff icons past the pet's four places, at 60%, up t
             check(not overlapArea(q, r["player bar"]) and not overlapArea(q, r["pet bar"]), what .. ": over a bar")
         end
     end
-    -- At 100%: 264.7 from the left (-516 + 93 + 5 from the middle), 187 up, ending at -236.
+    -- At 100%: -516 + 93 + 5 from the middle (0.31.0: written from there), 187 up, ending at -236.
     local p = piece(Plan.Pieces(TM.opts(100, 1)), "CooldownViewer", "BuffIcon")
-    near(p.anchor.x, TM.HALF - 418, "x"); eq(p.anchor.y, 187)
+    near(p.anchor.x, -418, "x"); eq(p.anchor.y, 187)
     eq(Plan.ChatEditBox(TM.opts(100, 0))[2], 211, "the edit box's bottom at 100%")
     -- The same spot with Pet buffs On or Off (the pet's places are kept).
     eq(piece(Plan.Pieces(TM.opts(100, 0, { petBuffs = 1 })), "CooldownViewer", "BuffIcon"),
@@ -7045,12 +7048,12 @@ test("timers 0.30.6: a 0.23.0 record (spots 23) is written again once with the n
     eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
     eq(reloadReason(PE2), RELOAD)
     local e = TM.entry(ours(c2), 20, 3)
-    near(e.anchorInfo.offsetX, 264.665, "x")
+    eq({ e.anchorInfo.relativePoint, e.anchorInfo.offsetX }, { "BOTTOM", -418 }, "x") -- 0.31.0 (§1): from the middle
     eq(e.anchorInfo.offsetY, 187)
     eq(settingValue(e, 3), 1, "Icon Size 60%")
-    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 30)
-    eq(#IS.lines(c2, "timers: brought to the 0.30.6 spots at login"), 1, "not logged")
-    check(TM.logged(c2, "tracked buff icons written at 264.7, 187, size 60%, all in one row"), "the spot not logged")
+    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 31)
+    eq(#IS.lines(c2, "timers: brought to the 0.31.0 spots at login"), 1, "not logged")
+    check(TM.logged(c2, "tracked buff icons written at -418 from the middle, 187, size 60%, all in one row"), "the spot not logged")
     local c3 = OL.relogin(c2)
     c3:advance(1)
     eq(layoutCalls(c3), 0, "written again")
@@ -7311,7 +7314,7 @@ end)
 
 test("timers 0.23: Left bars at the wall, 9 in, lowest bar level with the player bar, 149.6 wide, clear of the pet and player bars", function()
     local C = TM.plan().CDM
-    eq({ C.version, C.wallX, C.wallWidth }, { 30, 9, 35 }) -- 0.30.6: version 30 (§3, the tracked buff icons)
+    eq({ C.version, C.wallX, C.wallWidth }, { 31, 9, 35 }) -- 0.31.0: version 31 (§1, two pieces written from the screen's middle)
     for _, panels in ipairs({ 0, 1 }) do
         local Plan = TM.plan({ b22Timers = 1, b22Panels = panels })
         for _, size in ipairs(T23.SIZES) do
@@ -7448,18 +7451,18 @@ test("timers 0.23: a 0.22.0 record (no spots) is rewritten once at login, out of
     local l = ours(c2)
     local b = TM.entry(l, 20, 4)
     eq({ b.anchorInfo.offsetX, b.anchorInfo.offsetY, settingValue(b, 11) }, { 9, 125, 35 }, "the bars at the wall")
-    near(TM.entry(l, 20, 3).anchorInfo.offsetX, 264.665, "the tracked buff icons (0.30.6 spot)")
+    near(TM.entry(l, 20, 3).anchorInfo.offsetX, -418, "the tracked buff icons (0.31.0: from the middle)")
     eq(TM.entry(l, SYS.ChatFrame).anchorInfo.offsetY, 245, "the chat at its normal spot")
     -- 0.26.0: the record is the character's own layout's (Snap.OWN_KEYS), read through the module.
-    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 30)
-    eq(#IS.lines(c2, "timers: brought to the 0.30.6 spots at login (large timer icons, small timer icons, "
+    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.spots, 31)
+    eq(#IS.lines(c2, "timers: brought to the 0.31.0 spots at login (large timer icons, small timer icons, "
         .. "tracked buff icons, buff timer bars, chat)"), 1, "not logged")
     -- A second login does nothing.
     local c3, PE3 = OL.relogin(c2)
     c3:advance(1)
     eq(layoutCalls(c3), 0, "written again")
     eq(reloadReason(PE3), nil)
-    eq(#IS.lines(c3, "brought to the 0.30.6 spots"), 0)
+    eq(#IS.lines(c3, "brought to the 0.31.0 spots"), 0)
     -- The row Off still puts back what was there before the row (kept by 0.22.0).
     choose(c3, PE3, "b22Timers", 0)
     for i = 1, 4 do eq(TM.entry(ours(c3), 20, i), before[i], "entry " .. i .. " put back") end
@@ -7473,12 +7476,12 @@ test("timers 0.23: the same login in a fight writes nothing until the fight ends
     local c2 = OL.relogin(c, { setup = function(c3) c3.world.inCombat = true end })
     c2:advance(1)
     eq(layoutCalls(c2), 0, "written in a fight")
-    eq(#IS.lines(c2, "brought to the 0.30.6 spots"), 0, "logged before the write")
+    eq(#IS.lines(c2, "brought to the 0.31.0 spots"), 0, "logged before the write")
     c2:leaveCombat()
     c2:advance(0.1)
     eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "not written once the fight ended")
     eq(TM.entry(ours(c2), 20, 4).anchorInfo.offsetX, 9)
-    eq(#IS.lines(c2, "brought to the 0.30.6 spots"), 1)
+    eq(#IS.lines(c2, "brought to the 0.31.0 spots"), 1)
     c2:enterCombat()
     c2:leaveCombat()
     c2:advance(0.1)
@@ -8186,7 +8189,7 @@ test("0.25 timers: by side with Timers by side, Teammate boxes or Your debuffs b
             -- The large icons at your debuffs' spot: from the target bar's left, 187 up.
             local e = cdm.Essential
             eq({ e.point, e.y, e.limit, e.settings.IconLimit }, { "BOTTOMLEFT", 187, 6, 6 }, what .. ": large icons")
-            near(e.x, TM.HALF + 236, what .. ": large icons x")
+            eq({ e.rel, e.x }, { "BOTTOM", 236 }, what .. ": large icons x") -- 0.31.0 (§1): from the middle
             B25.nearRect(e.rect, { 236, 187, 486, 227 }, what .. ": large icons rectangle")
             B25.nearRect(e.rect, Plan.Rects(o)["target debuffs"], what .. ": your debuffs' room")
             -- The small icons under the teammate boxes, 17 in and 8 up, no longer than the four boxes.
@@ -8203,7 +8206,7 @@ test("0.25 timers: by side with Timers by side, Teammate boxes or Your debuffs b
             -- What the layout is written with.
             local p = piece(Plan.Pieces(o), "CooldownViewer", "Essential")
             eq(p.anchor.point, "BOTTOMLEFT", what)
-            near(p.anchor.x, TM.HALF + 236, what .. ": written x")
+            eq({ p.anchor.relativePoint, p.anchor.x }, { "BOTTOM", 236 }, what .. ": written x")
             eq(p.anchor.y, 187, what .. ": written y")
         end
     end
@@ -8282,7 +8285,7 @@ test("0.25 timers: the switch-on writes the timers by side, with the record", fu
     local c, PE = B25.timersClient()
     local point, x, y = B25.essential(c)
     eq({ point, y }, { "BOTTOMLEFT", 187 })
-    near(x, TM.HALF + 236, "the large icons at the target bar's left")
+    near(x, 236, "the large icons at the target bar's left")
     eq(PE:GetModule("ctrlLayout").opts.b22Wrote.bySide, 1, "the record")
     eq(#PE.errors, 0)
 end)
@@ -8455,7 +8458,7 @@ test("timers 0.25: the log names the by-side spots when written, and the 0.23.0 
     end
     -- Written once at the switch-on; each block of timer lines (written, then planned at the
     -- session's start) says by side.
-    eq(count("timers: large timer icons written at 918.7, 187,"), 1, "written once")
+    eq(count("timers: large timer icons written at 236 from the middle, 187,"), 1, "written once")
     local blocks = count("timers: large timer icons written at") + count("timers: large timer icons planned at")
     eq(count("timers: by side (large by the target, small under the team)"), blocks, "by side in every block")
     eq(count("timers: not by side: the 0.23.0 spots"), 0, "the 0.23.0 spots")

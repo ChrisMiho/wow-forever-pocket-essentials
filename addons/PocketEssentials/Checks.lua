@@ -285,6 +285,28 @@ Checks.Add("overlap", function(ctx)
     return out
 end)
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, §1): the screen is smaller than the one the layout
+-- was built for (a UI scale over 100%), and pieces of the plan overlap or reach past an edge
+-- because of it (mod:ScreenFit, Plan.FitAdded). One finding for each pair or piece (the log
+-- cuts a line at 200 characters), logged once a session each. Not visible: it only reports,
+-- nothing is moved or made smaller.
+Checks.Add("layout-screen-small", function(ctx)
+    local layout = PE.ControllerLayout
+    if not LayoutPlaced(ctx) or type(layout.ScreenFit) ~= "function" then return nil end
+    local ok, got = pcall(layout.ScreenFit, layout)
+    if not ok or type(got) ~= "table" or type(got.list) ~= "table" then return nil end
+    if type(got.w) ~= "number" or type(got.h) ~= "number" then return nil end
+    local out = {}
+    for _, line in ipairs(got.list) do
+        out[#out + 1] = {
+            text = format("%s | the screen is %d by %d, the layout was built for %d by %d", tostring(line), floor(got.w + 0.5),
+                floor(got.h + 0.5), floor((got.builtW or 0) + 0.5), floor((got.builtH or 0) + 0.5)),
+            key = tostring(line),
+        }
+    end
+    return out
+end)
+
 Checks.Add("bar-missing", function()
     local slim = PE.SlimBars
     if type(slim) ~= "table" or type(slim.CheckState) ~= "function" then return nil end

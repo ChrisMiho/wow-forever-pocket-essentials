@@ -131,7 +131,7 @@ function T.new(opts)
         end
     end
     local c = Client.new({ root = root, addonDir = opts.addonDir or addonDir, saved = saved, savedChar = opts.savedChar, gamepadUI = opts.gamepadUI,
-        questieDB = opts.quest and qdbDir or nil, shareQuestieDB = true, screen = opts.screen,
+        questieDB = opts.quest and qdbDir or nil, shareQuestieDB = true, screen = opts.screen, uiScale = opts.uiScale,
         testBuild = opts.testBuild == true, combatWriteRule = true })
     clients[#clients + 1] = c
     if opts.setup then opts.setup(c) end
