@@ -1946,17 +1946,26 @@ test("arrange review W3: a login that finds the switch Off and moved pieces stil
     eq(saves(c2), tries, "it tried again in the same session")
 end)
 
-test("arrange review W4: the screen's edge is the plan's screen whatever size UIParent has, and the session's first lines give UIParent's size", function()
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, §1): until 0.30.8 the edge was the plan's own
+-- screen (1365.33 by 768) whatever size UIParent had. Now the plan is drawn for UIParent's real
+-- size, so the edge a piece is stopped at is the real screen's.
+test("arrange review W4: the screen's edge is the real screen's, and the session's first lines give UIParent's size", function()
     local c, PE, A = client({ screen = { 1024, 768 } })
     check(c.env.UIParent:GetWidth() < 1300, "the stand-in's screen is not smaller: " .. tostring(c.env.UIParent:GetWidth()))
+    eq({ PE.LayoutPlan.SCREEN.w, PE.LayoutPlan.SCREEN.h }, { 1024, 768 })
     eq(A:Step("chat", 0, 1), true)
     eq(A:Step("quest tracker", 0, -1), true)
     eq(A:Step("tooltip", 0, 1), true)
     eq(A:Step("XP bars", -1, 0), true)
     eq(A:ToggleStep(), 10)
+    -- A piece counted from the left edge: 17 in on any screen, so one step of 10 and no more.
     eq(A:Step("chat", -1, 0), true)
     eq({ A:Step("chat", -1, 0) }, { false, "the edge of the screen" })
-    check(notedLike(c, "^screen: UIParent [%d%.]+ by [%d%.]+, effective scale [%d%.]+; the plan is drawn for 1365.3 by 768$"),
+    -- A piece counted from the middle: the focus frame ends 414 right of it, 98 short of the real
+    -- right edge (512), so nine steps of 10 and no more. (The plan's old screen left room for 26.)
+    for i = 1, 9 do eq(A:Step("focus frame", 1, 0), true, "step " .. i) end
+    eq({ A:Step("focus frame", 1, 0) }, { false, "the edge of the screen" })
+    check(notedLike(c, "^screen: UIParent 1024 by 768, effective scale 1; the plan is drawn for 1024 by 768$"),
         "no screen line: " .. T.show(notes(c)))
 end)
 

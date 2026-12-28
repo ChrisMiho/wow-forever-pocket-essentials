@@ -180,8 +180,10 @@ local function Write(view, def, x, y)
     e.x, e.y = x, y
 end
 
--- The screen the plan's rectangles are worked out for (1365.33 by 768), not UIParent's own
--- size: a piece pinned to an edge of the plan's screen is on its edge, whatever the UI scale.
+-- The screen the plan's rectangles are worked out for. 0.31.0 (§1): that is UIParent's real
+-- size now (ControllerLayout.lua reads it into the plan, Plan.SetScreen; 1365.33 by 768 only
+-- where the size does not read), so the edge a piece is stopped at, the outlines and the
+-- window's corner are the real screen's.
 local function Screen()
     local plan = Plan()
     return plan.SCREEN.w, plan.SCREEN.h
