@@ -4,6 +4,114 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.31.0] - 2026-12-28
+
+Fifty-ninth test build, the first of the "stabilise" rounds: no new features, only open items
+mended, proven or removed (`docs/superpowers/plans/2026-12-28-game-plan.md`). **Not yet tested
+on a device.** Spec `docs/superpowers/specs/2026-12-28-0.31.0-stabilise.md`. This is a test
+build: the Debug log switches itself on. Comes with PocketProbe 0.11.0.
+
+### Changed
+
+- **The layout fits the screen you really have.** Until now every spot was worked out for a
+  screen of 1365 by 768 units, the size at UI scale 100%. At a bigger UI scale the screen has
+  fewer units (1241 by 698 at 110%), and the layout did not know. It now reads the real size
+  at login and whenever the UI scale or the display changes; a change in a fight is applied
+  when the fight ends.
+  - The **large timer icons** by the target and the **tracked buff icons** above your pet's bar
+    were 62 units too far right at 110%. They are now counted from the bottom middle of the
+    screen, like your bars, so they stand where they belong at any size.
+  - On a screen of another size than 1365 by 768 the first login asks once for a reload ("The
+    Screen layout was updated ... tap Reload now"). On a screen of that size nothing is
+    written and nothing is asked.
+  - The **PE button**'s raised spot over the game's Battle.net notification is used only where
+    it fits on the screen; where it does not, the button stands on the chat's top.
+  - **Arrange**'s edge of the screen is the real edge. Moves you saved are kept as they are.
+- **Chat height is a whole number of lines**, so the top line is no longer cut in half. The
+  chat is never taller than before.
+- **The target's name gets the room that was empty** beside the level and the health number,
+  so long names are cut later or not at all.
+- **Proven rows leave the Experimental section**, with nothing else about them changed: No
+  tooltips in fights, Free slots number, Status icon size, Quiet red errors, Smaller stun alert
+  and Chat background (both of its rows). The quest list kept away in fights is recorded as
+  proven too (192 fights on 0.30.8). Auto turn-in keeps its Experimental mark for now.
+- **Quest mob marks** and **Spot your target** (enemy nameplates) were mended: since 0.28.0
+  they never drew anything, because every nameplate on this game is "protected" and the addon
+  skipped such plates. A protected plate is now used like any other; only a forbidden one is
+  skipped. Our marks hang on the plate's health bar, or on the plate itself when the game
+  refuses that. Both rows stay Experimental and Off until the device shows a sword on a quest
+  mob and an arrow on your target.
+- **A totem's time** (shaman): when the game does not hand over its timer, out of a fight the
+  time is now set from the totem's start time and length; in a fight it is set right after the
+  fight. The Debug log note names the step that failed.
+- **Chat trace is slimmer.** With the row On: one line per pick, one when chat opens, one per
+  Send and one when it closes (how long it was open and how many Sends).
+- **A much lighter Debug log.** Lines that repeat without news (spell pictures drawn, empty
+  slots, aggro, target bar shown or hidden, target plate, marks) are written the first time
+  and then only when something changes. The "fight ended" line carries the counts instead
+  ("fight ended: aggro changes 4, target changes 2"). On the owner's 18 sessions of 0.30.8
+  these lines drop from about 11,450 to about 1,180.
+- Three few-pixel misfits with Text at 16 are fixed: the health fill no longer covers the
+  bar's top border, the totem slots fit inside the pet bar's row, and the fight swords and
+  the zzz sit in the middle of their room.
+
+### Added
+
+- **A note when a chat window is out of place.** If one of the game's chat windows (the Combat
+  Log, for example) was pulled out of the chat's tab row or minimized, typing from the Quick
+  Menu can open in the wrong place. The first pick of a session, out of a fight, now says so
+  in one chat line and names the way back: the game's Options, Social, **Reset Chat
+  Positions**. The addon moves no chat window itself.
+- Debug log, for chat reports: at every Quick Menu pick two lines, `typing line:` and
+  `typing line at:`, say which chat window the typing line belongs to and where it is; every
+  Send writes `sent (type X, N letters)`, a count only, never the words.
+- Three more self-checks (ten in all): **layout-screen-small** lists what does not fit because
+  of the screen's size, one finding per pair, with no chat line; **chat-window-loose** and
+  **chat-box-astray** find a chat window out of the tab row and a typing line in the wrong
+  place.
+- `scripts/read-log.sh --report` has a "chat typing" line: opens, opens with a Send, Sends
+  with 0 letters, and empty closes after more than 10 seconds.
+
+### Removed
+
+- **Fade other nameplates.** On this game an addon cannot fade the game's nameplates: the
+  probe's try had no effect, and the game's own setting for it is not in this client. The row
+  is gone and its saved switch is dropped.
+- **The chat stuck check and its "Fix chat (reload)" button**, the once-a-second looks of the
+  Chat trace, both "STUCK SIGN" lines and the watch for refused steps. None of them ever fired
+  rightly on either device, and the keyboard fault they hunted belongs to the handheld's
+  controller app. Chat trace, Late text note and the "In a fight" note on a pick stay.
+
+### Probe 0.11.0 (testing only, its own zip)
+
+- **Two taps answer everything the probe can ask by itself:** Check everything out of a fight,
+  the round Fight button in a fight, then Save results.
+- New in those two taps: a survey of what the game lets an addon read (health, buffs,
+  cooldowns, casts, threat, totems, nameplates, quests, bags, chat windows), recorded as
+  plain / hidden / nothing / raised, never by value where a value could be personal; and trials
+  for this round's open questions (a frame of ours on a protected nameplate, a button of ours
+  shown and moved in a fight, a bar filled from a hidden value, a text's line height).
+- Checks that need a situation (a vendor, a quest window, an invite and so on) wait for it and
+  run by themselves the first time it comes up, only where they change nothing. The panel's
+  status line says what is still left.
+- The nine "May an addon call ...?" trials really act, so they stay behind their own buttons.
+- The plate fade trial was dropped (probe 0.10.4, folded into this release).
+
+### Known
+
+- Nothing in this build has run on a device yet. The device steps are `docs/TESTING.md` 46.
+- **At UI scale 110% (1241 wide) four overlaps are reported, not fixed.** They wait for the
+  mockup round: the buff timer bars lie over your bar, the pet bar and the pet buffs; the focus
+  frame meets the game's quest list (only while that list shows); in a party the outer left
+  spell panel meets teammate 4; in a raid the XP bars meet the raid frames' corner. At 120%
+  there are more (`docs/SCREEN-MAP.md`, "Smaller screens").
+- Whether the sword and the arrow really show on nameplates, in a fight and out of one, is the
+  device's to answer. The log says which anchor was used (`marks anchored to the health bar`
+  or `marks anchored to the plate`).
+- The chat window note rests on one photo of the second player's screen; his saved file will
+  say whether a loose chat window was the cause.
+- Setting a totem's time from numbers is new to the addon and has not run on a shaman.
+
 ## [0.30.8] - 2026-12-26
 
 Fifty-eighth test build. **Not yet tested on a device.** Spec
