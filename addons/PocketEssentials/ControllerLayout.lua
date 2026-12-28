@@ -2013,6 +2013,22 @@ function Plan.Fit(v)
     return out
 end
 
+-- 0.31.0 (§1): what the screen's size adds to Plan.Fit(v): its lines that a screen of the built
+-- size does not have (two pairs are there at the two largest Spell panel sizes on any screen).
+-- Empty on a screen of the built size. The plan's screen is the same before and after.
+function Plan.FitAdded(v)
+    local w, h, built = SCREEN_W, SCREEN_H, Plan.SCREEN_BUILT
+    if w == built.w and h == built.h then return {} end
+    local now = Plan.Fit(v)
+    Plan.SetScreen()
+    local base = {}
+    for _, line in ipairs(Plan.Fit(v)) do base[line] = true end
+    Plan.SetScreen(w, h)
+    local out = {}
+    for _, line in ipairs(now) do if not base[line] then out[#out + 1] = line end end
+    return out
+end
+
 -- 0.18.0: the Edit Mode pieces whose distance from this file's spot (Plan.Moved, as opts
 -- asks for it now: the built-in amount alone while opts.arrange is not 1) differs from the
 -- one our Edit Mode layout holds (opts.offsetsWritten, kept by Plan.MarkWritten): their
@@ -4057,6 +4073,138 @@ Snap.GroupNow = function()
     return (yes(IsInRaid) and "raid") or (yes(IsInGroup) and "party") or nil
 end
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, §1): the plan is drawn for the real screen.
+--   Snap.ScreenRead()  UIParent's size, or nil for the built size: a size that does not read,
+--          is hidden, is no number or is under 100, and a size within half a unit of the built
+--          one (UIParent at UI scale 100% is 1365.333 wide, the plan's 1365.33). It only reads.
+--   Snap.Screen()  hands that size to the plan (Plan.SetScreen); returns the size the plan is
+--          drawn for. Called before anything asks the plan (OnLoad, Snap.View). In a fight,
+--          once the pieces are placed for a size, the plan keeps that size: what is on screen
+--          and the plan stay the same until the fight is over (Snap.ScreenApply).
+--   Snap.ScreenLogin()  once a session, at the first Snap.View: notes the size the pieces are
+--          placed for (Snap.screenAt) and writes the debug lines.
+--   Snap.FitLog()  the debug line of what does not fit (Plan.Fit), three to a line: the log
+--          cuts a line at 200 characters.
+--   Snap.ScreenEvent  UI_SCALE_CHANGED and DISPLAY_SIZE_CHANGED while the feature is on: one
+--          0.2 s timer folds a burst of them, then Snap.ScreenApply runs out of a fight
+--          (PE:RunOutOfCombat keeps one wish of a key, so after a fight it runs once).
+--   Snap.ScreenApply()  when the size differs from Snap.screenAt by more than half a unit: one
+--          debug line, the layout checked against its record again (Snap.InStep) and every
+--          piece of ours placed again (SyncBars, the marks' sizes). Nothing in a fight.
+Snap.ScreenRead = function()
+    local w, h
+    local parent = UIParent
+    if type(parent) == "table" then
+        local okW, gotW = pcall(parent.GetWidth, parent)
+        local okH, gotH = pcall(parent.GetHeight, parent)
+        if okW and okH then w, h = gotW, gotH end
+    end
+    local function plain(x)
+        return not (issecretvalue and issecretvalue(x)) and type(x) == "number" and x >= 100 and x < math.huge
+    end
+    if not (plain(w) and plain(h)) then return nil end
+    local built = Plan.SCREEN_BUILT
+    if math.abs(w - built.w) <= 0.5 and math.abs(h - built.h) <= 0.5 then return nil end
+    return w, h
+end
+Snap.Screen = function()
+    if Snap.screenAt and PE:InCombat() then return Plan.SCREEN.w, Plan.SCREEN.h end
+    return Plan.SetScreen(Snap.ScreenRead())
+end
+Snap.ScreenText = function(x)
+    if type(x) ~= "number" or (issecretvalue and issecretvalue(x)) then return "?" end
+    if x == math.floor(x) then return tostring(x) end
+    return string.format("%.1f", x)
+end
+Snap.FitLog = function()
+    if not PE.debugOn or type(Snap.view) ~= "table" then return end
+    local list = Plan.Fit(Snap.view)
+    if #list == 0 then
+        PE:Debug("ctrlLayout", "screen: every piece fits")
+        return
+    end
+    for i = 1, #list, 3 do
+        PE:Debug("ctrlLayout", (i == 1 and ("screen: " .. #list .. " not fitting: ") or "screen: also not fitting: ")
+            .. table.concat(list, "; ", i, math.min(i + 2, #list)))
+    end
+end
+Snap.ScreenLogin = function()
+    Snap.screenAt = { w = Plan.SCREEN.w, h = Plan.SCREEN.h }
+    if not PE.debugOn then return end
+    local N = Snap.ScreenText
+    local w, h, scale
+    local parent = UIParent
+    if type(parent) == "table" then
+        local okW, gotW = pcall(parent.GetWidth, parent)
+        local okH, gotH = pcall(parent.GetHeight, parent)
+        local okS, gotS = pcall(parent.GetEffectiveScale, parent)
+        w, h, scale = okW and gotW or nil, okH and gotH or nil, okS and gotS or nil
+    end
+    if type(scale) == "number" and not (issecretvalue and issecretvalue(scale)) then
+        scale = string.format("%.2f", scale)
+    else
+        scale = "?"
+    end
+    local built = Plan.SCREEN_BUILT
+    PE:Debug("ctrlLayout", "screen: UIParent " .. N(w) .. " by " .. N(h) .. ", scale " .. scale .. "; plan drawn for "
+        .. N(Plan.SCREEN.w) .. " by " .. N(Plan.SCREEN.h) .. " (built for " .. N(built.w) .. " by " .. N(built.h) .. ")")
+    Snap.FitLog()
+end
+-- The screen's size now (the built size where it does not read), and whether it differs by more
+-- than half a unit from the one the pieces were placed for (true before anything was placed).
+-- It only reads: the plan is not changed.
+Snap.ScreenDiffers = function()
+    local w, h = Snap.ScreenRead()
+    if not w then w, h = Plan.SCREEN_BUILT.w, Plan.SCREEN_BUILT.h end
+    local at = Snap.screenAt
+    return w, h, not at or math.abs(w - at.w) > 0.5 or math.abs(h - at.h) > 0.5
+end
+Snap.ScreenApply = function()
+    Snap.screenHeld = nil
+    if not wanted then return end
+    local at = Snap.screenAt
+    local _, _, differs = Snap.ScreenDiffers()
+    if not at or not differs then return end -- nothing placed yet (the login does it), or the same size again
+    local w, h = Snap.Screen() -- out of a fight: the plan takes the new size
+    if PE.debugOn then
+        local N = Snap.ScreenText
+        PE:Debug("ctrlLayout", "screen: changed " .. N(at.w) .. " by " .. N(at.h) .. " -> " .. N(w) .. " by " .. N(h)
+            .. " (" .. tostring(Snap.screenEvent or "?") .. "); placed again")
+    end
+    Snap.screenAt = { w = w, h = h }
+    Snap.inStepDone = nil -- the layout's record is compared with the new size (Snap.InStep)
+    SyncBars()
+    -- The marks beside the slim bars count the target's PvP mark from the screen's middle to its edge.
+    local marks = PE.SlimMarks
+    if Snap.slimOn and type(marks) == "table" and type(marks["StatusSize"]) == "function" then marks["StatusSize"]() end
+    Snap.FitLog()
+    -- The self-check of the new size, now (Checks.lua; nothing while the Debug log is off).
+    local checks = PE.Checks
+    if type(checks) == "table" and type(checks.RunOne) == "function" then checks.RunOne("layout-screen-small", "screen") end
+end
+Snap.ScreenFold = function()
+    Snap.screenTimer = nil
+    if not wanted then return end
+    local at = Snap.screenAt
+    local w, h, differs = Snap.ScreenDiffers()
+    if not at or not differs then return end
+    if PE:InCombat() and not Snap.screenHeld then
+        Snap.screenHeld = true
+        if PE.debugOn then
+            local N = Snap.ScreenText
+            PE:Debug("ctrlLayout", "screen: changed " .. N(at.w) .. " by " .. N(at.h) .. " -> " .. N(w) .. " by " .. N(h)
+                .. " (" .. tostring(Snap.screenEvent or "?") .. "); held for after the fight")
+        end
+    end
+    PE:RunOutOfCombat("ctrlLayout:screen", Snap.ScreenApply)
+end
+Snap.ScreenEvent = function(self, event)
+    Snap.screenEvent = event
+    if Snap.screenTimer then return end -- one timer for a burst of events
+    Snap.screenTimer = true
+    self:After(0.2, Snap.ScreenFold)
+end
+
 -- 0.18.0: what this session is drawn with, as one options table for the plan: the Spell panel
 -- size and Slim bars of the session, the rows that count at once, and, when the session
 -- began with "Arrange it yourself" On, the saved offsets themselves (by reference: a step in
@@ -4064,6 +4212,7 @@ end
 -- Plan.session, so every function of the plan adds the offsets, and tells Arrange.lua once;
 -- Off sets nothing. nil before the options are loaded.
 Snap.View = function()
+    Snap.Screen() -- 0.31.0 (§1): the real screen's size, before the plan is asked anything
     local opts = type(mod and mod.opts) == "table" and mod.opts or nil
     if not opts then return nil end
     if Snap.arrangeOn == nil then
@@ -4106,6 +4255,7 @@ Snap.View = function()
     view.raidHints = opts.raidHints -- 0.25.0: the hint box in a raid (Plan.RaidHints)
     -- Our spell pictures are off (FaceBars.lua says why): no panel is drawn.
     view.faceOff = FaceStatus() ~= nil and true or nil
+    if not Snap.screenAt then Snap.ScreenLogin() end -- 0.31.0 (§1): once a session
     if Snap.arrangeOn and not Snap.arrangeStarted then
         Snap.arrangeStarted = true
         Snap.ArrangeCall("Started")
@@ -5686,6 +5836,10 @@ end
 --           b25Party with Slim bars On, Plan.PartyActive)
 --   raid    0.25.0: 1 when the game's raid frames were written in the top left corner (the row
 --           raid frames, Plan.RaidActive)
+--   screen  0.31.0 (§1): the screen's size the layout was written for, in whole units (screenW,
+--           screenH), or 0 and 0 for the built size (1365 by 768), so a layout on that size has
+--           nothing new in its record. On another size the tooltip's corner and the game's
+--           timers are written again once (Snap.InStep)
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
@@ -5693,16 +5847,22 @@ end
 --   Snap.InStep()  once a login, where Snap.ArrangeBack runs (the layout placed, out of a fight):
 --          the parts whose record differs from the rows are rewritten (RewritePieces: out of a
 --          fight, the reload asked for once); nothing when they match
-Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map" }
+Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map", "screen" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
     timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize" }, text = { "text16" },
-    party = { "party" }, raid = { "raid" }, map = { "mapSize" } }
+    party = { "party" }, raid = { "raid" }, map = { "mapSize" }, screen = { "screenW", "screenH" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
     text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames",
-    map = "the map's size" }
+    map = "the map's size", screen = "the screen's size" }
 Snap.WroteNow = function(o)
     local timers = Plan.TimersActive(o)
+    -- 0.31.0 (§1): the screen's size in whole units; 0 and 0 for the built size.
+    local screenW, screenH = math.floor(Plan.SCREEN.w + 0.5), math.floor(Plan.SCREEN.h + 0.5)
+    if screenW == math.floor(Plan.SCREEN_BUILT.w + 0.5) and screenH == math.floor(Plan.SCREEN_BUILT.h + 0.5) then
+        screenW, screenH = 0, 0
+    end
     return {
+        screenW = screenW, screenH = screenH,
         menuLift = Plan.MenuActive(o) and 1 or 0,
         more = Plan.MORE.version, -- 0.26.0: the version of their spots (Plan.MORE)
         timers = timers and 1 or 0,
@@ -5755,6 +5915,16 @@ Snap.InStep = function()
     if (type(o.template) == "number" and o.template or 1) < Plan.TEMPLATE then return end
     local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
     local now = Snap.WroteNow(o)
+    -- 0.31.0 (§1): on a screen of the built size the timers' spots of 0.30.6 (30) and of 0.31.0
+    -- (31) are the same places, so such a layout is in step: nothing is written and no reload is
+    -- asked for. On another size both the spots and the screen differ, and it is written once.
+    if was.spots == 30 and now.spots == 31 and now.screenW == 0 and now.screenH == 0
+        and (type(was.screenW) == "number" and was.screenW or 0) == 0 then
+        local same = {}
+        for k, x in pairs(was) do same[k] = x end
+        same.spots = now.spots
+        was = same
+    end
     local parts, names = {}, {}
     for _, part in ipairs(Snap.WROTE_ORDER) do
         for _, f in ipairs(Snap.WROTE_FIELDS[part]) do
@@ -5794,7 +5964,9 @@ Snap.InStep = function()
             or (parts.more and (bump and p.system == "UnitFrame" and p.index == "Focus" or not bump and REWRITES.castFocus(p)))
             or (parts.timers and REWRITES.b22Timers(p)) or (parts.text and REWRITES.tooltipText(p))
             or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p))
-            or (parts.map and REWRITES.mapSize(p)) or false
+            or (parts.map and REWRITES.mapSize(p))
+            -- 0.31.0 (§1): the pieces whose written spot can depend on the screen's size.
+            or (parts.screen and REWRITES.tooltipText(p)) or false
     end
     -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
@@ -7080,6 +7252,7 @@ mod = PE:RegisterModule({
     -- remembered for this character (it was switched off on another one), Settle puts it back.
     -- With the feature on, OnEnable (right after) does the same check.
     OnLoad = function(self)
+        Snap.Screen() -- 0.31.0 (§1): the plan is drawn for the real screen from the start
         if type(self.opts) ~= "table" then return end
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.SeenStart() -- 0.26.0 (B1): the character's mark, before anything can write it
@@ -7113,6 +7286,15 @@ mod = PE:RegisterModule({
         HookRefresh()
         self:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED", SyncBars)
         self:RegisterEvent("PLAYER_ENTERING_WORLD", SyncBars)
+        -- 0.31.0 (§1): the screen's size changed in the session (the UI scale, the window).
+        Snap.screenTimer = nil
+        self:RegisterEvent("UI_SCALE_CHANGED", Snap.ScreenEvent)
+        self:RegisterEvent("DISPLAY_SIZE_CHANGED", Snap.ScreenEvent)
+        -- Switched on again in the session: the size may have changed while nothing listened.
+        if Snap.screenAt then
+            Snap.screenEvent = "switched on"
+            PE:RunOutOfCombat("ctrlLayout:screen", Snap.ScreenApply)
+        end
         if ThisPrev() then
             -- Switched on before on this character (this is a login, or on again before the
             -- switch-off ran): the layouts are left as they are; only the bars are placed.
@@ -7143,6 +7325,8 @@ mod = PE:RegisterModule({
     OnDisable = function(self)
         wanted = false
         rowNote = nil
+        self:UnregisterEvent("UI_SCALE_CHANGED") -- 0.31.0 (§1)
+        self:UnregisterEvent("DISPLAY_SIZE_CHANGED")
         Snap.mineAsked = nil
         StopFace() -- at once, also in a fight: the game's bars show again
         RestoreBars() -- bars placed by any path are always put back
@@ -7192,6 +7376,16 @@ end
 --               off), "the Gamepad UI is off", "switched back at the last two logins"; else nil
 function mod:CheckState()
     return Snap.CheckState()
+end
+-- 0.31.0 (§1), for the self-check "layout-screen-small" (Checks.lua). It only reads: the size
+-- the plan is drawn for (w, h), the size it was built for (builtW, builtH) and what does not
+-- fit because of the size (list: Plan.FitAdded for this session's view). nil before the
+-- session's view is there.
+function mod:ScreenFit()
+    local view = Snap.view
+    if type(view) ~= "table" then return nil end
+    return { w = Plan.SCREEN.w, h = Plan.SCREEN.h, builtW = Plan.SCREEN_BUILT.w, builtH = Plan.SCREEN_BUILT.h,
+        list = Plan.FitAdded(view) }
 end
 Snap.CheckState = function()
     local out = { on = wanted == true, waiting = pending == true or (wanted == true and Snap.settled ~= true), placed = placed == true }

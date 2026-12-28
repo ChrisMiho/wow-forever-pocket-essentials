@@ -127,4 +127,779 @@ test("screen: Plan.Fit lists the overlapping pairs without the rooms, then the p
     eq(S.fit(Plan, { slim = 0 }), S.join(S.FOCUS, "player off the screen", "target off the screen", "target cast bar off the screen"))
 end)
 
+---------------------------------------------------------------------------
+-- The size matrix: UI scale 100%, 110% and 120% on a 16:9 screen
+---------------------------------------------------------------------------
+
+-- UIParent's size at a UI scale, as the game has it on a 16:9 screen.
+function S.size(scale) return 768 * 16 / 9 / scale, 768 / scale end
+
+-- The plan set to the size of `scale` (100%: the built size, as Snap.Screen leaves it).
+function S.at(Plan, scale)
+    if scale == 1 then return Plan.SetScreen() end
+    return Plan.SetScreen(S.size(scale))
+end
+
+function S.piece(list, system, index)
+    for _, p in ipairs(list) do
+        if p.system == system and p.index == index then return p end
+    end
+    return nil
+end
+
+test("screen matrix: the pieces counted from an edge keep their distance from the real edge at 100%, 110% and 120%", function()
+    local Plan, c, PE = S.plan()
+    PE.db.options.ctrlLayout.b25Quests = 1 -- our quest timer in place of the game's quest list
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        local w, h = S.at(Plan, scale)
+        local what = (scale * 100) .. "%: "
+        local r = Plan.Rects(S.opts({ group = "party", hints = 1 }))
+        S.near(r.chat[1] + w / 2, 17 - 5, what .. "chat (with its edit box, 5 further left) from the left edge")
+        S.near(w / 2 - r.tooltip[3], 10, what .. "tooltip from the right edge")
+        S.near(r.tooltip[2], 4, what .. "tooltip from the bottom edge")
+        S.near(w / 2 - r["buffs and debuffs"][3], 275, what .. "buffs from the right edge")
+        S.near(h - r["buffs and debuffs"][4], 36, what .. "buffs from the top edge")
+        S.near(w / 2 - r["quest timer"][3], 5, what .. "quest timer from the right edge")
+        S.near(h - r["quest timer"][4], 5, what .. "quest timer from the top edge")
+        S.near(r["teammate 1"][1] + w / 2, 17, what .. "teammate 1 from the left edge")
+        S.near(r["teammate 1"][2], 37, what .. "teammate 1 from the bottom edge")
+        S.near(r["hint box"][1] + w / 2, 5, what .. "hint box from the left edge")
+        S.near(h - r["hint box"][4], 5, what .. "hint box from the top edge")
+        S.near(r["small timer icons"][1] + w / 2, 17, what .. "small timer icons from the left edge")
+        S.near(r["buff timer bars"][1] + w / 2, 9, what .. "buff timer bars from the left edge")
+        S.near(h - r["XP bars"][4], 2, what .. "XP bars from the top edge")
+        local raid = Plan.Rects(S.opts({ group = "raid" }))
+        S.near(raid["raid corner"][1] + w / 2, 7, what .. "raid corner from the left edge")
+        S.near(h - raid["raid corner"][4], 7, what .. "raid corner from the top edge")
+        -- The PE button: 17 in whatever the size (10 without the game's timers placed).
+        local _, hx = Plan.HubSpot(S.opts())
+        eq(hx, 17, what .. "PE button x")
+        S.near(r["round button"][1] + w / 2, 17, what .. "PE button's rectangle from the left edge")
+        local _, hx0, hy0 = Plan.HubSpot(S.opts({ slim = 0 }))
+        eq({ hx0, hy0 }, { 10, 162 }, what .. "PE button without Slim bars")
+    end
+end)
+
+test("screen matrix: the pieces counted from the middle are identical at 100%, 110% and 120%", function()
+    local Plan = S.plan()
+    local NAMES = { "player bar", "pet bar", "target bar", "target of target bar", "cast bar", "pet buffs", "target debuffs",
+        "tracked buff icons", "map", "title strip", "inner left diamond", "inner right diamond", "outer left diamond",
+        "outer right diamond", "LB targeting picture", "RB targeting picture", "your cast bar", "focus frame",
+        "MainHand timer", "OffHand timer", "Ranged timer", "resting mark" }
+    local first
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        S.at(Plan, scale)
+        local what = (scale * 100) .. "%: "
+        local o = S.opts({ group = "party" })
+        local r = Plan.Rects(o)
+        first = first or r
+        for _, name in ipairs(NAMES) do
+            if first[name] ~= nil or r[name] ~= nil then eq(r[name], first[name], what .. name) end
+        end
+        check(r["player bar"] and r["target bar"] and r["tracked buff icons"] and r["target debuffs"], what .. "a piece is missing")
+        -- The large timer icons' left is the target bar's left; they share your debuffs' room.
+        local cdm = Plan.TimerSpots(o)
+        eq({ cdm.Essential.rel, cdm.Essential.x }, { "BOTTOM", r["target bar"][1] }, what .. "large timer icons' left")
+        eq(cdm.Essential.rect[1], r["target bar"][1], what .. "large timer icons' rectangle")
+        -- The tracked buff icons' left is the pet buffs' right plus 5.
+        eq({ cdm.BuffIcon.rel, cdm.BuffIcon.x }, { "BOTTOM", r["pet buffs"][3] + 5 }, what .. "tracked buff icons' left")
+        eq(r["tracked buff icons"][1], r["pet buffs"][3] + 5, what .. "tracked buff icons' rectangle")
+        -- What the layout is written with: the same anchors at every size.
+        local list = Plan.Pieces(o)
+        local ess, bic = S.piece(list, "CooldownViewer", "Essential"), S.piece(list, "CooldownViewer", "BuffIcon")
+        eq({ ess.anchor.point, ess.anchor.relativeTo, ess.anchor.relativePoint, ess.anchor.x, ess.anchor.y },
+            { "BOTTOMLEFT", "UIParent", "BOTTOM", 236, 187 }, what .. "large timer icons' anchor")
+        eq({ bic.anchor.point, bic.anchor.relativeTo, bic.anchor.relativePoint, bic.anchor.x, bic.anchor.y },
+            { "BOTTOMLEFT", "UIParent", "BOTTOM", -418, 187 }, what .. "tracked buff icons' anchor")
+        local uti, bar = S.piece(list, "CooldownViewer", "Utility"), S.piece(list, "CooldownViewer", "BuffBar")
+        eq({ uti.anchor.relativePoint, uti.anchor.x, uti.anchor.y }, { "BOTTOMLEFT", 17, 8 }, what .. "small timer icons' anchor")
+        eq({ bar.anchor.relativePoint, bar.anchor.x, bar.anchor.y }, { "BOTTOMLEFT", 9, 125 }, what .. "buff timer bars' anchor")
+    end
+end)
+
+test("screen matrix: the anchors written for the chat, the buffs, the tooltip and the other edge pieces are identical at every size", function()
+    local Plan = S.plan()
+    local first
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        S.at(Plan, scale)
+        local list = Plan.Pieces(S.opts({ group = "party" }))
+        local got = {
+            chat = S.piece(list, "ChatFrame").anchor,
+            buffs = S.piece(list, "AuraFrame", "BuffFrame").anchor,
+            debuffs = S.piece(list, "AuraFrame", "DebuffFrame").anchor,
+            tooltip = S.piece(list, "HudTooltip").anchor,
+            tracker = S.piece(list, "ObjectiveTracker").anchor,
+            xp = S.piece(list, "StatusTrackingBar", "StatusTrackingBar1").anchor,
+            party = S.piece(list, "UnitFrame", "Party").anchor,
+            raid = S.piece(list, "UnitFrame", "Raid").anchor,
+            map = S.piece(list, "Minimap").anchor,
+        }
+        for name, a in pairs(got) do check(type(a) == "table", name .. " has no anchor") end
+        first = first or got
+        eq(got, first, (scale * 100) .. "%")
+    end
+    eq({ first.chat.point, first.chat.relativePoint, first.chat.x, first.chat.y }, { "BOTTOMLEFT", "BOTTOMLEFT", 17, 245 })
+    eq({ first.tooltip.point, first.tooltip.relativePoint, first.tooltip.x, first.tooltip.y }, { "BOTTOMRIGHT", "BOTTOMRIGHT", -10, 4 })
+    eq({ first.buffs.point, first.buffs.relativePoint, first.buffs.x, first.buffs.y }, { "TOPRIGHT", "TOPRIGHT", -275, -36 })
+end)
+
+-- What Plan.Fit says at each size and state, as the code works it out (pinned on 2026-12-28).
+-- At 110% (the owner's size since 12-26): the buff timer bars at the left wall reach the player
+-- and pet bars, the focus frame reaches the game's quest list (while that is shown), teammate 4
+-- reaches the outer left spell panel in a party, and the raid frames' corner reaches the XP bars
+-- in a raid. None of it is moved: it is reported (the debug line and the self-check).
+S.FIT = {
+    [1] = {
+        solo = {}, party = {}, raid = {}, hints = {},
+        panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond" },
+    },
+    [1.1] = {
+        solo = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
+        party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker",
+            "outer left diamond + teammate 4" },
+        raid = { "XP bars + raid corner", "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
+            "focus frame + quest tracker" },
+        hints = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
+        panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond",
+            "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker",
+            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+    },
+    [1.2] = {
+        solo = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
+            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+        party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
+            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "outer left diamond + small timer icons", "outer left diamond + teammate 3", "outer left diamond + teammate 4",
+            "outer right diamond + tooltip" },
+        raid = { "XP bars + raid corner", "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
+            "buff timer bars + tracked buff icons", "chat + round button", "chat + your cast bar", "focus frame + quest tracker",
+            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+        hints = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
+            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+        panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond",
+            "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
+            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "outer left diamond + small timer icons", "outer right diamond + tooltip", "quest tracker + target debuffs" },
+    },
+}
+S.STATES = { solo = {}, party = { group = "party" }, raid = { group = "raid" }, hints = { hints = 1 }, panels120 = { panelSize = 120 } }
+
+test("screen matrix: Plan.Fit is the pinned list at every size and state, and empty at 100% up to Spell panels 100%", function()
+    local Plan = S.plan()
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        S.at(Plan, scale)
+        for state, more in pairs(S.STATES) do
+            eq(Plan.Fit(S.opts(more)), S.FIT[scale][state], (scale * 100) .. "% " .. state)
+        end
+    end
+    -- What the size adds (Plan.FitAdded): nothing at 100%; at 110% the list without the two
+    -- pairs every screen has at the two largest Spell panel sizes. The plan's screen is kept.
+    S.at(Plan, 1)
+    for state, more in pairs(S.STATES) do eq(Plan.FitAdded(S.opts(more)), {}, "100% " .. state) end
+    local w, h = S.at(Plan, 1.1)
+    eq(Plan.FitAdded(S.opts({ group = "party" })), S.FIT[1.1].party)
+    eq(Plan.FitAdded(S.opts({ panelSize = 120 })), { "buff timer bars + pet bar", "buff timer bars + pet buffs",
+        "buff timer bars + player bar", "focus frame + quest tracker", "outer left diamond + small timer icons",
+        "outer right diamond + tooltip" })
+    eq({ Plan.SCREEN.w, Plan.SCREEN.h }, { w, h }, "the plan's screen after Plan.FitAdded")
+end)
+
+test("screen matrix: where the overlaps begin as the screen gets narrower (16:9)", function()
+    local Plan = S.plan()
+    local function first(more, line)
+        for w = 1365, 1100, -1 do
+            Plan.SetScreen(w, w * 9 / 16)
+            for _, l in ipairs(Plan.Fit(S.opts(more))) do if l == line then return w end end
+        end
+        return nil
+    end
+    eq(first({ group = "raid" }, "XP bars + raid corner"), 1361)
+    eq(first({}, "focus frame + quest tracker"), 1357)
+    eq(first({ group = "party" }, "outer left diamond + teammate 4"), 1351)
+    eq(first({}, "buff timer bars + player bar"), 1349)
+end)
+
+test("screen: Plan.HubSpot at 698 high: under the hint box with the Controls reminder On, under the raid frames in a raid", function()
+    local Plan = S.plan()
+    local SIZE = 72 * 768 / 720
+    -- At the built size (768 high), as before.
+    eq({ Plan.HubSpot(S.opts()) }, { "BOTTOMLEFT", 17, 569 })
+    local _, _, y = Plan.HubSpot(S.opts({ hints = 1 }))
+    S.near(y, 768 - 201 - SIZE, "100% hints On")
+    local w, h = S.at(Plan, 1.1)
+    -- Alone, the Controls reminder Off: over the Battle.net notification, as at 100%.
+    eq({ Plan.HubSpot(S.opts()) }, { "BOTTOMLEFT", 17, 569 })
+    -- The Controls reminder On: its top 201 under the real top edge (70 lower than at 768 high).
+    local _, x1, y1 = Plan.HubSpot(S.opts({ hints = 1 }))
+    eq(x1, 17)
+    S.near(y1 + SIZE, h - 201, "hints On: the button's top")
+    S.near(y1, 768 - 201 - SIZE - (768 - h), "hints On: 69.8 lower than at 100%")
+    -- In a raid: under the raid frames (their bottom 7 + 188 under the real top edge), at the
+    -- height it has under the hint box (201 under the top edge, the lower of the two).
+    local _, x2, y2 = Plan.HubSpot(S.opts({ group = "raid" }))
+    eq(x2, 17)
+    S.near(y2 + SIZE, h - 201, "raid: the button's top")
+    check(y2 + SIZE <= h - 7 - 188 + 1e-9, "raid: the button reaches the raid frames")
+    -- With the hint box under the raid frames there is no room over the chat: beside the hint box.
+    local _, x3, y3 = Plan.HubSpot(S.opts({ group = "raid", raidHints = 1 }))
+    eq(x3, 5 + 200 + 4)
+    S.near(y3 + SIZE, h - 201, "raid, hints under: the button's top")
+    check(y3 + SIZE <= h - 7 - 188 + 1e-9, "raid, hints under: the button reaches the raid frames")
+    -- A smaller button stands as much higher.
+    local _, _, y4 = Plan.HubSpot(S.opts({ hints = 1 }), 60)
+    S.near(y4 + 60, h - 201, "hints On, a 60 button")
+    -- Never past the top edge: where the spot over the notification does not fit under it
+    -- (Spell panels 110% at 698 high; every size at 640 high), the button stands on the chat's top.
+    for _, case in ipairs({ { 1.1, { panelSize = 110 } }, { 1.1, { panelSize = 120 } }, { 1.2, {} }, { 1.2, { panelSize = 120 } } }) do
+        local _, hh = S.at(Plan, case[1])
+        local o = S.opts(case[2])
+        local _, _, y5 = Plan.HubSpot(o)
+        check(y5 + SIZE <= hh + 1e-9, T.show(case) .. ": the button reaches past the top edge: " .. tostring(y5))
+        local chat = Plan.Rects(o).chat
+        eq(y5, chat[4], T.show(case) .. ": on the chat's top")
+    end
+    -- At the built size the spot over the notification fits at every Spell panel size, as before.
+    S.at(Plan, 1)
+    eq({ select(3, Plan.HubSpot(S.opts({ panelSize = 110 }))), select(3, Plan.HubSpot(S.opts({ panelSize = 120 }))) }, { 641, 646 })
+end)
+
+test("screen: the target's PvP mark is kept on the real screen, and the non-slim tooltip moves aside for the quest list at 698 high", function()
+    local Plan = S.plan()
+    -- The mark at the largest Status icon size: never past the right edge at any size.
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        local w = S.at(Plan, scale)
+        local spots = Plan.StatusSpots(S.opts({ statusSize = 250 }))
+        check(spots.theirs[3] <= w / 2 + 1e-9, (scale * 100) .. "%: the target's PvP mark reaches past the right edge")
+        check(spots.theirsSize > 0, (scale * 100) .. "%: no room for the mark")
+    end
+    -- Slim bars Off: the tooltip over the target of target at 768 high; at 698 high it would
+    -- reach the quest list (400 tall, 5 under the top), so it stands in the buffs' column.
+    S.at(Plan, 1)
+    local r = Plan.Rects(S.opts({ slim = 0 }))
+    S.near(1365.33 / 2 - r.tooltip[3], 10, "100%: 10 from the right edge")
+    local w, h = S.at(Plan, 1.1)
+    r = Plan.Rects(S.opts({ slim = 0 }))
+    check(r.tooltip[4] > h - 5 - 400, "the tooltip's top is under the quest list's bottom at 698 high")
+    S.near(w / 2 - r.tooltip[3], 275, "110%: in the buffs' column, 275 from the right edge")
+    check(r.tooltip[3] <= r["quest tracker"][1] + 1e-9, "the tooltip reaches the quest list")
+end)
+
+---------------------------------------------------------------------------
+-- In the stand-in client: the module reads UIParent's size
+---------------------------------------------------------------------------
+
+function S.deepCopy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = S.deepCopy(x) end
+    return out
+end
+
+-- A login with the Gamepad UI on, the Screen layout saved On, Slim bars On and the Debug log on.
+-- o.scale: the UI scale (nil: 100%); o.group: "party" or "raid"; o.setup(c) before the addon loads.
+function S.client(o)
+    o = o or {}
+    local file = o.saved or { options = { ctrlLayout = { slim = 1 } } }
+    file.debug = file.debug or {}
+    file.debug.on = true
+    file.enabled = file.enabled or {}
+    if file.enabled.ctrlLayout == nil then file.enabled.ctrlLayout = true end
+    local c, PE = T.new({ gamepadUI = true, saved = file, savedChar = o.char, uiScale = o.scale, setup = function(c2)
+        c2.world.layouts = o.layouts or { layouts = {}, activeLayout = 3 }
+        if o.group then c2.world.group = o.group end
+        if o.setup then o.setup(c2) end
+    end })
+    return c, PE, PE:GetModule("ctrlLayout")
+end
+
+-- The next login of the same character, with the layouts the last client left.
+function S.relogin(c, o)
+    o = o or {}
+    return S.client({ saved = rawget(c.env, "PocketEssentialsDB"), char = rawget(c.env, "PocketEssentialsCharDB"),
+        layouts = S.deepCopy(c.world.layouts), scale = o.scale, group = o.group, setup = o.setup })
+end
+
+-- A character whose layout is made, active and placed: the second login, as after the reload
+-- the first switch-on asks for. o as S.client takes it, for both logins.
+function S.placed(o)
+    local a = S.client(o)
+    local c, PE, m = S.relogin(a, o)
+    c:advance(1)
+    return c, PE, m
+end
+
+-- The "ctrlLayout:" debug texts of this client's own session that hold `text`.
+function S.lines(c, text)
+    local all, from = rawget(c.env, "PocketEssentialsDB").debug.lines, 1
+    for i, line in ipairs(all) do if line:find("---- session ---- ", 1, true) then from = i end end
+    local out = {}
+    for i = from, #all do
+        local got = all[i]:match("^%S+ ctrlLayout: (.*)$")
+        if got and got:find(text, 1, true) then out[#out + 1] = got end
+    end
+    return out
+end
+
+function S.found(c, id)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local got, rest = line:match("^%S+ check: FOUND (%S+) | (.*)$")
+        if got == id then out[#out + 1] = rest end
+    end
+    return out
+end
+
+function S.layoutCalls(c)
+    return #c:callsTo("C_EditMode.SaveLayouts") + #c:callsTo("C_EditMode.SetActiveLayout") + #c:callsTo("C_EditMode.OnLayoutAdded")
+end
+
+function S.reloadReason(PE)
+    for _, r in ipairs(PE.reloadReasons) do
+        if r.key == "ctrlLayout" then return r.reason end
+    end
+    return nil
+end
+
+-- This character's own layout in the saved list, and one of its entries.
+function S.ours(c)
+    for _, l in ipairs(c.world.layouts.layouts) do
+        if type(l.layoutName) == "string" and l.layoutName:sub(-4) == " -PE" then return l end
+    end
+    return nil
+end
+function S.entry(layout, system, index)
+    for _, e in ipairs(layout.systems) do
+        if e.system == system and (index == nil or e.systemIndex == index) then return e end
+    end
+    return nil
+end
+
+-- The PE button's bottom left corner on screen, in UIParent's units.
+function S.hub(c)
+    local b = rawget(c.env, "PocketEssentialsHubButton")
+    check(b ~= nil, "no PE button")
+    return b:GetLeft(), b:GetBottom()
+end
+
+test("screen login: at 100% the plan keeps its built size, the log says so and nothing new is in the record", function()
+    local c, PE, m = S.placed()
+    local Plan = PE.LayoutPlan
+    eq({ Plan.SCREEN.w, Plan.SCREEN.h }, S.BUILT, "UIParent is 1365.333 wide: the plan's own 1365.33")
+    eq(S.lines(c, "screen: UIParent"), { "screen: UIParent 1365.3 by 768, scale 1.00; plan drawn for 1365.3 by 768 (built for 1365.3 by 768)" })
+    eq(S.lines(c, "screen: every piece fits"), { "screen: every piece fits" })
+    eq(S.lines(c, "not fitting"), {})
+    eq(m.opts.b22Wrote.screenW, nil, "the record names a size")
+    eq(m.opts.b22Wrote.screenH, nil)
+    eq(S.layoutCalls(c), 0, "the second login wrote the layout")
+    eq(S.reloadReason(PE), nil)
+    c:assertClean()
+end)
+
+test("screen login: at 110% the plan is drawn for 1241 by 698, the log gives both sizes and what does not fit", function()
+    local c, PE, m = S.placed({ scale = 1.1 })
+    local Plan = PE.LayoutPlan
+    local w, h = S.size(1.1)
+    S.near(Plan.SCREEN.w, w, "the plan's width")
+    S.near(Plan.SCREEN.h, h, "the plan's height")
+    eq(S.lines(c, "screen: UIParent"), { "screen: UIParent 1241.2 by 698.2, scale 1.10; plan drawn for 1241.2 by 698.2 (built for 1365.3 by 768)" })
+    eq(S.lines(c, "not fitting"), { "screen: 4 not fitting: buff timer bars + pet bar; buff timer bars + pet buffs; buff timer bars + player bar",
+        "screen: also not fitting: focus frame + quest tracker" })
+    -- A layout made at this size has it in its record, so the next login writes nothing.
+    eq({ m.opts.b22Wrote.screenW, m.opts.b22Wrote.screenH, m.opts.b22Wrote.spots }, { 1241, 698, 31 })
+    eq(S.layoutCalls(c), 0, "the second login wrote the layout")
+    eq(S.reloadReason(PE), nil)
+    -- What was written: the two pieces from the middle, the others from their edges.
+    local l = S.ours(c)
+    local ess, bic, uti = S.entry(l, 20, 1).anchorInfo, S.entry(l, 20, 3).anchorInfo, S.entry(l, 20, 2).anchorInfo
+    eq({ ess.point, ess.relativePoint, ess.offsetX, ess.offsetY }, { "BOTTOMLEFT", "BOTTOM", 236, 187 })
+    eq({ bic.point, bic.relativePoint, bic.offsetX, bic.offsetY }, { "BOTTOMLEFT", "BOTTOM", -418, 187 })
+    eq({ uti.point, uti.relativePoint, uti.offsetX, uti.offsetY }, { "BOTTOMLEFT", "BOTTOMLEFT", 17, 8 })
+    -- The PE button where the plan has it for the real screen.
+    local _, px, py = m:HubSpot(PE.UI:Metrics().hub)
+    local x, y = S.hub(c)
+    S.near(x, px, "PE button x")
+    S.near(y, py, "PE button y")
+    c:assertClean()
+end)
+
+test("screen login: a size that does not read, is hidden or is junk never reaches the plan", function()
+    local cases = {
+        { "a hidden width", function(c) local s = c:secret(1241.2) return s, 698.2 end },
+        { "a hidden height", function(c) return 1241.2, c:secret(698.2) end },
+        { "no number", function() return "1241", "698" end },
+        { "nothing", function() return nil, nil end },
+        { "under 100", function() return 64, 36 end },
+        { "a height under 100", function() return 1241.2, 0 end },
+        { "raises", function() error("no size") end },
+    }
+    -- The screen really is 1241 by 698 here (UI scale 110%); only what UIParent answers is junk.
+    for _, case in ipairs(cases) do
+        local c, PE = S.client({ scale = 1.1, setup = function(c2)
+            local parent = c2.env.UIParent
+            local w, h
+            local ok = pcall(function() w, h = case[2](c2) end)
+            rawset(parent, "GetWidth", function() if not ok then error("no size") end return w end)
+            rawset(parent, "GetHeight", function() if not ok then error("no size") end return h end)
+        end })
+        c:advance(1)
+        local Plan = PE.LayoutPlan
+        eq({ Plan.SCREEN.w, Plan.SCREEN.h }, S.BUILT, case[1])
+        -- (Hub.lua does sums with UIParent's height, so a hidden one raises there: not this file's rule.)
+        for _, e in ipairs(PE.errors) do
+            check(not tostring(e.msg):find("ControllerLayout", 1, true), case[1] .. ": " .. tostring(e.msg))
+        end
+        eq(#S.lines(c, "plan drawn for 1365.3 by 768 (built for 1365.3 by 768)"), 1, case[1] .. ": the log line")
+        eq(PE:GetModule("ctrlLayout").opts.b22Wrote.screenW, nil, case[1] .. ": the record")
+    end
+    -- The same login with the size reading: the plan takes it.
+    local c, PE = S.client({ scale = 1.1 })
+    c:advance(1)
+    S.near(PE.LayoutPlan.SCREEN.w, (S.size(1.1)), "the real width")
+end)
+
+test("screen change: the feature switched off and on again at another size places for the new size", function()
+    local c, PE, m = S.placed()
+    PE:SetModuleEnabled("ctrlLayout", false)
+    c:advance(0.1)
+    c:setUIScale(1.1)
+    c:advance(1)
+    PE:SetModuleEnabled("ctrlLayout", true)
+    c:advance(1)
+    S.near(PE.LayoutPlan.SCREEN.w, (S.size(1.1)), "the plan's width")
+    eq(S.lines(c, "screen: changed"), { "screen: changed 1365.3 by 768 -> 1241.2 by 698.2 (switched on); placed again" })
+end)
+
+-- A layout as 0.30.8 left it: the record without a screen size and with the 0.30.6 spots (30),
+-- the large timer icons and the tracked buff icons written from the screen's left edge.
+function S.as0308(c, m)
+    m.opts.b22Wrote.spots = 30
+    m.opts.b22Wrote.screenW, m.opts.b22Wrote.screenH = nil, nil
+    local l = S.ours(c)
+    local ess, bic = S.entry(l, 20, 1).anchorInfo, S.entry(l, 20, 3).anchorInfo
+    ess.relativePoint, ess.offsetX = "BOTTOMLEFT", 1365.33 / 2 + 236
+    bic.relativePoint, bic.offsetX = "BOTTOMLEFT", 1365.33 / 2 - 418
+end
+
+test("screen login: at 110% a 0.30.8 layout has its timers written once from the middle, with one reload asked for, and never again", function()
+    local c, PE, m = S.placed()
+    S.as0308(c, m)
+    local c2, PE2, m2 = S.relogin(c, { scale = 1.1 })
+    c2:advance(1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
+    eq(S.reloadReason(PE2), "Reload to finish the layout change.")
+    local l = S.ours(c2)
+    local ess, bic = S.entry(l, 20, 1).anchorInfo, S.entry(l, 20, 3).anchorInfo
+    eq({ ess.point, ess.relativePoint, ess.offsetX, ess.offsetY }, { "BOTTOMLEFT", "BOTTOM", 236, 187 }, "large timer icons")
+    eq({ bic.point, bic.relativePoint, bic.offsetX, bic.offsetY }, { "BOTTOMLEFT", "BOTTOM", -418, 187 }, "tracked buff icons")
+    eq({ m2.opts.b22Wrote.spots, m2.opts.b22Wrote.screenW, m2.opts.b22Wrote.screenH }, { 31, 1241, 698 })
+    eq(#S.lines(c2, "timers: brought to the 0.31.0 spots at login"), 1, "not logged")
+    eq(#S.lines(c2, "in step: the layout was last written with other settings (the game's timers, the screen's size)"), 1,
+        T.show(S.lines(c2, "in step")))
+    eq(#S.lines(c2, "timers: large timer icons written at 236 from the middle, 187,"), 1)
+    c2:assertClean()
+    -- The login after the reload, and the one after that: nothing.
+    local c3, PE3 = S.relogin(c2, { scale = 1.1 })
+    c3:advance(1)
+    eq(S.layoutCalls(c3), 0, "written again")
+    eq(S.reloadReason(PE3), nil)
+    local c4, PE4 = S.relogin(c3, { scale = 1.1 })
+    c4:advance(1)
+    eq(S.layoutCalls(c4), 0, "written again at the third login")
+    eq(S.reloadReason(PE4), nil)
+end)
+
+test("screen login: at 100% a 0.30.8 layout is left as it is: no write, no reload prompt, no chat line", function()
+    local c, PE, m = S.placed()
+    S.as0308(c, m)
+    local before = S.deepCopy(S.ours(c))
+    local c2, PE2, m2 = S.relogin(c)
+    c2:advance(1)
+    eq(S.layoutCalls(c2), 0, "the layout was written")
+    eq(S.reloadReason(PE2), nil)
+    eq(#PE2.reloadReasons, 0)
+    eq(T.chatLines(c2), {})
+    eq(S.ours(c2), before, "the layout")
+    eq(#S.lines(c2, "in step:"), 0)
+    eq(#S.lines(c2, "brought to the"), 0)
+    eq(m2.opts.b22Wrote.screenW, nil)
+    -- An older record still is brought up: the spots of 0.23.0 (23) are other places.
+    m2.opts.b22Wrote.spots = 23
+    local c3, PE3 = S.relogin(c2)
+    c3:advance(1)
+    eq(#c3:callsTo("C_EditMode.SaveLayouts"), 1, "a 0.23.0 record")
+    eq(PE3:GetModule("ctrlLayout").opts.b22Wrote.spots, 31)
+    c3:assertClean()
+end)
+
+test("screen login: a layout written at 110% is written once more when the screen is back at 100%, and its record is cleared", function()
+    local c = S.placed({ scale = 1.1 })
+    local c2, PE2, m2 = S.relogin(c)
+    c2:advance(1)
+    eq(#S.lines(c2, "in step: the layout was last written with other settings (the screen's size)"), 1, T.show(S.lines(c2, "in step")))
+    eq({ m2.opts.b22Wrote.screenW, m2.opts.b22Wrote.screenH }, { nil, nil })
+    local c3, PE3 = S.relogin(c2)
+    c3:advance(1)
+    eq(S.layoutCalls(c3), 0)
+    eq(S.reloadReason(PE3), nil)
+end)
+
+---------------------------------------------------------------------------
+-- The size changes in the session
+---------------------------------------------------------------------------
+
+test("screen change: the feature listens for the two events only while it is on", function()
+    local c, PE, m = S.placed()
+    local function holds(event)
+        for _, rec in ipairs(c:frames()) do
+            if rec.addonFile and tostring(rec.addonFile):find("Core", 1, true) and rec.events[event] then return true end
+        end
+        return false
+    end
+    check(holds("UI_SCALE_CHANGED") and holds("DISPLAY_SIZE_CHANGED"), "not registered")
+    -- Off: a change of size places nothing and logs nothing.
+    PE:SetModuleEnabled("ctrlLayout", false)
+    c:advance(0.1)
+    local before = #rawget(c.env, "PocketEssentialsDB").debug.lines
+    c:setUIScale(1.1)
+    c:advance(1)
+    eq(#S.lines(c, "screen: changed"), 0)
+    for i = before + 1, #rawget(c.env, "PocketEssentialsDB").debug.lines do
+        check(not rawget(c.env, "PocketEssentialsDB").debug.lines[i]:find("ctrlLayout: screen", 1, true), "a screen line with the feature off")
+    end
+    c:assertClean()
+end)
+
+test("screen change: a new UI scale after login moves the PE button once, with one line, and the layout is brought in step", function()
+    local c, PE, m = S.placed()
+    local Plan = PE.LayoutPlan
+    -- The Controls reminder On puts the PE button under the hint box, counted from the top edge.
+    m.opts.hints = 1
+    c:fire("PLAYER_ENTERING_WORLD")
+    c:advance(0.1)
+    local x0, y0 = S.hub(c)
+    c:setUIScale(1.1)
+    eq(#S.lines(c, "screen: changed"), 0, "before the 0.2 s have passed")
+    c:advance(0.3)
+    eq(S.lines(c, "screen: changed"), { "screen: changed 1365.3 by 768 -> 1241.2 by 698.2 (UI_SCALE_CHANGED); placed again" })
+    local w, h = S.size(1.1)
+    S.near(Plan.SCREEN.w, w, "the plan's width")
+    local x1, y1 = S.hub(c)
+    local _, px, py = m:HubSpot(PE.UI:Metrics().hub)
+    S.near(x1, px, "PE button x")
+    S.near(y1, py, "PE button y")
+    check(y1 < y0 - 50, "the PE button did not come down with the top edge: " .. tostring(y0) .. " -> " .. tostring(y1))
+    eq(S.lines(c, "not fitting")[1], "screen: 4 not fitting: buff timer bars + pet bar; buff timer bars + pet buffs; buff timer bars + player bar")
+    -- The layout's record was for the built size: its pieces are written once, the reload asked for.
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), 1)
+    eq(S.reloadReason(PE), "Reload to finish the layout change.")
+    eq({ m.opts.b22Wrote.screenW, m.opts.b22Wrote.screenH }, { 1241, 698 })
+    -- Nothing more: later events of the same size, and time, add no line and no write.
+    c:fire("DISPLAY_SIZE_CHANGED")
+    c:fire("UI_SCALE_CHANGED")
+    c:advance(1)
+    eq(#S.lines(c, "screen: changed"), 1, "a second line for the same size")
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), 1)
+    c:assertClean()
+end)
+
+test("screen change: a burst of events is one placement", function()
+    local c, PE, m = S.placed()
+    local function placedLines() return #S.lines(c, "bars placed") end
+    local before = placedLines()
+    c:setUIScale(1.05)
+    c:setUIScale(1.1)
+    c:fire("DISPLAY_SIZE_CHANGED")
+    c:fire("DISPLAY_SIZE_CHANGED")
+    c:advance(0.3)
+    eq(S.lines(c, "screen: changed"), { "screen: changed 1365.3 by 768 -> 1241.2 by 698.2 (DISPLAY_SIZE_CHANGED); placed again" })
+    c:advance(1)
+    eq(#S.lines(c, "screen: changed"), 1)
+    check(placedLines() > before, "the bars were not placed again")
+    c:assertClean()
+end)
+
+test("screen change: in a fight nothing is placed or written until it ends, then once, after two events", function()
+    local c, PE, m = S.placed()
+    m.opts.hints = 1
+    c:fire("PLAYER_ENTERING_WORLD")
+    c:advance(0.1)
+    local placedBefore = #S.lines(c, "bars placed")
+    c:enterCombat()
+    c:setUIScale(1.1)
+    c:advance(0.3)
+    c:fire("DISPLAY_SIZE_CHANGED")
+    c:advance(0.3)
+    eq(#S.lines(c, "placed again"), 0, "placed in the fight")
+    eq(S.lines(c, "screen: changed"), { "screen: changed 1365.3 by 768 -> 1241.2 by 698.2 (UI_SCALE_CHANGED); held for after the fight" })
+    eq({ PE.LayoutPlan.SCREEN.w, PE.LayoutPlan.SCREEN.h }, S.BUILT, "the plan changed in the fight")
+    eq(#S.lines(c, "bars placed"), placedBefore, "the bars were placed in the fight")
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), 0, "the layout was written in the fight")
+    c:assertClean("in the fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(S.lines(c, "placed again"), { "screen: changed 1365.3 by 768 -> 1241.2 by 698.2 (DISPLAY_SIZE_CHANGED); placed again" })
+    local _, px, py = m:HubSpot(PE.UI:Metrics().hub)
+    local x1, y1 = S.hub(c)
+    S.near(x1, px, "PE button x")
+    S.near(y1, py, "PE button y")
+    c:advance(2)
+    eq(#S.lines(c, "placed again"), 1, "placed twice")
+    eq(#S.lines(c, "screen: changed"), 2)
+    eq(#c:callsTo("C_EditMode.SaveLayouts"), 1, "the layout brought in step once")
+    c:assertClean()
+end)
+
+test("screen change: a size that goes back before the fight ends places nothing", function()
+    local c, PE, m = S.placed()
+    c:enterCombat()
+    c:setUIScale(1.1)
+    c:advance(0.3)
+    c:setUIScale(1)
+    c:advance(0.3)
+    c:leaveCombat()
+    c:advance(1)
+    eq(#S.lines(c, "placed again"), 0)
+    eq({ PE.LayoutPlan.SCREEN.w, PE.LayoutPlan.SCREEN.h }, S.BUILT)
+    eq(S.layoutCalls(c), 0)
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- The self-check
+---------------------------------------------------------------------------
+
+test("screen check: layout-screen-small fires at 110% in a party with the pairs, and not at 100%", function()
+    local c, PE = S.placed({ scale = 1.1, group = "party" })
+    c:advance(6)
+    local TAIL = " | the screen is 1241 by 698, the layout was built for 1365 by 768"
+    local want = {}
+    for i, line in ipairs(S.FIT[1.1].party) do want[i] = line .. TAIL end
+    eq(S.found(c, "layout-screen-small"), want)
+    eq(#PE.errors, 0)
+    -- Not visible: no chat line, no screenshot asked for.
+    eq(T.chatLines(c), {})
+    -- The same pairs again are not logged again; another group adds its own pair.
+    PE.Checks.Run("asked")
+    eq(#S.found(c, "layout-screen-small"), #want)
+    c.world.group = "raid"
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(1)
+    PE.Checks.Run("asked")
+    want[#want + 1] = "XP bars + raid corner" .. TAIL
+    eq(S.found(c, "layout-screen-small"), want)
+    -- No line is cut by the log (200 characters).
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        check(#line < 200, "a line of 200 characters: " .. line)
+    end
+    c:assertClean()
+
+    local d, PEd = S.placed({ group = "party" })
+    d:advance(6)
+    eq(S.found(d, "layout-screen-small"), {})
+    local ok = false
+    for _, line in ipairs(rawget(d.env, "PocketEssentialsDB").debug.lines) do
+        if line:find("check: ok, 9 checks", 1, true) then ok = true end
+    end
+    check(ok, "no ok line at 100%")
+    -- At 100% with Spell panels at 120% two pairs overlap on any screen: not this check's finding.
+    eq(PEd:GetModule("ctrlLayout"):ScreenFit().list, {})
+    d:assertClean()
+end)
+
+test("screen check: a size change in the session is checked at once, and with the Debug log off nothing is logged", function()
+    local c, PE = S.placed({ group = "party" })
+    c:advance(6)
+    eq(S.found(c, "layout-screen-small"), {})
+    c:setUIScale(1.1)
+    c:advance(0.3)
+    eq(#S.found(c, "layout-screen-small"), #S.FIT[1.1].party)
+    PE:SetDebug(false)
+    local n = #rawget(c.env, "PocketEssentialsDB").debug.lines
+    c:setUIScale(1.2)
+    c:advance(0.3)
+    eq(#rawget(c.env, "PocketEssentialsDB").debug.lines, n, "a line with the log off")
+    S.near(PE.LayoutPlan.SCREEN.h, 640, "the plan follows all the same")
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- Arrange: saved offsets carry over, the outlines follow
+---------------------------------------------------------------------------
+
+test("screen arrange: saved offsets are plain distances and count the same at every size", function()
+    local Plan = S.plan()
+    local moved = { chat = { x = 4, y = 6 }, tooltip = { x = -8, y = 2 }, ["focus frame"] = { x = 10, y = -4 },
+        ["buff timer bars"] = { x = 2, y = 4 }, ["timer icons"] = { x = 5, y = 3 } }
+    local function o() return S.opts({ arrange = 1, offsets = S.deepCopy(moved), charOffsets = S.deepCopy(moved) }) end
+    local first = {}
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        local w = S.at(Plan, scale)
+        local what = (scale * 100) .. "%: "
+        local v, plain = o(), S.opts()
+        for key, d in pairs(moved) do
+            eq({ Plan.Moved(v, key) }, { d.x, d.y }, what .. key)
+        end
+        local r, base = Plan.Rects(v), Plan.Rects(plain)
+        for _, name in ipairs({ "chat", "tooltip", "focus frame", "buff timer bars", "small timer icons" }) do
+            local key = name == "small timer icons" and "timer icons" or name
+            local d = moved[key]
+            eq({ r[name][1] - base[name][1], r[name][2] - base[name][2] }, { d.x, d.y }, what .. name .. " from its built-in spot")
+        end
+        -- What is written: the built-in anchor plus the offset, the same at every size.
+        local got = {}
+        for _, p in ipairs(Plan.Pieces(v)) do
+            if p.arrange and moved[p.arrange] then got[#got + 1] = { p.system, p.index or "", p.anchor.relativePoint, p.anchor.x, p.anchor.y, p.dx, p.dy } end
+        end
+        check(#got >= 5, what .. "pieces missing: " .. T.show(got))
+        first[1] = first[1] or got
+        eq(got, first[1], what .. "the written anchors")
+    end
+end)
+
+test("screen arrange: the outlines and the edge follow a size change in the session", function()
+    local a = S.client()
+    rawget(a.env, "PocketEssentialsCharDB").ctrlArrangeOn = 1 -- "Arrange it yourself" On for this character
+    local c, PE, m = S.relogin(a)
+    c:advance(1)
+    local A, Plan = PE.Arrange, PE.LayoutPlan
+    check(A:Open() == true, "the Arrange window did not open")
+    c:advance(0.1)
+    check(A:Pick("chat"), "the chat cannot be picked")
+    -- The picked piece's outline, from the bottom middle of the screen, in UIParent's units.
+    local function picked()
+        local parent = c.env.UIParent
+        local scale, half = parent:GetEffectiveScale(), parent:GetWidth() / 2
+        for _, rec in ipairs(c:frames()) do
+            local f = rec.frame
+            if rec.addonFile == "Arrange.lua" and rawget(f, "peKind") == "picked" and c._state(f).shown then
+                local l, r, t, b = c._rect(f)
+                return { l / scale - half, b / scale, r / scale - half, t / scale }
+            end
+        end
+        return nil
+    end
+    local function sameRect(got, want, what)
+        check(type(got) == "table", what .. ": no outline")
+        for i = 1, 4 do S.near(got[i], want[i], what .. " " .. i) end
+    end
+    sameRect(picked(), Plan.Rects(Plan.session).chat, "100%")
+    local before = Plan.Rects(Plan.session).chat
+    c:setUIScale(1.1)
+    c:advance(0.3)
+    eq(#S.lines(c, "screen: changed"), 1)
+    local after = Plan.Rects(Plan.session).chat
+    S.near(after[1] - before[1], (S.BUILT[1] - S.size(1.1)) / 2, "the chat's left edge came in with the screen's")
+    sameRect(picked(), after, "110%")
+    -- The edge is the real screen's: one step of 10 to the left, 17 in, and no more.
+    eq(A:ToggleStep(), 10)
+    eq(A:Step("chat", -1, 0), true)
+    eq({ A:Step("chat", -1, 0) }, { false, "the edge of the screen" })
+    -- A piece from the middle stops at the real right edge: the focus frame ends 414 right of
+    -- the middle, the edge is 620.6, so twenty steps of 10 and no more.
+    for i = 1, 20 do eq(A:Step("focus frame", 1, 0), true, "step " .. i) end
+    eq({ A:Step("focus frame", 1, 0) }, { false, "the edge of the screen" })
+end)
+
 return { known = KNOWN_FAILURES }

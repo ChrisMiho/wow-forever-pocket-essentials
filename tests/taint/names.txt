@@ -896,7 +896,9 @@ FirstPass	-
 FirstQuestID	-
 FirstStop	-
 Fit	-
+FitAdded	-
 FitLabel	-
+FitLog	-
 FitName	-
 Fits	-
 Flag	-
@@ -2031,10 +2033,17 @@ ScanJunk	-
 Schedule	-
 ScheduleRebuild	-
 Screen	-
+ScreenApply	-
 ScreenById	-
+ScreenDiffers	-
+ScreenEvent	-
+ScreenFit	-
+ScreenFold	-
 ScreenIds	-
+ScreenLogin	-
 ScreenPicture	-
 ScreenPlaced	-
+ScreenRead	-
 ScreenRect	-
 ScreenShown	-
 ScreenY	-
@@ -2108,6 +2117,7 @@ SetQuestBlobRingAlpha	-
 SetQuestBlobRingScalar	-
 SetQuestBlobRingTexture	-
 SetScaleBase	-
+SetScreen	-
 SetScrollChild	-
 SetShowExperimental	-
 SetSpriteSheetCell	-
@@ -3518,6 +3528,8 @@ scale	-
 scenario	-
 screen	-
 screenEdge	-
+screenH	-
+screenW	-
 scriptErrors	-
 scrollFrame	-
 secret	-
