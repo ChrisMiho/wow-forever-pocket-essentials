@@ -133,7 +133,7 @@ local TRIAL_RUNNING = "A trial is running: let it finish or tap Stop first."
 local FULL = "Recording stopped by itself: 2 hours reached"
 
 local run                   -- the run being recorded, or nil
-local paused = false        -- a pass of the floating Fight button runs: no samples
+local paused = false        -- a pass that paused the recording runs: no samples
 local counters              -- the table Pocket Essentials' hook handed over
 local ticker
 local tickToken = 0         -- changes at every start and stop, so an old ticker does nothing
@@ -897,11 +897,12 @@ local fightBusy = false     -- its pass runs
 local ticking = false       -- the tick shows
 local tickToken2 = 0
 
--- No samples while the fight tests run; the ticker goes on, skipping.
+-- No samples while a pass runs (the fight tests, Check everything, and since 0.11.1
+-- Run all safe and the fight check that starts by itself); the ticker goes on, skipping.
 function P.PerfPause()
     if not run or paused then return false end
     paused = true
-    Log("recording paused for the fight tests")
+    Log("recording paused for a pass")
     return true
 end
 
@@ -912,7 +913,7 @@ function P.PerfResume()
     paused = false
     if run then
         Sample("base", "p")
-        Log("recording goes on after the fight tests")
+        Log("recording goes on after the pass")
     end
 end
 
@@ -976,20 +977,27 @@ PassDone = function()
     FightLook()
 end
 
-fight:SetScript("OnClick", Guard(function()
+-- The button's pass. auto (0.11.1): not from a tap but from Run.lua, a moment after a fight
+-- started with the fight check of Check everything still to do. Returns true when a pass started.
+local function StartFightPass(auto)
     -- A tap while its pass runs, while the tick shows, or while another pass
     -- runs does nothing: never a second pass.
-    if fightBusy or ticking then return end
+    if fightBusy or (ticking and not auto) then return false end
     if P.Busy and P.Busy() then
         P.SetStatus("A pass is already running: let it finish.")
-        return
+        return false
     end
     -- A guided trial in its timed steps (screenshots) is not cut into either.
     for _, g in pairs(type(P.db) == "table" and type(P.db.guided) == "table" and P.db.guided or {}) do
         if type(g) == "table" and g.stage == "prepare" then
             P.SetStatus("A guided trial is starting: wait a moment.")
-            return
+            return false
         end
+    end
+    -- The tick of a pass that ended a moment ago makes way.
+    if ticking then
+        ticking = false
+        tickToken2 = tickToken2 + 1
     end
     local pausing = P.PerfPause()
     fightBusy = true
@@ -997,7 +1005,7 @@ fight:SetScript("OnClick", Guard(function()
     local ok, started = false, false
     local checking = P.CheckWaitingFight and P.CheckWaitingFight()
     if checking and P.CheckFight then
-        ok, started = pcall(P.CheckFight, { duringRecording = true, onDone = PassDone })
+        ok, started = pcall(P.CheckFight, { duringRecording = true, onDone = PassDone, auto = auto == true })
         if not ok then
             Log("error in the probe: " .. P.Plain(started))
             started = P.Busy and P.Busy() or false
@@ -1015,7 +1023,15 @@ fight:SetScript("OnClick", Guard(function()
         if pausing then P.PerfResume() end
         FightLook()
     end
-end))
+    return started and true or false
+end
+
+fight:SetScript("OnClick", Guard(function() StartFightPass(false) end))
+
+-- 0.11.1, for Run.lua: the same pass with no tap (the fight check of Check everything).
+function P.FightButtonRun()
+    return StartFightPass(true)
+end
 
 ---------------------------------------------------------------------------
 -- Login, reload, logout

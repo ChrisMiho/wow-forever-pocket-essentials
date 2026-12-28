@@ -1215,7 +1215,7 @@ do
     local half = table.concat(R.format(db), "\n")
     check(half:find("in a fight not yet", 1, true), "the missing side is said in the heading")
     check(half:find("you: health (UnitHealth)     plain number    -", 1, true), "its cells are -:\n" .. half)
-    check(half:find("  The survey, in a fight: not asked yet (tap the round Fight button in a fight)", 1, true), "and it is listed as unanswered")
+    check(half:find("  The survey, in a fight: not asked yet (start a fight once Check everything is done)", 1, true), "and it is listed as unanswered")
 
     -- A file from an older probe (no survey), a damaged one, and the loader: no survey section, no failure.
     eq(R.formatSurvey(fixture()), {}, "an older file has no survey section")

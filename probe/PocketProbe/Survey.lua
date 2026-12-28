@@ -3,7 +3,7 @@ local ADDON_NAME, P = ...
 -- Probe 0.11.0 (spec docs/superpowers/specs/2026-12-28-0.31.0-stabilise.md, section 9).
 --
 -- 1. The survey: what the game lets an addon read. One list of calls, asked in both taps of
---    Check everything (out of a fight, and in a fight from the round Fight button). Each row
+--    Check everything (out of a fight, and in the fight check of the next fight). Each row
 --    is one call inside pcall; what is saved is the kind of its answer and nothing else:
 --      plain <type>     an ordinary value
 --      hidden <type>    a value the game hides (it cannot be compared or printed)

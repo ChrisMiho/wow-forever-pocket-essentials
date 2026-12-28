@@ -454,6 +454,7 @@ AuraFrame	-
 AuraFrameName	-
 AuraIds	-
 Auto	-
+AutoFightCheck	-
 AutoOn	-
 AutoReason	-
 Away	-
@@ -612,7 +613,6 @@ CheapestJunk	-
 CheckAccept	-
 CheckAllRanges	-
 CheckButton	-
-CheckCountingDown	-
 CheckEverything	-
 CheckFight	-
 CheckFightList	-
@@ -624,6 +624,7 @@ CheckSave	-
 CheckStage	-
 CheckState	-
 CheckStatusNow	-
+CheckUnsaved	-
 CheckWaitingFight	-
 CheckWords	-
 Checksum	-
@@ -900,6 +901,7 @@ Fewest	-
 Field	-
 Fight	-
 FightButtonCombat	-
+FightButtonRun	-
 FightEndedLine	-
 FightList	-
 FightLook	-
@@ -1341,6 +1343,7 @@ LiveSync	-
 LiveWanted	-
 LiveWord	-
 Loaded	-
+Loading	-
 Lockdown	-
 Log	-
 LogActive	-
@@ -1471,6 +1474,7 @@ MouseNote	-
 Movable	-
 MoveAnchors	-
 MoveButton	-
+MoveIn	-
 MovePicture	-
 Moved	-
 MovedTable	-
@@ -1516,6 +1520,7 @@ NewMask	-
 NewPanel	-
 NewShape	-
 NewText	-
+NextAction	-
 NextStep	-
 NextTextSize	-
 NineSlice	-
@@ -2085,7 +2090,6 @@ SameSpot	-
 Sample	-
 Save	-
 SaveAll	-
-SaveWhenFree	-
 Saved	-
 SavedCount	-
 SavedId	-
@@ -2338,6 +2342,7 @@ StandardList	-
 StartAsNew	-
 StartDriver	-
 StartFace	-
+StartFightPass	-
 StartGuided	-
 StartHold	-
 StartInSteps	-
@@ -2738,6 +2743,7 @@ alliance	-
 allowed	-
 alone	-
 alpha	-
+amber	-
 anchor	-
 anchorInfo	-
 anchorPoints	-
@@ -3417,7 +3423,6 @@ old	-
 oldScriptErrors	-
 on	-
 onClick	-
-onDone	-
 onEditEvent	-
 onEditExit	-
 onEvent	-

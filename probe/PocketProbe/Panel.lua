@@ -1,8 +1,9 @@
 local ADDON_NAME, P = ...
 
--- The panel that drives the probe: "Pocket Probe 0.9.0".
+-- The panel that drives the probe: "Pocket Probe 0.11.1".
 --
---   top     the title, the status line, and (only with Pocket Essentials
+--   top     the title, the Check everything button, beside it the next thing to do in a
+--           few words (0.11.1; the whole status is on the wide line under the rows), and (only with Pocket Essentials
 --           loaded) the recording line: "Recording 12 min" and Stop, or
 --           "Not recording" and Start recording (Perf.lua, probe 0.6.0).
 --           The minutes are as of the last redraw: nothing ticks for them.
@@ -77,6 +78,8 @@ local STYLE = {
     on       = { fill = { 0.07, 0.40, 0.13 }, border = { 0.35, 0.92, 0.45 }, text = { 1, 1, 1 } },
     off      = { fill = { 0.25, 0.25, 0.27 }, border = { 0.52, 0.52, 0.54 }, text = { 0.82, 0.82, 0.82 } },
     disabled = { fill = { 0.11, 0.11, 0.12 }, border = { 0.27, 0.27, 0.29 }, text = { 0.50, 0.50, 0.50 } },
+    -- 0.11.1: Save and Save results, the one tap the probe waits for.
+    amber    = { fill = { 0.52, 0.28, 0.03 }, border = { 1.00, 0.62, 0.15 }, text = { 1, 1, 1 } },
 }
 local CHIP = {
     allowed = { fill = { 0.07, 0.40, 0.13 }, border = { 0.35, 0.92, 0.45 } },
@@ -226,21 +229,28 @@ local function Place(f, parent, x, y, w, h)
     f:SetSize(max(w, 1), max(h, 1))
 end
 
--- A button with Pocket Essentials' look. b.ppDisabled makes it dim and inert.
+-- A button with Pocket Essentials' look. b.ppDisabled makes it dim: a tap then does nothing
+-- but say why in the status line (0.11.1; b.ppWhy, set by SetButton).
+local NOT_NOW = "Not available right now."
 local function NewButton(parent, name, onClick)
     local b = Box("Button", parent, name)
     b.ppLabel = NewText(b, "font")
     b.ppLabel:SetJustifyH("CENTER")
     b.ppLabel:SetPoint("CENTER", b, "CENTER", 0, 0)
     b:SetScript("OnClick", Guard(function(self)
-        if self.ppDisabled then return end
+        if self.ppDisabled then
+            if P.SetStatus then P.SetStatus(self.ppWhy or NOT_NOW) end
+            return
+        end
         onClick(self)
     end))
     return b
 end
 
-local function SetButton(b, label, style, disabled)
+-- why: what a tap on the button says while it is dim.
+local function SetButton(b, label, style, disabled, why)
     b.ppDisabled = disabled and true or false
+    b.ppWhy = disabled and why or nil
     local s = STYLE[disabled and "disabled" or (style or "normal")]
     Paint(b, s.fill, s.border)
     b.ppLabel:SetText(label)
@@ -364,7 +374,8 @@ local checkButton = NewButton(panel, "PocketProbeCheckButton", function()
     if panel:IsShown() then Refresh() end
 end)
 -- (Not named CARD: that is the tabs' colour above.)
-local CHECK_LABELS = { none = "Check everything", out = "Check again", fight = "Save results", done = "Start over" }
+-- 0.11.1: "Save" after the first half, until its tap has reloaded.
+local CHECK_LABELS = { none = "Check everything", out = "Check again", save = "Save", fight = "Save results", done = "Start over" }
 
 local details = NewText(panel, "small")
 details:SetJustifyV("TOP")
@@ -521,12 +532,14 @@ local function DetailsFor(entry)
     return tconcat(parts, " · ")
 end
 
+-- Whether a trial's Run button is dim, and what a tap on it then says (0.11.1).
 local function RunDisabled(def)
     local db = P.db
-    if not def or def.event then return true end
-    if Recording() then return true end
-    if def.risky and not (db and db.options.risky) then return true end
-    if def.vendor and not (db and db.options.vendor) then return true end
+    if not def then return true, "This row has nothing to run." end
+    if def.event then return true, "Nothing to run: it is recorded when its event arrives." end
+    if Recording() then return true, RECORDING_NOTE end
+    if def.risky and not (db and db.options.risky) then return true, "Risky trials are off: switch Risky on first." end
+    if def.vendor and not (db and db.options.vendor) then return true, "Vendor trials are off: switch Vendor on first." end
     return false
 end
 
@@ -767,20 +780,22 @@ local function ShowRows()
                 -- Watch my next fights / Clear saved results: a status chip and one button.
                 for _, b in ipairs(r.ppAnswer) do b:Hide() end
                 local fight = InFightNow()
-                local word, label, disabled
+                local word, label, disabled, why
                 if e.control == "watch" then
                     local armed = P.WatchArmed()
                     word, label, disabled = P.WatchText(), armed and "Disarm" or "Arm", fight and not armed
+                    why = "In a fight: arm it when the fight is over."
                 else
                     local n = SavedCount()
                     word = n == 0 and "Nothing saved" or (n .. (n == 1 and " result saved" or " results saved"))
                     label, disabled = P.ClearPending() and "Tap again to clear" or "Clear", fight
+                    why = "In a fight: clear when the fight is over."
                 end
                 Paint(r.ppChip, CHIP.value.fill, CHIP.value.border)
                 r.ppChipText:SetText(word)
                 Color(r.ppChipText, { 1, 1, 1 })
                 r.ppChip:Show()
-                SetButton(r.ppRun, label, "normal", disabled)
+                SetButton(r.ppRun, label, "normal", disabled, why)
                 FitLabel(r.ppRun, m.button * 2.2 - m.gap * 0.5)
                 r.ppRun:Show()
             elseif def and def.kind == "guided" and type(g) == "table" and g.stage == "ask" then
@@ -803,10 +818,12 @@ local function ShowRows()
                     if type(g) == "table" then
                         SetButton(r.ppRun, "Cancel", "normal")
                     else
-                        SetButton(r.ppRun, def.start or "Start", "normal", (def.risky and not risky) or Recording())
+                        SetButton(r.ppRun, def.start or "Start", "normal", (def.risky and not risky) or Recording(),
+                            Recording() and RECORDING_NOTE or "Risky trials are off: switch Risky on first.")
                     end
                 else
-                    SetButton(r.ppRun, "Run", "normal", RunDisabled(def))
+                    local off, why = RunDisabled(def)
+                    SetButton(r.ppRun, "Run", "normal", off, why)
                 end
                 r.ppRun:Show()
             end
@@ -818,9 +835,13 @@ local function ShowRows()
     local sel = entries[selectedRow]
     -- While a recording runs the trial buttons are dim: the reason comes first.
     -- Probe 0.11.0: with the d-pad on Check everything (where the panel opens) this wide line
-    -- says what is left; the status line in the title bar is narrow beside the recording button.
-    if P.panelLeft and Nav and Nav.zone == "card" and P.PanelStatus then
-        details:SetText("|cffffd100What is left:|r " .. P.PanelStatus())
+    -- says what is left; the place in the title bar is narrow beside the recording button.
+    -- 0.11.1: it also shows each new status text (what a tap did, why a dim button does nothing)
+    -- until a row or a tab is chosen, because the title bar only has room for a few words.
+    if P.panelLeft and P.PanelStatus then
+        -- "What is left" while the text is Check everything's own line, "Status" for anything else.
+        local left = P.CheckWords ~= nil and P.status == P.CheckWords()
+        details:SetText((left and "|cffffd100What is left:|r " or "|cffffd100Status:|r ") .. P.PanelStatus())
     else
         details:SetText((Recording() and ("|cffffd100" .. RECORDING_NOTE .. "|r ") or "")
             .. "|cffffd100Details:|r " .. DetailsFor(sel))
@@ -838,8 +859,11 @@ end
 
 local function ShowCard()
     local stage = P.CheckStage and P.CheckStage() or nil
-    local busy = (P.Busy and P.Busy()) or (P.CheckCountingDown and P.CheckCountingDown()) or false
-    SetButton(checkButton, CHECK_LABELS[stage or "none"] or CHECK_LABELS.none, stage == "fight" and "on" or "normal", busy)
+    local busy = (P.Busy and P.Busy()) or false
+    local key = stage or "none"
+    if P.CheckUnsaved and P.CheckUnsaved() then key = "save" end
+    SetButton(checkButton, CHECK_LABELS[key] or CHECK_LABELS.none, (key == "save" or key == "fight") and "amber" or "normal",
+        busy, "Something is running: wait for it to finish.")
     FitLabel(checkButton, m.checkW - m.gap * 0.5)
 end
 
@@ -856,16 +880,17 @@ local function ShowFooter()
         { onOff("Auto", o.auto) },
         { "Save (reloads)", "normal" },
     }
-    -- The three that start trials are dim while a recording runs.
+    -- 0.11.1: Run all safe and Fight tests pause a recording for their pass, so they stay lit.
+    -- Clean run reloads again and again, which a recording cannot follow: dim until Stop.
     local recording = Recording()
     for i, b in ipairs(footer) do
-        SetButton(b, labels[i][1], labels[i][2], recording and i <= 3)
+        SetButton(b, labels[i][1], labels[i][2], recording and i == 3, "Clean run: stop the recording first (tap Stop).")
         FitLabel(b, m.footerW - m.gap * 0.5)
     end
 end
 
--- The panel's status text (two lines at most; in the title bar, and in full on the line under
--- the rows while the d-pad is on Check everything): what Run.lua says, then, once Check everything
+-- The panel's status text (two lines at most, on the wide line under the rows; 0.11.1: the
+-- title bar only shows the next thing to do, P.NextAction): what Run.lua says, then, once Check everything
 -- was tapped and nothing runs, which of the nine "May an addon call" trials still wait for
 -- their own buttons (probe 0.11.0; Moments.lua names them, as many as the line has room for).
 local STATUS_ROOM = 190     -- letters that fit two lines of the wide line under the rows
@@ -893,7 +918,7 @@ Refresh = function()
     local count = pages[selectedPage] and #pages[selectedPage].entries or 0
     if selectedRow > count then selectedRow = max(count, 1) end
     title:SetText("Pocket Probe " .. tostring((P.db and P.db.probe) or P.VERSION))
-    statusLine:SetText(P.PanelStatus())
+    statusLine:SetText(P.NextAction and P.NextAction() or "")
     ShowTabs()
     ShowRows()
     ShowFooter()
@@ -907,7 +932,6 @@ P.OnRecord = function() if panel:IsShown() then Refresh() end end
 P.OnWatchChanged = function() if panel:IsShown() then Refresh() end end
 P.OnStatus = function()
     if not panel:IsShown() then return end
-    statusLine:SetText(P.PanelStatus())
     Refresh()
 end
 
@@ -973,7 +997,16 @@ function Nav.Draw()
     ring:Show()
 end
 
+local MoveIn                             -- below
+
+-- 0.11.1: after a d-pad step the wide line under the rows goes back to the row's details,
+-- unless the step ended on Check everything.
 local function Move(key)
+    MoveIn(key)
+    P.panelLeft = Nav.zone == "card"
+end
+
+MoveIn = function(key)
     local zone = Nav.zone
     if not zone then
         Nav.zone = "tabs"
@@ -1044,7 +1077,7 @@ local function Press()
         Nav.zone = "tabs"
         return
     end
-    if target.ppDisabled then return end
+    -- A dim button's own script says why it does nothing (0.11.1).
     local onClick = target:GetScript("OnClick")
     if onClick then onClick(target, "LeftButton", false) end
 end

@@ -418,6 +418,36 @@ local function logAt(db, text)
     end
 end
 
+-- 0.11.1: the game refuses a reload that no tap asked for. Each reload of a client is counted
+-- by where it came from: c.tapReloads (inside c:click or a script's OnClick, the way a touch or
+-- the A key arrives) and c.timerReloads (inside c:advance or c:fire: a timer or an event).
+-- The run at the end of this file fails any test that left a timerReloads above 0.
+local function watchReloads(c)
+    c.tapReloads, c.timerReloads = 0, 0
+    local outer                             -- "tap" | "timer": what the game is doing at the outermost call
+    local function wrap(name, kind, when)
+        local inner = c[name]
+        c[name] = function(self, ...)
+            if outer or (when and not when(...)) then return inner(self, ...) end
+            outer = kind
+            local ok, err = pcall(inner, self, ...)
+            outer = nil
+            if not ok then error(err, 0) end
+        end
+    end
+    wrap("click", "tap")
+    wrap("script", "tap", function(_, name) return name == "OnClick" end)
+    wrap("advance", "timer")
+    wrap("fire", "timer")
+    local function reload()
+        c.reloads = c.reloads + 1
+        if outer == "tap" then c.tapReloads = c.tapReloads + 1 end
+        if outer == "timer" then c.timerReloads = c.timerReloads + 1 end
+    end
+    rawset(c.env.C_UI, "Reload", reload)
+    rawset(c.env, "ReloadUI", reload)
+end
+
 -- A fresh client with the probe loaded. opts.saved: the saved table (a
 -- reload is a new client with the same table). opts.setup(c) runs after the
 -- names above are installed and before the probe loads.
@@ -437,6 +467,7 @@ local function new(opts)
     local c = Client.new({ root = root, addonDir = ADDON_DIR, addonName = "PocketProbe", saved = saved, gamepadUI = gamepad, screen = opts.screen })
     clients[#clients + 1] = c
     install(c)
+    watchReloads(c)
     if opts.setup then opts.setup(c) end
     local P = c:loadAddon()
     return c, P, c.env.PocketProbeDB
@@ -521,7 +552,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.11.0")
+    eq(db.probe, "0.11.1")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1151,7 +1182,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.11.0")
+    eq(db.probe, "0.11.1")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1440,11 +1471,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.11.0" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.11.1" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.11.0")
+    check(titleText, "titled Pocket Probe 0.11.1")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -3767,7 +3798,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.11.0", perf = { on = true, runs = {
+    local saved = { probe = "0.11.1", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -3813,17 +3844,13 @@ test("recorder: trials are refused while it records, and it is refused while a t
     eq(P.Recording(), true)
     eq(countLog(db, "pass started"), 0, "no automatic pass while recording")
     c:enterCombat(); c:advance(5)
-    P.RunFightTests()
-    eq(P.status, "Recording: tap Stop first.")
     c:leaveCombat(); c:advance(5)
     c:openMerchant(); c:advance(5); c:closeMerchant()
-    P.RunAllSafe(); eq(P.status, "Recording: tap Stop first.")
-    P.status = nil
     P.RunOne(P.trialById["own.show"]); eq(P.status, "Recording: tap Stop first.")
     P.status = nil
     P.StartGuided(P.trialById["bars.park"]); eq(P.status, "Recording: tap Stop first.")
     P.status = nil
-    P.BeginClean(); eq(P.status, "Recording: tap Stop first.")
+    P.BeginClean(); eq(P.status, "Clean run: stop the recording first (tap Stop).")
     eq(c.reloads, 0, "no clean run, no reload")
     eq(db.clean.running, false)
     c:advance(30)
@@ -3833,16 +3860,21 @@ test("recorder: trials are refused while it records, and it is refused while a t
     -- The panel: the buttons that start trials are dim, with the reason.
     local row = showTrial(c, P, "own.show")
     eq(row.ppRun.ppDisabled, true, "Run is dim while recording")
+    P.status = nil
     c:click(row.ppRun)
     eq(next(db.results), nil)
+    eq(P.status, "Recording: tap Stop first.", "0.11.1: a tap on the dim Run says why")
     eq(showTrial(c, P, "bars.park").ppRun.ppDisabled, true, "Start is dim while recording")
-    for i, name in ipairs({ "PocketProbeRunAllButton", "PocketProbeFightButton", "PocketProbeCleanButton" }) do
-        eq(button(c, name).ppDisabled, true, name .. " is dim while recording")
-    end
-    for _, name in ipairs({ "PocketProbeRiskyButton", "PocketProbeVendorButton", "PocketProbeAutoButton", "PocketProbeSaveButton",
+    -- 0.11.1: Run all safe and Fight tests pause the recording, so only Clean run is dim.
+    eq(button(c, "PocketProbeCleanButton").ppDisabled, true, "Clean run is dim while recording")
+    c:click(button(c, "PocketProbeCleanButton"))
+    eq(P.status, "Clean run: stop the recording first (tap Stop).")
+    eq(c.reloads, 0)
+    for _, name in ipairs({ "PocketProbeRunAllButton", "PocketProbeFightButton", "PocketProbeRiskyButton", "PocketProbeVendorButton", "PocketProbeAutoButton", "PocketProbeSaveButton",
         "PocketProbeCloseButton", "PocketProbeRecordButton" }) do
         eq(button(c, name).ppDisabled, false, name .. " still works")
     end
+    showTrial(c, P, "own.show")     -- 0.11.1: choosing a tab brings the row's details back to the wide line
     local note
     for _, rec in ipairs(c:frames()) do
         if rec.frame == rawget(c.env, "PocketProbePanel") then
@@ -5078,17 +5110,43 @@ test("fight button: tap during a recording pauses, runs the pass, resumes; next 
     eq(#r.samples, n0 + 2)
     check(tonumber(s2.dt) > 0 and tonumber(s2.dt) <= 15.05, "the next sample covers only the time after the pause: " .. s2.dt)
     check(not s2.a:find("p", 1, true), "only the one sample has p")
-    check(countLog(db, "recording paused for the fight tests"), "logged")
+    check(countLog(db, "recording paused for a pass"), "logged")
     noErrors(c)
 end)
 
-test("fight button: Run all safe still refused during a recording", function()
+test("0.11.1: Run all safe and the panel's Fight tests run during a recording, which pauses and goes on", function()
     local c, P, db = newPerf({ saved = { options = { auto = false } } })
     c:advance(5)
+    eq(P.Recording(), true)
+    openPanel(c)
+    eq(button(c, "PocketProbeRunAllButton").ppDisabled, false, "Run all safe is lit while recording")
+    eq(button(c, "PocketProbeFightButton").ppDisabled, false, "Fight tests is lit while recording")
+    c:click(button(c, "PocketProbeRunAllButton"))
+    check(P.Busy(), "Run all safe runs: " .. tostring(P.status))
+    eq(countLog(db, "recording paused"), 1)
+    local r = db.perf.runs[#db.perf.runs]
+    local n = #r.samples
+    c:advance(4)
+    eq(#r.samples, n, "no sample while the pass runs")
+    untilIdle(c, P)
+    eq(P.Recording(), true, "the recording goes on")
+    eq(countLog(db, "recording goes on after"), 1)
+    eq(cell(db, "own.show", KEY_PRESS), "allowed")
+    -- The panel's Fight tests, in a fight.
     c:enterCombat(); c:advance(1)
-    P.RunAllSafe(); eq(P.status, "Recording: tap Stop first.")
-    P.RunFightTests(); eq(P.status, "Recording: tap Stop first.", "the panel's Fight tests too")
-    eq(next(db.results), nil)
+    c:click(button(c, "PocketProbeFightButton"))
+    check(P.Busy(), "Fight tests run: " .. tostring(P.status))
+    eq(countLog(db, "recording paused"), 2)
+    untilIdle(c, P)
+    eq(P.Recording(), true)
+    eq(countLog(db, "recording goes on after"), 2)
+    check(P.status:find("^Fight tests done"), tostring(P.status))
+    -- Stop in the middle of a pass: the recording goes on too.
+    c:leaveCombat(); c:advance(3)
+    P.RunAllSafe(); c:advance(1)
+    P.Stop()
+    eq(countLog(db, "recording goes on after"), 3)
+    eq(c.reloads, 0)
     noErrors(c)
 end)
 
@@ -6165,7 +6223,7 @@ end)
 
 local function checkButton(c) return button(c, "PocketProbeCheckButton") end
 
-test("Check everything out of a fight: the out list whatever Risky says, then stage out and one reload 3 s later", function()
+test("Check everything out of a fight: the out list whatever Risky says, then stage out, the button reads Save and its tap reloads once", function()
     local c, P, db = new({ auto = false })
     c:advance(5)
     eq(db.options.risky, false)
@@ -6197,13 +6255,61 @@ test("Check everything out of a fight: the out list whatever Risky says, then st
     eq(cell(db, "own.show", KEY_PRESS), "allowed")
     eq(P.CheckStage(), "out")
     eq(db.check.stage, "out")
-    eq(c.reloads, 0, "the reload waits 3 s")
-    check(P.status:find("^Step 1 done%. Saving"), "status: " .. tostring(P.status))
+    -- 0.11.1: no reload without a tap. The button reads Save, the status says to tap it.
+    check(P.status:find("Out of a fight: done. Tap Save, then start a fight.", 1, true) == 1, "status: " .. tostring(P.status))
     eq(countLog(db, "check: stage out"), 1)
-    c:advance(3.2)
-    eq(c.reloads, 1, "one reload")
+    c:advance(30)
+    eq(c.reloads, 0, "no reload by itself")
+    eq(checkButton(c).ppLabel:GetText(), "Save")
+    eq(checkButton(c).ppDisabled, false)
+    eq(P.NextAction(), "Tap Save")
+    eq(P.panelStatusLine:GetText(), "Tap Save", "the few words beside the button")
+    eq(P.CheckUnsaved(), true)
+    c:click(checkButton(c))
+    eq(c.reloads, 1, "the tap reloads")
+    eq(c.tapReloads, 1, "from inside the tap")
+    eq(P.CheckStage(), "out", "the stage is kept")
+    eq(countLog(db, "check: saving (step 1)"), 1)
     c:advance(10)
     eq(c.reloads, 1, "only one")
+    -- After the reload: Check again, and the status says a fight is next.
+    local c2, P2 = new({ saved = db, auto = false })
+    c2:advance(5)
+    openPanel(c2)
+    eq(checkButton(c2).ppLabel:GetText(), "Check again")
+    eq(P2.CheckUnsaved(), false)
+    eq(P2.NextAction(), "Start a fight")
+    check(P2.status:find("Out of a fight: done. Start a fight: the fight check starts by itself.", 1, true) == 1, tostring(P2.status))
+    noErrors(c2)
+end)
+
+test("0.11.1: Save with the A key reloads from the tap; in a fight Save only says to tap again afterwards", function()
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    openPanel(c)
+    pad(c, "A")                 -- the panel opens on Check everything
+    check(P.Busy(), "the A key started step 1: " .. tostring(P.status))
+    -- While it runs the button is dim, and a tap on it says why.
+    eq(checkButton(c).ppDisabled, true)
+    c:click(checkButton(c))
+    eq(P.status:match("^[^—]+"), "Something is running: wait for it to finish.")
+    untilIdle(c, P)
+    eq(checkButton(c).ppLabel:GetText(), "Save")
+    -- A fight: the fight check starts by itself; Save tapped in the fight does not reload.
+    c:enterCombat(); c:advance(1)
+    P.CheckButton()
+    eq(c.reloads, 0)
+    eq(P.status, "In a fight: tap Save when it is over.")
+    P.Stop()
+    c:leaveCombat(); c:advance(10)
+    eq(c.reloads, 0, "nothing waited for the fight's end to reload")
+    eq(P.CheckStage(), "out")
+    eq(checkButton(c).ppLabel:GetText(), "Save", "Stop keeps the stage and the Save button")
+    pad(c, "UP"); pad(c, "UP")
+    eq(P.Nav.zone, "card")
+    pad(c, "A")
+    eq(c.reloads, 1); eq(c.tapReloads, 1)
+    noErrors(c)
 end)
 
 test("Check everything in a fight: says so, runs nothing, keeps the stage, no reload", function()
@@ -6272,16 +6378,19 @@ test("Check everything step 2: the round Fight button shows in a fight, runs the
     eq(cell(db, "exp.bagfree", KEY_FIGHT_PRESS), "readable")
     check(cell(db, "chat.open", KEY_FIGHT_PRESS), "the chat box trial ran in the fight")
     eq(button(c, "PocketProbeButton").label:GetText(), "Save results")
-    -- Save results in the fight: waits for its end.
+    -- Save results in the fight: no reload, and none by itself when the fight ends (0.11.1).
     c:click(button(c, "PocketProbeButton"))
     eq(c.reloads, 0, "no reload in a fight")
-    eq(P.status, "Saving after this fight.")
+    eq(P.status, "In a fight: tap Save results when it is over.")
+    eq(P.CheckStage(), "fight")
     c:advance(5)
-    eq(c.reloads, 0)
     c:leaveCombat()
-    eq(c.reloads, 0, "not inside the fight's end either")
-    c:advance(1.5)
-    eq(c.reloads, 1, "saved once the fight is over")
+    c:advance(10)
+    eq(c.reloads, 0, "no reload without a tap after the fight")
+    eq(P.CheckStage(), "fight")
+    c:click(button(c, "PocketProbeButton"))
+    eq(c.reloads, 1, "the tap reloads")
+    eq(c.tapReloads, 1)
     eq(P.CheckStage(), "done")
 end)
 
@@ -6318,7 +6427,7 @@ test("Check everything step 2: the snapshot comes first; a fight that ends early
     c:advance(10)
     check(not P.Busy(), "the pass stopped")
     eq(P.CheckStage(), "out", "step 2 stays open")
-    check(P.status:find("tap the round Fight button in a longer fight", 1, true), "status: " .. tostring(P.status))
+    check(P.status:find("it runs again in your next fight", 1, true), "status: " .. tostring(P.status))
     check(cell(db, "snap.chat", KEY_FIGHT_PRESS), "the snapshot was recorded")
     eq(button(c, "PocketProbeButton").label:GetText(), "Probe")
     eq(c.reloads, 0)
@@ -6327,37 +6436,228 @@ test("Check everything step 2: the snapshot comes first; a fight that ends early
     noErrors(c)
 end)
 
-test("Check everything: during the save countdown the button waits; a fight starting in it cancels the reload", function()
+-- 0.11.1: the fight check starts by itself
+
+local CHAT_START = "Pocket Probe: fight check running, about 20 seconds."
+local CHAT_DONE = "Pocket Probe: fight check done. Tap Save results when the fight is over."
+local function chatCount(c, text)
+    local n = 0
+    for _, line in ipairs(c.chat) do if line:find(text, 1, true) then n = n + 1 end end
+    return n
+end
+local function fightPasses(db) return countLog(db, "(check everything: fight") end
+
+test("0.11.1: a fight after step 1 starts the fight check by itself after 1.5 s, once in that fight", function()
     local c, P, db = new({ auto = false })
     c:advance(5)
     P.CheckButton()
     untilIdle(c, P)
     eq(P.CheckStage(), "out")
-    check(P.CheckCountingDown(), "counting down")
-    P.CheckButton()
-    eq(P.status, "Saving in a moment: wait for the reload.")
-    check(not P.Busy(), "no second pass")
+    -- No Save tap, no reload: the fight half runs in this same session.
+    c:advance(20)
     c:enterCombat()
-    c:advance(4)
-    eq(c.reloads, 0, "no reload in the fight")
-    check(P.status:find("In this fight: tap the round Fight button", 1, true), "status: " .. tostring(P.status))
+    c:advance(1.3)
+    check(not P.Busy(), "not before the wait is over")
+    eq(chatCount(c, CHAT_START), 0)
+    c:advance(0.3)
+    check(P.Busy(), "the fight check runs with no tap: " .. tostring(P.status))
+    eq(chatCount(c, CHAT_START), 1, "one chat line at the start")
+    eq(countLog(db, "check: the fight check starts by itself"), 1)
+    eq(P.NextAction():match("^Running %d+ of %d+$") ~= nil, true, P.NextAction())
+    untilIdle(c, P)
+    noErrors(c)
+    eq(P.CheckStage(), "fight")
+    eq(chatCount(c, CHAT_DONE), 1, "one chat line at the end")
+    eq(fightPasses(db), 1)
+    eq(cell(db, "exp.bagfree", KEY_FIGHT_PRESS), "readable")
+    eq(detail(db, "snap.chat", KEY_FIGHT_PRESS).inPress, false, "its first trial is not counted as run inside a press")
+    eq(button(c, "PocketProbeButton").label:GetText(), "Save results")
+    eq(P.NextAction(), "Save results after fight")
+    -- The fight goes on: never a second one.
+    c:advance(60)
+    eq(fightPasses(db), 1)
+    eq(chatCount(c, CHAT_START), 1)
     c:leaveCombat(); c:advance(10)
-    eq(c.reloads, 0, "no reload after the fight either")
+    eq(c.reloads, 0, "no reload by itself after the fight")
+    eq(P.NextAction(), "Tap Save results")
+    -- The next fight: nothing more to do, nothing starts.
+    c:enterCombat(); c:advance(10)
+    eq(fightPasses(db), 1)
+    c:leaveCombat(); c:advance(3)
+    c:click(button(c, "PocketProbeButton"))
+    eq(c.reloads, 1); eq(c.tapReloads, 1)
+    eq(P.CheckStage(), "done")
+end)
+
+test("0.11.1: a fight check cut short runs again in the next fight; after Stop not again in the same fight", function()
+    local c, P, db = new({ saved = { options = { auto = false }, check = { stage = "out" } }, auto = false })
+    c:advance(5)
+    c:enterCombat(); c:advance(2.5)
+    check(P.Busy(), "running")
+    c:leaveCombat(); c:advance(10)
+    check(not P.Busy(), "stopped with the fight")
+    eq(P.CheckStage(), "out", "the stage stays")
+    check(P.status:find("it runs again in your next fight", 1, true), tostring(P.status))
+    eq(chatCount(c, "Pocket Probe: fight check cut short after "), 1)
+    check(c.chat[#c.chat]:find("^Pocket Probe: fight check cut short after %d+: it runs again in your next fight%.$"), c.chat[#c.chat])
+    eq(chatCount(c, CHAT_DONE), 0)
+    -- The next fight: again, by itself. Stop in the middle: not a third time in this fight.
+    c:enterCombat(); c:advance(2.5)
+    check(P.Busy(), "it runs again in the next fight")
+    eq(fightPasses(db), 2)
+    P.Stop()
+    c:advance(30)
+    eq(fightPasses(db), 2, "never twice in one fight")
     eq(P.CheckStage(), "out")
+    c:leaveCombat(); c:advance(5)
+    -- A third fight, long enough: done.
+    c:enterCombat(); c:advance(2)
+    untilIdle(c, P)
+    eq(fightPasses(db), 3)
+    eq(P.CheckStage(), "fight")
+    eq(chatCount(c, CHAT_DONE), 1)
+    eq(c.reloads, 0)
     noErrors(c)
 end)
 
-test("Check everything: Stop calls off step 1's save", function()
-    local c, P = new({ auto = false })
+test("0.11.1: no fight check by itself when step 1 is not done, when it is all done, or while a guided trial waits", function()
+    -- Step 1 not done.
+    local c, P, db = new({ auto = false })
     c:advance(5)
-    P.CheckButton()
+    c:enterCombat(); c:advance(30)
+    eq(countLog(db, "pass started"), 0)
+    eq(#c.chat, 0, "no chat line")
+    eq(next(db.results), nil)
+    -- A fight that starts during step 1 cuts step 1 and starts nothing.
+    c:leaveCombat(); c:advance(5)
+    P.CheckButton(); c:advance(1)
+    c:enterCombat(); c:advance(30)
+    eq(P.CheckStage(), nil)
+    eq(fightPasses(db), 0)
+    -- The fight half done, and all done.
+    for _, stage in ipairs({ "fight", "done" }) do
+        local c2, _, db2 = new({ saved = { options = { auto = false }, check = { stage = stage } }, auto = false })
+        c2:advance(5)
+        c2:enterCombat(); c2:advance(30)
+        eq(countLog(db2, "pass started"), 0, stage)
+        noErrors(c2)
+    end
+    -- A guided trial waits for its answer.
+    local c3, P3, db3 = new({ saved = { options = { auto = false, risky = true }, check = { stage = "out" } }, auto = false })
+    c3:advance(5)
+    P3.StartGuided(P3.trialById["gfx.icons"])
+    check(db3.guided["gfx.icons"], "the guided trial waits: " .. tostring(P3.status))
+    c3:enterCombat(); c3:advance(30)
+    eq(fightPasses(db3), 0, "not while a guided trial waits")
+    eq(countLog(db3, "check: the fight check did not start by itself: a guided trial waits"), 1)
+    eq(#c3.chat, 0)
+    noErrors(c); noErrors(c3)
+end)
+
+test("0.11.1: the fight check by itself pauses a recording and lets it go on; a reload in a fight starts it too", function()
+    local c, P, db = newPerf({ saved = { options = { auto = false }, check = { stage = "out" } } })
+    c:advance(5)
+    eq(P.Recording(), true)
+    c:enterCombat(); c:advance(2)
+    check(P.Busy(), "running: " .. tostring(P.status))
+    check(floatFight(c):IsShown(), "the round button shows while it runs")
+    eq(countLog(db, "recording paused"), 1)
+    c:click(floatFight(c))
+    eq(fightPasses(db), 1, "a tap on the round button while it runs starts no second pass")
     untilIdle(c, P)
-    check(P.CheckCountingDown(), "counting down")
-    P.Stop()
-    c:advance(5)
-    eq(c.reloads, 0)
-    eq(P.CheckStage(), "out")
+    eq(P.CheckStage(), "fight")
+    eq(P.Recording(), true)
+    eq(countLog(db, "recording goes on after"), 1)
     noErrors(c)
+    -- A reload in a fight: no fight-start event comes, the check starts after the login wait.
+    local c2, P2, db2 = new({ saved = { options = { auto = false }, check = { stage = "out" } }, auto = false,
+        setup = function(cl) cl.world.inCombat = true end })
+    c2:advance(2.5)
+    check(not P2.Busy(), "not before the login wait")
+    c2:advance(1)
+    check(P2.Busy(), "started in the fight the reload happened in: " .. tostring(P2.status))
+    untilIdle(c2, P2)
+    eq(P2.CheckStage(), "fight")
+    eq(fightPasses(db2), 1)
+    noErrors(c2)
+end)
+
+test("0.11.1: a tap on a dim button says why in the status line, by touch and with the A key", function()
+    local c, P, db = new({ auto = false })
+    c:advance(5)
+    -- A risky trial with Risky off.
+    local row = showTrial(c, P, "chat.open")
+    eq(row.ppRun.ppDisabled, true)
+    c:click(row.ppRun)
+    eq(P.status, "Risky trials are off: switch Risky on first.")
+    eq(next(db.results), nil)
+    -- The wide line under the rows shows it; the few words in the title bar stay short.
+    local wide
+    for _, rec in ipairs(c:frames()) do
+        if rec.frame == rawget(c.env, "PocketProbePanel") then
+            for _, region in ipairs(rec.regions or {}) do
+                local t = region.GetText and region:GetText()
+                if type(t) == "string" and t:find("Status:", 1, true) then wide = t end
+            end
+        end
+    end
+    check(wide and wide:find("Risky trials are off: switch Risky on first.", 1, true), "the wide line: " .. tostring(wide))
+    eq(P.panelStatusLine:GetText(), "Tap Check everything")
+    -- A trial that waits for its event.
+    P.status = nil
+    local whisper = showTrial(c, P, "val.whisper")
+    eq(whisper.ppRun.ppDisabled, true)
+    c:click(whisper.ppRun)
+    eq(P.status, "Nothing to run: it is recorded when its event arrives.")
+    -- A vendor trial with Vendor off, with the A key.
+    db.options.vendor = false
+    local vendorId
+    for _, t in ipairs(P.trials) do if t.vendor and not t.risky and t.kind ~= "guided" then vendorId = t.id break end end
+    local vendor = showTrial(c, P, vendorId)
+    eq(vendor.ppRun.ppDisabled, true)
+    P.Nav.zone, P.Nav.sub = "rows", 99
+    c:click(vendor)                     -- choose the row; the d-pad then stands on its last button, Run
+    P.Nav.zone, P.Nav.sub = "rows", 99
+    eq(P.Nav.Target(), vendor.ppRun)
+    pad(c, "A")
+    eq(P.status, "Vendor trials are off: switch Vendor on first.")
+    -- In a fight: Arm and Clear.
+    c:enterCombat(); c:advance(1)
+    local watch = showTrial(c, P, "ctl.watch")
+    eq(watch.ppRun.ppDisabled, true)
+    c:click(watch.ppRun)
+    eq(P.status, "In a fight: arm it when the fight is over.")
+    local clear = showTrial(c, P, "ctl.clear")
+    c:click(clear.ppRun)
+    eq(P.status, "In a fight: clear when the fight is over.")
+    eq(c.reloads, 0)
+    noErrors(c)
+end)
+
+test("0.11.1: the few words beside the Check button are 28 letters at most at every step", function()
+    local seen = {}
+    local function look(P) local t = P.NextAction(); seen[t] = true; check(#t <= 28, t .. " is " .. #t .. " letters") end
+    for _, stage in ipairs({ "none", "out", "fight", "done" }) do
+        local saved = { options = { auto = false }, check = stage ~= "none" and { stage = stage } or nil }
+        local c, P = new({ saved = saved, auto = false })
+        c:advance(5)
+        look(P)
+        c:enterCombat(); c:advance(1); look(P); c:advance(1); look(P)
+        P.Stop()
+        c:leaveCombat(); c:advance(3); look(P)
+        if stage == "none" then
+            P.CheckButton(); look(P); c:advance(1); look(P)
+            untilIdle(c, P); look(P)
+            c:enterCombat(); look(P); P.Stop(); c:leaveCombat(); c:advance(3)
+            P.RunOne(P.trialById["own.show"]); look(P); c:advance(2)
+            P.StartGuided(P.trialById["gfx.icons"]); look(P)
+        end
+        noErrors(c)
+    end
+    for _, text in ipairs({ "Tap Check everything", "Tap Save", "Start a fight", "Tap Save results", "All done",
+        "Save after the fight", "Fight check starts soon" }) do
+        check(seen[text], text .. " was never shown")
+    end
 end)
 
 test("Check everything: with no stage the round Fight button stays hidden in a fight; Fight tests are unchanged", function()
@@ -6756,7 +7056,7 @@ test("0.11.0 situations: armed by the tap, each looks once when its moment comes
     eq(P.MomentsWaiting(), "vendor, quest window, invite, summon, duel, resurrection")
     -- The game reloads (step 1's save): still armed, and the status line says what is left.
     local c2, P2, db2 = client11({ saved = db })
-    eq(P2.status, "Out of a fight: done. In a fight: tap the round Fight button. "
+    eq(P2.status, "Out of a fight: done. Start a fight: the fight check starts by itself. "
         .. "Waiting for: vendor, quest window, invite, summon, duel, resurrection.")
     eq(table.concat(P2.MomentsListening(), " "), MOMENT_EVENTS)
     local before = settingsText(c2)
@@ -6795,7 +7095,7 @@ test("0.11.0 situations: armed by the tap, each looks once when its moment comes
     -- All met: nothing listens, nothing is waited for, nothing acted, nothing personal is saved.
     eq(#P2.MomentsListening(), 0, "still listening: " .. table.concat(P2.MomentsListening(), " "))
     eq(P2.MomentsWaiting(), nil)
-    eq(P2.status, "Out of a fight: done. In a fight: tap the round Fight button.")
+    eq(P2.status, "Out of a fight: done. Start a fight: the fight check starts by itself.")
     eq(#c2.acted, 0, "a call that acts was made: " .. table.concat(c2.acted, ", "))
     eq(settingsText(c2), before)
     eq(c2.world.popups.PARTY_INVITE, true, "the invite box is left as it was")
@@ -6873,7 +7173,7 @@ test("0.11.0 status: the nine calls that need their own button are named until t
     eq(table.concat(P.CallsLeft(), " "), "DeclineGroup AcceptGroup CancelDuel AcceptResurrect ConfirmSummon CompleteQuest "
         .. "GetQuestReward AcceptQuest RepairAllItems")
     -- Before the first tap the line only says how to start.
-    eq(P.PanelStatus(), "Out of a fight: tap Check everything. Then in a fight: the round Fight button.")
+    eq(P.PanelStatus(), "Out of a fight: tap Check everything. Then start a fight: the fight check starts by itself.")
     openPanel(c)
     c:click(checkButton(c))
     untilIdle(c, P)
@@ -6916,7 +7216,7 @@ test("0.11.0: results from another probe version take the survey and the steps o
     eq(db.survey, nil)
     eq(P.CheckStage(), nil)
     eq(#P.MomentsListening(), 0, "nothing listens until Check everything is tapped again")
-    eq(P.status, "Out of a fight: tap Check everything. Then in a fight: the round Fight button.")
+    eq(P.status, "Out of a fight: tap Check everything. Then start a fight: the fight check starts by itself.")
     noErrors(c)
 end)
 
@@ -6927,7 +7227,14 @@ end)
 local failures = {}
 for _, t in ipairs(tests) do
     local ok, err = xpcall(t.fn, debug.traceback)
-    for i = #clients, 1, -1 do clients[i]:destroy() clients[i] = nil end
+    for i = #clients, 1, -1 do
+        -- 0.11.1: in no test may a timer or an event ask for a reload.
+        if ok and (clients[i].timerReloads or 0) > 0 then
+            ok, err = false, "a reload was asked for from a timer or an event, not from a tap"
+        end
+        clients[i]:destroy()
+        clients[i] = nil
+    end
     if not ok then failures[#failures + 1] = t.name .. ": " .. tostring(err) end
 end
 

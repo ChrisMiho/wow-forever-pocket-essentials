@@ -695,7 +695,7 @@ function M.formatUnanswered(db, areas, markdown)
         for _, side in ipairs(SURVEY_SIDES) do
             if type(saved[side.key]) ~= "table" then
                 items[#items + 1] = "The survey, " .. side.head:lower() .. ": not asked yet ("
-                    .. (side.key == "fight" and "tap the round Fight button in a fight" or "tap Check everything out of a fight") .. ")"
+                    .. (side.key == "fight" and "start a fight once Check everything is done" or "tap Check everything out of a fight") .. ")"
             else
                 local counts = {}
                 for _, a in ipairs(surveyAreas) do

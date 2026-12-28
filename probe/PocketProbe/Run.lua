@@ -3,12 +3,20 @@ local ADDON_NAME, P = ...
 -- Running the trials: noticing when the game blocks one, passes, the clean
 -- series (one trial per reload), guided trials, and the small Probe button.
 --
--- Nothing runs by itself: a pass starts from the panel (Run, Run all safe,
--- Fight tests), the clean series from Clean run, and the automatic passes of 0.2.0 only
--- with the Auto switch on. While a performance recording runs (Perf.lua)
--- none of them starts, except the fight tests from the floating Fight button
--- (probe 0.7.0), which pause it. Nothing here runs every frame. A pass is a chain
--- of short timers (C_Timer.After), one trial about every 0.3 seconds.
+-- A pass starts from the panel (Run, Run all safe, Fight tests, Check everything),
+-- the clean series from Clean run, and the automatic passes of 0.2.0 only
+-- with the Auto switch on. One pass starts with no tap (0.11.1): the fight check,
+-- in the first fight after Check everything's first half is done. While a
+-- performance recording runs (Perf.lua) Run all safe, the fight tests, Check
+-- everything and the fight check pause it for their pass; a single trial, a
+-- guided trial and the clean series are refused until Stop. Nothing here runs
+-- every frame. A pass is a chain of short timers (C_Timer.After), one trial
+-- about every 0.3 seconds.
+--
+-- 0.11.1: the game refuses a reload that no tap asked for (on the device a reload from a
+-- timer gave "blocked from an action only available to the Blizzard UI"). Reload() below is
+-- only ever called from a button's own click or from the slash command, never from a timer
+-- or an event.
 
 local type, ipairs, pcall, xpcall = type, ipairs, pcall, xpcall
 local tconcat = table.concat
@@ -44,6 +52,7 @@ local function UndoCurrent(why)
 end
 P.UndoCurrent = UndoCurrent
 
+-- Only from a tap (see the top of this file).
 local function Reload()
     UndoCurrent("the reload")
     FlushQuiet()
@@ -502,6 +511,8 @@ local function SetStatus(text)
     local note = GuidedNote()
     if note then text = text .. " — " .. note end
     P.status = text
+    -- 0.11.1: the panel's wide line under the rows shows this text until a row or a tab is chosen.
+    P.panelLeft = true
     statusText:SetText(text)
     statusFrame:SetHeight(((#text > STATUS_WRAP) and 2 * STATUS_LINE - 4 or STATUS_LINE) + (P.warning and 18 or 0))
     if Busy() then stopButton:Show() else stopButton:Hide() end
@@ -525,8 +536,10 @@ local watchToken = 0        -- changes when a clean trial's watch for after-effe
 local TryFull, TryVendor    -- below
 
 -- A performance recording is running (Perf.lua, probe 0.6.0). Trials and a
--- recording never run together: each is refused while the other is going.
+-- recording never run together: a pass pauses the recording (0.11.1: Run all safe and
+-- the panel's Fight tests too), anything else is refused while it is going.
 local RECORDING = "Recording: tap Stop first."
+local RECORDING_CLEAN = "Clean run: stop the recording first (tap Stop)."
 local function Recording()
     return P.Recording ~= nil and P.Recording() == true
 end
@@ -770,8 +783,8 @@ TryVendor = function()
     StartPass("auto", VendorList(), false, false, "vendor trials only")
 end
 
--- Says why nothing can start now, or returns nil. duringRecording: the
--- floating Fight button's pass, which pauses the recording (Perf.lua).
+-- Says why nothing can start now, or returns nil. duringRecording: a pass
+-- that pauses the recording for itself (Perf.lua).
 local function Refusal(duringRecording)
     if not db then return "loading" end
     if Recording() and not duringRecording then return RECORDING end
@@ -792,23 +805,28 @@ end
 -- "Run all safe": a pass straight from the tap. Its first trial runs inside
 -- the tap, because whether the game treats an action as coming from a real
 -- press is one of the things being measured; the rest follow on timers.
+-- 0.11.1: a recording pauses for the pass and goes on after it.
 local function RunAllSafe()
-    local why = Refusal()
+    local why = Refusal(true)
     if why then return SetStatus(why) end
     TakeOver("Run all safe takes over")
     local list = SafeList(VendorOn())
-    StartPass("press", list, true, true, "run all safe")
+    local paused = P.PerfPause and P.PerfPause() or false
+    StartPass("press", list, true, true, "run all safe", nil, function()
+        if paused and P.PerfResume then P.PerfResume() end
+    end)
 end
 
 -- "Fight tests": one tap in a fight runs what is worth running there (see
 -- FightList), the first trial inside the tap as Run all safe does. Out of a
 -- fight it only says so: Run all safe covers the rest.
--- opts (the floating Fight button, Perf.lua): duringRecording = true lets it
--- run while a recording is paused for it; onDone is called when the pass is
--- over. Returns true when the pass started.
+-- opts (the floating Fight button, Perf.lua): duringRecording = true says the
+-- button has paused the recording itself; onDone is called when the pass is
+-- over. From the panel (0.11.1) the pause and the going on are done here.
+-- Returns true when the pass started.
 local function RunFightTests(opts)
     opts = type(opts) == "table" and opts or {}
-    local why = Refusal(opts.duringRecording == true)
+    local why = Refusal(true)
     if why then
         SetStatus(why)
         return false
@@ -819,20 +837,30 @@ local function RunFightTests(opts)
         return false
     end
     TakeOver("Fight tests take over")
-    StartPass("press", FightList(), false, true, "fight tests", true, opts.onDone)
+    local paused = opts.duringRecording ~= true and P.PerfPause and P.PerfPause() or false
+    local outer = opts.onDone
+    StartPass("press", FightList(), false, true, "fight tests", true, function(p)
+        if paused and P.PerfResume then P.PerfResume() end
+        if outer then outer(p) end
+    end)
     return true
 end
 
 ---------------------------------------------------------------------------
 -- Probe 0.10.0 (spec 2026-12-21-probe-check-everything.md): Check everything. Step 1, out of a
 -- fight: Run all safe's list, the risky trials last (whatever the Risky switch says, the chat
--- box ones at the very end) and the trials that pop the error box after them; then a save
--- (reload) by itself. Step 2, in a fight: the round Fight button runs the fight list with the
--- risky fight trials; Save results reloads once the fight is over. db.check.stage keeps where
--- the steps are (Core.lua).
+-- box ones at the very end) and the trials that pop the error box after them. Step 2, in a
+-- fight: the fight list with the risky fight trials. db.check.stage keeps where the steps are
+-- (Core.lua).
+--
+-- 0.11.1: the probe never reloads without a tap. After step 1 the panel's button reads Save and
+-- its tap reloads; without that tap the stage is kept all the same and step 2 can run in this
+-- session. Step 2 starts with no tap, a moment after the next fight starts (the round Fight
+-- button still starts it too); after it the button reads Save results and its tap reloads.
 ---------------------------------------------------------------------------
 
-local SAVE_DELAY = 3        -- seconds between "Saving" and the reload
+local AUTO_FIGHT_DELAY = 1.5    -- seconds after a fight starts before the fight check starts
+local unsaved = false           -- step 1 ended in this session and Save has not reloaded yet
 
 local function InFight()
     local _, facts = P.Situation("press")
@@ -857,6 +885,20 @@ end
 -- The round Fight button shows in a fight while step 1 is done and step 2 is not.
 function P.CheckWaitingFight()
     return CheckStage() == "out"
+end
+
+-- 0.11.1: step 1 is done and its Save has not been tapped (the panel's button reads Save).
+function P.CheckUnsaved()
+    return unsaved and CheckStage() == "out"
+end
+
+-- One line in the chat window (0.11.1: the fight check says when it starts and ends, because
+-- the panel is closed in a fight).
+local function Say(text)
+    local frame = Find("DEFAULT_CHAT_FRAME")
+    if type(frame) ~= "table" then return end
+    local ok, add = pcall(function() return frame.AddMessage end)
+    if ok and type(add) == "function" then pcall(add, frame, "Pocket Probe: " .. text, 1, 0.82, 0) end
 end
 
 local function IsChatTrial(t) return type(t.id) == "string" and t.id:find("^chat%.") ~= nil end
@@ -917,39 +959,57 @@ local function CheckWords()
     local stage = CheckStage()
     local waiting = P.MomentsWaiting and P.MomentsWaiting() or nil
     local tail = waiting and (" Waiting for: " .. waiting .. ".") or ""
-    if stage == "out" then return "Out of a fight: done. In a fight: tap the round Fight button." .. tail end
+    if stage == "out" then
+        if unsaved then return "Out of a fight: done. Tap Save, then start a fight." .. tail end
+        return "Out of a fight: done. Start a fight: the fight check starts by itself." .. tail
+    end
     if stage == "fight" then return "Out of a fight: done. In a fight: done, tap Save results." .. tail end
     if stage == "done" then
         if not waiting then return "All done: send PocketProbe.lua." end
         return "Both checks saved: send PocketProbe.lua now, or after: " .. waiting .. "."
     end
-    return "Out of a fight: tap Check everything. Then in a fight: the round Fight button."
+    return "Out of a fight: tap Check everything. Then start a fight: the fight check starts by itself."
 end
 P.CheckWords = CheckWords
 
+-- 0.11.1: the next thing to do, in a few words (28 letters at most, and breaking into two lines
+-- of about 13): the panel shows it in the narrow place beside its Check button, and the whole
+-- status on the wide line under the rows.
+function P.NextAction()
+    if not db then return "Loading" end
+    if cleanHold then return "Clean run: see below" end
+    if pass then return "Running " .. pass.pos .. " of " .. #pass.list end
+    if current then return "Running: wait" end
+    if next(db.guided) ~= nil then return "A trial waits: see below" end
+    local stage = CheckStage()
+    if stage == "out" then
+        if unsaved then return InFight() and "Save after the fight" or "Tap Save" end
+        return InFight() and "Fight check starts soon" or "Start a fight"
+    end
+    if stage == "fight" then return InFight() and "Save results after fight" or "Tap Save results" end
+    if stage == "done" then
+        return (P.MomentsWaiting and P.MomentsWaiting()) and "Saved: see what is left" or "All done"
+    end
+    return InFight() and "Check after the fight" or "Tap Check everything"
+end
+
 -- A situation was just recorded (Moments.lua): the status line says what is left now.
 function P.CheckStatusNow()
-    if not db or Busy() or P.CheckCountingDown() then return end
+    if not db or Busy() then return end
     SetStatus(CheckWords())
 end
 
--- A save, out of a fight only: in one it waits for the fight's end.
-local saveWaiting = false
-local countdown = nil       -- the serial of step 1's pending save, while its 3 s run
-local countdownSerial = 0
-function P.CheckCountingDown() return countdown ~= nil end
-local function SaveWhenFree(why)
+-- 0.11.1: the save, from the tap on Save or Save results only (the game refuses a reload that
+-- no tap asked for). In a fight it only says to tap again afterwards: nothing waits on a timer.
+local function CheckSave()
+    local stage = CheckStage()
     if InFight() then
-        saveWaiting = true
-        SetStatus("Saving after this fight.")
-        return
+        return SetStatus("In a fight: tap " .. (stage == "fight" and "Save results" or "Save") .. " when it is over.")
     end
-    saveWaiting = false
-    countdown = nil
-    Log("check: saving (" .. why .. ")")
+    if stage == "fight" then SetStage("done") end
+    Log("check: saving (" .. (stage == "fight" and "save results" or "step 1") .. ")")
     Reload()
 end
-P.CheckSaveWhenFree = SaveWhenFree
 
 local function CheckEverything()
     -- A recording (Pocket Essentials loaded) pauses for the pass, as for the Fight button.
@@ -964,54 +1024,50 @@ local function CheckEverything()
     StartPass("press", list, true, true, "check everything", nil, function(p)
         if paused and P.PerfResume then P.PerfResume() end
         if type(p) == "table" and p.pos > #p.list then
+            -- 0.11.1: no reload from here (a timer): the button reads Save now, and its tap reloads.
+            unsaved = true
             SetStage("out")
-            SetStatus("Step 1 done. Saving: the game reloads in " .. SAVE_DELAY .. " s.")
-            countdownSerial = countdownSerial + 1
-            local serial = countdownSerial
-            countdown = serial
-            After(SAVE_DELAY, function()
-                if countdown ~= serial then return end
-                countdown = nil
-                -- A fight started meanwhile: no reload at all (the stage is kept and the game saves
-                -- at logout); the fight check can run in this very fight.
-                if InFight() then
-                    Log("check: step 1's save skipped, a fight started")
-                    SetStatus("Step 1 done. In this fight: tap the round Fight button.")
-                    return
-                end
-                SaveWhenFree("step 1")
-            end)
+            SetStatus(CheckWords())
         else
             SetStatus("Step 1 was cut short (a fight started?): tap Check everything again.")
         end
     end)
 end
 
--- Step 2, from the round Fight button (Perf.lua): opts.onDone is that button's.
+-- Step 2. From the round Fight button (Perf.lua): opts.onDone is that button's.
+-- opts.auto (0.11.1): started with no tap, a moment after the fight started. Its first trial then
+-- does not count as run inside a press, and the chat window says when it starts and ends.
 local function CheckFight(opts)
     opts = type(opts) == "table" and opts or {}
-    local why = Refusal(opts.duringRecording == true)
+    local why = Refusal(true)
     if why then
         SetStatus(why)
         return false
     end
     if not InFight() then
-        SetStatus("The fight check runs in a fight: start one, then tap Fight.")
+        SetStatus("The fight check runs in a fight: start one, it starts by itself.")
         return false
     end
     TakeOver("the fight check takes over")
+    local auto = opts.auto == true
+    local paused = opts.duringRecording ~= true and P.PerfPause and P.PerfPause() or false
     local outer = opts.onDone
-    StartPass("press", P.CheckFightList(), false, true, "check everything: fight", true, function(p)
+    if auto then Say("fight check running, about 20 seconds.") end
+    StartPass("press", P.CheckFightList(), false, not auto,
+        auto and "check everything: fight, started by itself" or "check everything: fight", true, function(p)
         local cut = type(p) == "table" and p.pos <= #p.list
         local run = type(p) == "table" and p.run or 0
+        if paused and P.PerfResume then P.PerfResume() end
         if cut then
-            -- The fight ended first: step 2 stays open, so the round button shows in the next fight.
+            -- The fight ended first: step 2 stays open and starts again in the next fight.
             Log("check: the fight check was cut short after " .. run .. " trials")
-            SetStatus("The fight ended before the fight check finished (" .. run .. " run): tap the round Fight button in a longer fight.")
+            SetStatus("The fight ended before the fight check finished (" .. run .. " run): it runs again in your next fight.")
+            if auto then Say("fight check cut short after " .. run .. ": it runs again in your next fight.") end
             if P.UpdateFightButton then P.UpdateFightButton() end
         else
             SetStage("fight")
             SetStatus("Fight check done: " .. run .. " run. Tap Save results after the fight.")
+            if auto then Say("fight check done. Tap Save results when the fight is over.") end
         end
         if outer then pcall(outer) end
     end)
@@ -1019,18 +1075,30 @@ local function CheckFight(opts)
 end
 P.CheckFight = CheckFight
 
-local function CheckSave()
-    if CheckStage() == "fight" then SetStage("done") end
-    SaveWhenFree("save results")
+-- 0.11.1: the fight check starts with no tap. A moment after a fight starts (serial: which
+-- fight), when step 1 is done, the fight is still on and nothing else of the probe runs or waits
+-- for an answer. Once per fight at most; cut short, it starts again in the next fight.
+local fightSerial, autoFight = 0, nil
+local function AutoFightCheck(serial)
+    if not db or serial ~= fightSerial or autoFight == serial then return end
+    if CheckStage() ~= "out" or not InFight() then return end
+    local why = (Busy() and "something else is running") or (next(db.guided) ~= nil and "a guided trial waits") or nil
+    if why then
+        Log("check: the fight check did not start by itself: " .. why)
+        return
+    end
+    autoFight = serial
+    Log("check: the fight check starts by itself")
+    -- Through the round Fight button's own path (Perf.lua), so the recording pauses for the pass
+    -- and the button shows that the pass runs, exactly as after a tap on it.
+    if P.FightButtonRun then P.FightButtonRun() else CheckFight({ auto = true }) end
 end
 
 -- The card's button (Panel.lua): what it does follows the stage.
 local function CheckButton()
     local stage = CheckStage()
-    if stage == "fight" then return CheckSave() end
-    if countdown then return SetStatus("Saving in a moment: wait for the reload.") end
+    if stage == "fight" or P.CheckUnsaved() then return CheckSave() end
     if stage == "done" then
-        saveWaiting = false
         SetStage(nil)
         if P.MomentsDisarm then P.MomentsDisarm() end
         return SetStatus("Started over: tap Check everything.")
@@ -1071,8 +1139,6 @@ local PutBack               -- below, with the guided trials
 local function Stop()
     local old = pass
     pass = nil
-    -- Probe 0.10.0: Stop also calls off Check everything's pending save (the stage is kept).
-    countdown, saveWaiting = nil, false
     PassOver(old)
     pendingFull, pendingVendor = false, false
     CancelAllGuided("stopped")
@@ -1158,7 +1224,7 @@ end
 
 local function BeginClean()
     if not db then return end
-    if Recording() then return SetStatus(RECORDING) end
+    if Recording() then return SetStatus(RECORDING_CLEAN) end
     local old = pass
     pass = nil
     PassOver(old)
@@ -1752,19 +1818,26 @@ function handlers.PLAYER_ENTERING_WORLD(isInitialLogin)
         if not cleanRan then After(LOGIN_DELAY, StartClean) end
     else
         After(LOGIN_DELAY, TryFull)
+        -- 0.11.1: a reload in a fight (no PLAYER_REGEN_DISABLED comes for it): the fight check
+        -- starts in that fight too.
+        local serial = fightSerial
+        if CheckStage() == "out" then After(LOGIN_DELAY, function() AutoFightCheck(serial) end) end
     end
     if P.OnStatus then pcall(P.OnStatus) end
 end
 
 function handlers.PLAYER_REGEN_DISABLED()
     GuidedFightStart()
+    -- 0.11.1: the fight check of Check everything starts with no tap.
+    fightSerial = fightSerial + 1
+    local serial = fightSerial
+    if CheckStage() == "out" then After(AUTO_FIGHT_DELAY, function() AutoFightCheck(serial) end) end
     After(FIGHT_DELAY, TryFull)
     if P.OnCombat then P.OnCombat(true) end
     if P.FightButtonCombat then P.FightButtonCombat(true) end
 end
 function handlers.PLAYER_REGEN_ENABLED()
     GuidedFightEnd()
-    if saveWaiting then After(FIGHT_DELAY, function() if saveWaiting then SaveWhenFree("after the fight") end end) end
     After(FIGHT_DELAY, TryFull)
     After(FIGHT_DELAY, RetryHeld)
     if P.OnCombat then P.OnCombat(false) end

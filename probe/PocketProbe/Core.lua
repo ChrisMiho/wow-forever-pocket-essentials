@@ -22,8 +22,9 @@ local ADDON_NAME, P = ...
 --
 -- Nothing runs by itself: the automatic passes of 0.2.0 only run with the
 -- "Auto" switch on (off by default). The listeners that only record stay.
--- The one exception is the performance recorder, which starts at login when
--- Pocket Essentials is loaded too (Perf.lua).
+-- Two exceptions: the performance recorder, which starts at login when
+-- Pocket Essentials is loaded too (Perf.lua), and (0.11.1) the fight check of
+-- Check everything, which starts in the next fight once its first half is done (Run.lua).
 --
 -- Every game name used, and where Blizzard's source for build 1.60.1 (70938)
 -- proves it (paths under Interface/AddOns; "Doc/" is
@@ -68,6 +69,7 @@ local ADDON_NAME, P = ...
 --   edit box :GetChatType / :SetChatType         Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:14, 18
 --   edit box :SetFocus / :ClearFocus / :HasFocus Doc/SimpleEditBoxAPIDocumentation.lua:668, 20, 408
 --   ChatFrame1                                   Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.xml:709
+--   chat window :AddMessage (0.11.1)             Doc/SimpleMessageFrameAPIDocumentation.lua:10
 --   WorldMapFrame                                Blizzard_WorldMap/Blizzard_WorldMap.xml:67
 --   ContainerFrameCombinedBags, ContainerFrame1  Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml:313, 298
 --   OpenAllBags / IsAnyBagOpen / CloseAllBags    Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:2153, 2235, 2282
@@ -201,7 +203,7 @@ local type, tostring, pairs, ipairs, pcall, select = type, tostring, pairs, ipai
 local tconcat, tremove = table.concat, table.remove
 
 P.name = ADDON_NAME or "PocketProbe"
-P.VERSION = "0.11.0"          -- used when the game cannot read the TOC's version line
+P.VERSION = "0.11.1"          -- used when the game cannot read the TOC's version line
 -- An action trial returns this when nothing refused it but it could not see
 -- whether it worked; it is stored as it is (never as "allowed").
 P.CANT_TELL = "can't tell"
