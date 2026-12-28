@@ -375,11 +375,74 @@ local function runPersona(persona)
         QD:OnChanged("harness", nil)
     end
     checkFocus(PE, QD, tag)
+    -- 0.31.0 (§7): the last release also asks QuestieDB to drop its own rows (LibQuestieDB.InvalidateCache,
+    -- QuestieDB src/api.lua). Released and acquired again, the pins of the known quests are the same.
+    local function pinsText(id, complete)
+        local where = tag .. ": quest " .. id .. " around a release"
+        S.questLog.set({ id = id, title = L.Quest.name(id), complete = complete, objectives = logObjectives(id, complete) })
+        guarded(where, QD.RequestRebuild, QD)
+        guarded(where, S.runTimers)
+        local lines = {}
+        for mapID, list in pairs(guarded(where, QD.GetPinsForQuest, QD, id)) do
+            for _, p in ipairs(list) do
+                lines[#lines + 1] = string.format("map %s x=%s y=%s kind=%s target=%s route=%s", tostring(mapID),
+                    tostring(p.x), tostring(p.y), tostring(p.kind), tostring(p.target), tostring(type(p.route) == "table"))
+            end
+        end
+        table.sort(lines)
+        return table.concat(lines, "\n")
+    end
+    local roundTrip, before = {}, {}
+    for _, k in ipairs(KNOWN_PINS) do
+        local key = k.quest .. (k.complete and "c" or "l")
+        if not before[key] then
+            roundTrip[#roundTrip + 1] = { key = key, id = k.quest, complete = k.complete == true }
+            before[key] = pinsText(k.quest, k.complete == true)
+            if before[key] == "" then fail(tag .. ": quest " .. k.quest .. " has no pins before the release") end
+        end
+    end
     S.questLog.set(nil)
     guarded(tag .. ": emptying the quest log", QD.RequestRebuild, QD)
     guarded(tag .. ": emptying the quest log", S.runTimers)
     checkErrors(PE, tag .. ": emptying the quest log")
+    local realInvalidate, dropped = L.InvalidateCache, {}
+    if type(realInvalidate) ~= "function" then fail(tag .. ": LibQuestieDB.InvalidateCache is missing") end
+    L.InvalidateCache = function(...)
+        dropped[#dropped + 1] = select("#", ...)
+        return realInvalidate(...)
+    end
+    QD:Acquire("harness2")
     QD:Release("harness")
+    if #dropped ~= 0 then fail(tag .. ": QuestieDB's rows were dropped while a user was left") end
+    QD:Release("harness2")
+    if #dropped ~= 1 or dropped[1] ~= 0 then
+        fail(tag .. ": the last release should drop QuestieDB's rows once, with no arguments; calls: " .. #dropped)
+    end
+    QD:Release("harness2")
+    if #dropped ~= 1 then fail(tag .. ": a release by nobody dropped QuestieDB's rows") end
+    L.InvalidateCache = realInvalidate
+    if QD:GetArrowPin() ~= nil then fail(tag .. ": Release left the arrow pin set") end
+    local okAgain, reasonAgain = guarded(tag .. ": QD:Acquire after a release", QD.Acquire, QD, "harness")
+    if okAgain ~= true then fail(tag .. ": QD:Acquire() after a release returned false: " .. tostring(reasonAgain)) end
+    guarded(tag .. ": rebuild after a release", S.runTimers)
+    for _, k in ipairs(roundTrip) do
+        local after = pinsText(k.id, k.complete)
+        if after ~= before[k.key] then
+            fail(tag .. ": quest " .. k.id .. ": the pins changed over a release.\nbefore:\n" .. before[k.key] .. "\nafter:\n" .. after)
+        end
+    end
+    S.questLog.set(nil)
+    guarded(tag .. ": emptying the quest log again", QD.RequestRebuild, QD)
+    guarded(tag .. ": emptying the quest log again", S.runTimers)
+    -- A QuestieDB without the call, and one whose call fails: the release goes through all the same.
+    L.InvalidateCache = nil
+    guarded(tag .. ": Release without InvalidateCache", QD.Release, QD, "harness")
+    guarded(tag .. ": QD:Acquire", QD.Acquire, QD, "harness")
+    guarded(tag .. ": rebuild", S.runTimers)
+    L.InvalidateCache = function() error("the row cache could not be dropped") end
+    guarded(tag .. ": Release with a failing InvalidateCache", QD.Release, QD, "harness")
+    L.InvalidateCache = realInvalidate
+    checkErrors(PE, tag .. ": after the releases")
     if QD:GetArrowPin() ~= nil then fail(tag .. ": Release left the arrow pin set") end
     spreadUnit(QD)
     return counts

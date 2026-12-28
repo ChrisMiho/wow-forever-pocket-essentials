@@ -1082,6 +1082,10 @@ function QD:Release(userKey)
     lastTracked = nil
     wipe(watched)
     arrowPin = nil
+    -- 0.31.0 (§7): QuestieDB keeps the rows it has read for us in a cache of its own. With nobody
+    -- using the data it is asked to drop them (it reads them again when asked for them).
+    local L = LibQuestieDB
+    if type(L) == "table" and type(L.InvalidateCache) == "function" then pcall(L.InvalidateCache) end
     DebugReset()
     if PE.debugOn then PE:Debug("questData", "last release (" .. tostring(userKey) .. "): events dropped, caches wiped") end
 end
