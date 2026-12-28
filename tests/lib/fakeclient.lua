@@ -76,7 +76,7 @@ local M_REGION = list("GetAlpha SetAlpha SetAlphaFromBoolean SetVertexColorFromB
 local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures SetSpriteSheetCell")
 local M_LINE = list("SetColorTexture SetTexture SetStartPoint SetEndPoint SetThickness")
 local M_FONT_INSTANCE = list("SetFont GetFont SetFontObject SetTextColor SetShadowColor SetShadowOffset SetJustifyH SetJustifyV")
-local M_FONTSTRING = list("SetText SetFormattedText GetText SetWordWrap SetMaxLines GetStringHeight GetUnboundedStringWidth SetRotation")
+local M_FONTSTRING = list("SetText SetFormattedText GetText SetWordWrap SetMaxLines GetStringHeight GetLineHeight GetUnboundedStringWidth SetRotation")
 local M_FRAME = list([[GetAlpha SetAlpha SetAlphaFromBoolean GetScale SetScale GetEffectiveScale CreateTexture CreateMaskTexture CreateFontString CreateLine
     CreateAnimationGroup RegisterEvent UnregisterEvent UnregisterAllEvents IsEventRegistered SetFrameStrata
     GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetHitRectInsets Raise RegisterUnitEvent GetChildren]])
@@ -243,6 +243,15 @@ function Client.new(opts)
     }) do
         for name in names:gmatch("%S+") do snap[kind][name] = true end
     end
+    -- 0.31.0 (§1, the real screen size): the two events that say UIParent's size changed
+    -- (UIManagerDocumentation.lua, VideoDocumentation.lua) and a line's height of a font string
+    -- (SimpleFontStringAPIDocumentation.lua:203).
+    for kind, names in pairs({
+        event = [[UI_SCALE_CHANGED DISPLAY_SIZE_CHANGED]],
+        method = [[GetLineHeight]],
+    }) do
+        for name in names:gmatch("%S+") do snap[kind][name] = true end
+    end
     local c = setmetatable({}, Client)
     c.root = root
     c.opts = opts
@@ -262,6 +271,10 @@ function Client.new(opts)
     local SW, SH = screen.w or screen[1], screen.h or screen[2]
     local UI_H = 768
     local UI_W = UI_H * SW / SH
+    -- 0.31.0 (§1): the UI scale (opts.uiScale, c:setUIScale). The screen is always UI_W by UI_H
+    -- in units of effective scale 1; UIParent has that scale and is UI_W / scale by UI_H / scale
+    -- in its own units, as the game has it (110%: 1241.2 by 698.2 on a 16:9 screen).
+    local UI_SCALE = (type(opts.uiScale) == "number" and opts.uiScale > 0) and opts.uiScale or 1
 
     -----------------------------------------------------------------------
     -- World: what the game functions below read. Scenarios change it freely.
@@ -994,6 +1007,13 @@ function Client.new(opts)
         for line in (PlainText(st.text) .. "\n"):gmatch("(.-)\n") do widest = max(widest, #line) end
         return widest * f[2] * 0.5
     end
+    -- 0.31.0 (§1): one line of the font, as GetStringHeight counts a line here
+    -- (SimpleFontStringAPIDocumentation.lua GetLineHeight). 0 with no font set.
+    function METHODS:GetLineHeight()
+        local f = FontOf(St(self))
+        if not f then return 0 end
+        return f[2] * 1.2
+    end
     function METHODS:GetStringHeight()
         local st = St(self)
         local f = FontOf(st)
@@ -1474,8 +1494,18 @@ function Client.new(opts)
     -- Blizzard frames the addon touches
     -----------------------------------------------------------------------
     UIParent = Blizz("Frame", "UIParent", nil)
-    W[UIParent].width, W[UIParent].height = UI_W, UI_H
+    W[UIParent].width, W[UIParent].height, W[UIParent].scale = UI_W / UI_SCALE, UI_H / UI_SCALE, UI_SCALE
     c.UIParent = UIParent
+    -- 0.31.0 (§1): the player changes the UI scale: UIParent takes the new scale and size, then
+    -- the game says so (UI_SCALE_CHANGED, UIManagerDocumentation.lua).
+    function c:setUIScale(s)
+        if type(s) ~= "number" or s <= 0 then error("fakeclient: c:setUIScale(): a scale above 0 expected", 2) end
+        UI_SCALE = s
+        W[UIParent].width, W[UIParent].height, W[UIParent].scale = UI_W / s, UI_H / s, s
+        c.uiScale = s
+        if c.snapshot.event.UI_SCALE_CHANGED then c:fire("UI_SCALE_CHANGED") end
+    end
+    c.uiScale = UI_SCALE
 
     local function FontObject(name, size, file)
         local f = CreateWidget("Font", name, nil, { blizzard = true })
