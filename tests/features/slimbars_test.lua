@@ -582,7 +582,7 @@ test("slim: the pet bar shows while there is a pet, and the log says why it chan
     c.world.units.pet = nil
     c:fire("UNIT_PET", "player")
     eq(shown(c, pet.frame), false)
-    eq(noted(c, "pet bar hidden: no pet"), 2) -- at the start and now
+    eq(noted(c, "pet bar hidden: no pet"), 1) -- at the start; 0.31.0 (§6): each line once a session
     -- A health event for a pet that is gone is ignored.
     c:fire("UNIT_HEALTH", "pet")
     c:assertClean()
@@ -614,7 +614,19 @@ test("slim: the target bar shows while there is a target: red for an enemy, grey
     eq(noted(c, "target bar shown: a target"), 1)
     setTarget(c, nil)
     eq(shown(c, t.frame), false)
-    eq(noted(c, "target bar hidden: no target"), 2)
+    eq(noted(c, "target bar hidden: no target"), 1) -- 0.31.0 (§6): at the start only
+    -- The target's changes are counted on the "fight ended" line instead.
+    c:enterCombat()
+    setTarget(c, { name = "Wolf", health = 50, healthMax = 50, level = 3, canAttack = true })
+    setTarget(c, nil)
+    setTarget(c, { name = "Wolf", health = 50, healthMax = 50, level = 3, canAttack = true })
+    c:leaveCombat()
+    eq(noted(c, "target bar shown: a target"), 1)
+    local ended
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        ended = line:match("^%S+ core: (fight ended.*)$") or ended
+    end
+    eq(ended, "fight ended: target changes 3")
     c:assertClean()
 end)
 
@@ -654,7 +666,7 @@ test("slim: the target of target bar comes and goes with the target's target, an
     c.world.units.targettarget = nil
     setTarget(c, nil)
     eq(shown(c, tot.frame), false)
-    eq(noted(c, "target of target bar hidden: no target"), 2)
+    eq(noted(c, "target of target bar hidden: no target"), 1) -- 0.31.0 (§6): once a session
     c:assertClean()
 end)
 
@@ -866,7 +878,7 @@ test("slim: Stop puts each game frame's see-through back as it was read, hides t
     eq(alphaOf(c, "TargetFrame"), 0)
     eq(st(c, bar(Slim, "player").health).barValue, 5)
     eq(shown(c, bar(Slim, "target").frame), true)
-    eq(noted(c, "player bar shown"), 2)
+    eq(noted(c, "player bar shown"), 1) -- 0.31.0 (§6): once a session, a second start says nothing new
     Slim:Stop()
     eq(alphaOf(c, "TargetFrame"), 0.8)
     c:assertClean()

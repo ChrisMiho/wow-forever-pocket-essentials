@@ -391,7 +391,8 @@ local function ApplyArrow()
         SyncFrame(e)
     end
     -- 0.31.0 (§3): the line the fade's pass wrote, without its fade count.
-    if PE.debugOn then Note("target plate " .. (tp and "found" or "none")) end
+    -- 0.31.0 (§6): only when the answer differs from the last one written this session.
+    if PE.debugOn and PE:DebugNews("plates.target", tp ~= nil) then Note("target plate " .. (tp and "found" or "none")) end
 end
 
 local function HideArrows()

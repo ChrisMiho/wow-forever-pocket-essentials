@@ -862,11 +862,20 @@ local function ShowEmpty(pic, why)
     pic.dim:Hide()
     -- The reason is remembered only once it is written: with the Debug log off nothing is, so a
     -- picture already empty when the log is switched on writes its line at the next look.
+    -- 0.31.0 (§6): each picture writes each reason once a session (pic.emptySaid, emptied when
+    -- the log's memories are: PE.debugRound), so a picture that empties and fills with every
+    -- change of the bar builds no line.
     if not PE.debugOn then
         pic.emptyWhy = nil
-    elseif why and pic.emptyWhy ~= why then
-        PE:Debug(KEY, "empty slots: " .. tostring(pic.panel) .. " " .. tostring(pic.spot) .. ": empty because " .. why)
+    elseif why and (pic.emptyWhy ~= why or pic.emptyRound ~= PE.debugRound) then
         pic.emptyWhy = why
+        if pic.emptyRound ~= PE.debugRound then
+            pic.emptyRound, pic.emptySaid = PE.debugRound, {}
+        end
+        if not pic.emptySaid[why] then
+            pic.emptySaid[why] = true
+            PE:Debug(KEY, "empty slots: " .. tostring(pic.panel) .. " " .. tostring(pic.spot) .. ": empty because " .. why)
+        end
     end
 end
 
@@ -1279,7 +1288,12 @@ local function Rebind()
         local bar = BarIn(g.anchor)
         if bar ~= g.bar then
             g.bar = bar
-            if PE.debugOn then Note(g.def.key .. " group follows " .. ((bar and bar == Field(g.anchor, "Bar")) and "its own bar" or "another bar")) end
+            -- 0.31.0 (§6): each different line once a session (the two take turns with every
+            -- change of the bar).
+            if PE.debugOn then
+                local line = g.def.key .. " group follows " .. ((bar and bar == Field(g.anchor, "Bar")) and "its own bar" or "another bar")
+                if PE:DebugFirst("spell pictures: " .. line) then Note(line) end
+            end
         end
         for n, pic in ipairs(g.pics) do
             local b = ButtonOf(bar, n)
@@ -1343,29 +1357,64 @@ local function BarName(bar)
     return "unknown"
 end
 
+-- 0.31.0 (§6): the lines took turns with every trigger press (the same few, over and over), so
+-- each different one is written once a session. What varies is compared before a line is built:
+-- for "drawn" the state's list, the active bar and the icon counts as one number (drawnSeen,
+-- emptied with the log's memories, PE.debugRound, and at a stop); for "follows" each group's bar.
+local drawnSeen, drawnRound = nil, nil
+local followBars, drawnIcons = {}, {}
+local NO_HALVES = {}
+
 local function LogDrawn()
+    if drawnSeen == nil or drawnRound ~= PE.debugRound then
+        drawnSeen, drawnRound = setmetatable({}, { __mode = "k" }), PE.debugRound
+        for i = 1, #followBars do followBars[i] = nil end
+    end
     local stateKey = activeGroup and GROUPS[activeGroup].state or "rest"
-    local parts = {}
-    for _, e in ipairs(states and states[stateKey] or {}) do
+    local list = states and states[stateKey] or NO_HALVES
+    local code = 0
+    for n, e in ipairs(list) do
         local g = groups[GROUP_INDEX[e.group]]
         local first, icons = (HALF_INDEX[e.half] - 1) * 4, 0
         for q = 1, 4 do
             local pic = g and g.pics[first + q]
             if pic and pic.empty == false then icons = icons + 1 end
         end
-        parts[#parts + 1] = e.group .. " " .. e.half .. "@" .. e.spot .. (e.quiet and " quiet " or " ") .. icons .. "/4"
+        drawnIcons[n] = icons
+        code = code * 5 + icons
     end
-    local drawn = "drawn: state=" .. stateKey .. " active=" .. BarName(lastActive or nil) .. "; " .. table.concat(parts, ", ")
-    if drawn ~= lastDrawn then
-        lastDrawn = drawn
-        Note(drawn)
+    local byList = drawnSeen[list]
+    if not byList then byList = {} drawnSeen[list] = byList end
+    local bar = lastActive or false
+    local byBar = byList[bar]
+    if not byBar then byBar = {} byList[bar] = byBar end
+    if not byBar[code] then
+        byBar[code] = true
+        local parts = {}
+        for n, e in ipairs(list) do
+            parts[#parts + 1] = e.group .. " " .. e.half .. "@" .. e.spot .. (e.quiet and " quiet " or " ") .. drawnIcons[n] .. "/4"
+        end
+        local drawn = "drawn: state=" .. stateKey .. " active=" .. BarName(lastActive or nil) .. "; " .. table.concat(parts, ", ")
+        if drawn ~= lastDrawn then
+            lastDrawn = drawn
+            Note(drawn)
+        end
     end
+    local moved = false
+    for i, g in ipairs(groups) do
+        local now = g.bar or false
+        if followBars[i] ~= now then
+            followBars[i] = now
+            moved = true
+        end
+    end
+    if not moved then return end
     local names = {}
     for _, g in ipairs(groups) do names[#names + 1] = g.def.key .. "=" .. BarName(g.bar) end
     local follows = "follows: " .. table.concat(names, " ")
     if follows ~= lastFollows then
         lastFollows = follows
-        Note(follows)
+        if PE:DebugFirst("spell pictures: " .. follows) then Note(follows) end
     end
 end
 
@@ -1549,6 +1598,7 @@ StopNow = function()
     end
     lastActive, activeGroup = nil, nil
     lastDrawn, lastFollows = nil, nil
+    drawnSeen = nil
     barsHidden = false
 end
 

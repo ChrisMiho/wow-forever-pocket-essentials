@@ -1460,6 +1460,32 @@ test("0.16.4 face: the debug log says which state, active bar and halves were dr
     c:fire("SPELL_UPDATE_COOLDOWN")
     c:advance(0.1)
     eq(#drawnLines(c, "drawn"), n)
+    -- 0.31.0 (§6): the triggers pressed and let go, over and over: the lines seen this session
+    -- are not written again, nor are the "follows" and "group follows" ones.
+    local f = #drawnLines(c, "follows")
+    local g = #drawnLines(c, "%a+ group follows")
+    for _ = 1, 4 do
+        c:pressTriggers(false, false)
+        c:advance(0.1)
+        c:pressTriggers(false, true)
+        c:advance(0.1)
+    end
+    eq(#drawnLines(c, "drawn"), n)
+    eq(#drawnLines(c, "follows"), f)
+    eq(#drawnLines(c, "%a+ group follows"), g)
+    -- Another icon count is a line not seen before.
+    c:pressTriggers(false, false)
+    c:advance(0.1)
+    c:hideOverrideBar("friendlyTargetingBar", "TopCenteredAnchor")
+    c:advance(0.1)
+    eq(#drawnLines(c, "drawn"), n, "back to the first line of the session")
+    eq(#drawnLines(c, "follows"), f)
+    -- Switched off and on: the memories start again.
+    PE:SetDebug(false)
+    PE:SetDebug(true)
+    c:pressTriggers(false, true)
+    c:advance(0.1)
+    eq(#drawnLines(c, "drawn"), n + 1, "a line seen before the log was switched off and on")
     c:assertClean()
 end)
 
@@ -1593,13 +1619,14 @@ test("0.22.0 empty slots: one log line per picture when its emptiness or its rea
     c:fire("SPELL_UPDATE_COOLDOWN")
     c:advance(0.1)
     eq(#emptyLines(c), n, "a second look at the same state writes nothing")
-    -- A spell arrives and leaves again: the line comes again.
+    -- A spell arrives and leaves again: 0.31.0 (§6), the same reason is not written a second
+    -- time in a session.
     c:setAction(3, { texture = 777, duration = 0, count = "" })
     c:advance(0.1)
     eq(#emptyLines(c), n)
     c:setAction(3, nil)
     c:advance(0.1)
-    eq(#emptyLines(c), n + 1)
+    eq(#emptyLines(c), n, "the same reason again in one session")
     -- Another reason: the real icon shows with no texture.
     local real = c.barButtons.TopCenteredAnchor[3]
     rawset(real.icon, "GetTexture", function() return nil end)
@@ -1607,6 +1634,15 @@ test("0.22.0 empty slots: one log line per picture when its emptiness or its rea
     c:advance(0.1)
     local all = emptyLines(c)
     eq(all[#all], "empty slots: main right dpad: empty because no texture")
+    eq(#all, n + 1, "the new reason is one line")
+    -- Switched off and on: the log's memories start again, and so do the pictures'.
+    PE:SetDebug(false)
+    c:fire("SPELL_UPDATE_COOLDOWN")
+    c:advance(0.1)
+    PE:SetDebug(true)
+    c:fire("SPELL_UPDATE_COOLDOWN")
+    c:advance(0.1)
+    check(#emptyLines(c) > n + 1, "nothing written after the log was switched on again")
     c:assertClean()
 end)
 

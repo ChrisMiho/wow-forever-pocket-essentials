@@ -1222,8 +1222,13 @@ local function ReadElite(always)
     local line = "elite: " .. kind .. ", level colour " .. level .. ", " .. reaction
     if always or elite.said ~= line then
         elite.said = line
-        Note(line)
-        Note("marks: 16 or more; kind mark " .. (mark and (mark .. " dragon") or "none") .. " (" .. kind .. ")")
+        -- 0.31.0 (§6): a new target that reads as the last one written does not write the lines
+        -- again (PE:DebugNews, Core.lua); the first target of a session always does.
+        if PE.debugOn then
+            if PE:DebugNews("elite", line) then Note(line) end
+            local kindLine = "marks: 16 or more; kind mark " .. (mark and (mark .. " dragon") or "none") .. " (" .. kind .. ")"
+            if PE:DebugNews("elite.kind", kindLine) then Note(kindLine) end
+        end
     end
 end
 
@@ -1353,7 +1358,9 @@ local function SayMarks(always)
         .. ", marker " .. marks.marker
     if always or marks.said ~= line then
         marks.said = line
-        Note(line)
+        -- 0.31.0 (§6): each different line once a session ("dead no" and "dead yes" take turns
+        -- with every kill, so the last line alone would not thin them).
+        if PE.debugOn and PE:DebugFirst(line) then Note(line) end
     end
 end
 
@@ -1529,7 +1536,13 @@ local function ReadAggro(unit)
     if shown then edge:Show() else edge:Hide() end
     if aggro.said[unit] ~= level then
         aggro.said[unit] = level
-        Note("aggro: " .. unit .. " " .. level)
+        -- 0.31.0 (§6): the changes are counted on the "fight ended" line; each different line
+        -- (a unit and a number) is written once a session.
+        if PE.debugOn then
+            PE:DebugTally("aggro")
+            local line = "aggro: " .. unit .. " " .. level
+            if PE:DebugFirst(line) then Note(line) end
+        end
     end
 end
 
@@ -1587,7 +1600,11 @@ local pvp = { marks = {}, said = {} }
 local function SayPvp(unit, word)
     if pvp.said[unit] == word then return end
     pvp.said[unit] = word
-    Note("pvp: " .. unit .. " " .. word)
+    -- 0.31.0 (§6): not when it is the last answer written for this unit this session (target
+    -- after target that is "not").
+    if PE.debugOn and PE:DebugNews(unit == "target" and "pvp.target" or "pvp.player", word) then
+        Note("pvp: " .. unit .. " " .. word)
+    end
 end
 
 local function ReadPvp(unit)

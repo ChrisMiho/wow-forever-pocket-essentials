@@ -689,6 +689,20 @@ local function count(c, text)
     return n
 end
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, 6): the line only when the answer changes.
+test("log: the target plate line is written only when its answer changes", function()
+    local c = start({ quest = false, spot = true })
+    local a = enemy(c, "nameplate1")
+    local b = enemy(c, "nameplate2")
+    for _ = 1, 3 do c:fire("PLAYER_TARGET_CHANGED") end
+    eq(count(c, "nameplates: target plate none"), 1, "none, pass after pass")
+    target(c, a)
+    target(c, b)
+    eq(count(c, "nameplates: target plate found"), 1, "found, target after target")
+    target(c, nil)
+    eq(count(c, "nameplates: target plate none"), 2, "none again after found is a change")
+end)
+
 test("log: enemy plates on in the game but none tracked yet is logged once, from the quest pass", function()
     local c = start({ quest = true })
     c.world.cvars.nameplateShowEnemies = "1"

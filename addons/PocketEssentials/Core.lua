@@ -152,10 +152,37 @@ local legendWritten = false -- the fight legend goes out once per session
 
 local stampBroken = false -- time() or date(fmt, ts) misbehaved: use the plain form this session
 
+-- 0.31.0 (§6): a lighter log. A line that repeats without news is not written again:
+--   * PE:DebugNews(key, value): true when the value differs from the last one given for the key
+--     this session (the caller then builds and writes its line). The value is whatever varies in
+--     the line (a word, a number, true or false; never nil, never a hidden value), so a line
+--     that would be dropped is not built.
+--   * PE:DebugFirst(text): true the first time this session for that text.
+--   * PE:DebugTally(name): one more for the count on the "fight ended" line (TALLIES).
+-- Both memories are emptied at a session's start and when the log is switched on. Keys and
+-- texts come from fixed sets in the code (never a unit's name or GUID); the texts are capped
+-- all the same, and past the cap a text is written as before. With the Debug log off all three
+-- do nothing, and every caller asks PE.debugOn first.
+-- PE.debugRound: a number that goes up each time the memories are emptied, for a file that keeps
+-- a memory of its own for a hot line (FaceBars.lua) and empties it when the number has changed.
+PE.debugRound = 0
+local newsLast, firstSeen, firstCount = {}, {}, 0
+local FIRST_CAP = 300
+local TALLIES = { { "aggro", "aggro changes" }, { "target", "target changes" } }
+local tally = {}
+
+local function ResetTally()
+    for i = 1, #TALLIES do tally[TALLIES[i][1]] = 0 end
+end
+ResetTally()
+
 local function ResetDebugSession()
     stampWall, stampTimer, stampLast = nil, nil, nil
     legendWritten = false
     stampBroken = false
+    newsLast, firstSeen, firstCount = {}, {}, 0
+    PE.debugRound = PE.debugRound + 1
+    ResetTally()
 end
 
 -- The paired stamp; nil when time() or date() give anything unexpected.
@@ -195,6 +222,42 @@ function PE:Debug(key, text)
     local line = DebugStamp() .. " " .. tostring(key) .. ": " .. tostring(text)
     if #line > DEBUG_LINE_MAX then line = line:sub(1, DEBUG_LINE_MAX) end
     DebugWrite(line)
+end
+
+function PE:DebugNews(key, value)
+    if not PE.debugOn or newsLast[key] == value then return false end
+    newsLast[key] = value
+    return true
+end
+
+function PE:DebugFirst(text)
+    if not PE.debugOn or firstSeen[text] then return false end
+    if firstCount < FIRST_CAP then
+        firstSeen[text] = true
+        firstCount = firstCount + 1
+    end
+    return true
+end
+
+function PE:DebugTally(name)
+    local n = tally[name]
+    if n and PE.debugOn then tally[name] = n + 1 end
+end
+
+-- "fight ended", with the counts since the fight started that are not 0:
+-- "fight ended: aggro changes 4, target changes 2".
+local function FightEndedLine()
+    local text, sep = "fight ended", ": "
+    for i = 1, #TALLIES do
+        local name = TALLIES[i][1]
+        local n = tally[name]
+        if n > 0 then
+            text = text .. sep .. TALLIES[i][2] .. " " .. n
+            sep = ", "
+            tally[name] = 0
+        end
+    end
+    return text
 end
 
 -- 0.26.0 (spec 2026-12-14-0.26.0-cleanup.md, A4): the settings of the Screen layout tab in one
@@ -700,9 +763,15 @@ function PE:RunOutOfCombat(key, fn)
         xpcall(fn, ErrorHandlerFor(KeyOwner(key)))
         return
     end
-    if combatFns[key] == nil then combatOrder[#combatOrder + 1] = key end
+    local waiting = combatFns[key] ~= nil
+    if not waiting then combatOrder[#combatOrder + 1] = key end
     combatFns[key] = fn
-    if PE.debugOn and type(key) == "string" then PE:Debug("core", "held for after the fight: " .. key) end
+    -- 0.31.0 (§6): one line when a key starts to wait (not for each new ask while it waits), and
+    -- not when the last such line this session named the same key. "fight over, running: ..."
+    -- still names every one that ran.
+    if not waiting and PE.debugOn and type(key) == "string" and PE:DebugNews("held", key) then
+        PE:Debug("core", "held for after the fight: " .. key)
+    end
 end
 
 local function FlushCombatQueue()
@@ -1896,7 +1965,7 @@ local function OnEvent(_, event, ...)
             xpcall(Login, coreHandler)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if PE.debugOn then PE:Debug("core", "fight ended") end
+        if PE.debugOn then PE:Debug("core", FightEndedLine()) end
         if measuring then
             MeasuredCall("core", event, FlushCombatQueue, coreHandler)
         else
@@ -1908,7 +1977,10 @@ local function OnEvent(_, event, ...)
             if type(checks) == "table" and type(checks.FightOver) == "function" then xpcall(checks.FightOver, coreHandler) end
         end
     elseif event == "PLAYER_REGEN_DISABLED" then
-        if PE.debugOn then PE:Debug("core", "fight started") end
+        if PE.debugOn then
+            ResetTally() -- the counts on the "fight ended" line are this fight's
+            PE:Debug("core", "fight started")
+        end
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
         if PE.debugOn then
             local kind, state = ...
