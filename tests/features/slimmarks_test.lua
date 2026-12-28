@@ -684,7 +684,7 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     eq(#c:callsTo("GetTotemDuration"), 2, "asked for each totem")
     eq(c:callsTo("GetTotemDuration")[1].args[1], 1)
     eq(cd1:IsShown(), true)
-    -- Cooldown:SetCooldown (documented as protected) is never called.
+    -- Cooldown:SetCooldown (documented as protected) is not called while the duration object works.
     for _, call in ipairs(c.cdCalls) do check(call.method ~= "SetCooldown", "SetCooldown was called") end
     eq(stOf(c, slots[2]).alpha, 0.25, "an empty slot is faint")
     eq(stOf(c, iconOf(c, slots[2])).texture, nil)
@@ -729,16 +729,6 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     eq(c.secretValue[last.args[1]].duration, 60)
     eq(cd1:IsShown(), true)
     c.world.totemDurationHidden = false
-    -- No duration object at all: the time is cleared, said once; the totem still shows.
-    c.world.totemDurationNil = true
-    local before = #cdCallsOf(c, cd1)
-    totemsAt(c, { [1] = searing() })
-    local after = cdCallsOf(c, cd1)
-    eq(#after, before + 1)
-    eq(after[#after].method, "Clear", "a nil was passed on")
-    eq(stOf(c, slots[1]).alpha, 1)
-    eq(noted(c, "totems: a totem's time could not be shown"), 1)
-    c.world.totemDurationNil = false
     for _, call in ipairs(c.cdCalls) do check(call.method ~= "SetCooldown", "SetCooldown was called") end
     -- A hunter or a warlock: nothing made.
     for _, class in ipairs({ "HUNTER", "WARLOCK" }) do
@@ -782,6 +772,109 @@ local function uiRect(c, w)
     local l, r, t, b = c._rect(w)
     return { l, b, r, t }
 end
+
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, 6): when the duration object cannot be used the
+-- note says which step failed, and the time comes from GetTotemInfo's start time and length, out
+-- of a fight and with plain numbers only.
+local function totemTime(setup)
+    local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 }, setup)
+    c:layoutTotems()
+    check(Slim:Start() == true, "Slim bars did not start")
+    local slot = marksOf(Slim).totems[1]
+    return c, cooldownOf(c, slot), slot, PE, Slim
+end
+local function lastCd(c, cd)
+    local calls = cdCallsOf(c, cd)
+    return calls[#calls]
+end
+local function numberCalls(c)
+    local n = 0
+    for _, call in ipairs(c.cdCalls) do if call.method == "SetCooldown" then n = n + 1 end end
+    return n
+end
+
+test("totems: the duration call raised: the time from the start time and length, the note names the step", function()
+    local c, cd, slot = totemTime(function(x)
+        x.world.totems = { [1] = searing(), [3] = stoneskin() } -- up at login, not in a fight
+        x.world.unitCallFails.GetTotemDuration = true
+    end)
+    local last = lastCd(c, cd)
+    eq(last.method, "SetCooldown")
+    eq({ last.args[1], last.args[2] }, { 1000, 60 }, "the start time and length GetTotemInfo gave")
+    eq(cd:IsShown(), true)
+    eq(stOf(c, slot).alpha, 1)
+    eq(numberCalls(c), 2, "each totem")
+    eq(rowLines(c, "^totems: a totem's time: the duration call raised; set from the start time and length; the error: .*GetTotemDuration failed$"), 1,
+        "once a session, with the error's text")
+    eq(rowLines(c, "^totems: a totem's time"), 1)
+    totemsAt(c, { [1] = searing() })
+    eq(rowLines(c, "^totems: a totem's time"), 1, "said again")
+    eq(noted(c, "totems: 2 up"), 1)
+    c:assertClean()
+end)
+
+test("totems: the duration call returned nothing: the time from the start time and length", function()
+    local c, cd = totemTime(function(x)
+        x.world.totems = { [1] = searing() }
+        x.world.totemDurationNil = true
+    end)
+    eq(lastCd(c, cd).method, "SetCooldown")
+    eq(cd:IsShown(), true)
+    eq(noted(c, "totems: a totem's time: the duration call returned nothing; set from the start time and length"), 1)
+    c:assertClean()
+end)
+
+test("totems: the cooldown call raised: the note has its error; the numbers refused too: cleared, no error", function()
+    local c, cd, slot = totemTime(function(x)
+        x.world.totems = { [1] = searing() }
+        x.world.durationObjectRefused = true
+    end)
+    eq(lastCd(c, cd).method, "SetCooldown")
+    eq(cd:IsShown(), true)
+    eq(rowLines(c, "^totems: a totem's time: the cooldown call raised; set from the start time and length; the error: .*Secret values are only allowed"), 1)
+    -- Both ways refused: the time is cleared, the totem still shows, another kind of note.
+    c.world.cooldownNumbersRefused = true
+    totemsAt(c, { [1] = searing() })
+    eq(lastCd(c, cd).method, "Clear")
+    eq(cd:IsShown(), false)
+    eq(stOf(c, slot).alpha, 1)
+    eq(rowLines(c, "^totems: a totem's time: the cooldown call raised; the start time and length were refused too; the error: .*Secret values"), 1)
+    eq(rowLines(c, "^totems: a totem's time: the start time and length were refused: .*SetCooldown%(%): refused$"), 1)
+    eq(rowLines(c, "^totems: a totem's time"), 3)
+    totemsAt(c, { [1] = searing() })
+    eq(rowLines(c, "^totems: a totem's time"), 3, "said again")
+    c:assertClean()
+end)
+
+test("totems: a hidden start time or length is never given to the Cooldown", function()
+    local c, cd, slot = totemTime(function(x)
+        x.world.totems = { [1] = searing() }
+        x.world.totemDurationNil = true
+        x.world.totemNumbersHidden = true
+    end)
+    eq(numberCalls(c), 0, "SetCooldown was called with hidden numbers")
+    eq(lastCd(c, cd).method, "Clear")
+    eq(stOf(c, slot).alpha, 1)
+    eq(noted(c, "totems: a totem's time: the duration call returned nothing; left unset, the start time and length are hidden"), 1)
+    c:assertClean()
+end)
+
+test("totems: in a fight the numbers are not used; the read after the fight sets the time", function()
+    local c, cd, slot = totemTime(function(x) x.world.unitCallFails.GetTotemDuration = true end)
+    c:enterCombat()
+    totemsAt(c, { [1] = searing() })
+    eq(numberCalls(c), 0, "SetCooldown was called in a fight")
+    eq(lastCd(c, cd).method, "Clear")
+    eq(stOf(c, slot).alpha, 1, "the totem still shows")
+    eq(rowLines(c, "^totems: a totem's time: the duration call raised; left unset in a fight; the error: "), 1)
+    c:leaveCombat()
+    local last = lastCd(c, cd)
+    eq(last.method, "SetCooldown", "not read again after the fight")
+    eq({ last.args[1], last.args[2] }, { 1000, 60 })
+    eq(cd:IsShown(), true)
+    eq(rowLines(c, "^totems: a totem's time: the duration call raised; set from the start time and length; the error: "), 1)
+    c:assertClean()
+end)
 
 test("totems: every point of the game's totem buttons lies under the guard", function()
     local full = { [1] = searing(), [2] = stoneskin(), [3] = searing(), [4] = stoneskin() }
@@ -1367,7 +1460,7 @@ test("marks: the raid marker is set from a secret index and hidden for a plain n
     c.world.units.target.raidMarker = nil
     c:fire("RAID_TARGET_UPDATE")
     eq(raid:IsVisible(), false, "a marker after it was cleared")
-    eq(noted(c, "marks: quest boss no, dead no, marker none"), 2)
+    eq(noted(c, "marks: quest boss no, dead no, marker none"), 1) -- 0.31.0 (§6): each line once a session
     -- A hidden "nothing": the texture refuses it, the mark hides and the log says so once.
     c.world.raidMarkerHiddenNil = true
     c:fire("RAID_TARGET_UPDATE")
@@ -1401,11 +1494,12 @@ test("marks: the quest-boss mark and \"Dead\" in place of the number", function(
     c.world.units.target.dead = false
     c:fire("UNIT_HEALTH", "target")
     eq(tostring(bar.value:GetText()), "40")
-    eq(noted(c, "marks: quest boss yes, dead no, marker none"), 2, "the line for coming back")
+    -- 0.31.0 (§6): "dead no" and "dead yes" take turns; each is written once a session.
+    eq(noted(c, "marks: quest boss yes, dead no, marker none"), 1, "the line for coming back")
     c.world.units.target.health = 0
     c.world.units.target.dead = true
     c:fire("UNIT_HEALTH", "target")
-    eq(noted(c, "marks: quest boss yes, dead yes, marker none"), 2)
+    eq(noted(c, "marks: quest boss yes, dead yes, marker none"), 1)
     -- A dead one targeted: the word at once, and the line.
     setTarget(c, hostile({ health = 0, dead = true }))
     eq(tostring(bar.value:GetText()), "Dead")
@@ -1589,6 +1683,64 @@ test("aggro: the edge follows UNIT_THREAT_SITUATION_UPDATE for you and your pet,
     c:assertClean()
 end)
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, 6): a lighter log.
+test("aggro: each line once a session, the changes counted on the fight line", function()
+    local c, PE, Slim = petClient("HUNTER", { b24Aggro = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    c:enterCombat()
+    for _ = 1, 3 do
+        threat(c, "player", 1)
+        threat(c, "player", 0)
+    end
+    threat(c, "pet", 3)
+    c:leaveCombat()
+    eq(noted(c, "aggro: player 1"), 1)
+    eq(noted(c, "aggro: player 0"), 1)
+    eq(noted(c, "aggro: pet 3"), 1)
+    aggroIs(c, Slim, "pet", 3, "the edge still follows every change")
+    local ended = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ core: (fight ended.*)$")
+        if text then ended[#ended + 1] = text end
+    end
+    eq(ended, { "fight ended: aggro changes 7" })
+    -- A fight with no change: the plain line.
+    c:enterCombat()
+    c:leaveCombat()
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        local text = line:match("^%S+ core: (fight ended.*)$")
+        if text then ended[#ended + 1] = text end
+    end
+    eq(ended[#ended], "fight ended")
+    -- With the Debug log off nothing is counted or remembered.
+    PE:SetDebug(false)
+    threat(c, "player", 2)
+    aggroIs(c, Slim, "player", 2, "with the log off")
+    c:assertClean()
+end)
+
+test("elite, marks, pvp: a new target that reads as the last one writes no line again", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24Elite = 1, b24PvP = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    for _ = 1, 3 do
+        setTarget(c, hostile())
+        setTarget(c, nil)
+    end
+    eq(noted(c, "elite: normal, level colour difficult, hostile"), 1)
+    eq(noted(c, "marks: 16 or more; kind mark none (normal)"), 1)
+    eq(noted(c, "pvp: target not"), 1)
+    eq(rowLines(c, "^marks: quest boss no, dead no, marker none$"), 1)
+    -- A different one is news, and so is the first kind again after it.
+    setTarget(c, hostile({ classification = "elite" }))
+    eq(noted(c, "elite: elite, level colour difficult, hostile"), 1)
+    eq(rowLines(c, "^marks: 16 or more; kind mark .+ %(elite%)$"), 1)
+    setTarget(c, hostile())
+    eq(noted(c, "elite: normal, level colour difficult, hostile"), 2)
+    eq(noted(c, "marks: 16 or more; kind mark none (normal)"), 2)
+    eq(noted(c, "pvp: target not"), 1)
+    c:assertClean()
+end)
+
 test("aggro: a secret threat value: no edge, no colour call, one line a session", function()
     local c, PE, Slim = petClient("HUNTER", { b24Aggro = 1 })
     check(Slim:Start() == true, "Slim bars did not start")
@@ -1608,7 +1760,7 @@ test("aggro: a secret threat value: no edge, no colour call, one line a session"
     c.world.threatSecret = false
     threat(c, "player", 2)
     aggroIs(c, Slim, "player", 2, "plain again")
-    eq(noted(c, "aggro: player 2"), 2, "the line when it is plain again")
+    eq(noted(c, "aggro: player 2"), 1, "the line when it is plain again") -- 0.31.0 (§6): once a session
     c.world.threatSecret = true
     threat(c, "player", 1)
     eq(noted(c, "aggro: hidden by the game"), 1, "said again")

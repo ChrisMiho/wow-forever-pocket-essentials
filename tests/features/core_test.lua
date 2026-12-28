@@ -1104,6 +1104,67 @@ test("debug: the fight legend is written with the first restriction line of a se
     check(got[1]:find("(kinds: 0 combat", 1, true), "no legend in a new session: " .. tostring(got[1]))
 end)
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, 6): the lighter log's three helpers.
+test("debug: a line without news is not written again, and the fight line carries the counts", function()
+    local c, PE = T.new({})
+    local function core()
+        local got = {}
+        for _, line in ipairs(debugOf(c).lines) do
+            local text = line:match(LINE .. "core: (.+)$")
+            if text and not text:find("^%-%-%-%-") and not text:find("^layout settings: ") then got[#got + 1] = text end
+        end
+        return got
+    end
+    -- Off: nothing is news, nothing is counted.
+    eq(PE:DebugNews("k", "a"), false)
+    eq(PE:DebugFirst("a line"), false)
+    PE:DebugTally("aggro")
+    PE:SetDebug(true)
+    eq(PE:DebugNews("k", "a"), true, "the first of a session")
+    eq(PE:DebugNews("k", "a"), false, "the same again")
+    eq(PE:DebugNews("k", "b"), true)
+    eq(PE:DebugNews("k", "a"), true, "back to an earlier value is a change")
+    eq(PE:DebugNews("other", "a"), true, "another key")
+    eq(PE:DebugNews("flag", false), true, "false is a value")
+    eq(PE:DebugNews("flag", false), false)
+    eq(PE:DebugFirst("a line"), true)
+    eq(PE:DebugFirst("a line"), false)
+    eq(PE:DebugFirst("another line"), true)
+    -- The counts are a fight's own: what was counted before it started is dropped.
+    PE:DebugTally("aggro")
+    c:enterCombat()
+    PE:DebugTally("aggro"); PE:DebugTally("aggro"); PE:DebugTally("target")
+    PE:DebugTally("no such count")
+    PE:RunOutOfCombat("probe:job", function() end)
+    PE:RunOutOfCombat("probe:job", function() end) -- asked again while it waits: no second line
+    c:leaveCombat()
+    c:enterCombat()
+    PE:RunOutOfCombat("probe:job", function() end) -- the same key as the last such line
+    PE:RunOutOfCombat("probe:other", function() end)
+    c:leaveCombat()
+    c:enterCombat()
+    PE:RunOutOfCombat("probe:job", function() end) -- another key came between
+    c:leaveCombat()
+    eq(core(), {
+        "fight started", "held for after the fight: probe:job",
+        "fight ended: aggro changes 2, target changes 1", "fight over, running: probe:job",
+        "fight started", "held for after the fight: probe:other",
+        "fight ended", "fight over, running: probe:job", "fight over, running: probe:other",
+        "fight started", "held for after the fight: probe:job",
+        "fight ended", "fight over, running: probe:job",
+    })
+    -- Switched off and on: the memories start again.
+    PE:SetDebug(false)
+    PE:SetDebug(true)
+    eq(PE:DebugNews("k", "a"), true)
+    eq(PE:DebugFirst("a line"), true)
+    -- The texts are capped; past the cap a text counts as new each time (it is written as before).
+    for i = 1, 400 do PE:DebugFirst("filler " .. i) end
+    eq(PE:DebugFirst("filler 1"), false)
+    eq(PE:DebugFirst("filler 400"), true)
+    eq(PE:DebugFirst("filler 400"), true)
+end)
+
 -- CLAUDE.md "Nothing ticks while its feature is off": the start of a fight is only listened
 -- for while the log is on (Core.lua DebugWatchFights).
 test("debug: fights are written only while on, and PLAYER_REGEN_DISABLED is not listened for while off", function()

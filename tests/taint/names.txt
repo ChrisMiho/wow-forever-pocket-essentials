@@ -374,6 +374,7 @@ AfterStep	-
 Aftermath	-
 Afterwards	-
 Ag	-
+Again	-
 Alive	-
 All	-
 AllNumbers	-
@@ -749,9 +750,11 @@ DebuffsMayChange	-
 DebuffsShown	-
 DebugAdded	-
 DebugCount	-
+DebugFirst	-
 DebugHeader	-
 DebugLayoutLine	-
 DebugMini	-
+DebugNews	-
 DebugPercentText	-
 DebugRebuild	-
 DebugReset	-
@@ -762,6 +765,7 @@ DebugStamp	-
 DebugState	-
 DebugStepAfter	-
 DebugStepReached	-
+DebugTally	-
 DebugToldFor	-
 DebugWatchFights	-
 DebugWrite	-
@@ -872,6 +876,7 @@ Fewest	-
 Field	-
 Fight	-
 FightButtonCombat	-
+FightEndedLine	-
 FightList	-
 FightLook	-
 FightNote	-
@@ -1940,6 +1945,7 @@ RescaleMapPins	-
 ResetArmed	-
 ResetCovered	-
 ResetDebugSession	-
+ResetTally	-
 ResetTap	-
 ResolvePendingCVar	-
 Rest	-
@@ -2391,6 +2397,7 @@ TidyHolder	-
 TidyStrip	-
 TidySun	-
 Tiles	-
+Time	-
 Timer	-
 TimerSpots	-
 Timers	-
@@ -2873,6 +2880,7 @@ debuffMode	-
 debuffUp	-
 debuffs	-
 debugOn	-
+debugRound	-
 debugstack	-
 declined	-
 def	-
@@ -2921,6 +2929,7 @@ editJobs	-
 editOrder	-
 elite	-
 empty	-
+emptyRound	-
 enabled	-
 encounter	-
 ended	-

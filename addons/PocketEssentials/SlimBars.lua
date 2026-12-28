@@ -833,7 +833,12 @@ local function ShowBar(key, show, why)
         bar.frame:Hide()
         if guards[key] then guards[key]:Hide() end
     end
-    Note(bar.def.label .. (show and " shown" or " hidden") .. (why and (": " .. why) or ""))
+    -- 0.31.0 (§6): each different line once a session; the target's changes are counted on the
+    -- "fight ended" line (OnPlainEvent).
+    if PE.debugOn then
+        local line = bar.def.label .. (show and " shown" or " hidden") .. (why and (": " .. why) or "")
+        if PE:DebugFirst("slim bars: " .. line) then Note(line) end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1364,6 +1369,7 @@ local function OnPlainEvent(event, a1)
     if event == "PLAYER_UPDATE_RESTING" then
         RefreshRest()
     elseif event == "PLAYER_TARGET_CHANGED" then
+        if PE.debugOn then PE:DebugTally("target") end
         RefreshTarget()
     elseif event == "PLAYER_LEVEL_UP" then
         UpdateLevel(bars.player, a1)
