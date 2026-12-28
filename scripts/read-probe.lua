@@ -584,6 +584,77 @@ function M.formatSurvey(db, markdown)
     return out
 end
 
+-- The trials for open questions (probe 0.11.0, area "Open questions"): each one's answer out
+-- of a fight and in one (every situation of that side, joined), and the newest notes it saved.
+local OPEN_AREA = "Open questions"
+
+function M.openQuestions(db)
+    db = tbl(db)
+    local rows = {}
+    for _, t in ipairs(tbl(db.trials)) do
+        if type(t) == "table" and type(t.id) == "string" and t.area == OPEN_AREA then
+            local sides = { out = {}, fight = {} }
+            local row = tbl(tbl(db.results)[t.id])
+            for _, key in ipairs(sortedKeys(row)) do
+                local side = sides[key:find("fight=yes", 1, true) and "fight" or "out"]
+                local v = clean(row[key])
+                local known = false
+                for _, have in ipairs(side) do if have == v then known = true end end
+                if not known and v ~= "" then side[#side + 1] = v end
+            end
+            local last = tbl(tbl(db.last)[t.id])
+            rows[#rows + 1] = {
+                id = t.id, label = type(t.label) == "string" and t.label ~= "" and clean(t.label) or clean(t.id),
+                out = #sides.out > 0 and table.concat(sides.out, " / ") or "-",
+                fight = #sides.fight > 0 and table.concat(sides.fight, " / ") or "-",
+                notes = last.message ~= nil and clean(last.message) or nil,
+                notesIn = type(last.situation) == "string" and (last.situation:find("fight=yes", 1, true) and "in a fight" or "out of a fight") or nil,
+            }
+        end
+    end
+    return rows
+end
+
+-- Their table and notes, printed under the survey. Empty when the file has none of them.
+function M.formatOpenQuestions(db, markdown)
+    local rows = M.openQuestions(db)
+    if #rows == 0 then return {} end
+    local out = {}
+    if markdown then
+        out[#out + 1] = "#### Open questions (frames of the probe's own; nothing is ever clicked)"
+        out[#out + 1] = ""
+        out[#out + 1] = "| Trial | Out of a fight | In a fight |"
+        out[#out + 1] = "|---|---|---|"
+        for _, r in ipairs(rows) do
+            out[#out + 1] = "| " .. mdCell(r.label) .. " | " .. mdCell(r.out) .. " | " .. mdCell(r.fight) .. " |"
+        end
+        local noted = false
+        for _, r in ipairs(rows) do
+            if r.notes then
+                if not noted then
+                    out[#out + 1] = ""
+                    out[#out + 1] = "What each one saw the last time it ran:"
+                    out[#out + 1] = ""
+                    noted = true
+                end
+                out[#out + 1] = "- `" .. clean(r.id) .. "`" .. (r.notesIn and (" (" .. r.notesIn .. ")") or "") .. ": " .. mdCell(r.notes)
+            end
+        end
+    else
+        out[#out + 1] = "  Open questions (frames of the probe's own; nothing is ever clicked)"
+        local w1, w2 = #"Trial", #"Out of a fight"
+        for _, r in ipairs(rows) do
+            if #r.label > w1 then w1 = #r.label end
+            if #r.out > w2 then w2 = #r.out end
+        end
+        out[#out + 1] = "    " .. pad("Trial", w1) .. "  " .. pad("Out of a fight", w2) .. "  In a fight"
+        for _, r in ipairs(rows) do
+            out[#out + 1] = "    " .. pad(r.label, w1) .. "  " .. pad(r.out, w2) .. "  " .. r.fight
+        end
+    end
+    return out
+end
+
 -- Why a trial with no result has none, from what the saved list says about it.
 local SITUATION_WORDS = {
     ["sit.vendor"] = "a vendor", ["sit.quest"] = "a quest window", ["sit.invite"] = "a group invite",
@@ -701,6 +772,7 @@ function M.format(db, opts)
     add(M.formatTables(db, situations, areas, opts.markdown), true)
     -- Probe 0.11.0: the survey as one table, then what is still unanswered.
     add(M.formatSurvey(db, opts.markdown), true)
+    add(M.formatOpenQuestions(db, opts.markdown), true)
     add(M.formatUnanswered(db, areas, opts.markdown), true)
     if not opts.markdown then
         add(M.formatSpoiled(db, byKey), true)

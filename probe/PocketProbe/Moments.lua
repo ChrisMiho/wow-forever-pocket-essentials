@@ -109,6 +109,7 @@ local function Box(s, which)
     if type(fn) ~= "function" then return Say(s, "the box " .. which .. " cannot be asked about") end
     local ok, v = pcall(fn, which)
     if not ok or IsSecret(v) then return Say(s, "the box " .. which .. " unreadable") end
+    s.readable = true           -- whether the box is up could be read
     Say(s, "the box " .. which .. " " .. ((v ~= nil and v ~= false) and "shown" or "hidden"))
 end
 
@@ -118,6 +119,7 @@ local function Window(s, name)
     if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return Say(s, name .. " not there") end
     local ok, v = pcall(frame.IsShown, frame)
     if not ok or IsSecret(v) then return Say(s, name .. " unreadable") end
+    s.readable = true
     Say(s, name .. " " .. (v and "shown" or "hidden"))
 end
 

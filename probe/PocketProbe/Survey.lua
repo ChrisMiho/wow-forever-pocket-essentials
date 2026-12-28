@@ -17,8 +17,10 @@ local ADDON_NAME, P = ...
 --    out = { at, cells = { [id] = text } }, fight = { at, cells = { ... } } }.
 --
 -- 2. Trials for open questions (area "Open questions", no rows on the panel): a frame of ours
---    on a nameplate, the nameplate see-through settings, a cast button of ours, a bar of ours
---    fed a hidden value, the line height of a text of ours. Each touches only frames of the
+--    on a nameplate and on a friendly one, the nameplate see-through settings, a cast button
+--    of ours, a button of ours that would target a unit, a button of ours set to an item and
+--    to a spell, a bar of ours fed a hidden value, the line height of a text of ours. No
+--    button is ever clicked: each is 1 by 1, draws nothing, takes no mouse and no click. Each touches only frames of the
 --    probe's own; a game frame is only read or named as an anchor. None clicks, casts or
 --    targets, and none leaves a setting changed.
 --
@@ -86,6 +88,25 @@ local ADDON_NAME, P = ...
 --                                                     Doc/SimpleFontStringAPIDocumentation.lua:203, :325, :312
 --   C_CVar.GetCVarInfo                                Doc/CVarDocumentation.lua:82
 --   "nameplateShowEnemies"                            Blizzard_NewPlayerExperience/Blizzard_Tutorial.lua:49
+--   the dispel filters "HARMFUL|RAID" (what the game's own raid frames ask for),
+--   "RAID_PLAYER_DISPELLABLE", "DISPELLABLE"         Blizzard_RaidUI/Mainline/Blizzard_RaidUI.xml:314,
+--                                                     Blizzard_FrameXMLUtil/AuraUtil.lua:545, :275, :284, :287
+--   an aura's dispelName, isHarmful, isRaid, canActivePlayerDispel
+--                                                     Blizzard_FrameXMLUtil/AuraUtil.lua:48, :374,
+--                                                     Blizzard_FrameXMLUtil/EditModeAuraDataProvider.lua:18-23,
+--                                                     Blizzard_CombatAudioAlerts/Blizzard_CombatAudioAlertManager.lua:1196
+--   C_UnitAuras.IsAuraFilteredOutByInstanceID         Doc/UnitAuraDocumentation.lua:515 (the nameplates' own check:
+--                                                     Blizzard_NamePlates/Blizzard_NamePlateAuras.lua:172)
+--   UnitCanAssist, UnitIsFriend                       Doc/UnitDocumentation.lua:745, :1977
+--   IsInInstance                                      Doc/InstanceDocumentation.lua:170
+--   SecureUnitButtonTemplate; "*type1" = "target" and "unit" make a click target that unit
+--                                                     Blizzard_FrameXML/SecureTemplates.xml:21, SecureTemplates.lua:835-837
+--   a cast button's "type" = "item" with "item" = "<bag> <slot>" or "item:<number>", and
+--   "type" = "spell" with "spell"                     Blizzard_FrameXML/SecureTemplates.lua:418-436, :390-398
+--   button :RegisterForClicks                         Doc/SimpleButtonAPIDocumentation.lua:271
+--   C_Item.GetItemCount, GetItemIconByID              Doc/ItemDocumentation.lua:451, :611
+--   C_Spell.GetSpellTexture                           Doc/SpellDocumentation.lua:595
+--   a bag item's .stackCount, .iconFileID             Doc/ContainerDocumentation.lua:771, :770
 -- Not proven by the source, asked through pcall (tests/api/unverified.txt has their worst case):
 --   the settings nameplateMinAlpha and nameplateOccludedAlphaMult are named only in another
 --   flavour's file (Blizzard_Commentator/Classic/Blizzard_Commentator.lua:270-271), and
@@ -353,6 +374,38 @@ do
             "C_UnitAuras.GetAuraDuration", AuraArgs(w[3]), { unit = w[1] })
         Row(AREA, id .. ".count", w[2] .. ", its stack text (GetAuraApplicationDisplayCount)",
             "C_UnitAuras.GetAuraApplicationDisplayCount", AuraArgs(w[3], 2, 99), { unit = w[1] })
+    end
+end
+
+do
+    -- For a healer's sign on teammates: which debuffs can be told apart as "can be dispelled".
+    -- Asked for you and for the first party member (alone, the rows for you still answer).
+    local AREA = "Debuffs to dispel"
+    local filters = {
+        { "all", "HARMFUL", "any debuff" },
+        { "raid", "HARMFUL|RAID", "a debuff you can dispel (the raid frames' own filter)" },
+        { "group", "HARMFUL|RAID_PLAYER_DISPELLABLE", "a debuff someone in your group can dispel" },
+        { "any", "HARMFUL|DISPELLABLE", "a debuff that can be dispelled at all" },
+    }
+    local fields = { { "dispelName", "its kind (magic, curse, poison, disease)" }, { "canActivePlayerDispel", "you can dispel it" },
+        { "isHarmful", "is harmful" }, { "isRaid", "is marked for raid frames" }, { "icon", "picture" },
+        { "duration", "how long it lasts" }, { "expirationTime", "when it ends" } }
+    for _, unit in ipairs({ UNITS[1], UNITS[4] }) do
+        local u, word = unit[1], unit[2]
+        for _, f in ipairs(filters) do
+            Row(AREA, "dispel." .. u .. "." .. f[1], word .. ": first of " .. f[3] .. " (GetAuraDataByIndex, " .. f[2] .. ")",
+                "C_UnitAuras.GetAuraDataByIndex", { U, 1, f[2] }, { unit = u })
+        end
+        Row(AREA, "dispel." .. u .. ".ids", word .. ": the game's list of debuffs you can dispel (GetUnitAuraInstanceIDs, HARMFUL|RAID)",
+            "C_UnitAuras.GetUnitAuraInstanceIDs", { U, "HARMFUL|RAID" }, { unit = u })
+        for _, f in ipairs(fields) do
+            Row(AREA, "dispel." .. u .. ".field." .. f[1], word .. ": first debuff, " .. f[2] .. " (." .. f[1] .. ")",
+                "C_UnitAuras.GetAuraDataByIndex", { U, 1, "HARMFUL" }, { unit = u, field = f[1] })
+        end
+        Row(AREA, "dispel." .. u .. ".check", word .. ": first debuff is left out by the dispel filter (IsAuraFilteredOutByInstanceID)",
+            "C_UnitAuras.IsAuraFilteredOutByInstanceID", AuraArgs("HARMFUL", "HARMFUL|RAID_PLAYER_DISPELLABLE"), { unit = u, say = true })
+        Row(AREA, "dispel." .. u .. ".assist", word .. ": you can help this unit (UnitCanAssist)", "UnitCanAssist", { "player", U },
+            { unit = u, say = true })
     end
 end
 
@@ -687,7 +740,14 @@ anchorB:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 2, 0)
 
 -- Two buttons from one template: the first hidden, the second shown. 1 by 1, nothing drawn,
 -- no mouse, no click registered and no action set, so nothing can ever press them.
-local function MakePair(template)
+-- A button nothing can press: 1 by 1, no mouse, no click registered.
+local function Untouchable(f)
+    f:SetSize(1, 1)
+    pcall(f.EnableMouse, f, false)
+    pcall(f.RegisterForClicks, f)
+end
+
+local function MakePair(template, setup)
     local pair = {}
     local ok = pcall(function()
         pair.a = CreateFrame("Button", nil, UIParent, template)
@@ -695,15 +755,42 @@ local function MakePair(template)
     end)
     if not ok or not pair.a or not pair.b then return nil end
     for _, f in ipairs({ pair.a, pair.b }) do
-        f:SetSize(1, 1)
+        Untouchable(f)
         f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
-        pcall(f.EnableMouse, f, false)
+        if setup then pcall(setup, f) end
     end
     pair.a:Hide()
     return pair
 end
 local securePair = MakePair("SecureActionButtonTemplate")   -- nil on a client without the template
 local plainPair = MakePair(nil)
+
+-- What makes a click on a button target a unit (SecureTemplates.lua:835-837). Never clicked.
+local function AsUnitButton(f)
+    f:SetAttribute("*type1", "target")
+    f:SetAttribute("unit", "player")
+end
+local unitPair = MakePair("SecureUnitButtonTemplate", AsUnitButton)
+-- A plain frame of ours with a unit button as its child, anchored to it: is the frame still ours to move in a fight?
+local carrier = CreateFrame("Frame", nil, UIParent)
+carrier:SetSize(1, 1)
+carrier:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 4, 0)
+local rider
+pcall(function()
+    rider = CreateFrame("Button", nil, carrier, "SecureUnitButtonTemplate")
+    Untouchable(rider)
+    rider:SetPoint("TOPLEFT", carrier, "TOPLEFT", 0, 0)
+    pcall(AsUnitButton, rider)
+end)
+
+-- A cast button for the quick-slot trial: hidden, and it holds no action until that trial sets one.
+local slotButton
+pcall(function()
+    slotButton = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    Untouchable(slotButton)
+    slotButton:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    slotButton:Hide()
+end)
 
 local fillBar
 pcall(function()
@@ -718,6 +805,64 @@ lineText:SetText("Pocket Probe")
 -- A frame of ours on a nameplate
 ---------------------------------------------------------------------------
 
+-- Hangs our 1 by 1 frame on a plate, step by step; each step's verdict goes into notes.
+-- Returns the first step that was not allowed, or nil.
+local function AttachToPlate(id, plate, notes)
+    local bad
+    local function step(what, fn)
+        local verdict, why = Try(id, fn)
+        notes[#notes + 1] = what .. " " .. verdict .. ((verdict ~= "allowed" and why) and (" (" .. P.Plain(why, 80) .. ")") or "")
+        if verdict ~= "allowed" and not bad then bad = what end
+        return verdict == "allowed"
+    end
+    local okP, protected = false, nil
+    if Has(plate, "IsProtected") then okP, protected = pcall(plate.IsProtected, plate) end
+    notes[#notes + 1] = "the plate is " .. ((okP and not IsSecret(protected)) and (protected and "protected" or "not protected") or "unreadable")
+    step("child of the plate", function() plateChild:SetParent(plate) end)
+    step("anchored to the plate", function()
+        plateChild:ClearAllPoints()
+        plateChild:SetPoint("CENTER", plate, "CENTER", 0, 0)
+    end)
+    local frame = plate.UnitFrame
+    local bars = type(frame) == "table" and not IsSecret(frame) and frame.HealthBarsContainer or nil
+    local named = "the health bars container"
+    if type(bars) ~= "table" or IsSecret(bars) then
+        bars = type(frame) == "table" and not IsSecret(frame) and frame.healthBar or nil
+        named = "the health bar (no container on this plate)"
+    end
+    if type(bars) == "table" and not IsSecret(bars) then
+        step("anchored to " .. named, function()
+            plateChild:ClearAllPoints()
+            plateChild:SetPoint("BOTTOM", bars, "TOP", 0, 2)
+        end)
+    else
+        notes[#notes + 1] = "no health bar found on the plate"
+    end
+    step("shown", function() plateChild:Show() end)
+    local unit = PlateUnit(plate)
+    local okQ, related = false, nil
+    if unit then okQ, related = Call("C_QuestLog.UnitIsRelatedToActiveQuest", unit) end
+    if not okQ then
+        notes[#notes + 1] = "no quest answer to show it from"
+    elseif not Has(plateChild, "SetAlphaFromBoolean") then
+        notes[#notes + 1] = "SetAlphaFromBoolean missing"
+    else
+        notes[#notes + 1] = "the quest answer is " .. WORD[P.Class(related)]
+        step("shown from the quest answer", function() plateChild:SetAlphaFromBoolean(related, 1, 0) end)
+    end
+    return bad
+end
+
+-- Hidden and taken off the plate again, whatever happened.
+local function DetachFromPlate(state)
+    if not state.touched then return end
+    state.touched = nil
+    plateChild:Hide()
+    plateChild:ClearAllPoints()
+    plateChild:SetParent(holder)
+    plateChild:SetAlpha(1)
+end
+
 Add({
     id = "plate.child", area = OPEN_AREA,
     label = "Nameplate: hang a frame of ours on the first one in view, anchor it to the health bar, show it from the quest answer",
@@ -726,60 +871,70 @@ Add({
     run = function(state)
         local plate = FirstPlate()
         if not plate then return "none in view", "no nameplate in view: stand near a creature with nameplates on" end
-        local id, notes, bad = "plate.child", {}, nil
-        local function step(what, fn)
-            local verdict, why = Try(id, fn)
-            notes[#notes + 1] = what .. " " .. verdict .. ((verdict ~= "allowed" and why) and (" (" .. P.Plain(why, 80) .. ")") or "")
-            if verdict ~= "allowed" and not bad then bad = what end
-            return verdict == "allowed"
-        end
+        local notes = {}
         state.touched = true
-        local okP, protected = false, nil
-        if Has(plate, "IsProtected") then okP, protected = pcall(plate.IsProtected, plate) end
-        notes[#notes + 1] = "the plate is " .. ((okP and not IsSecret(protected)) and (protected and "protected" or "not protected") or "unreadable")
-        step("child of the plate", function() plateChild:SetParent(plate) end)
-        step("anchored to the plate", function()
-            plateChild:ClearAllPoints()
-            plateChild:SetPoint("CENTER", plate, "CENTER", 0, 0)
-        end)
-        local frame = plate.UnitFrame
-        local bars = type(frame) == "table" and not IsSecret(frame) and frame.HealthBarsContainer or nil
-        local named = "the health bars container"
-        if type(bars) ~= "table" or IsSecret(bars) then
-            bars = type(frame) == "table" and not IsSecret(frame) and frame.healthBar or nil
-            named = "the health bar (no container on this plate)"
-        end
-        if type(bars) == "table" and not IsSecret(bars) then
-            step("anchored to " .. named, function()
-                plateChild:ClearAllPoints()
-                plateChild:SetPoint("BOTTOM", bars, "TOP", 0, 2)
-            end)
-        else
-            notes[#notes + 1] = "no health bar found on the plate"
-        end
-        step("shown", function() plateChild:Show() end)
-        local unit = PlateUnit(plate)
-        local okQ, related = false, nil
-        if unit then okQ, related = Call("C_QuestLog.UnitIsRelatedToActiveQuest", unit) end
-        if not okQ then
-            notes[#notes + 1] = "no quest answer to show it from"
-        elseif not Has(plateChild, "SetAlphaFromBoolean") then
-            notes[#notes + 1] = "SetAlphaFromBoolean missing"
-        else
-            notes[#notes + 1] = "the quest answer is " .. WORD[P.Class(related)]
-            step("shown from the quest answer", function() plateChild:SetAlphaFromBoolean(related, 1, 0) end)
-        end
+        local bad = AttachToPlate("plate.child", plate, notes)
         return bad and ("refused: " .. bad) or "allowed", tconcat(notes, "; ")
     end,
-    -- Hidden and taken off the plate again, whatever happened.
-    undo = function(state)
-        if not state.touched then return end
-        state.touched = nil
-        plateChild:Hide()
-        plateChild:ClearAllPoints()
-        plateChild:SetParent(holder)
-        plateChild:SetAlpha(1)
+    undo = DetachFromPlate,
+})
+
+---------------------------------------------------------------------------
+-- Friendly nameplates: does the game hand them to addons at all, and may a frame of
+-- ours hang on one? The answer may differ inside a dungeon, so the place is noted.
+---------------------------------------------------------------------------
+
+local PLACES = { none = "the open world", party = "a dungeon", raid = "a raid", pvp = "a battleground", arena = "an arena",
+    scenario = "a scenario" }
+
+Add({
+    id = "plate.friendly", area = OPEN_AREA,
+    label = "Friendly nameplates: are they handed to addons, and may a frame of ours hang on one (run it in a fight too)",
+    kind = "info", noRow = true, fight = true,
+    needs = { "C_NamePlate.GetNamePlates" },
+    run = function(state)
+        local notes = {}
+        local okI, inside, kind = Call("IsInInstance")
+        local place = "a place that cannot be read"
+        if okI and not IsSecret(inside) and not IsSecret(kind) then
+            place = inside and (PLACES[Str(kind) or ""] or "an instance of another kind") or PLACES.none
+        end
+        notes[#notes + 1] = "in " .. place
+        local ok, plates = Call("C_NamePlate.GetNamePlates")
+        if not ok or IsSecret(plates) or type(plates) ~= "table" then return "no list", notes[1] .. "; the list of nameplates cannot be read" end
+        local counts = { players = 0, friends = 0, others = 0, unreadable = 0 }
+        local pick, pickPlayer
+        for i = 1, #plates do
+            local plate = plates[i]
+            local unit = type(plate) == "table" and not IsSecret(plate) and PlateUnit(plate) or nil
+            if not unit then
+                counts.unreadable = counts.unreadable + 1
+            else
+                local okF, friend = Call("UnitIsFriend", "player", unit)
+                local okP, player = Call("UnitIsPlayer", unit)
+                if not okF or not okP or IsSecret(friend) or IsSecret(player) then
+                    counts.unreadable = counts.unreadable + 1
+                elseif friend and player then
+                    counts.players = counts.players + 1
+                    pickPlayer = pickPlayer or plate
+                elseif friend then
+                    counts.friends = counts.friends + 1
+                    pick = pick or plate
+                else
+                    counts.others = counts.others + 1
+                end
+            end
+        end
+        notes[#notes + 1] = #plates .. " nameplates handed over: friendly players " .. counts.players .. ", other friends " .. counts.friends
+            .. ", not friendly " .. counts.others .. ", unreadable " .. counts.unreadable
+        local plate = pickPlayer or pick
+        if not plate then return "none in view", tconcat(notes, "; ") .. "; stand near a friendly player with friendly nameplates on" end
+        notes[#notes + 1] = "tried on " .. (pickPlayer and "a friendly player's plate" or "a friendly creature's plate")
+        state.touched = true
+        local bad = AttachToPlate("plate.friendly", plate, notes)
+        return bad and ("refused: " .. bad) or (pickPlayer and "allowed" or "allowed (a creature, no player)"), tconcat(notes, "; ")
     end,
+    undo = DetachFromPlate,
 })
 
 ---------------------------------------------------------------------------
@@ -830,8 +985,11 @@ local function ShownNow(f)
     return shown and true or false
 end
 
-local function PairSteps(id, pair, tick)
+-- attr (optional): { name, value(tick) } for the last step, else a mark of our own.
+local function PairSteps(id, pair, tick, attr)
     local a, b = pair.a, pair.b
+    local name, value = "pocketprobe-mark", tick
+    if attr then name, value = attr[1], attr[2](tick) end
     local out = {}
     local hid = (ShownNow(a) == false and a) or (ShownNow(b) == false and b) or nil
     local vis = (ShownNow(b) == true and b) or (ShownNow(a) == true and a) or nil
@@ -855,10 +1013,10 @@ local function PairSteps(id, pair, tick)
         return rel == anchor
     end)
     if Has(a, "SetAttribute") and Has(a, "GetAttribute") then
-        out.attribute = Verdict(id, function() a:SetAttribute("pocketprobe-mark", tick) end, function()
-            local v = a:GetAttribute("pocketprobe-mark")
+        out.attribute = Verdict(id, function() a:SetAttribute(name, value) end, function()
+            local v = a:GetAttribute(name)
             if IsSecret(v) then return nil end
-            return v == tick
+            return v == value
         end)
     else
         out.attribute = "missing"
@@ -880,7 +1038,7 @@ end
 -- Out of a fight the two pairs go back to how they were made.
 local function ResetPairs()
     if InFight() then return end
-    for _, pair in ipairs({ securePair, plainPair }) do
+    for _, pair in ipairs({ securePair, plainPair, unitPair }) do
         if pair then
             pcall(pair.a.Hide, pair.a)
             pcall(pair.b.Show, pair.b)
@@ -906,6 +1064,136 @@ Add({
             .. "): " .. secure .. "; a plain button of ours: " .. plain
     end,
     undo = ResetPairs,
+})
+
+---------------------------------------------------------------------------
+-- A button of ours that would target a unit when tapped (for "tap a teammate's bar to
+-- target them"). Made at load with "*type1" = "target" and "unit" = "player"; never clicked.
+-- Shown, hidden, moved, hung elsewhere, and its unit changed (to "party1" and back), each
+-- read back. Then: a plain frame of ours that carries such a button is moved.
+---------------------------------------------------------------------------
+
+local UNIT_ATTRIBUTE = { "unit", function(tick) return (tick % 2 == 0) and "player" or "party1" end }
+
+local function Left(f)
+    local ok, x = pcall(f.GetLeft, f)
+    return ok and Num(x) or nil
+end
+
+Add({
+    id = "unit.button", area = OPEN_AREA,
+    label = "Unit button of ours (a tap would target a unit): show, hide, move, re-anchor, change its unit, each read back (never clicked; run it in a fight too)",
+    kind = "info", noRow = true, fight = true,
+    run = function()
+        if not unitPair then return "no unit button", "SecureUnitButtonTemplate is not on this client" end
+        ResetPairs()
+        buttonRuns = buttonRuns + 1
+        local okP, protected = pcall(unitPair.a.IsProtected, unitPair.a)
+        local steps = StepsText(PairSteps("unit.button", unitPair, buttonRuns, UNIT_ATTRIBUTE))
+        local notes = { "unit button (" .. ((okP and not IsSecret(protected) and protected) and "protected" or "not protected")
+            .. "; here \"attribute\" is its unit): " .. steps }
+        if rider then
+            local okC, carried = pcall(carrier.IsProtected, carrier)
+            local before = Left(rider)
+            local x = 5 + buttonRuns % 5
+            local moved = Verdict("unit.button", function() carrier:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, 0) end, function()
+                local _, _, _, px = carrier:GetPoint(1)
+                px = Num(px)
+                if not px then return nil end
+                return abs(px - x) < 0.01
+            end)
+            local after = Left(rider)
+            notes[#notes + 1] = "a plain frame of ours carrying a unit button ("
+                .. ((okC and not IsSecret(carried)) and (carried and "the game counts it as protected" or "not protected") or "protection unreadable")
+                .. "): move " .. moved .. ", "
+                .. ((before and after) and ((abs(after - before) > 0.001) and "the button went with it" or "the button stayed where it was")
+                    or "the button's place cannot be read")
+        else
+            notes[#notes + 1] = "no unit button could be made as a child of a frame of ours"
+        end
+        return steps, tconcat(notes, "; ")
+    end,
+    undo = ResetPairs,
+})
+
+---------------------------------------------------------------------------
+-- Quick slots: a cast button of ours set to a bag item and to a spell. Can the settings be
+-- made, can they be changed in a fight, and what of the item can be read there? The button
+-- stays hidden and is never clicked; out of a fight its settings are cleared again.
+---------------------------------------------------------------------------
+
+local SLOT_STEPS = { "type item", "item by bag slot", "item by number", "type spell", "spell" }
+
+local function ClearSlot()
+    if not slotButton or InFight() then return end
+    for _, name in ipairs({ "type", "item", "spell" }) do pcall(slotButton.SetAttribute, slotButton, name, nil) end
+end
+
+Add({
+    id = "quick.slot", area = OPEN_AREA,
+    label = "Quick slot of ours: set a cast button to a bag item and to a spell, read the item's count, cooldown and picture (never clicked; run it in a fight too)",
+    kind = "info", noRow = true, fight = true,
+    run = function()
+        local b = slotButton
+        if not (Has(b, "SetAttribute") and Has(b, "GetAttribute")) then
+            return "no cast button", "SecureActionButtonTemplate is not on this client"
+        end
+        buttonRuns = buttonRuns + 1
+        local id, out, notes = "quick.slot", {}, {}
+        -- A setting that already holds the value cannot show a silent refusal.
+        local function set(step, name, value)
+            local okB, before = pcall(b.GetAttribute, b, name)
+            local same = okB and not IsSecret(before) and before == value
+            local verdict = Verdict(id, function() b:SetAttribute(name, value) end, function()
+                local v = b:GetAttribute(name)
+                if IsSecret(v) then return nil end
+                return v == value
+            end)
+            if same and verdict == "allowed" then verdict = P.CANT_TELL end
+            out[step] = verdict
+        end
+        local bag, slot, info = FirstItem()
+        local itemID = (bag and type(info) == "table" and not IsSecret(info)) and Num(info.itemID) or nil
+        local spell = FirstSpell(nil, { slot = FirstSlot() })
+        set("type item", "type", "item")
+        if bag then set("item by bag slot", "item", bag .. " " .. slot) else out["item by bag slot"] = "no item in the bags" end
+        if itemID then set("item by number", "item", "item:" .. itemID) else out["item by number"] = "no item number" end
+        set("type spell", "type", "spell")
+        -- The same spell as a number one time and as text the next, so a change can be read back.
+        set("spell", "spell", (buttonRuns % 2 == 0) and spell or tostring(spell))
+        local same, parts = true, {}
+        for i, step in ipairs(SLOT_STEPS) do
+            parts[i] = step .. " " .. out[step]
+            if out[step] ~= out[SLOT_STEPS[1]] then same = false end
+        end
+        local answer = same and ("all " .. out[SLOT_STEPS[1]]) or tconcat(parts, " · ")
+        notes[#notes + 1] = "settings: " .. tconcat(parts, ", ")
+        -- What a quick slot would draw, by kind only.
+        local function read(what, name, pick, ...)
+            local fn = Find(name)
+            if type(fn) ~= "function" then notes[#notes + 1] = what .. " missing" return end
+            local res = Pack(pcall(fn, ...))
+            notes[#notes + 1] = what .. " " .. (res[1] and WORD[P.Class(res[pick + 1])] or "raised")
+        end
+        if itemID then
+            read("the item's count", "C_Item.GetItemCount", 1, itemID)
+            read("the item's picture", "C_Item.GetItemIconByID", 1, itemID)
+        end
+        if bag then
+            read("the item's cooldown start", "C_Container.GetContainerItemCooldown", 1, bag, slot)
+            read("the item's cooldown length", "C_Container.GetContainerItemCooldown", 2, bag, slot)
+            local okI, now = Call("C_Container.GetContainerItemInfo", bag, slot)
+            if okI and type(now) == "table" and not IsSecret(now) then
+                notes[#notes + 1] = "the stack in the bag " .. WORD[P.Class(now.stackCount)] .. ", its picture " .. WORD[P.Class(now.iconFileID)]
+            else
+                notes[#notes + 1] = "the bag slot " .. ((okI and IsSecret(now)) and "is hidden as a whole" or "gave nothing")
+            end
+        end
+        read("the spell's picture", "C_Spell.GetSpellTexture", 1, spell)
+        read("the spell's cooldown", "C_Spell.GetSpellCooldown", 1, spell)
+        return answer, tconcat(notes, "; ")
+    end,
+    undo = ClearSlot,
 })
 
 ---------------------------------------------------------------------------

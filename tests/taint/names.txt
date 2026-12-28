@@ -429,6 +429,7 @@ ArrangePlace	-
 ArrangeReady	-
 ArrangeStart	-
 ArrangeTap	-
+AsUnitButton	-
 AsideBack	-
 AsideTarget	-
 Ask	-
@@ -440,6 +441,7 @@ AtStage	-
 AtlasOf	-
 AttachNav	-
 AttachOptions	-
+AttachToPlate	-
 AuraArgs	-
 AuraCall	-
 AuraChanged	-
@@ -2105,6 +2107,7 @@ SecondTap	-
 SecondaryStatusTrackingBarContainer	-
 Section	-
 SecureActionButtonTemplate	-
+SecureUnitButtonTemplate	-
 Seen	-
 SeenStart	-
 SeenText	-
@@ -2517,6 +2520,7 @@ UnderRaid	-
 UndoCurrent	-
 UnfadeMain	-
 UnitAffectingCombat	-
+UnitCanAssist	-
 UnitCanAttack	-
 UnitCastingDuration	-
 UnitCastingInfo	-
@@ -2535,6 +2539,7 @@ UnitInRange	-
 UnitIsConnected	-
 UnitIsDeadOrGhost	-
 UnitIsEnemy	-
+UnitIsFriend	-
 UnitIsPlayer	-
 UnitIsRelatedToActiveQuest	-
 UnitIsTapDenied	-
@@ -2554,6 +2559,7 @@ Unlower	-
 UnregisterCoreEvent	-
 Untaken	-
 Untidy	-
+Untouchable	-
 Unveil	-
 Up	-
 UpdateBadge	-
@@ -2838,6 +2844,7 @@ c28Trace	-
 call	-
 calls	-
 can	-
+canActivePlayerDispel	-
 canRepair	-
 cancelled	-
 card	-
@@ -2974,6 +2981,7 @@ dirKey	-
 disarmed	-
 disc	-
 dismiss	-
+dispelName	-
 display	-
 distCode	-
 distLabel	-
@@ -3115,6 +3123,7 @@ graphicsSpellDensity	-
 graphicsViewDistance	-
 groundEffectDensity	-
 groundEffectDist	-
+group	-
 gsub	-
 guard	-
 guardsDown	-
@@ -3158,6 +3167,7 @@ hubY	-
 hyperlink	-
 i	-
 icon	-
+iconFileID	-
 id	-
 ignored	-
 im	-
@@ -3187,8 +3197,10 @@ ipairs	-
 isActive	-
 isComplete	-
 isGamepadMenuOpen	-
+isHarmful	-
 isHeader	-
 isLocked	-
+isRaid	-
 isSelected	-
 isUIFocused	-
 isplayer	-

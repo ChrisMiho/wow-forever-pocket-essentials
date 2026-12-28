@@ -632,6 +632,7 @@ handler	*	ours	the addon's own error handler or event handler function, kept in 
 hidden	*	engine	never called: a plain string
 isEnabled	probe/PocketProbe/Survey.lua	engine	never called: a plain string (the field of the cooldown answer the survey classes)
 item	addons/PocketEssentials/QuestData.lua	engine	never called: a plain string
+item	probe/PocketProbe/Survey.lua	engine	never called: a plain string (the name and value of a cast button attribute the quick-slot trial sets on the probe's own hidden button, and a local variable)
 left	*	engine	never called: a plain string, or a number field of the addon's own tables
 money	probe/PocketProbe/Moments.lua	engine	never called: a plain string
 money	probe/PocketProbe/Trials.lua	engine	never called: a plain string

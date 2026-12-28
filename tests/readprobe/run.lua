@@ -1121,6 +1121,116 @@ do
     check(not readings:find("CancelDuel", 1, true), "a refusal is not a reading")
 end
 
+---------------------------------------------------------------------------
+-- Probe 0.11.0: the survey as one table ("What the game lets an addon do"), its Markdown
+-- section, and "Still unanswered" (spec 2026-12-28-0.31.0-stabilise.md, section 9)
+---------------------------------------------------------------------------
+
+do
+    local db = {
+        version = 1, game = "1.60.1 (71619)", probe = "0.11.0", options = { risky = false, auto = false },
+        check = { stage = "out", armed = true },
+        trials = {
+            { id = "survey.read", area = "Survey", label = "Survey: what the game lets an addon read", kind = "info" },
+            { id = "secure.button", area = "Open questions", label = "Cast button of ours", kind = "info" },
+            { id = "sit.vendor", area = "Situations", label = "At a vendor", kind = "info" },
+            { id = "sit.duel", area = "Situations", label = "At a duel request", kind = "info" },
+            { id = "call.decline", area = "Game calls", label = "May an addon call DeclineGroup?", kind = "info" },
+            { id = "gfx.outlines", area = "Graphics", label = "Outlines off, then restart", kind = "guided" },
+            { id = "vendor.repair", area = "Bags and vendor", label = "Repair everything (RepairAllItems)", kind = "action" },
+            { id = "val.whisper", area = "Values", label = "Whisper event payload (when one arrives)", kind = "value" },
+        },
+        situations = {},
+        results = {
+            ["survey.read"] = { [TOWN_PRESS] = "3 plain · 0 hidden · 0 raised" },
+            ["secure.button"] = { [TOWN_PRESS] = "all allowed" },
+            ["sit.vendor"] = { [TOWN_AUTO] = "readable" },
+        },
+        details = {}, log = {},
+        survey = {
+            list = {
+                { id = "unit.player.health", area = "Units", label = "you: health (UnitHealth)" },
+                { id = "unit.target.health", area = "Units", label = "target: health (UnitHealth)" },
+                { id = "bag.money", area = "Bags and money", label = "money (GetMoney)" },
+                { id = "plate.health", area = "Nameplates", label = "first nameplate: health | (UnitHealth)" },
+                "junk",
+                { id = "unit.player.health", area = "Units", label = "listed twice" },
+            },
+            out = { at = "2026-12-28 20:01:02", cells = { ["unit.player.health"] = "plain number", ["unit.target.health"] = "no target",
+                ["bag.money"] = "plain number", ["plate.health"] = "no nameplate in view" } },
+            fight = { at = "2026-12-28 20:05:40", cells = { ["unit.player.health"] = "hidden number", ["unit.target.health"] = "hidden number",
+                ["bag.money"] = "raised: GetMoney failed\nnow", ["plate.health"] = 7 } },
+        },
+    }
+    local out = R.format(db)
+    local text = table.concat(out, "\n")
+    check(text:find("What the game lets an addon do (the survey: 4 calls; out of a fight 2026-12-28 20:01:02, in a fight 2026-12-28 20:05:40)", 1, true),
+        "the survey has its heading:\n" .. text)
+    check(text:find("  Units\n    Call                         Out of a fight  In a fight\n"
+        .. "    you: health (UnitHealth)     plain number    hidden number\n"
+        .. "    target: health (UnitHealth)  no target       hidden number", 1, true), "one table per area, a column for each side:\n" .. text)
+    check(text:find("money (GetMoney)  plain number    raised: GetMoney failed now", 1, true), "an error text prints on one line:\n" .. text)
+    check(text:find("no nameplate in view  7", 1, true), "an answer of the wrong type prints as text")
+    check(not text:find("listed twice", 1, true), "a row listed twice prints once")
+    -- Still unanswered: the trials with no result and why, then what the survey could not ask.
+    local from = text:find("Still unanswered: 6 items", 1, true)
+    check(from, "the list is there:\n" .. text)
+    local rest = text:sub(from or 1)
+    check(rest:find("  At a duel request: waits for a duel request (once Check everything was tapped)", 1, true), rest)
+    check(rest:find("  May an addon call DeclineGroup?: its own button on the Game calls tab (it really makes the call)", 1, true), rest)
+    check(rest:find("  Outlines off, then restart: its own Start button, then your answer", 1, true), rest)
+    check(rest:find("  Repair everything (RepairAllItems): its own Run button with a vendor open (it really sells or repairs)", 1, true), rest)
+    check(rest:find("  Whisper event payload (when one arrives): waits for a whisper to arrive", 1, true), rest)
+    check(rest:find("  The survey, out of a fight: 1 row had no target, 1 row had no nameplate in view", 1, true), rest)
+    check(not rest:find("At a vendor", 1, true), "a situation that was met is not listed")
+    check(text:find("Situations\n", 1, true) and text:find("At a vendor%s+readable"), "the situation trials have their table")
+
+    -- Markdown: a section ready to paste, with the same rows.
+    local md = table.concat(R.format(db, { markdown = true }), "\n")
+    check(md:find("### What the game lets an addon do\n\nGame 1.60.1 (71619), probe 0.11.0. 4 calls asked: out of a fight 2026-12-28 20:01:02, in a fight 2026-12-28 20:05:40.", 1, true),
+        "the Markdown section has its title and where it came from:\n" .. md)
+    check(md:find("#### Units\n\n| Call | Out of a fight | In a fight |\n|---|---|---|\n| you: health (UnitHealth) | plain number | hidden number |", 1, true),
+        "a Markdown table per area:\n" .. md)
+    check(md:find("| first nameplate: health \\| (UnitHealth) | no nameplate in view | 7 |", 1, true), "a bar in a label is escaped")
+    check(md:find("#### Still unanswered\n\n- At a duel request: waits for a duel request", 1, true), "the list in Markdown:\n" .. md)
+
+    -- The trials for open questions: one table with a column for each side of a fight, and in
+    -- Markdown the notes of each one's newest run.
+    db.trials[#db.trials + 1] = { id = "unit.button", area = "Open questions", label = "Unit button of ours", kind = "info" }
+    db.results["unit.button"] = { [TOWN_PRESS] = "all allowed", [FIGHT_AUTO] = "all blocked",
+        ["gp=on fight=yes rest=c----- where=world trig=press"] = "show ignored" }
+    db.last = { ["unit.button"] = { result = "all blocked", situation = FIGHT_AUTO, message = "unit button (protected): all blocked" } }
+    local open = table.concat(R.format(db), "\n")
+    check(open:find("  Open questions (frames of the probe's own; nothing is ever clicked)\n"
+        .. "    Trial                Out of a fight  In a fight\n"
+        .. "    Cast button of ours  all allowed     -\n"
+        .. "    Unit button of ours  all allowed     all blocked / show ignored", 1, true), "the open questions have their table:\n" .. open)
+    local openMd = table.concat(R.format(db, { markdown = true }), "\n")
+    check(openMd:find("| Unit button of ours | all allowed | all blocked / show ignored |", 1, true), "and in Markdown:\n" .. openMd)
+    check(openMd:find("- `unit.button` (in a fight): unit button (protected): all blocked", 1, true), "with the newest notes:\n" .. openMd)
+    eq(R.formatOpenQuestions(fixture()), {}, "an older file has none")
+
+    -- One side only: the other is "-" and is named as not asked yet.
+    db.survey.fight = nil
+    local half = table.concat(R.format(db), "\n")
+    check(half:find("in a fight not yet", 1, true), "the missing side is said in the heading")
+    check(half:find("you: health (UnitHealth)     plain number    -", 1, true), "its cells are -:\n" .. half)
+    check(half:find("  The survey, in a fight: not asked yet (tap the round Fight button in a fight)", 1, true), "and it is listed as unanswered")
+
+    -- A file from an older probe (no survey), a damaged one, and the loader: no survey section, no failure.
+    eq(R.formatSurvey(fixture()), {}, "an older file has no survey section")
+    eq(R.formatSurvey({ survey = "junk" }), {}, "a damaged survey prints nothing")
+    eq(R.formatSurvey({ survey = { list = "junk", out = 7 } }), {}, "a damaged list prints nothing")
+    eq(#R.survey({ survey = { list = { { id = "a" } }, out = "junk", fight = { cells = "junk" } } }), 1, "damaged sides give - cells")
+    check(not table.concat(R.format(fixture(), { markdown = true }), "\n"):find("What the game lets an addon do", 1, true),
+        "an older file's Markdown has no survey section")
+    local path = tempFile('PocketProbeDB = { probe = "0.11.0", survey = { list = { { id = "a", area = "Units", label = "you: health" } }, '
+        .. 'out = { at = "now", cells = { a = "plain number" } } } }')
+    local status, lines = R.main({ path, "--markdown" })
+    eq(status, 0, "the command reads a saved file with a survey")
+    check(table.concat(lines, "\n"):find("| you: health | plain number | - |", 1, true), "and prints its table")
+end
+
 for _, path in ipairs(temps) do os.remove(path) end
 
 if #failures > 0 then
