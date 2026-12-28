@@ -502,6 +502,9 @@ local function Empty()
     local waiting = P.GuidedWaiting and P.GuidedWaiting()
     if (busy or waiting) and P.Stop then P.Stop() end
     for _, key in ipairs({ "results", "last", "details", "situations", "spoiled" }) do db[key] = {} end
+    -- Probe 0.11.0: the survey's answers go too, and a situation whose result went is waited for again.
+    db.survey = nil
+    if P.MomentsLoad then P.MomentsLoad() end
     -- The automatic passes' "already covered this session" goes too (Run.lua).
     if P.ResetCovered then P.ResetCovered() end
     db.watch = {}

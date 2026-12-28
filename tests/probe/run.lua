@@ -521,7 +521,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.10.4")
+    eq(db.probe, "0.11.0")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1104,7 +1104,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     end
     c.env.DisplayInterfaceActionBlockedMessage()
     noErrors(c)
-    eq(db.spoiled[KEY_AUTO], "exp.stun", "the last trial of the pass (probe 0.10.0: Experimental.lua's last value)")
+    eq(db.spoiled[KEY_AUTO], "text.line", "the last trial of the pass (probe 0.11.0: the last value in Survey.lua)")
     eq(cell(db, "after.InteractUnit", KEY_AUTO), "forbidden")
     eq(cell(db, "after.ClearTarget", KEY_AUTO), "forbidden")
     eq(cell(db, "after.message", KEY_AUTO), "blocked")
@@ -1118,7 +1118,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     eq(entries, 1, "one detail entry per refused function and situation")
     local d = detail(db, "after.InteractUnit")
     eq(d.result, "forbidden"); eq(d.func, "InteractUnit()"); eq(d.situation, KEY_AUTO)
-    eq(d.message, "seen 60 times this session; first seen after: exp.stun")
+    eq(d.message, "seen 60 times this session; first seen after: text.line")
     check(type(d.stack) == "string" and d.stack ~= "", "stack kept")
     eq(countLog(db, "after.InteractUnit: forbidden"), 1, "one log line on first sight")
     local summaries = countLog(db, "more refusal")
@@ -1133,7 +1133,7 @@ test("refusals outside a trial are counted once per situation, with a quiet log"
     local c2, P2 = new({ saved = saved, setup = function(cl) rawset(cl.env, "UnitName", nil) end })
     eq(#saved.trials, trialCount + 3)
     c2:fire("ADDON_ACTION_FORBIDDEN", "PocketProbe", "InteractUnit()")
-    eq(saved.spoiled[KEY_AUTO], "exp.stun / no trial yet")
+    eq(saved.spoiled[KEY_AUTO], "text.line / no trial yet")
     eq(#saved.trials, trialCount + 3)
     eq(detail(saved, "after.InteractUnit").message, "seen 1 time this session; first seen after: no trial yet")
     noErrors(c2)
@@ -1151,7 +1151,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.10.4")
+    eq(db.probe, "0.11.0")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1360,7 +1360,7 @@ test("details stop at 400 and the log at 2000", function()
     c:click(button(c, "PocketProbeRunAllButton")); c:advance(40)
     noErrors(c)
     eq(#db.details, 400)
-    eq(db.details[400].trial, "exp.stun", "newest last (probe 0.10.0: Experimental.lua's last value)")
+    eq(db.details[400].trial, "text.line", "newest last (probe 0.11.0: the last value in Survey.lua)")
     check(db.details[1].at ~= "old 1", "oldest dropped")
     check(#db.log <= 2000, "log has " .. #db.log .. " lines")
     check(#db.log >= 1700, "the log drops its oldest lines in blocks, not everything")
@@ -1440,11 +1440,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.10.4" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.11.0" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.10.4")
+    check(titleText, "titled Pocket Probe 0.11.0")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -1465,7 +1465,8 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     local rowless = 0
     for _, t in ipairs(db.trials) do if P.trialById[t.id] and P.trialById[t.id].noRow then rowless = rowless + 1 end end
     -- Probe 0.10.0: also the Experimental trials (15 in probe 0.10.3, 14 since 0.10.4) and the two snapshots (the tabs are full).
-    eq(rowless, 22, "the six buff trials, the 14 Experimental trials and the two snapshots have no row")
+    -- Probe 0.11.0: also the survey, the eight trials for open questions and the six situation trials.
+    eq(rowless, 37, "the six buff trials, the 14 Experimental trials, the two snapshots and the fifteen of probe 0.11.0 have no row")
     eq(total, #db.trials + 2 - rowless, "every other trial is on a tab")
     for _, rec in ipairs(c:frames()) do
         check(rec.type ~= "ScrollFrame" or not rec.addonFile or not rec.addonFile:find("Panel", 1, true), "the panel made a scroll frame")
@@ -3766,7 +3767,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.10.4", perf = { on = true, runs = {
+    local saved = { probe = "0.11.0", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -5051,8 +5052,9 @@ test("fight button: tap during a recording pauses, runs the pass, resumes; next 
     local c, P, db = newPerf({ saved = { options = { auto = false } } })
     c:advance(20)
     local r = lastRun(db)
-    c:enterCombat(); c:advance(9)
-    -- The ticker's next turn (30 s after the start) falls inside the pass.
+    c:enterCombat(); c:advance(12)
+    -- The ticker's next turn (45 s after the start) falls inside the pass. (Probe 0.11.0: the pass is
+    -- longer, so it starts 3 s later; its end no longer falls on a turn of the ticker.)
     local n0, at = #r.samples, c.now
     c:click(floatFight(c))
     eq(P.Recording(), true, "still recording")
@@ -6373,6 +6375,429 @@ test("Check everything: with no stage the round Fight button stays hidden in a f
         check(not at[id] and not at2[id], id .. " is in the ordinary fight list")
     end
     noErrors(c); noErrors(c2)
+end)
+
+---------------------------------------------------------------------------
+-- probe 0.11.0 (spec 2026-12-28-0.31.0-stabilise.md, section 9): the survey, the trials for
+-- open questions, the situation trials, what the status line says is left
+---------------------------------------------------------------------------
+
+local SURVEY_KINDS = { plain = true, hidden = true, nothing = true, raised = true, missing = true, no = true,
+    none = true, the = true, blocked = true, forbidden = true }
+local NEW_TRIALS = { "survey.read", "plate.child", "plate.friendly", "plate.settings", "secure.button", "unit.button",
+    "quick.slot", "bar.fill", "text.line" }
+local SITUATIONS = { "sit.vendor", "sit.quest", "sit.invite", "sit.summon", "sit.duel", "sit.res" }
+local MOMENT_EVENTS = "CONFIRM_SUMMON DUEL_REQUESTED GOSSIP_SHOW MERCHANT_SHOW PARTY_INVITE_REQUEST QUEST_COMPLETE "
+    .. "QUEST_DETAIL QUEST_GREETING QUEST_PROGRESS RESURRECT_REQUEST"
+
+-- The pieces the stand-in client lacks for probe 0.11.0, each as the source describes it:
+-- * SecureActionButtonTemplate / SecureUnitButtonTemplate (Blizzard_FrameXML/SecureTemplates.xml:4, :21):
+--   a protected button. In a fight Show, Hide, SetPoint and SetAttribute on it are refused with
+--   the game's "blocked" event and change nothing (world.secureSilent: no event, nothing changes).
+-- * SetAttribute / GetAttribute on every button (SimpleFrameAPIDocumentation.lua:1169, :290).
+-- * StatusBar:GetValue (SimpleStatusBarAPIDocumentation.lua:162), FontString:GetLineHeight
+--   (SimpleFontStringAPIDocumentation.lua:203), UnitIsFriend (UnitDocumentation.lua:1977),
+--   C_Secrets.ShouldAurasBeSecret (SecretPredicateAPIDocumentation.lua:119).
+-- cl.acted counts every call that would act; a test checks it stays empty.
+local function install11(cl, opts)
+    opts = opts or {}
+    local env, world = cl.env, cl.world
+    local attrs = setmetatable({}, { __mode = "k" })
+    cl.buttonAttributes = attrs
+    cl.typeMethods.Button.SetAttribute = function(self, name, value)
+        attrs[self] = attrs[self] or {}
+        attrs[self][name] = value
+    end
+    cl.typeMethods.Button.GetAttribute = function(self, name) return attrs[self] and attrs[self][name] or nil end
+    cl.typeMethods.StatusBar.GetValue = function(self)
+        local v = cl._state(self).barValue
+        if world.barReadsHidden and v ~= nil and not world.secrets[v] then return cl:secret(v) end
+        return v
+    end
+    cl.typeMethods.FontString.GetLineHeight = function() return 14 end
+    rawset(env, "UnitIsFriend", function(_, unit)
+        local u = world.units[unit]
+        return u ~= nil and u.attackable ~= true
+    end)
+    rawset(env.C_Secrets, "ShouldAurasBeSecret", function() return world.inCombat and true or false end)
+    cl.secureButtons = {}
+    local create = env.CreateFrame
+    rawset(env, "CreateFrame", function(kind, name, parent, template)
+        if template ~= "SecureActionButtonTemplate" and template ~= "SecureUnitButtonTemplate" then
+            return create(kind, name, parent, template)
+        end
+        if opts.noSecure then error("CreateFrame(): Couldn't find inherited node: " .. template, 2) end
+        local f = create(kind, name, parent)
+        cl._state(f).protected = true
+        cl.secureButtons[#cl.secureButtons + 1] = f
+        for _, method in ipairs({ "Show", "Hide", "SetPoint", "SetAttribute", "ClearAllPoints" }) do
+            local base = f[method]
+            rawset(f, method, function(self, ...)
+                if world.inCombat then
+                    if not world.secureSilent then cl:fire("ADDON_ACTION_BLOCKED", "PocketProbe", method .. "()") end
+                    return
+                end
+                return base(self, ...)
+            end)
+        end
+        return f
+    end)
+    -- Everything that would act. None of it may be called by the two taps or a situation trial.
+    cl.acted = {}
+    local function acts(tbl, key, label)
+        rawset(tbl, key, function() cl.acted[#cl.acted + 1] = label end)
+    end
+    for _, name in ipairs({ "AcceptGroup", "DeclineGroup", "CancelDuel", "AcceptDuel", "AcceptResurrect", "DeclineResurrect",
+        "RepairAllItems", "AcceptQuest", "CompleteQuest", "GetQuestReward", "BuyMerchantItem", "TargetUnit", "ClearTarget",
+        "CastSpellByName", "UseAction" }) do
+        acts(env, name, name)
+    end
+    acts(env.C_SummonInfo, "ConfirmSummon", "C_SummonInfo.ConfirmSummon")
+    acts(env.C_SummonInfo, "CancelSummon", "C_SummonInfo.CancelSummon")
+    acts(env.C_Container, "UseContainerItem", "C_Container.UseContainerItem")
+    acts(env.C_MerchantFrame, "SellAllJunkItems", "C_MerchantFrame.SellAllJunkItems")
+    acts(env.C_MountJournal, "SummonByID", "C_MountJournal.SummonByID")
+    acts(env.C_ChatInfo, "SendChatMessage", "C_ChatInfo.SendChatMessage")
+end
+
+-- A client for probe 0.11.0: an enemy target with a nameplate unless opts.alone.
+local function client11(opts)
+    opts = opts or {}
+    local c, P, db = new({ saved = opts.saved or { options = { auto = false } }, auto = false, setup = function(cl)
+        install11(cl, opts)
+        if not opts.alone then
+            cl.world.units.target = { level = 12, health = 300, healthMax = 400, attackable = true, name = "Broken Fang" }
+        end
+        if opts.setup then opts.setup(cl) end
+    end })
+    c:advance(5)
+    if not opts.alone then c:addNameplate("target") end
+    return c, P, db
+end
+
+local function settingsText(c)
+    local names, out = {}, {}
+    for name in pairs(c.world.cvars) do names[#names + 1] = name end
+    table.sort(names)
+    for i, name in ipairs(names) do out[i] = name .. "=" .. tostring(c.world.cvars[name]) end
+    return table.concat(out, ";")
+end
+
+local function plateCalls(c)
+    local n = 0
+    for _, call in ipairs(c.calls) do
+        if type(call.name) == "string" and call.name:find("^Nameplate") then n = n + 1 end
+    end
+    return n
+end
+
+test("0.11.0 tap one: the survey and the new trials are in Check everything; kinds only are saved; nothing acts", function()
+    local c, P, db = client11()
+    local list, at = ids(P.CheckOutList())
+    for _, id in ipairs(NEW_TRIALS) do
+        check(at[id], id .. " is not in Check everything")
+        check(P.trialById[id].noRow, id .. " has a row")
+    end
+    for _, id in ipairs(SITUATIONS) do
+        check(P.trialById[id] and P.trialById[id].event, id .. " is not a waiting trial")
+        check(not at[id], id .. " is in the pass")
+    end
+    check(#P.survey >= 150, "the survey has " .. #P.survey .. " rows")
+    local seen = {}
+    for _, e in ipairs(P.survey) do
+        check(type(e.id) == "string" and type(e.area) == "string" and type(e.label) == "string", "a row lacks id, area or label")
+        check(not seen[e.id], e.id .. " is listed twice")
+        seen[e.id] = true
+        check((type(e.call) == "string") ~= (type(e.fn) == "function"), e.id .. " needs one call or one function")
+    end
+    local before, platesBefore = settingsText(c), plateCalls(c)
+    openPanel(c)
+    c:click(checkButton(c))
+    untilIdle(c, P)
+    noErrors(c)
+    eq(P.CheckStage(), "out")
+    -- The survey: every row has an answer of a known kind under "out"; nothing under "fight" yet.
+    eq(#db.survey.list, #P.survey)
+    eq(db.survey.fight, nil)
+    check(type(db.survey.out.at) == "string" and db.survey.out.at ~= "", "no time on the survey")
+    for _, e in ipairs(db.survey.list) do
+        local cellText = db.survey.out.cells[e.id]
+        check(type(cellText) == "string", e.id .. " has no answer")
+        check(SURVEY_KINDS[cellText:match("^(%a+)")], e.id .. ": " .. cellText)
+    end
+    local cells = db.survey.out.cells
+    eq(cells["unit.player.health"], "plain number")
+    eq(cells["unit.player.name"], "plain string")
+    eq(cells["unit.target.health"], "plain number")
+    eq(cells["unit.pet.health"], "no pet")
+    eq(cells["unit.party1.health"], "no party member")
+    eq(cells["dispel.party1.raid"], "no party member")
+    eq(cells["dispel.player.raid"], "nothing", "alone, the rows for the player still answer")
+    eq(cells["plate.health"], "plain number")
+    eq(cells["rule.auras"], "plain boolean (no)", "the game's own yes / no answers keep their value")
+    eq(cells["rule.any"], "missing")
+    eq(cells["bag.money"], "plain number")
+    -- Each new trial stored a result.
+    for _, id in ipairs(NEW_TRIALS) do
+        check(cell(db, id, KEY_PRESS), "no result for " .. id .. " (" .. tostring(P.status) .. ")")
+    end
+    eq(cell(db, "plate.child", KEY_PRESS), "allowed", tostring(db.last["plate.child"].message))
+    eq(cell(db, "secure.button", KEY_PRESS), "all allowed", tostring(db.last["secure.button"].message))
+    eq(cell(db, "unit.button", KEY_PRESS), "all allowed", tostring(db.last["unit.button"].message))
+    check(db.last["unit.button"].message:find("move allowed, the button went with it", 1, true), db.last["unit.button"].message)
+    eq(cell(db, "quick.slot", KEY_PRESS), "all allowed", tostring(db.last["quick.slot"].message))
+    check(db.last["quick.slot"].message:find("the stack in the bag plain", 1, true), db.last["quick.slot"].message)
+    eq(cell(db, "bar.fill", KEY_PRESS), "accepted · reads back plain", tostring(db.last["bar.fill"].message))
+    eq(cell(db, "text.line", KEY_PRESS), "readable")
+    check(db.last["text.line"].message:find("line height 14", 1, true), db.last["text.line"].message)
+    eq(cell(db, "plate.friendly", KEY_PRESS), "none in view")
+    check(db.last["plate.friendly"].message:find("in the open world; 1 nameplates handed over: friendly players 0", 1, true),
+        db.last["plate.friendly"].message)
+    eq(cell(db, "plate.settings", KEY_PRESS), "nil")
+    -- Nothing acted, no game frame was changed, no setting is left changed, nothing personal is saved.
+    eq(#c.acted, 0, "a call that acts was made: " .. table.concat(c.acted, ", "))
+    eq(plateCalls(c), platesBefore, "a nameplate frame of the game's was changed")
+    eq(settingsText(c), before, "a setting is left changed")
+    eq(c.env.UnitExists("target"), true, "the target is kept")
+    local text = savedText(db)
+    for _, word in ipairs(WORLD_TEXT) do check(not text:find(word, 1, true), word .. " was saved") end
+    -- Our frame is off the plate again, and no button of ours holds an action.
+    for _, b in ipairs(c.secureButtons) do
+        local a = c.buttonAttributes[b] or {}
+        check(a.type == nil and a.item == nil and a.spell == nil, "a cast button of ours still holds an action")
+    end
+    local children = c._state(c.env.C_NamePlate.GetNamePlateForUnit("target")).children
+    for _, child in ipairs(children) do
+        check(child == c.env.C_NamePlate.GetNamePlateForUnit("target").UnitFrame, "a frame of ours is still on the plate")
+    end
+end)
+
+test("0.11.0 tap two: the survey comes second in the fight check; hidden values are 'hidden'; cast buttons are refused and read back", function()
+    local c, P, db = client11({ saved = { options = { auto = false }, check = { stage = "out", armed = true } } })
+    local list, at = ids(P.CheckFightList())
+    eq(list[1], "snap.chat")
+    eq(list[2], "survey.read", "a short fight still gets the survey")
+    for _, id in ipairs({ "plate.child", "plate.friendly", "secure.button", "unit.button", "quick.slot", "bar.fill", "plate.settings", "text.line" }) do
+        check(at[id], id .. " is not in the fight check")
+    end
+    local seen = {}
+    for _, id in ipairs(list) do check(not seen[id], id .. " is twice in the fight check") seen[id] = true end
+    local platesBefore = plateCalls(c)
+    c.world.unitSecret = true
+    c:enterCombat(); c:advance(1)
+    c:click(floatFight(c))
+    untilIdle(c, P)
+    noErrors(c)
+    eq(P.CheckStage(), "fight")
+    local cells = db.survey.fight.cells
+    eq(cells["unit.player.health"], "hidden number")
+    eq(cells["unit.target.healthmax"], "hidden number")
+    eq(cells["unit.player.level"], "plain number")
+    eq(cells["rule.auras"], "plain boolean (yes)")
+    eq(cells["rule.lockdown"], "plain boolean (yes)")
+    eq(db.survey.out, nil, "the other side is left alone")
+    -- A cast button of ours in a fight: every step refused by the game; the plain button is not.
+    eq(cell(db, "secure.button", KEY_FIGHT_PRESS), "all blocked", tostring(db.last["secure.button"].message))
+    check(db.last["secure.button"].message:find("a plain button of ours: all allowed", 1, true), db.last["secure.button"].message)
+    eq(cell(db, "unit.button", KEY_FIGHT_PRESS), "all blocked")
+    check(db.last["unit.button"].message:find("carrying a unit button", 1, true), db.last["unit.button"].message)
+    eq(cell(db, "quick.slot", KEY_FIGHT_PRESS), "all blocked")
+    eq(cell(db, "bar.fill", KEY_FIGHT_PRESS), "accepted · reads back hidden", tostring(db.last["bar.fill"].message))
+    eq(cell(db, "plate.child", KEY_FIGHT_PRESS), "allowed")
+    -- The refusals were pinned on their trials: none counts as an after-effect.
+    for _, t in ipairs(db.trials) do check(not t.id:find("^after%."), t.id .. " was recorded") end
+    eq(#c.acted, 0, "a call that acts was made: " .. table.concat(c.acted, ", "))
+    eq(plateCalls(c), platesBefore, "a nameplate frame of the game's was changed")
+    eq(c.env.UnitExists("target"), true)
+end)
+
+test("0.11.0 survey: a raised call, a missing one, a secret that is a whole table and a silent refusal each have their own word", function()
+    local c, P, db = client11({ setup = function(cl)
+        cl.world.unitCallFails.UnitLevel = true
+        cl.world.secureSilent = true
+        rawset(cl.env, "GetMoney", function() return cl:secret(12345) end)
+        rawset(cl.env.C_NamePlate, "GetNamePlateForUnit", function() return cl:secret({}) end)
+    end })
+    runOne(P, "survey.read"); c:advance(1)
+    noErrors(c)
+    local cells = db.survey.out.cells
+    check(cells["unit.player.level"]:find("^raised: .*UnitLevel failed"), cells["unit.player.level"])
+    check(#cells["unit.player.level"] <= 110, "the error text is cut short")
+    eq(cells["bag.money"], "hidden number")
+    eq(cells["plate.target"], "hidden table")
+    eq(cells["cd.spell"], "missing")
+    check(db.results["survey.read"][KEY_PRESS]:find("^%d+ plain · 2 hidden · %d+ raised$"), db.results["survey.read"][KEY_PRESS])
+    check(not savedText(db):find("12345", 1, true), "a hidden value was saved")
+    -- A refusal with no word from the game: nothing changed, so the step reads "ignored".
+    c:enterCombat(); c:advance(2)
+    runOne(P, "secure.button"); c:advance(1)
+    eq(cell(db, "secure.button", KEY_FIGHT_PRESS), "all ignored", tostring(db.last["secure.button"].message))
+    noErrors(c)
+end)
+
+test("0.11.0 open questions: no nameplate, no cast button template and a friendly player's plate each give a plain answer", function()
+    local c, P, db = client11({ alone = true, noSecure = true })
+    for _, id in ipairs({ "plate.child", "plate.friendly", "secure.button", "unit.button", "quick.slot" }) do
+        runOne(P, id); c:advance(1)
+    end
+    noErrors(c)
+    eq(cell(db, "plate.child", KEY_PRESS), "none in view")
+    eq(cell(db, "plate.friendly", KEY_PRESS), "none in view")
+    eq(cell(db, "secure.button", KEY_PRESS), "no cast button")
+    eq(cell(db, "unit.button", KEY_PRESS), "no unit button")
+    eq(cell(db, "quick.slot", KEY_PRESS), "no cast button")
+    -- A friendly player in view: the plate is handed over and our frame goes on it and off again.
+    local c2, P2, db2 = client11({ alone = true })
+    c2.world.units.nameplate1 = { level = 20, health = 100, healthMax = 100, isPlayer = true, name = WHISPERER }
+    rawset(c2.env, "UnitIsPlayer", function(unit) local u = c2.world.units[unit] return u ~= nil and u.isPlayer == true end)
+    local plate = c2:addNameplate("nameplate1")
+    local before = plateCalls(c2)
+    runOne(P2, "plate.friendly"); c2:advance(1)
+    noErrors(c2)
+    eq(cell(db2, "plate.friendly", KEY_PRESS), "allowed", tostring(db2.last["plate.friendly"].message))
+    check(db2.last["plate.friendly"].message:find("friendly players 1", 1, true), db2.last["plate.friendly"].message)
+    eq(plateCalls(c2), before, "the game's plate was changed")
+    for _, child in ipairs(c2._state(plate).children) do check(child == plate.UnitFrame, "our frame is still on the plate") end
+    check(not savedText(db2):find(WHISPERER, 1, true), "a name was saved")
+end)
+
+test("0.11.0 situations: armed by the tap, each looks once when its moment comes, never acts, and then stops listening", function()
+    local c, P, db = client11()
+    -- Not armed: a vendor records nothing and nothing listens.
+    eq(#P.MomentsListening(), 0)
+    c:openMerchant(); c:advance(2); c:closeMerchant()
+    eq(db.results["sit.vendor"], nil, "it ran without Check everything")
+    eq(P.MomentsWaiting(), nil)
+    openPanel(c)
+    c:click(checkButton(c))
+    eq(table.concat(P.MomentsListening(), " "), MOMENT_EVENTS, "armed at the tap")
+    untilIdle(c, P)
+    eq(db.check.armed, true)
+    eq(P.MomentsWaiting(), "vendor, quest window, invite, summon, duel, resurrection")
+    -- The game reloads (step 1's save): still armed, and the status line says what is left.
+    local c2, P2, db2 = client11({ saved = db })
+    eq(P2.status, "Out of a fight: done. In a fight: tap the round Fight button. "
+        .. "Waiting for: vendor, quest window, invite, summon, duel, resurrection.")
+    eq(table.concat(P2.MomentsListening(), " "), MOMENT_EVENTS)
+    local before = settingsText(c2)
+    c2:openMerchant()
+    eq(db2.results["sit.vendor"], nil, "it looks a moment after the event")
+    c2:advance(1)
+    eq(cell(db2, "sit.vendor", KEY_AUTO), "readable", tostring(db2.last["sit.vendor"] and db2.last["sit.vendor"].message))
+    local message = db2.last["sit.vendor"].message
+    check(message:find("came with MERCHANT_SHOW", 1, true) and message:find("MerchantFrame shown", 1, true), message)
+    check(message:find("there, not called: RepairAllItems", 1, true), message)
+    check(not table.concat(P2.MomentsListening(), " "):find("MERCHANT_SHOW", 1, true), "it still listens for a vendor")
+    check(P2.status:find("Waiting for: quest window, invite, summon, duel, resurrection.", 1, true), P2.status)
+    -- Once only: a second vendor adds nothing.
+    local details = #db2.details
+    c2:closeMerchant(); c2:openMerchant(); c2:advance(2); c2:closeMerchant()
+    eq(#db2.details, details, "the vendor was looked at twice")
+    -- The other five.
+    c2:inviteFrom(WHISPERER, "Player-1-0000ABCD"); c2:advance(1)
+    c2:duelFrom(WHISPERER); c2:advance(1)
+    c2:summonFrom(WHISPERER); c2:advance(1)
+    c2:resurrectFrom(WHISPERER); c2:advance(1)
+    c2:questGiver({ kind = "gossip", quests = { { id = 7, title = "Kill Ten Rats" } } })
+    c2:talkToQuestGiver(); c2:advance(1)
+    noErrors(c2)
+    for _, id in ipairs(SITUATIONS) do
+        local result = cell(db2, id, KEY_AUTO) or cell(db2, id, KEY_FIGHT)
+        local seenIn
+        for key in pairs(db2.results[id] or {}) do seenIn = key end
+        check(seenIn, id .. " was not recorded (" .. tostring(P2.status) .. ")")
+        check(db2.results[id][seenIn] == "readable", id .. ": " .. tostring(db2.results[id][seenIn]))
+    end
+    check(db2.last["sit.invite"].message:find("the box PARTY_INVITE shown", 1, true), db2.last["sit.invite"].message)
+    check(db2.last["sit.invite"].message:find("there, not called: AcceptGroup, DeclineGroup", 1, true), db2.last["sit.invite"].message)
+    check(db2.last["sit.summon"].message:find("who summons readable", 1, true), db2.last["sit.summon"].message)
+    check(db2.last["sit.res"].message:find("dead or ghost yes", 1, true), db2.last["sit.res"].message)
+    -- All met: nothing listens, nothing is waited for, nothing acted, nothing personal is saved.
+    eq(#P2.MomentsListening(), 0, "still listening: " .. table.concat(P2.MomentsListening(), " "))
+    eq(P2.MomentsWaiting(), nil)
+    eq(P2.status, "Out of a fight: done. In a fight: tap the round Fight button.")
+    eq(#c2.acted, 0, "a call that acts was made: " .. table.concat(c2.acted, ", "))
+    eq(settingsText(c2), before)
+    eq(c2.world.popups.PARTY_INVITE, true, "the invite box is left as it was")
+    local text = savedText(db2)
+    for _, word in ipairs(WORLD_TEXT) do check(not text:find(word, 1, true), word .. " was saved") end
+    check(not text:find("Goldshire", 1, true), "the summon's place was saved")
+end)
+
+test("0.11.0 situations: Start over stops the waiting; Clear saved results makes a met one wait again", function()
+    local saved = { options = { auto = false }, check = { stage = "done", armed = true } }
+    local c, P, db = client11({ saved = saved })
+    eq(P.status, "Both checks saved: send PocketProbe.lua now, or after: vendor, quest window, invite, summon, duel, resurrection.")
+    c:openMerchant(); c:advance(1); c:closeMerchant()
+    check(cell(db, "sit.vendor", KEY_AUTO), "the vendor was recorded")
+    check(not P.MomentsWaiting():find("vendor", 1, true), P.MomentsWaiting())
+    -- Clear saved results (two taps): the vendor's result is gone, so it is waited for again.
+    P.ClearSaved(); P.ClearSaved()
+    eq(db.results["sit.vendor"], nil)
+    eq(db.survey, nil, "the survey's answers go with the results")
+    check(P.MomentsWaiting():find("^vendor"), P.MomentsWaiting())
+    check(table.concat(P.MomentsListening(), " "):find("MERCHANT_SHOW", 1, true), "not listening for a vendor again")
+    -- Start over: nothing waits and nothing listens; a vendor records nothing.
+    P.CheckButton()
+    eq(P.CheckStage(), nil)
+    eq(db.check.armed, false)
+    eq(#P.MomentsListening(), 0)
+    c:openMerchant(); c:advance(2)
+    eq(db.results["sit.vendor"], nil)
+    noErrors(c)
+end)
+
+test("0.11.0 status: the nine calls that need their own button are named until they have an answer; all done says so", function()
+    local c, P, db, made = callClient({ setup = function(cl) install11(cl) end })
+    eq(#P.CallsLeft(), 9)
+    eq(table.concat(P.CallsLeft(), " "), "DeclineGroup AcceptGroup CancelDuel AcceptResurrect ConfirmSummon CompleteQuest "
+        .. "GetQuestReward AcceptQuest RepairAllItems")
+    -- Before the first tap the line only says how to start.
+    eq(P.PanelStatus(), "Out of a fight: tap Check everything. Then in a fight: the round Fight button.")
+    openPanel(c)
+    c:click(checkButton(c))
+    untilIdle(c, P)
+    eq(#P.CallsLeft(), 9, "the two taps never make one of the nine calls")
+    c:advance(4)
+    eq(#c.acted, 0, "a call that acts was made: " .. table.concat(c.acted, ", "))
+    -- A saved table after both taps, with every situation met and one call answered.
+    local saved = { options = { auto = false }, check = { stage = "done", armed = true }, results = {} }
+    for _, id in ipairs(SITUATIONS) do saved.results[id] = { [KEY_AUTO] = "readable" } end
+    saved.results["call.decline"] = { [KEY_PRESS] = "allowed" }
+    local c3, P3, db3 = client11({ saved = saved })
+    eq(P3.status, "All done: send PocketProbe.lua.")
+    eq(#P3.MomentsListening(), 0, "nothing listens once all six are met")
+    local line = P3.PanelStatus()
+    check(line:find("^All done: send PocketProbe.lua. Own buttons, Game calls tab: AcceptGroup, CancelDuel, "), line)
+    check(not line:find("DeclineGroup", 1, true), "an answered call is still named: " .. line)
+    check(#line <= 190, "the line is " .. #line .. " letters")
+    -- With little room the names are cut and counted, never dropped without a word.
+    eq(P3.CallsLeftText(60), "Own buttons, Game calls tab: AcceptGroup and 7 more.")
+    -- The panel opens on Check everything, and the wide line under the rows says what is left.
+    openPanel(c3)
+    local wide
+    for _, rec in ipairs(c3:frames()) do
+        if rec.frame == rawget(c3.env, "PocketProbePanel") then
+            for _, region in ipairs(rec.regions or {}) do
+                local t = region.GetText and region:GetText()
+                if type(t) == "string" and t:find("What is left:", 1, true) then wide = t end
+            end
+        end
+    end
+    check(wide and wide:find("Own buttons, Game calls tab: AcceptGroup", 1, true), "the wide line: " .. tostring(wide))
+    noErrors(c); noErrors(c3)
+end)
+
+test("0.11.0: results from another probe version take the survey and the steps of Check everything with them", function()
+    local saved = { probe = "0.10.4", options = { auto = false }, check = { stage = "out", armed = true },
+        survey = { list = { { id = "old", area = "Old", label = "old" } }, out = { cells = { old = "plain number" } } },
+        results = { ["sit.vendor"] = { [KEY_AUTO] = "readable" } } }
+    local c, P, db = client11({ saved = saved })
+    eq(db.survey, nil)
+    eq(P.CheckStage(), nil)
+    eq(#P.MomentsListening(), 0, "nothing listens until Check everything is tapped again")
+    eq(P.status, "Out of a fight: tap Check everything. Then in a fight: the round Fight button.")
+    noErrors(c)
 end)
 
 ---------------------------------------------------------------------------

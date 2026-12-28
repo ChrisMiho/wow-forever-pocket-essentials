@@ -8,6 +8,11 @@ local ADDON_NAME, P = ...
 --   Trials.lua  the list of trials (one small function each, plus an undo)
 --   Errors.lua  the Errors and Graphics trials, and the error box listener
 --   Calls.lua   the "Game calls" trials: may an addon call these functions (probe 0.9.0)
+--   Experimental.lua  the game calls Pocket Essentials' experimental rows rest on (probe 0.10.0)
+--   Survey.lua  the survey of what the game lets an addon read, and the trials for
+--               open questions (probe 0.11.0)
+--   Moments.lua the trials that wait for their moment: a vendor, a quest window, an
+--               invite, a summon, a duel request, a resurrection offer (probe 0.11.0)
 --   Run.lua     noticing blocks, passes, the clean series, guided trials
 --   Watch.lua   the watchers armed for the next fights, and Clear saved
 --               results (probe 0.7.0; its game names are listed at its top)
@@ -196,7 +201,7 @@ local type, tostring, pairs, ipairs, pcall, select = type, tostring, pairs, ipai
 local tconcat, tremove = table.concat, table.remove
 
 P.name = ADDON_NAME or "PocketProbe"
-P.VERSION = "0.10.4"          -- used when the game cannot read the TOC's version line
+P.VERSION = "0.11.0"          -- used when the game cannot read the TOC's version line
 -- An action trial returns this when nothing refused it but it could not see
 -- whether it worked; it is stored as it is (never as "allowed").
 P.CANT_TELL = "can't tell"
@@ -358,6 +363,9 @@ function P.InitDB()
         for _, key in ipairs({ "results", "details", "situations", "spoiled", "log", "last" }) do saved[key] = {} end
         saved.clean, saved.pressIndex = nil, nil
         saved.perf = nil               -- recordings too: their sample lines may differ
+        -- Probe 0.11.0: the survey's answers and the steps of Check everything belong to the
+        -- results that were just dropped.
+        saved.survey, saved.check = nil, nil
     end
     saved.version = 1
     saved.game = GameVersion()
