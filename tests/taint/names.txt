@@ -602,6 +602,8 @@ ChatBoxWanted	-
 ChatEditBox	-
 ChatFrame	-
 ChatFrame1	-
+ChatHeight	-
+ChatLine	-
 ChatState	-
 ChatWindows	-
 CheapestJunk	-
@@ -1473,6 +1475,9 @@ NAME	-
 NS	-
 NameKey	-
 NameParts	-
+NameRoom	-
+NameValue	-
+NameValueReset	-
 Nameplates	-
 NavActivate	-
 NavApi	-
@@ -2037,6 +2042,7 @@ Rising	-
 Risky	-
 RiskyOn	-
 RoomBox	-
+RoomName	-
 RosterGUID	-
 Round	-
 Round3	-
@@ -2464,6 +2470,7 @@ Text	-
 TextHeight	-
 TextOf	-
 TextSizeAvailable	-
+TextWide	-
 TextWidth	-
 Theme	-
 There	-
@@ -2860,7 +2867,10 @@ bySource	-
 bye	-
 byte	-
 c	-
+c28AOnly	-
+c28Fight	-
 c28Quick	-
+c28Stuck	-
 c28Trace	-
 call	-
 calls	-
@@ -2894,8 +2904,11 @@ chat	-
 chatDark	-
 chatDarkWas	-
 chatFrame	-
+chatH	-
 chatKeep	-
 chatLateNote	-
+chatLine	-
+chatLineRead	-
 chatLook	-
 chatPrompt	-
 chatStyle	-
@@ -3076,6 +3089,7 @@ finish	-
 finished	-
 finishedBy	-
 first	-
+fitText	-
 five	-
 flag	-
 flagged	-
@@ -3640,7 +3654,6 @@ reward	-
 rewards	-
 rh	-
 ring	-
-rise	-
 risky	-
 rogue	-
 room	-
@@ -3906,6 +3919,9 @@ userSeparate	-
 utilityLeft	-
 v	-
 value	-
+valueNext	-
+valueWide	-
+valueWord	-
 values	-
 vendor	-
 vendors	-
@@ -3934,6 +3950,7 @@ where	-
 whispers	-
 whole	-
 why	-
+wide	-
 width	-
 wipe	-
 word	-

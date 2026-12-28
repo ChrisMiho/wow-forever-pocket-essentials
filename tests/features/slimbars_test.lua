@@ -11,10 +11,7 @@
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
-local KNOWN_FAILURES = {
-    ["slim 0.25: a big bar keeps its 1-pixel border at the top with Text at 16"] =
-        "Plan.B25.bars: 1 + power 7 + 1 + health 25 = 34, the whole bar; the health fill covers the top border (ControllerLayout.lua Plan.B25, SlimBars.lua:1002)",
-}
+local KNOWN_FAILURES = {}
 
 local W = 768 * 1280 / 720 -- the stand-in's screen in UI units
 
@@ -240,11 +237,11 @@ test("slim: Start places the five bars on the plan's numbers, in the middle laye
     -- No pet, no target: the other four hidden.
     for _, key in ipairs({ "pet", "target", "tot" }) do eq(shown(c, bar(Slim, key).frame), false, key) end
     eq(shown(c, Slim.view.cast.frame), false)
-    -- Inside a main bar (Text at 16): 1 border, power 7, 1 line, health 25; 1 in from the sides.
-    -- (Plan.B25.bars leaves no room for the top border: see the known failure below.)
+    -- Inside a main bar (Text at 16): 1 border, power 7, 1 line, health 24, 1 border; 1 in from
+    -- the sides (0.31.0 §2: the health fill was 25 and covered the top border).
     local p = bar(Slim, "player")
     sameRect(rectOf(c, p.power), { -515, 126, -237, 133 }, "power bar")
-    sameRect(rectOf(c, p.health), { -515, 134, -237, 159 }, "health bar")
+    sameRect(rectOf(c, p.health), { -515, 134, -237, 158 }, "health bar")
     local pet = bar(Slim, "pet")
     eq(pet.power, nil)
     eq(pet.level, nil)
@@ -1435,28 +1432,41 @@ test("0.20.0 names: only the second answer hidden, the first plain: still nothin
     eq(#c.errors, 0)
 end)
 
+-- 0.31.0 (§2): the room a big bar's name has: the fill's width (280 - 2), 4, the level, 4, the
+-- name, 6, the health number, 4; never under the 133 of before (280 - 147). The stand-in's
+-- letters are half the text size wide: 8 at 16.
+local function nameRoom(b)
+    local level, value = b.level:GetUnboundedStringWidth(), b.value:GetUnboundedStringWidth()
+    return math.max(133, math.floor(278 - 4 - level - 4 - 6 - value - 4))
+end
+
 test("0.20.0 names: a name wider than its room is cut with ... at the room the bar has today", function()
     local c, PE, Slim = named()
     local p, t = bar(Slim, "player"), bar(Slim, "target")
-    -- The rooms: 280 - 147 on a main bar (110 at 12, 147 at 16: Text at 16 is built in), 136 - 10
-    -- on a small one.
-    eq(st(c, p.name).width, 133)
+    -- The rooms: 0.31.0 (§2) what the level and the health number leave on a main bar ("10" and
+    -- "100": 278 - 4 - 16 - 4 - 6 - 24 - 4), and the least room of before (280 - 147: 110 at 12, 147
+    -- at 16) on one that never had a unit; 136 - 10 on a small one.
+    eq(st(c, p.name).width, 220)
+    eq(nameRoom(p), 220)
     eq(st(c, t.name).width, 133)
     eq(st(c, bar(Slim, "pet").name).width, 126)
     eq(st(c, bar(Slim, "tot").name).width, 126)
     local long = { name = "Bartholomewington", surname = "Featherstonehaugh" }
     setTarget(c, kobold(long))
+    local room = nameRoom(t) -- level "7", health "80": 278 - 4 - 8 - 4 - 6 - 16 - 4
+    eq(room, 236)
+    eq(st(c, t.name).width, room)
     local text = t.name:GetText()
     eq(text:sub(-3), "...")
-    check(t.name:GetUnboundedStringWidth() <= 133, "the cut name is wider than its room: " .. text)
-    -- The start of the whole name is kept (at 16 the first name alone no longer fits in 133).
+    check(t.name:GetUnboundedStringWidth() <= room, "the cut name is wider than its room: " .. text)
+    -- The start of the whole name is kept, the whole first name with it.
     local whole = long.name .. SEP .. long.surname
-    check(#text > 3 + 10, "too little of the name is kept: " .. text)
+    check(#text > 3 + #long.name, "too little of the name is kept: " .. text)
     eq(text:sub(1, -4), whole:sub(1, #text - 3))
     -- One more character would not fit.
     local kept = #text - 3
     t.name:SetText(whole:sub(1, kept + 1) .. "...")
-    check(t.name:GetUnboundedStringWidth() > 133, "the name was cut shorter than it had to be")
+    check(t.name:GetUnboundedStringWidth() > room, "the name was cut shorter than it had to be")
     -- The small bars cut sooner.
     c.world.units.targettarget = { name = long.name, surname = long.surname, health = 1, healthMax = 1 }
     c:fire("UNIT_TARGET", "target")
@@ -1474,6 +1484,147 @@ test("0.20.0 names: a name wider than its room is cut with ... at the room the b
     eq(cut:sub(-3), "...")
     local body = cut:sub(1, -4)
     check(body == string.rep("\195\169", #body / 2), "a letter was cut in half: " .. #body .. " bytes")
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, §2): the target's name gets the room the level
+-- and the health number really leave
+---------------------------------------------------------------------------
+
+local LONG = { name = "Bartholomewington", surname = "Featherstonehaugh" }
+
+-- The name's right end and the health number's left end, from the health fill's left edge
+-- (the level 4 in, the name 4 past it; the number 4 in from the right; the fill is 278 wide).
+local function nameAndValue(b)
+    local nameEnd = 4 + b.level:GetUnboundedStringWidth() + 4 + b.name:GetUnboundedStringWidth()
+    return nameEnd, 278 - 4 - b.value:GetUnboundedStringWidth()
+end
+
+-- Counts the text measurements of a font string from now on.
+local function countMeasures(fs)
+    local n, real = { 0 }, fs.GetUnboundedStringWidth
+    rawset(fs, "GetUnboundedStringWidth", function(...) n[1] = n[1] + 1 return real(...) end)
+    return n
+end
+
+test("names 0.31.0: a long name gets more letters than the fixed room of before gave it", function()
+    local c, PE, Slim = named()
+    local t = bar(Slim, "target")
+    setTarget(c, kobold(LONG))
+    local text = t.name:GetText()
+    -- Before: 133 wide, 16 letters of 8 at most ("..." among them). Now 236: 29.
+    eq(#text, 29)
+    check(#text > math.floor(133 / 8), "no more letters than before: " .. text)
+    eq(text, (LONG.name .. SEP .. LONG.surname):sub(1, 26) .. "...")
+    local nameEnd, valueStart = nameAndValue(t)
+    check(nameEnd + 6 <= valueStart, "the name reaches the health number: " .. nameEnd .. " against " .. valueStart)
+    -- A short name is whole and the bar's other texts are as before.
+    setTarget(c, kobold({ name = "Anna", surname = "Lee" }))
+    eq(t.name:GetText(), "Anna" .. SEP .. "Lee")
+    eq({ t.level:GetText(), t.value:GetText() }, { "7", "80" })
+    -- A skull's "??" and a longer number leave less; never less than the 133 of before.
+    setTarget(c, kobold({ name = LONG.name, surname = LONG.surname, level = -1, health = 123456789012, healthMax = 123456789012 }))
+    eq(t.level:GetText(), "??")
+    eq(st(c, t.name).width, 278 - 4 - 16 - 4 - 6 - 12 * 8 - 4)
+    setTarget(c, kobold({ name = LONG.name, surname = LONG.surname, level = -1, health = 12345678901234, healthMax = 12345678901234 }))
+    eq(st(c, t.name).width, 133, "a room under the least one")
+    check(t.name:GetUnboundedStringWidth() <= 133, "the name is wider than the least room")
+    c:assertClean()
+end)
+
+test("names 0.31.0: a low health number, then a full one: the name never reaches the number", function()
+    local c, PE, Slim = named()
+    local t = bar(Slim, "target")
+    setTarget(c, kobold({ name = LONG.name, surname = LONG.surname, health = 5, healthMax = 123456 }))
+    eq(t.value:GetText(), "5")
+    local low = t.name:GetText()
+    eq(st(c, t.name).width, 278 - 4 - 8 - 4 - 6 - 8 - 4)
+    -- The number grows by a digit at a time: the name is cut again each time, and stays clear.
+    for _, health in ipairs({ 50, 500, 5000, 50000, 123456 }) do
+        c.world.units.target.health = health
+        c:fire("UNIT_HEALTH", "target")
+        eq(t.value:GetText(), tostring(health))
+        local nameEnd, valueStart = nameAndValue(t)
+        check(nameEnd + 6 <= valueStart, health .. ": the name reaches the health number (" .. nameEnd .. " against " .. valueStart .. ")")
+        eq(st(c, t.name).width, 278 - 4 - 8 - 4 - 6 - #tostring(health) * 8 - 4, health .. ": the room")
+        eq(t.name:GetText():sub(-3), "...", tostring(health))
+    end
+    local full = t.name:GetText()
+    check(#full < #low, "the name was not cut for the longer number")
+    -- Back down: the room of the widest number seen stays, so the name does not jump about.
+    c.world.units.target.health = 7
+    c:fire("UNIT_HEALTH", "target")
+    eq(t.value:GetText(), "7")
+    eq(t.name:GetText(), full)
+    -- Another target: measured from the start.
+    setTarget(c, kobold({ name = LONG.name, surname = LONG.surname, health = 5, healthMax = 123456 }))
+    eq(t.name:GetText(), low)
+    c:assertClean()
+end)
+
+test("names 0.31.0: a health change with no more digits measures nothing and sets no name", function()
+    local c, PE, Slim = named()
+    local t, p = bar(Slim, "target"), bar(Slim, "player")
+    setTarget(c, kobold({ name = LONG.name, surname = LONG.surname, health = 500, healthMax = 999 }))
+    local before = t.name:GetText()
+    local measures = { countMeasures(t.value), countMeasures(t.level), countMeasures(t.name),
+        countMeasures(p.value), countMeasures(p.level), countMeasures(p.name) }
+    local sets, realSet = 0, t.name.SetText
+    rawset(t.name, "SetText", function(...) sets = sets + 1 return realSet(...) end)
+    for health = 100, 999, 31 do
+        c.world.units.target.health = health
+        c:fire("UNIT_HEALTH", "target")
+        c.world.units.player.health = 50 + health % 50
+        c:fire("UNIT_HEALTH", "player")
+    end
+    eq(t.value:GetText(), "999")
+    for i, n in ipairs(measures) do eq(n[1], 0, "measured in a health change: " .. i) end
+    eq(sets, 0, "the name was set in a health change")
+    eq(t.name:GetText(), before)
+    c:assertClean()
+end)
+
+test("names 0.31.0: a hidden health number keeps the room of before", function()
+    local hide = true
+    local c, PE, Slim = named({ setup = function(c)
+        local real = c.env.UnitHealth
+        rawset(c.env, "UnitHealth", function(unit)
+            if hide and unit == "target" then return c:secret(80) end
+            return real(unit)
+        end)
+    end })
+    local t = bar(Slim, "target")
+    setTarget(c, kobold(LONG))
+    eq({ given(c, st(c, t.value).text) }, { 80, true })
+    eq(st(c, t.name).width, 133)
+    check(t.name:GetUnboundedStringWidth() <= 133, "the name is wider than the room of before")
+    eq(#t.name:GetText(), 16)
+    -- The number is plain again (the fight is over): the wider room.
+    hide = false
+    c:fire("UNIT_HEALTH", "target")
+    eq(st(c, t.name).width, 236)
+    eq(#t.name:GetText(), 29)
+    -- Hidden again: back to the room of before, at once.
+    hide = true
+    c:fire("UNIT_HEALTH", "target")
+    eq(st(c, t.name).width, 133)
+    eq(#t.name:GetText(), 16)
+    -- A width the game does not give as a plain number: the room of before as well.
+    hide = false
+    rawset(t.level, "GetUnboundedStringWidth", function() return c:secret(8) end)
+    setTarget(c, kobold(LONG))
+    eq(st(c, t.name).width, 133)
+    eq(#PE.errors, 0)
+    eq(#c.errors, 0)
+end)
+
+test("names 0.31.0: First name: the name's own width follows the room, nothing is cut by us", function()
+    local c, PE, Slim = named({ names = 0 })
+    local t = bar(Slim, "target")
+    setTarget(c, kobold(LONG))
+    eq(t.name:GetText(), LONG.name)
+    eq(st(c, t.name).width, 236)
     c:assertClean()
 end)
 

@@ -932,6 +932,10 @@ local DROPPED_KEYS = {
 -- 0.31.0 (§3): switches that were removed whole. Their saved On/Off (db.enabled) and their saved
 -- options (db.options) are dropped at every load. Both are account-wide; no character keeps a copy.
 local DROPPED_SWITCHES = { "fadePlates" }
+-- 0.31.0 (§5): three chat rows that are gone (A only, the fight notice, the stuck check). Nothing
+-- reads their saved values any more, so they are dropped from the Quick Menu's saved options
+-- (db.options.chat, account-wide) at every load.
+local DROPPED_CHAT_KEYS = { "c28AOnly", "c28Fight", "c28Stuck" }
 local function DropBatchKeys()
     local db = PE.db
     if type(db) ~= "table" then return end
@@ -940,6 +944,10 @@ local function DropBatchKeys()
         if type(db.options) == "table" then db.options[key] = nil end
     end
     local options = db.options
+    local chat = type(options) == "table" and options.chat
+    if type(chat) == "table" then
+        for _, key in ipairs(DROPPED_CHAT_KEYS) do chat[key] = nil end
+    end
     local saved = type(options) == "table" and options.ctrlLayout
     if type(saved) ~= "table" then return end
     for _, key in ipairs(DROPPED_KEYS) do saved[key] = nil end

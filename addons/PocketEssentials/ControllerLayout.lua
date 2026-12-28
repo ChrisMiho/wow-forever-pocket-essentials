@@ -1282,8 +1282,10 @@ Plan.MARKS = {
 --   totems     a shaman's totems with Text at 16 (Plan.TotemSpec): each this many wide and high
 --   tooltipDown  with Text at 16 the tooltip's corner (Plan.SLIM.tooltip) stands this much lower,
 --              so the taller cast bar stays clear of it (Plan.TooltipSpot)
+-- 0.31.0 (§2): the health fill is 24 high, not 25: border 1, power 7, line 1, health 24, border 1
+-- make the bar's 34, so the top border is no longer covered.
 Plan.B25 = {
-    bars = { w = 280, h = 34, health = 25, power = 7, cast = { h = 18, gap = 2 },
+    bars = { w = 280, h = 34, health = 24, power = 7, cast = { h = 18, gap = 2 },
         small = { w = 136, h = 22, gap = 3 } },
     text = { bar = 16, small = 16, cast = 16, rest = 16, count = 16 },
     combo = { n = 5, size = 16, step = 18, gap = 3, glow = 22 },
@@ -1299,7 +1301,7 @@ Plan.B25 = {
     map = { min = 50, max = 200, step = 10, squareOver = 4 },
     questTimer = { w = 150, h = 24 },
     tooltipDown = 6,
-    totems = { size = 24 },
+    totems = { size = 22 }, -- 0.31.0 (§2): the pet bar's height (24 stood 2 above its top)
 }
 
 -- 0.25.0 (row b25Quests): where our quest timer box hangs on UIParent, the quest list's old top
@@ -2099,6 +2101,25 @@ local function Rising(v)
     return { hubY = hubY, chatY = chatY, tipX = tipX, tipY = tipY }
 end
 
+-- 0.31.0 (spec 2026-12-28-0.31.0-stabilise.md, §2): the chat's height, a whole number of its
+-- text lines. The game stacks the chat's lines up from the window's bottom, each one line of its
+-- font high, and cuts the top one off where the window ends (ScrollingMessageFrame.lua:590-601,
+-- 683-692, 730-734), so at 170 high the top line was half a line at most text sizes.
+--   Plan.chatLine      one line of the chat's font in UI units (Snap.ChatLine reads it), or nil
+--   Plan.ChatHeight()  the most whole lines that fit in CHAT.h (170), as a whole number (Edit
+--                      Mode keeps whole units); CHAT.h itself with no line read, a line that
+--                      is no positive number, or one taller than CHAT.h. Never over CHAT.h and
+--                      never under one line.
+function Plan.ChatHeight()
+    local line, full = Plan.chatLine, CHAT.h
+    if type(line) ~= "number" or not (line > 0) or line > full then return full end
+    -- (A sliver over a whole number of lines, 170 / 8.5 as 19.999..., still counts as that many.)
+    local height = math.floor(math.floor(full / line + 1e-6) * line + 0.5)
+    if height < line then height = math.ceil(line) end
+    if height > full then height = full end
+    return height
+end
+
 -- 0.30.6 (§3): the chat's edit box at the chat's spot in our layout (CHAT_EDIT; a chat moved in
 -- Arrange is not followed), for v as Plan.PanelSize takes it: { left, bottom, right, top }.
 function Plan.ChatEditBox(v)
@@ -2110,7 +2131,7 @@ end
 -- (Rising; a chat moved in Arrange is not followed, as the chat's-top rule of Plan.HubSpot does
 -- not follow it either), for v as Plan.PanelSize takes it: Plan.ToastRectAt's rectangle.
 function Plan.ToastRect(v)
-    return Plan.ToastRectAt(CHAT.x, Rising(v).chatY + CHAT.h)
+    return Plan.ToastRectAt(CHAT.x, Rising(v).chatY + Plan.ChatHeight())
 end
 
 -- The PE button's default spot while the layout is placed: point, x, y on UIParent, in UI
@@ -2140,7 +2161,7 @@ function Plan.HubSpot(opts, size)
     local clear -- the bottom 6 over the notification's highest place, while the button rises to it
     if Plan.TimersActive(opts) then
         local hub = Plan.CDM.hub
-        x, y = hub.x, math.max(SCREEN_H - hub.top - size, rise.chatY + CHAT.h)
+        x, y = hub.x, math.max(SCREEN_H - hub.top - size, rise.chatY + Plan.ChatHeight())
         clear = Plan.ToastRect(opts)[4] + Plan.TOAST.spare + Plan.TOAST.clear
         -- 0.31.0 (§1): nor where the screen is too low for it (the real screen at a UI scale over
         -- 100%: at 110% with Spell panels at 110%, the button would reach past the top edge).
@@ -2152,7 +2173,7 @@ function Plan.HubSpot(opts, size)
         local under = SCREEN_H - Q.top - Q.h - size -- under the raid frames
         local down = Plan.HintsDown(opts)
         local hintsUnder = SCREEN_H + HINTS.y - down - HINTS.h - size -- under the hint box
-        if down > 0 and py > hintsUnder and hintsUnder >= rise.chatY + CHAT.h then
+        if down > 0 and py > hintsUnder and hintsUnder >= rise.chatY + Plan.ChatHeight() then
             return px, hintsUnder
         elseif down > 0 and py > hintsUnder then
             return HINTS.x + HINTS.w + Q.gap, math.min(py, under)
@@ -2258,9 +2279,9 @@ function Plan.Rects(v)
     local tr = W / 2 + TRACKER.x
     r["quest tracker"] = { tr - TRACKER.w, H + TRACKER.y - TRACKER.h, tr, H + TRACKER.y }
     local cl = -W / 2 + CHAT.x
-    r.chat = { cl, rise.chatY, cl + CHAT.w, rise.chatY + CHAT.h }
+    r.chat = { cl, rise.chatY, cl + CHAT.w, rise.chatY + Plan.ChatHeight() }
     if Plan.TimersActive(v) then -- 0.30.6 (§3): and its edit box (CHAT_EDIT)
-        r.chat = { cl - CHAT_EDIT.left, Plan.ChatEditBox(v)[2], cl + CHAT.w, rise.chatY + CHAT.h }
+        r.chat = { cl - CHAT_EDIT.left, Plan.ChatEditBox(v)[2], cl + CHAT.w, rise.chatY + Plan.ChatHeight() }
     end
     -- 0.29.0 (spec §8): the game's Battle.net notification over the chat, kept clear by the PE
     -- button's default only. A room: the Arrange window and the status line leave it out.
@@ -2448,7 +2469,7 @@ function Plan.Pieces(opts)
     -- 0.16.0: the chat bottom left, over the PE button and the pet frame (see CHAT).
     add("ChatFrame", nil, Spot("BOTTOMLEFT", "BOTTOMLEFT", CHAT.x, rise.chatY),
         { WidthHundreds = math.floor(CHAT.w / 100), WidthTensAndOnes = CHAT.w % 100,
-          HeightHundreds = math.floor(CHAT.h / 100), HeightTensAndOnes = CHAT.h % 100 }, "chat")
+          HeightHundreds = math.floor(Plan.ChatHeight() / 100), HeightTensAndOnes = Plan.ChatHeight() % 100 }, "chat")
     -- 0.16.0: the buffs and debuffs under the XP bars, left of the quest tracker, which is
     -- top right (see AURAS and TRACKER).
     add("AuraFrame", "BuffFrame", Spot("TOPRIGHT", "TOPRIGHT", AURAS.right, AURAS.top), nil, "buffs and debuffs")
@@ -4111,6 +4132,60 @@ Snap.Screen = function()
     if Snap.screenAt and PE:InCombat() then return Plan.SCREEN.w, Plan.SCREEN.h end
     return Plan.SetScreen(Snap.ScreenRead())
 end
+-- 0.31.0 (§2): one line of the chat's text, for Plan.ChatHeight. The main chat window's font
+-- (GetFont, as Chat.lua reads the chat text size) is set on one hidden text of our own, made
+-- once, and that text's line height is read (FontString:GetLineHeight,
+-- SimpleFontStringAPIDocumentation.lua). The chat window's own line functions are the game's
+-- Lua and are never called. Every step in pcall; an answer that is hidden, no number or not
+-- above 0 means no line (Plan.chatLine nil: the chat stays 170 high).
+--   When: out of a fight only, next to Snap.Screen, until the layout's record was compared at
+--   this login (Snap.InStep, which reads it once more first). From then on the session keeps its
+--   value, so the plan and the record stay the same: a chat text size changed in the session is
+--   written once at the next login. A screen size change reads it again.
+-- One debug line when the value is another than the last one said.
+Snap.ChatLine = function()
+    if PE:InCombat() or (Snap.inStepDone and Snap.chatLineRead) then return Plan.chatLine end
+    Snap.chatLineRead = true
+    local function plain(x) return not (issecretvalue and issecretvalue(x)) end
+    local line
+    local frame = DEFAULT_CHAT_FRAME
+    if type(frame) == "table" and type(frame.GetFont) == "function" then
+        local ok, file, size, flags = pcall(frame.GetFont, frame)
+        if ok and plain(file) and plain(size) and plain(flags) and type(file) == "string" and file ~= ""
+            and type(size) == "number" and size > 0 then
+            local text = Snap.chatLineText
+            if text == nil then
+                local okMade, made = pcall(function()
+                    local holder = CreateFrame("Frame", nil, UIParent)
+                    holder:Hide()
+                    return holder:CreateFontString(nil, "OVERLAY")
+                end)
+                text = (okMade and type(made) == "table") and made or false
+                Snap.chatLineText = text
+            end
+            if text and type(text.SetFont) == "function" and type(text.GetLineHeight) == "function" then
+                local okSet = pcall(text.SetFont, text, file, size, type(flags) == "string" and flags or "")
+                local okLine, got = pcall(text.GetLineHeight, text)
+                if okSet and okLine and plain(got) and type(got) == "number" and got > 0 and got < math.huge then
+                    line = got
+                end
+            end
+        end
+    end
+    Plan.chatLine = line
+    local said = line or 0
+    if PE.debugOn and Snap.chatLineSaid ~= said then
+        Snap.chatLineSaid = said
+        local N = Snap.ScreenText
+        if line then
+            PE:Debug("ctrlLayout", "chat height: one line is " .. N(line) .. " high; planned " .. Plan.ChatHeight()
+                .. " high (was 170)")
+        else
+            PE:Debug("ctrlLayout", "chat height: no line height read; planned 170 high as before")
+        end
+    end
+    return line
+end
 Snap.ScreenText = function(x)
     if type(x) ~= "number" or (issecretvalue and issecretvalue(x)) then return "?" end
     if x == math.floor(x) then return tostring(x) end
@@ -4213,6 +4288,7 @@ end
 -- Off sets nothing. nil before the options are loaded.
 Snap.View = function()
     Snap.Screen() -- 0.31.0 (§1): the real screen's size, before the plan is asked anything
+    Snap.ChatLine() -- 0.31.0 (§2): one line of the chat's text (out of a fight, until the record was compared)
     local opts = type(mod and mod.opts) == "table" and mod.opts or nil
     if not opts then return nil end
     if Snap.arrangeOn == nil then
@@ -5839,7 +5915,11 @@ end
 --   screen  0.31.0 (§1): the screen's size the layout was written for, in whole units (screenW,
 --           screenH), or 0 and 0 for the built size (1365 by 768), so a layout on that size has
 --           nothing new in its record. On another size the tooltip's corner and the game's
---           timers are written again once (Snap.InStep)
+--           timers are written again once (Snap.InStep).
+--           0.31.0 (§2): and the chat's height the layout was written with (chatH,
+--           Plan.ChatHeight), or 0 for the built 170, so a chat that stays 170 high has nothing
+--           new in its record either. With another height (another chat text size) the chat is
+--           written again once, with this part
 -- A missing field, or no record at all, is 0: a layout that 0.21.0 made holds none of it, so with
 -- every row Off nothing is to be done and nothing is written. A record of all 0 is not kept.
 --   Snap.WroteNow(o)  the record the rows ask for now
@@ -5850,7 +5930,7 @@ end
 Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map", "screen" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
     timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize" }, text = { "text16" },
-    party = { "party" }, raid = { "raid" }, map = { "mapSize" }, screen = { "screenW", "screenH" } }
+    party = { "party" }, raid = { "raid" }, map = { "mapSize" }, screen = { "screenW", "screenH", "chatH" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
     text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames",
     map = "the map's size", screen = "the screen's size" }
@@ -5861,8 +5941,11 @@ Snap.WroteNow = function(o)
     if screenW == math.floor(Plan.SCREEN_BUILT.w + 0.5) and screenH == math.floor(Plan.SCREEN_BUILT.h + 0.5) then
         screenW, screenH = 0, 0
     end
+    -- 0.31.0 (§2): the chat's height; 0 for the built 170.
+    local chatH = Plan.ChatHeight()
+    if chatH == CHAT.h then chatH = 0 end
     return {
-        screenW = screenW, screenH = screenH,
+        screenW = screenW, screenH = screenH, chatH = chatH,
         menuLift = Plan.MenuActive(o) and 1 or 0,
         more = Plan.MORE.version, -- 0.26.0: the version of their spots (Plan.MORE)
         timers = timers and 1 or 0,
@@ -5914,6 +5997,7 @@ Snap.InStep = function()
     -- A layout built from an older template is rebuilt whole first (UpdateTemplate), record and all.
     if (type(o.template) == "number" and o.template or 1) < Plan.TEMPLATE then return end
     local was = type(o.b22Wrote) == "table" and o.b22Wrote or {}
+    Snap.ChatLine() -- 0.31.0 (§2): the chat's line as it is now, before the record is compared
     local now = Snap.WroteNow(o)
     -- 0.31.0 (§1): on a screen of the built size the timers' spots of 0.30.6 (30) and of 0.31.0
     -- (31) are the same places, so such a layout is in step: nothing is written and no reload is
@@ -5966,7 +6050,8 @@ Snap.InStep = function()
             or (parts.party and Snap.IsParty(p)) or (parts.raid and Snap.IsRaid(p))
             or (parts.map and REWRITES.mapSize(p))
             -- 0.31.0 (§1): the pieces whose written spot can depend on the screen's size.
-            or (parts.screen and REWRITES.tooltipText(p)) or false
+            -- 0.31.0 (§2): and the chat, whose height follows its text size (chatH).
+            or (parts.screen and (REWRITES.tooltipText(p) or p.system == "ChatFrame")) or false
     end
     -- 0.23.0: the timers placed and their spots of another version: RunRewrites says so once the
     -- write is done (spots is no part of the record's order, so Snap.WroteSet passes over it).
@@ -6989,7 +7074,7 @@ do
             default = Plan.STATUS_SIZE.default, suffix = "%", unit = "of normal" },
         help = "The resting zzz, the crossed swords in a fight and the PvP marks beside the bars. "
             .. "The PvP marks grow as far as there is room. Shows at once; in a fight, when it ends.",
-        experimental = true, guide = false, value = Snap.NeedsSlim,
+        guide = false, value = Snap.NeedsSlim,
         OnChange = function()
             PE:RunOutOfCombat("ctrlLayout:statusSize", function()
                 local slim, marks = PE.SlimBars, PE.SlimMarks
@@ -7253,6 +7338,7 @@ mod = PE:RegisterModule({
     -- With the feature on, OnEnable (right after) does the same check.
     OnLoad = function(self)
         Snap.Screen() -- 0.31.0 (§1): the plan is drawn for the real screen from the start
+        Snap.ChatLine() -- 0.31.0 (§2): and for the chat's text size
         if type(self.opts) ~= "table" then return end
         Snap.loginRead = true -- 0.22.0: the first read of the layouts names the one active at login
         Snap.SeenStart() -- 0.26.0 (B1): the character's mark, before anything can write it

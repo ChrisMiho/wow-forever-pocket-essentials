@@ -6,12 +6,7 @@
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
-local KNOWN_FAILURES = {
-    ["states: the swords lie on the plan's resting mark rectangle"] =
-        "ControllerLayout.lua:1314 puts the rectangle at the bar's bottom, Plan.REST.h 28 high; the 34 high bar (Text at 16) centres the swords and zzz 3 higher (SlimMarks.lua:1932)",
-    ["totems: the slots lie inside the pet bar"] =
-        "Text at 16: totems 24 high (ControllerLayout.lua Plan.B25.totems, Plan.TotemSpec) on the 22 high pet bar (Plan.B25.bars.small.h): 2 above its top",
-}
+local KNOWN_FAILURES = {}
 
 -- (as slimbars_test.lua)
 local function new(opts)
@@ -661,15 +656,15 @@ test("totems: a shaman's four slots, faint without a totem, each cooldown set fr
     local slots = marksOf(Slim).totems
     eq(#slots, 4)
     local bar = placeOf(c, petBar(Slim).frame)
-    -- 0.26.0: Text at 16 is built in: the slots are 24, 2 apart (Plan.TotemSpec), from the pet
-    -- bar's bottom left. (Whether they fit inside the 22 high bar: a known failure below.)
+    -- 0.26.0: Text at 16 is built in: the slots are 2 apart (Plan.TotemSpec), from the pet bar's
+    -- bottom left. 0.31.0 (§2): 22, the bar's height (they were 24 and stood 2 above its top).
     local spec = PE.LayoutPlan.TotemSpec()
-    eq({ spec.size, spec.gap }, { 24, 2 })
+    eq({ spec.size, spec.gap }, { 22, 2 })
     local step = spec.size + spec.gap
     for i, slot in ipairs(slots) do
         local r = placeOf(c, slot)
-        sameRect(r, { bar[1] + (i - 1) * step, bar[2], bar[1] + (i - 1) * step + 24, bar[2] + 24 }, "slot " .. i)
-        within(r, { bar[1], bar[2], bar[3], bar[2] + 24 }, "slot " .. i)
+        sameRect(r, { bar[1] + (i - 1) * step, bar[2], bar[1] + (i - 1) * step + 22, bar[2] + 22 }, "slot " .. i)
+        within(r, { bar[1], bar[2], bar[3], bar[2] + 22 }, "slot " .. i)
         eq(slot:IsVisible(), true, "slot " .. i .. " shows (no pet)")
         local cd = cooldownOf(c, slot)
         check(cd ~= nil, "slot " .. i .. ": no Cooldown")
@@ -1048,10 +1043,9 @@ test("pet row: each mark lies inside the pet bar or on \"pet happiness\", and mo
                 within(placeOf(c, m.petPower), bar, what .. ": the strip")
                 within(placeOf(c, stOf(c, m.pulse).parent), bar, what .. ": the glow")
             else
-                -- 24 high on the 22 high bar (Text at 16): inside its width, on its bottom (the
-                -- height is the known failure "totems: the slots lie inside the pet bar").
+                -- 22 high on the 22 high bar (Text at 16; 0.31.0 §2): inside it, on its bottom.
                 for i, slot in ipairs(m.totems) do
-                    within(placeOf(c, slot), { bar[1], bar[2], bar[3], bar[2] + 24 }, what .. ": slot " .. i)
+                    within(placeOf(c, slot), { bar[1], bar[2], bar[3], bar[2] + 22 }, what .. ": slot " .. i)
                 end
             end
             return bar
@@ -1104,8 +1098,8 @@ test("pet row: a Stop of the bars leaves no pulse, no strip and no guard behind"
     end
 end)
 
--- With Text at 16 (built in) the totems are 24 high (Plan.B25.totems) on a pet bar 22 high
--- (Plan.B25.bars.small.h): they stand 2 above its top.
+-- With Text at 16 (built in) the totems are 22 high (Plan.B25.totems, 0.31.0 §2), as the pet bar
+-- is (Plan.B25.bars.small.h).
 test("totems: the slots lie inside the pet bar", function()
     local c, PE, Slim = petClient("SHAMAN", { b24Totems = 1 })
     c:layoutTotems()
@@ -2048,13 +2042,14 @@ test("states: each mark lies on its rectangle and moves with its bar", function(
     local Plan = PE.LayoutPlan
     local m = marksOf(Slim)
     local rects = Plan.SlimRects()
-    -- The swords stand level with the player bar, on the resting mark's x (whether the plan's
-    -- rectangle is level with the taller bar too: the known failure below).
+    -- 0.31.0 (§2): the swords' frame is the plan's resting mark rectangle; the swords drawn inside
+    -- it stay Plan.StatusSpots' rise above the player bar's middle, where they were before.
     local function swordsOnTheirSpot(what)
         local sw, pb, rm = placeOf(c, m.swords), placeOf(c, Slim.view.bars.player.frame), Plan.SlimRects()["resting mark"]
-        close(sw[1], rm[1], what .. ": left") close(sw[3], rm[3], what .. ": right")
-        close(sw[4] - sw[2], rm[4] - rm[2], what .. ": height")
-        close((sw[2] + sw[4]) / 2, (pb[2] + pb[4]) / 2, what .. ": level with the player bar")
+        sameRect(sw, rm, what .. ": the frame on the plan's rectangle")
+        local drawn = placeOf(c, stOf(c, m.swords).regions[1])
+        close((drawn[2] + drawn[4]) / 2, (pb[2] + pb[4]) / 2 + Plan.StatusSpots().rise, what .. ": drawn where they were")
+        close((drawn[1] + drawn[3]) / 2, (rm[1] + rm[3]) / 2, what .. ": drawn on the room's middle")
     end
     swordsOnTheirSpot("the swords")
     sameRect(placeOf(c, m.pvp), rects["pvp mark"], "your PvP mark")
@@ -2102,9 +2097,11 @@ end)
 -- 0.17.0: the plan's rectangles are where the pieces are drawn (the overlap checks read them).
 -- Plan.SlimRects puts "resting mark" on the player bar's bottom, Plan.REST.h (28) high: level
 -- with 0.24.0's 28 high bar. With Text at 16 (built in) the bar is 34 and the swords and the zzz
--- are drawn level with it (anchored LEFT on its RIGHT), 3 higher than the rectangle.
+-- are drawn level with it, 3 higher than the rectangle's middle.
 -- 0.30.8 (§2): at Status icon size 100%, 0.30.7's spot (above 100% the swords stand in their room,
 -- the status tests below).
+-- 0.31.0 (§2): the swords' frame is the rectangle itself (states.SizeSwords); the swords are
+-- lifted inside it, so they are drawn where they were.
 test("states: the swords lie on the plan's resting mark rectangle", function()
     local c, PE, Slim = new({ saved = saved({ b24States = 1, statusSize = 100 }) })
     check(Slim:Start() == true, "Slim bars did not start")
@@ -2796,7 +2793,7 @@ test("pet power and druid mana: a refused strip says so once", function()
     c2:assertClean()
 end)
 
-test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 24", function()
+test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 22", function()
     local c, PE, Slim = targetClient("WARRIOR", { b24Debuffs = 1, b25Text = 1 })
     check(Slim:Start() == true, "Slim bars did not start")
     setTarget(c, hostile({ auras = { bite(1, { count = 3 }) } }))
@@ -2810,7 +2807,7 @@ test("marks 0.25: with Text at 16, the debuff count is 16 and the totems are 24"
     local slots = marksOf(Slim2).totems
     for i, slot in ipairs(slots) do
         local r = placeOf(c2, slot)
-        eq({ r[3] - r[1], r[4] - r[2] }, { 24, 24 }, "slot " .. i)
+        eq({ r[3] - r[1], r[4] - r[2] }, { 22, 22 }, "slot " .. i)
     end
     c2:assertClean()
 end)
@@ -3725,16 +3722,18 @@ local function sizesAre(c, PE, Slim, want, what)
     end
 end
 
--- Each on its rectangle of the plan: the swords' frame on the zzz's room's x and height, drawn
--- Plan.StatusSpots' rise above the bar's middle; the swords inside the room; both PvP marks on theirs.
+-- Each on its rectangle of the plan: the swords' frame on the zzz's room (0.31.0 §2: the whole
+-- rectangle), the swords inside it drawn Plan.StatusSpots' rise above the bar's middle, as before
+-- 0.31.0, with the swords' size unchanged; both PvP marks on theirs.
 local function statusOnPlan(c, PE, Slim, what)
     local m, Plan = marksOf(Slim), PE.LayoutPlan
     local rects = Plan.SlimRects()
     local sw, pb, rm = placeOf(c, m.swords), placeOf(c, Slim.view.bars.player.frame), rects["resting mark"]
-    close(sw[1], rm[1], what .. ": swords left") close(sw[3], rm[3], what .. ": swords right")
-    close(sw[4] - sw[2], rm[4] - rm[2], what .. ": swords height")
-    close((sw[2] + sw[4]) / 2, (pb[2] + pb[4]) / 2 + Plan.StatusSpots().rise, what .. ": swords on the room's spot")
-    within(placeOf(c, stOf(c, m.swords).regions[1]), rm, what .. ": the swords in the room")
+    sameRect(sw, rm, what .. ": the swords' frame on the room")
+    local drawn = placeOf(c, stOf(c, m.swords).regions[1])
+    close((drawn[2] + drawn[4]) / 2, (pb[2] + pb[4]) / 2 + Plan.StatusSpots().rise, what .. ": swords drawn where they were")
+    close((drawn[1] + drawn[3]) / 2, (rm[1] + rm[3]) / 2, what .. ": swords drawn on the room's middle")
+    within(drawn, rm, what .. ": the swords in the room")
     sameRect(placeOf(c, m.pvp), rects["pvp mark"], what .. ": your PvP mark")
     sameRect(placeOf(c, m.targetPvp), rects["target pvp mark"], what .. ": the target's PvP mark")
 end

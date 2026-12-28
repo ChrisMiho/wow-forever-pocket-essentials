@@ -2528,13 +2528,14 @@ local function freeClient(on, free)
     return c, PE, answer
 end
 
-test("bags 0.30.0: the free slots row is Off, experimental, out of the setup guide", function()
+-- 0.31.0 (§5): the row left the Experimental section; its default and what it does are unchanged.
+test("bags 0.30.0: the free slots row is Off, proven since 0.31.0, out of the setup guide", function()
     local _, PE = newBags()
     local row = freeRow(PE)
     check(row, "no Free slots number row")
     eq(row.label, "Free slots number")
     eq(row.help, "Shows how many bag slots are free, on the bag window.")
-    eq(row.experimental, true)
+    eq(row.experimental, nil)
     eq(row.guide, false)
     eq(PE.modules.bags.opts.freeSlots, false)
 end)

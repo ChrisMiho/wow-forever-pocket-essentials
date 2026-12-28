@@ -2346,7 +2346,8 @@ local function lineLike(c, pattern)
 end
 
 -- 0.29.0 (spec §4, §5): the fight notice on the Quick Menu card, the background on the Chat card,
--- both experimental and out of the guide; trace on the Help tab (A only gone in 0.30.3); no stuck check row.
+-- both out of the guide; trace on the Help tab (A only gone in 0.30.3); no stuck check row.
+-- 0.31.0 (§5): the Chat background left the Experimental section; the Late text note stays in it.
 test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup guide", function()
     local c, PE = rows28()
     local function c28Of(mod)
@@ -2354,7 +2355,11 @@ test("chat 0.28.0: the rows are where 0.29.0 put them, Off, out of the setup gui
         for _, opt in ipairs(mod.options) do
             if type(opt.c28) == "string" then
                 out[#out + 1] = opt.c28
-                eq(opt.experimental, true, opt.c28)
+                if opt.c28 == "chatDark" then
+                    eq(opt.experimental, nil, opt.c28)
+                else
+                    eq(opt.experimental, true, opt.c28)
+                end
                 eq(opt.guide, false, opt.c28)
                 if opt.get then eq(opt.get(mod), 0, opt.c28 .. " is not Off") end
             end
@@ -3771,6 +3776,22 @@ test("test_carry_over", function()
     eq({ o3.qmTalk == 1, o3.qmWhispers == 1, o3.c28Quick == 1, o3.quickSlots == 1, o3.qmCarried }, { false, false, false, false, 1 })
     check(not PE3:IsModuleEnabled("chat"), "a new player has the Quick Menu on")
     c3:assertClean()
+end)
+
+-- 0.31.0 (§5): the saved values of three rows that are gone (A only, the fight notice, the stuck
+-- check) are dropped at every load, also from a table the carry-over already went through; what
+-- the player still uses stays.
+test("0.31.0: the dead saved chat keys are dropped at load, the others stay", function()
+    local c, PE, o = carried(true, { qmCarried = 1, qmTalk = 1, c28Quick = 1, c28Trace = 1, chatDark = 40,
+        c28AOnly = 1, c28Fight = 1, c28Stuck = 1 })
+    eq({ o.c28AOnly, o.c28Fight, o.c28Stuck }, {}, "a dead key is still saved")
+    eq({ o.qmTalk, o.c28Quick, o.c28Trace, o.chatDark, o.qmCarried }, { 1, 1, 1, 40, 1 })
+    local saved = PE.db.options.chat
+    eq({ saved.c28AOnly, saved.c28Fight, saved.c28Stuck }, {}, "a dead key is still in the saved table")
+    -- A 0 (the row was Off) goes as well.
+    c, PE, o = carried(nil, { c28AOnly = 0, c28Fight = 0, c28Stuck = 0 })
+    eq({ o.c28AOnly, o.c28Fight, o.c28Stuck }, {})
+    c:assertClean()
 end)
 
 test("test_login_line_names_the_pieces", function()
