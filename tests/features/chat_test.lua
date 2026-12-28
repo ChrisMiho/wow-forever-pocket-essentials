@@ -3778,6 +3778,22 @@ test("test_carry_over", function()
     c3:assertClean()
 end)
 
+-- 0.31.0 (§5): the saved values of three rows that are gone (A only, the fight notice, the stuck
+-- check) are dropped at every load, also from a table the carry-over already went through; what
+-- the player still uses stays.
+test("0.31.0: the dead saved chat keys are dropped at load, the others stay", function()
+    local c, PE, o = carried(true, { qmCarried = 1, qmTalk = 1, c28Quick = 1, c28Trace = 1, chatDark = 40,
+        c28AOnly = 1, c28Fight = 1, c28Stuck = 1 })
+    eq({ o.c28AOnly, o.c28Fight, o.c28Stuck }, {}, "a dead key is still saved")
+    eq({ o.qmTalk, o.c28Quick, o.c28Trace, o.chatDark, o.qmCarried }, { 1, 1, 1, 40, 1 })
+    local saved = PE.db.options.chat
+    eq({ saved.c28AOnly, saved.c28Fight, saved.c28Stuck }, {}, "a dead key is still in the saved table")
+    -- A 0 (the row was Off) goes as well.
+    c, PE, o = carried(nil, { c28AOnly = 0, c28Fight = 0, c28Stuck = 0 })
+    eq({ o.c28AOnly, o.c28Fight, o.c28Stuck }, {})
+    c:assertClean()
+end)
+
 test("test_login_line_names_the_pieces", function()
     local c = carried(true, { c28Quick = 1 }, true)
     -- 0.31.0 (§4): the two rows are on the same line; no line of their own at login.
