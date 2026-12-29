@@ -5,9 +5,9 @@ local ADDON_NAME, PE = ...
 -- the colour of a harmful effect this character can remove (an edge 2 wide and a light wash),
 -- with a small sign for its kind in the top right corner.
 --
---   PE.TeamDispel.Sync()    called by TeamBoxes.lua after a start, a stop, a placing and a group
---                           change, and by the option's row: starts or stops with the option and
---                           the boxes, and reads every teammate again.
+--   PE.TeamDispel.Sync(why) called by TeamBoxes.lua after a start, a stop, a placing and a group
+--                           change (why is "group" then), and by the option's row: starts or
+--                           stops with the option and the boxes, and reads every teammate again.
 --   PE.TeamDispel.Status()  want, mode, why: the option is On and the boxes run; who draws
 --                           ("game", "ours", or nil while nothing is made yet); and, when the
 --                           game's box was refused, why (the self-check, Checks.lua).
@@ -29,6 +29,10 @@ local ADDON_NAME, PE = ...
 --      Made once, out of a fight. Where a box sits is one constant, Dispel.ON_BOX: a child of
 --      its teammate box (it moves, hides and fades with the box), or, should the device say
 --      that this makes the box protected, on UIParent at the box's spot.
+--      0.32.1: the game's box hears UNIT_AURA for its unit and nothing else, so after a group
+--      change it would keep the sign of the teammate who stood behind "party1" before until an
+--      aura of the new one changes. At a group change each box is asked to draw again
+--      (UpdateAllAuras, as the game's own party frames do for theirs), in a fight too.
 --   2. Our own read, for the log and as the fallback: UNIT_AURA for party1 to party4 marks a
 --      teammate as changed, and each changed teammate is read once on the next frame
 --      (C_UnitAuras.GetAuraDataByIndex(unit, 1, "HARMFUL|RAID") in pcall). It draws, on a plain
@@ -51,6 +55,13 @@ local ADDON_NAME, PE = ...
 --     and a white tint; PreserveAsset: AuraUtil.SetAuraBorderColor, a tint in the kind's colour).
 --     Shown only for an effect that has a kind (showWithoutDispelType is false when not given,
 --     DOC/AuraContainerUtilDocumentation.lua:289-301).
+--   * UpdateAllAuras: A/Blizzard_ManagedAuraContainer.lua:63-65, one line: it marks the box
+--     dirty for a full rebuild (Blizzard_SharedXML/MixinUtil.lua:397, two fields of the box's
+--     own), and the box rebuilds in its next OnUpdate while it shows. It moves, shows and hides
+--     nothing itself, so a fight does not refuse it; SlimMarks.lua calls it in fights for the
+--     pet's box. The game's own frames ask at a member change
+--     (Blizzard_UnitFrame/Mainline/PartyMemberFrame.lua:481) and a target change
+--     (TargetFrame.lua:593-596).
 --   * "HARMFUL|RAID": Blizzard_UnitFrame/Shared/PartyMemberFrame.lua:143; "RAID" means harmful
 --     effects the player can dispel (Blizzard_FrameXMLUtil/AuraUtil.lua:275).
 --   * Our own drawing: AuraUtil.GetAuraBorderColor(dispelName) (AuraUtil.lua:609-612) and the
@@ -332,6 +343,16 @@ local function GameSync()
     if w then game.w, game.h = w, h end
 end
 
+-- 0.32.1: at a group change every box of the game's is asked to draw its unit again, in a fight
+-- too (the call only marks the box dirty). A refusal is said once, never swallowed.
+local function GameAgain()
+    if not (running and game.made and game.on) then return end
+    for _, f in ipairs(game.frames) do
+        local ok, err = pcall(f.UpdateAllAuras, f)
+        if not ok then Once("the game's boxes could not be asked to draw again: " .. Short(err)) end
+    end
+end
+
 local function GameWish()
     local what = GamePending()
     if not what then return end
@@ -537,7 +558,7 @@ local function Stop(why)
 end
 
 -- The public functions are set by string key, as in TeamBoxes.lua.
-Dispel["Sync"] = function()
+Dispel["Sync"] = function(why)
     local on = OptionOn()
     local want = on and Team("Active") == true
     if want and not running then
@@ -548,6 +569,7 @@ Dispel["Sync"] = function()
     -- After a group change another teammate may be behind the same unit: all read again.
     if running then Mark(nil) end
     GameWish()
+    if why == "group" then GameAgain() end
 end
 
 Dispel["Status"] = function()

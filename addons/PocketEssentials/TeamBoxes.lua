@@ -165,11 +165,13 @@ local StopNow -- below
 -- TeamDispel.lua: the dispel sign) follow them. Each one's Sync is looked up when called (both
 -- load after this file) and run through PE:Safe, at the end of a start, a stop, a placing and a
 -- group change. A file that is not there, or whose switch is Off, does nothing.
-local function SyncOthers()
+-- 0.32.1: `why` is "group" at a group change (another teammate may stand behind the same unit
+-- now, which the dispel sign has to hear), nothing otherwise.
+local function SyncOthers(why)
     for _, name in ipairs({ "TeamTaps", "TeamDispel" }) do
         local other = PE[name]
         local fn = type(other) == "table" and other["Sync"] or nil
-        if type(fn) == "function" then PE:Safe(KEY, fn) end
+        if type(fn) == "function" then PE:Safe(KEY, fn, why) end
     end
 end
 
@@ -577,7 +579,7 @@ local function OnEvent(_, event, unit)
     if event == "GROUP_ROSTER_UPDATE" then
         RefreshAll()
         PartyGuard() -- the party frames' guard follows the boxes that show
-        SyncOthers()
+        SyncOthers("group")
         return
     end
     if event == RANGE_EVENT then

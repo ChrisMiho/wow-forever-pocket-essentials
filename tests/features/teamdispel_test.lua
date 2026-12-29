@@ -2,8 +2,9 @@
 -- Source: docs/superpowers/specs/2026-12-28-0.32.0-healer-taps-and-dispel.md, §3 and §4.
 -- Fresh client and addon per test; PE.SlimBars is started directly, as in teamboxes_test.lua.
 -- The stand-in's aura box only records what it was given; c:drawAuraGroup does what the game's
--- own Lua does with it. Whether the game tints and shows the textures like that in a fight only
--- the device can show.
+-- own Lua does with it. 0.32.1: the stand-in draws by itself as the game does, at UNIT_AURA for
+-- the box's unit and on the frame after UpdateAllAuras, and at no other time. Whether the game
+-- tints and shows the textures like that in a fight only the device can show.
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
@@ -320,6 +321,66 @@ test("dispel: with the constant the other way the aura boxes stand on UIParent a
     local l, bottom = Team.Spot(2)
     eq({ select(4, D.container(c, Dispel, 2).frame:GetPoint(1)) }, { l, bottom })
     PE.LayoutPlan.session = nil
+    c:assertClean()
+end)
+
+-- 0.32.1: the game's aura box hears UNIT_AURA for its unit only; nobody tells it that another
+-- teammate now stands behind "party1". So at a group change each box is asked to draw again.
+test("dispel: a teammate who moves up into a place that left does not keep the sign of the one before, in a fight too", function()
+    local c, PE, Team, Dispel = D.new({ mates = { D.mate("Ana", { D.aura("Curse") }), D.mate("Bo") } })
+    -- What the game shows on box i now (nothing is drawn by the test): the sign's picture, or nil.
+    local function sign(i)
+        local button = D.container(c, Dispel, i).groups.peDispel.frames[1]
+        if not button:IsShown() then return nil end
+        return c._state(c._state(button).aura.dispel[6].texture).atlas
+    end
+    c:advance(0.1)
+    eq(sign(1), D.ATLAS.Curse, "Ana's curse")
+    eq(sign(2), nil)
+    eq(D.container(c, Dispel, 1).drawnFor.name, "Ana")
+    -- Ana leaves: Bo is party1 now, box 1 stays shown, and no aura of Bo's changes.
+    local before = #c:callsTo("AuraContainer:UpdateAllAuras")
+    c.world.units.party1, c.world.units.party2 = c.world.units.party2, nil
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(#c:callsTo("AuraContainer:UpdateAllAuras"), before + 4, "each of the four boxes is asked once")
+    c:advance(0.1)
+    eq(Team.view.boxes[1].frame:IsShown(), true)
+    eq(D.container(c, Dispel, 1).drawnFor.name, "Bo", "box 1 still shows the auras of the one who left")
+    eq(sign(1), nil, "Bo carries Ana's sign")
+    -- In a fight: Cy joins poisoned as party2, then Bo leaves and Cy moves up.
+    c:enterCombat()
+    c.world.units.party2 = D.mate("Cy", { D.aura("Poison") })
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    eq({ sign(1), sign(2) }, { nil, D.ATLAS.Poison })
+    c.world.units.party1, c.world.units.party2 = c.world.units.party2, nil
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    eq({ sign(1), sign(2) }, { D.ATLAS.Poison, nil }, "in a fight")
+    eq(#c.blocked, 0)
+    c:leaveCombat()
+    -- A placing asks nothing: only a group change does.
+    before = #c:callsTo("AuraContainer:UpdateAllAuras")
+    Team.Place()
+    eq(#c:callsTo("AuraContainer:UpdateAllAuras"), before, "asked at a placing")
+    -- Switched Off: the boxes are not asked.
+    D.set(PE, false)
+    before = #c:callsTo("AuraContainer:UpdateAllAuras")
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(#c:callsTo("AuraContainer:UpdateAllAuras"), before, "asked while Off")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("dispel: a refused UpdateAllAuras is said once and nothing else stops", function()
+    local c, PE, Team, Dispel = D.new({ mates = { D.mate("Ana", { D.aura("Curse") }), D.mate("Bo") } })
+    for i = 1, 4 do
+        rawset(Dispel.view.game.frames[i], "UpdateAllAuras", function() error("not now") end)
+    end
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(D.said(c, "the game's boxes could not be asked to draw again: not now"), 1)
+    eq(#PE.errors, 0)
     c:assertClean()
 end)
 

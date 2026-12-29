@@ -4942,14 +4942,19 @@ function Client.new(opts)
     -- :694-705): the group's first button shows while its unit has an aura that passes the filter,
     -- and each dispel texture of it shows while that aura has a kind: style Icon gets the kind's
     -- picture and a white tint, PreserveAsset keeps its asset and gets the kind's colour. The
-    -- game does this by itself at UNIT_AURA, in a fight too; a test calls it after changing auras.
-    function c:drawAuraGroup(container, key)
-        local st
-        for _, a in ipairs(c.auraContainers) do if a.frame == container then st = a end end
-        local g = st and st.groups[key]
-        if not g then error("fakeclient: drawAuraGroup(): no such group " .. tostring(key), 2) end
+    -- game does this by itself at UNIT_AURA for the container's unit, in a fight too.
+    -- 0.32.1: the container remembers whose auras it last drew (st.drawnFor, the unit's record in
+    -- world.units, or false for nobody) and draws again only at UNIT_AURA for its unit
+    -- (c:fire) or, on the next frame (c:advance), after something marked it dirty: UpdateAllAuras
+    -- (ManagedAuraContainer.lua:63), and SetUnit, SetEnabled, AddAuraGroup and SetAuraGroupEnabled,
+    -- which end with it. A group change alone draws nothing: the unit behind "party1" may be
+    -- another teammate while the container still shows the one before.
+    -- c:drawAuraGroup(container, key) draws one group now, as UNIT_AURA for its unit would.
+    local function DrawGroup(st, g)
+        st.drawnFor = world.units[st.unit] or false
         local e = (st.enabled and g.enabled) and AuraList(st.unit, g.filter)[1] or nil
         local button = g.frames[1]
+        if not button then return end
         W[button].shown = e ~= nil
         for _, d in ipairs(W[button].aura.dispel) do
             local ts = W[d.texture]
@@ -4968,6 +4973,25 @@ function Client.new(opts)
             end
         end
     end
+    local function DrawAll(st)
+        st.dirty = nil
+        for _, g in pairs(st.groups) do DrawGroup(st, g) end
+    end
+    function c:drawAuraGroup(container, key)
+        local st
+        for _, a in ipairs(c.auraContainers) do if a.frame == container then st = a end end
+        local g = st and st.groups[key]
+        if not g then error("fakeclient: drawAuraGroup(): no such group " .. tostring(key), 2) end
+        DrawGroup(st, g)
+    end
+    -- UNIT_AURA for `unit`: every container of that unit draws again.
+    function c:_auraEvent(unit)
+        for _, st in ipairs(c.auraContainers) do if st.unit == unit then DrawAll(st) end end
+    end
+    -- The next frame: every container marked dirty draws again.
+    function c:_auraFrame()
+        for _, st in ipairs(c.auraContainers) do if st.dirty then DrawAll(st) end end
+    end
     function c:_makeAuraContainer(w)
         local st = { frame = w, groups = {}, enabled = true, preview = true, flow = {} }
         c.auraContainers[#c.auraContainers + 1] = st
@@ -4982,13 +5006,13 @@ function Client.new(opts)
                 if fn then return fn(...) end
             end)
         end
-        M("SetUnit", function(unit) st.unit = unit end)
-        M("SetEnabled", function(on) st.enabled = on and true or false end)
+        M("SetUnit", function(unit) st.unit, st.dirty = unit, true end)
+        M("SetEnabled", function(on) st.enabled, st.dirty = on and true or false, true end)
         M("SetEditModePreviewEnabled", function(on) st.preview = on and true or false end)
         M("SetFlowLayoutAnchorPoint", function(p) st.flow.anchor = p end)
         M("SetFlowLayoutGrowthDirection", function(h, v) st.flow.h, st.flow.v = h, v end)
         M("SetFlowLayoutMaximumLineSize", function(n) st.flow.maxLine = n end)
-        M("UpdateAllAuras", function() st.updates = (st.updates or 0) + 1 end)
+        M("UpdateAllAuras", function() st.updates, st.dirty = (st.updates or 0) + 1, true end)
         M("AddAuraGroup", function(key, filter, opts)
             if type(key) ~= "string" or key == "" then error("groupKey must be a non-empty string.", 3) end
             if type(filter) ~= "string" then error("AuraUtil.IsValidFilterString failed", 3) end
@@ -5013,12 +5037,15 @@ function Client.new(opts)
                 sort = { method = method, direction = direction }, layout = opts.layout, frames = {} }
             st.groups[key] = g
             MakeButtons(st, g, 10)
-            st.updates = (st.updates or 0) + 1 -- AddAuraGroup ends with UpdateAllAuras (:327)
+            st.updates, st.dirty = (st.updates or 0) + 1, true -- AddAuraGroup ends with UpdateAllAuras (:327)
         end)
         M("HasAuraGroup", function(key) return st.groups[key] ~= nil end)
         M("GetAuraGroupFrame", function(key, i) return Group(key, "GetAuraGroupFrame").frames[i] end)
         M("GetAuraGroupFrameCount", function(key) return #Group(key, "GetAuraGroupFrameCount").frames end)
-        M("SetAuraGroupEnabled", function(key, on) Group(key, "SetAuraGroupEnabled").enabled = on and true or false end)
+        M("SetAuraGroupEnabled", function(key, on)
+            Group(key, "SetAuraGroupEnabled").enabled = on and true or false
+            st.dirty = true
+        end)
         M("SetAuraGroupFilterString", function(key, f) Group(key, "SetAuraGroupFilterString").filter = f end)
         M("SetAuraGroupMaxFrameCount", function(key, n) Group(key, "SetAuraGroupMaxFrameCount").max = n end)
         M("SetAuraGroupSortMethod", function(key, m, d)
@@ -5316,6 +5343,12 @@ function Client:fire(event, ...)
     if not self.snapshot.event[event] then error("fakeclient: c:fire(): unknown event " .. tostring(event), 2) end
     -- 0.32.0: the game's unit watch hears the group change before any addon frame.
     if event == "GROUP_ROSTER_UPDATE" and self._runUnitWatch then self:_runUnitWatch() end
+    -- 0.32.1: the game's aura containers of that unit draw again (a hidden unit: of the real one).
+    if event == "UNIT_AURA" and self._auraEvent then
+        local who = (...)
+        if who ~= nil and self.world.secrets[who] then who = self.secretValue[who] end
+        self:_auraEvent(who)
+    end
     for _, f in ipairs(self:_eventOrder(event)) do
         local rec = self._state(f)
         local units = rec.unitFilter and rec.unitFilter[event]
@@ -5344,6 +5377,7 @@ function Client:advance(seconds)
         for _ = 1, steps do
             self.now = self.now + dt
             if self._runUnitWatch and next(self.unitWatch) then self:_runUnitWatch() end -- 0.32.0: the unit watch's own tick
+            if self._auraFrame then self:_auraFrame() end -- 0.32.1: aura containers marked dirty draw again
             -- timers due now (callbacks added meanwhile wait for the next step)
             local timers = self._timers
             local due = {}
