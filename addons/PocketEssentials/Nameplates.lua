@@ -446,9 +446,11 @@ end
 -- is compared with the target's plate; the others were settled when the target last changed).
 local function ApplyArrow(only)
     local tp = PlateFor("target")
-    if only then
+    if only and not (tp ~= nil and only.plate == tp) then
         ArrowOf(only, tp)
     else
+        -- Also when the plate that came up IS the target's: every other plate is settled again,
+        -- so an arrow cannot stay on a plate the game moved the target away from without saying so.
         for _, e in pairs(entries) do ArrowOf(e, tp) end
     end
     -- 0.31.0 (§3): the line the fade's pass wrote, without its fade count.
