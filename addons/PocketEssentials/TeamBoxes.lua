@@ -18,6 +18,7 @@ local ADDON_NAME, PE = ...
 --                          SlimBars.lua lays the game's party frames' tap guard.
 --   PE.TeamBoxes.Active()  (0.32.0) whether the boxes run; Group(): "party", "raid" or nil then.
 --   PE.TeamBoxes.Spot(i)   (0.32.0) box i's spot from the plan: left, bottom, width, height, level.
+--   PE.TeamBoxes.Frame(i)  (0.32.0) box i's own frame, while the boxes run.
 --
 -- It is part of Controller layout (error key "ctrlLayout"; debug lines under "party") and runs
 -- only while Slim bars run: SlimBars.lua starts and stops it, and the game's own party frames are
@@ -708,6 +709,14 @@ end
 
 Team["Group"] = function()
     return active and lastGroup or nil
+end
+
+-- 0.32.0: box i's own frame (a plain frame of ours), for the dispel sign that sits on it
+-- (TeamDispel.lua). Nothing while the boxes do not run.
+Team["Frame"] = function(i)
+    local b = boxes[i]
+    if not (active and b) then return nil end
+    return b.frame
 end
 
 -- 0.32.0: box i's spot as the plan has it now, in UIParent's units from the screen's bottom left:

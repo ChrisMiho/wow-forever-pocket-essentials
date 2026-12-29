@@ -2,6 +2,7 @@ AcceptQuest	Blizzard_AdventureMap/AM_QuestDialog.lua:257
 Acquire	Blizzard_SharedXMLBase/Pools.lua:318
 Add	Blizzard_ProfessionsTemplates/Blizzard_ProfessionsRecipeSchematicForm.lua:39
 AddAuraGroup	Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua:286
+AddDispelTypeTexture	Blizzard_AuraContainer/Blizzard_CustomAuraButton.lua:112
 AddLine	Blizzard_SharedMapDataProviders/QuestOfferDataProvider.lua:965
 AddMaskTexture	Blizzard_UnitFrame/Mainline/BuilderSpenderFrame.lua:23
 AddMessage	Blizzard_ChatFrameBase/Shared/ChatFrame.lua:35
@@ -95,6 +96,7 @@ GetPinFrameLevelsManager	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:1029
 GetPoint	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:375
 GetPortrait	Blizzard_SharedXML/PortraitFrame.lua:34
 GetQuestID	Blizzard_ObjectiveTracker/Blizzard_BonusObjectiveTracker.lua:695
+GetRGB	Blizzard_SharedXMLBase/Color.lua:23
 GetRealmName	Blizzard_GlueXML/Mainline/CharacterServicesPaidCharacterTransfer.lua:89
 GetRect	Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua:136
 GetRight	Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua:34
@@ -659,6 +661,7 @@ ClearDebug	-
 ClearErrors	-
 ClearMinimap	-
 ClearOffset	-
+ClearOurs	-
 ClearOverrideBindings	-
 ClearPending	-
 ClearSaved	-
@@ -679,6 +682,7 @@ Collect	-
 Color	-
 Colors	-
 Colour	-
+ColourOf	-
 Combat	-
 CombatRestricted	-
 CombinedProblem	-
@@ -750,6 +754,7 @@ CurrentBox	-
 CurrentChoice	-
 CurrentHandler	-
 CurrentTextSize	-
+Curse	-
 CursorY	-
 CurveConstants	-
 Custom	-
@@ -816,6 +821,7 @@ DisableModule	-
 Disarm	-
 Disc	-
 Discard	-
+Disease	-
 Distinct	-
 Divider	-
 DoBack	-
@@ -837,6 +843,7 @@ Drop	-
 DropAuraRead	-
 DropBatchKeys	-
 DropFocus	-
+DropRead	-
 DropStrip	-
 DropUnused	-
 DuelLetThrough	-
@@ -983,11 +990,14 @@ GameFontNormal	-
 GameFontNormalLarge	-
 GameMenuFrame	-
 GameOn	-
+GamePending	-
 GamePoints	-
 GameRowOn	-
 GameSizes	-
 GameTooltip	-
 GameVersion	-
+GameWanted	-
+GameWish	-
 Gamepad	-
 GamepadBagBar	-
 GamepadBar	-
@@ -1381,6 +1391,7 @@ MARK	-
 MARKER	-
 MARKS	-
 MESSAGE_MAX	-
+Magic	-
 MailFrame	-
 MailTextFontNormal	-
 Main	-
@@ -1389,6 +1400,7 @@ MainChatWindow	-
 MainHand	-
 MainStatusTrackingBarContainer	-
 Make	-
+MakeAll	-
 MakeArrow	-
 MakeBox	-
 MakeButton	-
@@ -1640,6 +1652,7 @@ OtherOursActive	-
 OtherWindowShown	-
 OurSource	-
 OursBecause	-
+OursFor	-
 OursIndex	-
 Out	-
 OutlineEngineMode	-
@@ -1812,12 +1825,14 @@ PocketProbeSweep	-
 PocketProbeVendorButton	-
 PocketProbeWindow	-
 PointingText	-
+Poison	-
 Poor	-
 PortraitUnit	-
 PosKey	-
 PositionOf	-
 PostClick	-
 PowerColour	-
+PreserveAsset	-
 Preset	-
 Presets	-
 Press	-
@@ -2094,6 +2109,7 @@ START	-
 Safe	-
 SafeList	-
 SafeUpdate	-
+Said	-
 Same	-
 SamePoint	-
 SameRow	-
@@ -2416,8 +2432,10 @@ StunOn	-
 StunRow	-
 StunUsable	-
 Style	-
+StyleButton	-
 StylePetButton	-
 StylePin	-
+Styles	-
 SummonBlocked	-
 SummonNow	-
 SummonStep	-
@@ -3001,6 +3019,7 @@ ctrlLayout	-
 ctrlLayoutPrev	-
 ctrlOwn	-
 ctrlSeenOurs	-
+curse	-
 custom	-
 cvar	-
 cvarFailed	-
@@ -3044,6 +3063,7 @@ dimOn	-
 dirKey	-
 disarmed	-
 disc	-
+disease	-
 dismiss	-
 dispelName	-
 display	-
@@ -3075,6 +3095,7 @@ dy	-
 e	-
 each	-
 edge	-
+edges	-
 editBox	-
 editJobs	-
 editOrder	-
@@ -3139,6 +3160,7 @@ found	-
 fps	-
 frame	-
 frameRight	-
+frames	-
 freeSlots	-
 friend	-
 friendly	-
@@ -3332,6 +3354,7 @@ luaWarnings	-
 m	-
 mad	-
 made	-
+magic	-
 main	-
 mainHand	-
 make	-
@@ -3514,6 +3537,7 @@ peChatEntry	-
 peChatTarget	-
 peCount	-
 peDebuffs	-
+peDispel	-
 peDotAnchor	-
 peEdge	-
 peFace	-
@@ -3557,6 +3581,7 @@ plates	-
 player	-
 point	-
 points	-
+poison	-
 poke	-
 pools	-
 popup	-
@@ -3759,6 +3784,7 @@ showTab	-
 shown	-
 side	-
 sides	-
+sign	-
 signals	-
 silver	-
 situations	-
@@ -3872,6 +3898,7 @@ target	-
 targettarget	-
 tconcat	-
 team	-
+teamDispel	-
 teamTaps	-
 template	-
 test	-

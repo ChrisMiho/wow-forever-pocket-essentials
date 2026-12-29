@@ -185,6 +185,9 @@ Plan.DEFAULTS = {
     -- 0.32.0 (spec 2026-12-28-0.32.0-healer-taps-and-dispel.md, §2): a tap on a teammate's box
     -- targets that player (TeamTaps.lua): 0 Off, 1 On.
     teamTaps = 0,
+    -- 0.32.0 (§3): a teammate's box takes the colour of a harmful effect this character can
+    -- remove, with a sign in its corner (TeamDispel.lua): 0 Off, 1 On.
+    teamDispel = 0,
     -- 0.25.0 (raid frames): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
     -- (Plan.RaidHints).
     raidHints = 0,
@@ -7109,6 +7112,13 @@ do
             .. "Switched during a fight, it changes when the fight ends.",
         choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsTeam,
         OnChange = function() Snap.TeamCall("TeamTaps") end }
+    -- 0.32.0 (§3): what this character can dispel, on the teammate's box (TeamDispel.lua). No
+    -- reload: the game's aura boxes are made out of a fight, at once or after it.
+    OPTIONS[#OPTIONS + 1] = { key = "teamDispel", label = "Show what you can dispel", shown = More,
+        help = "A teammate's box takes the colour of a harmful effect your character can remove "
+            .. "(magic blue, curse purple, poison green, disease brown), with a small sign in its corner. Needs Teammate boxes.",
+        choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsTeam,
+        OnChange = function() Snap.TeamCall("TeamDispel") end }
     -- 0.30.0 (spec §8): the health fill of friendly players in their class colour, on our own bars and
     -- boxes only. Changes no Edit Mode piece: the bars read their colour again at once.
     OPTIONS[#OPTIONS + 1] = { key = "classColour", label = "Class colours", shown = More,

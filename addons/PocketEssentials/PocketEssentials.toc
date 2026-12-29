@@ -39,6 +39,7 @@ SlimBars.lua
 SlimMarks.lua
 TeamBoxes.lua
 TeamTaps.lua
+TeamDispel.lua
 QuestTimer.lua
 Nameplates.lua
 Tweaks.lua
