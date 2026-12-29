@@ -4,6 +4,31 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.1] - 2026-12-28
+
+Sixty-first test build: 0.32.0 with four fixes from its review, made before any device saw it.
+**Not yet tested on a device.** This is a test build: the Debug log switches itself on.
+PocketProbe 0.11.1 rides along unchanged.
+
+### Fixed
+
+- **Show what you can dispel: a sign that stayed after the party changed.** When a teammate
+  with a sign left and the next one moved up into his box, the box kept the sign until one of
+  the new teammate's own effects changed. At every change of the group each box is now asked
+  to draw its teammate again, in a fight too.
+- **Show what you can dispel: no reads that cannot matter.** Our own read (for the log, and the
+  fallback) is skipped in a raid, where the boxes are hidden, and for a place nobody stands in.
+  The log no longer has `read none` lines for empty places.
+
+### Changed
+
+- **Log lines that prove more.** Out of a fight a tap's line now ends `target changed` or
+  `target not changed` (whether the target was that teammate right after the tap; in a fight
+  nothing is compared and the line ends `in a fight` as before). Once a session the log says
+  whether the sign takes taps (`dispel: the sign takes no taps`).
+- `docs/TESTING.md` 47: what happens in a raid is said correctly, one more step (a window of
+  the game's over the boxes must get the tap) and two things to know about taps.
+
 ## [0.32.0] - 2026-12-28
 
 Sixtieth test build: two things for a healer, each behind a switch that starts Off, and

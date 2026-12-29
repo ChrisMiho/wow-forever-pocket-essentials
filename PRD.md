@@ -162,6 +162,13 @@ items are closed there are **no new features**. Every open item ends in one of f
 saved file back. The list of open items, the rounds and what waits for a mockup are in
 `docs/superpowers/plans/2026-12-28-game-plan.md`.
 
+**0.32.1, four fixes from the review of 0.32.0, built 2026-12-28, not yet tested on a device**
+(branch `round-0.32.0`, probe 0.11.1 unchanged). The dispel sign no longer stays on a box after
+the party changes (each of the game's aura boxes is asked to draw again at a group change); our
+own read is skipped in a raid and for an empty place; a tap's log line says out of a fight
+whether the target changed, and the log says once whether the sign takes taps; `docs/TESTING.md`
+47 corrected (raid, one more step, two things to know). This is the build for device test 47.
+
 **0.32.0, tap a teammate and the dispel sign, built 2026-12-28, not yet tested on a device**
 (branch `round-0.32.0`, probe 0.11.1 unchanged). Approved from the mockup page (board "In a
 party"). Two switches for a healer, both experimental and Off: Tap a teammate to target (the

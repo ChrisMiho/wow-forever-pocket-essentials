@@ -4335,6 +4335,9 @@ came. The probe's answers: `scripts/read-probe.sh <PocketProbe.lua>`.
 Not yet tested on a device. Spec `docs/superpowers/specs/2026-12-28-0.32.0-healer-taps-and-dispel.md`.
 Two players in one party, the healer's device decides. Set up once, then play; no checklist to
 walk. The Debug log is on by itself in this test build. The probe is unchanged (0.11.1).
+The build to test is **0.32.1**: 0.32.0 with four fixes from its review, before any device saw
+it (a sign that stayed on a box after the party changed, reads nobody needed, two log lines that
+prove more, and this section corrected).
 
 **What is new, in short.** Two switches for the healer, both Off until you turn them on:
 **Tap a teammate to target** (a tap on a teammate's box targets that player, also in a fight)
@@ -4345,7 +4348,7 @@ fourth box no longer lies on the panel.
 
 **Set up once (two minutes).**
 
-1. Both players update PocketEssentials to 0.32.0 and log in. Join one party.
+1. Both players update PocketEssentials to 0.32.1 and log in. Join one party.
 2. On the **healer's** device: Settings, General, **Show experimental features** On. Then
    Screen layout, **More settings**: **Tap a teammate to target** On and **Show what you can
    dispel** On. (Both need Teammate boxes, which is On unless you switched it off.)
@@ -4360,15 +4363,18 @@ fourth box no longer lies on the panel.
 6. **Switch Tap a teammate to target Off during a fight.** Taps still target until the fight
    ends; after it they do not. That is how it is meant: the game lets nothing about these
    buttons change in a fight. Switch it On again afterwards.
-7. **A teammate with a magic, curse, poison or disease effect** that your character can remove,
+7. **With taps On, in a party, open a window of the game's that lies over the teammate boxes**
+   (the bags, or the character window) and tap it where the boxes are: the window must get the
+   tap, not a teammate.
+8. **A teammate with a magic, curse, poison or disease effect** that your character can remove,
    once out of a fight and once in one. Does his box get an edge and a light wash in the kind's
    colour (magic blue, curse purple, poison green, disease brown) and a small sign in the top
    right corner? Is all of it gone the moment you dispel it? A screenshot of each kind you meet.
-8. **At UI scale 110%** (the owner's size): do the four boxes end before the left spell panel?
+9. **At UI scale 110%** (the owner's size): do the four boxes end before the left spell panel?
    A screenshot with four teammates, or with as many as you have.
-9. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. **Both** players
-   send `SavedVariables/PocketEssentials.lua`, and the screenshots. Tap **Flag this** (the PE
-   button's window, or Help) whenever something looks wrong, and take a screenshot right then.
+10. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. **Both** players
+    send `SavedVariables/PocketEssentials.lua`, and the screenshots. Tap **Flag this** (the PE
+    button's window, or Help) whenever something looks wrong, and take a screenshot right then.
 
 **Things to know.**
 
@@ -4378,7 +4384,14 @@ fourth box no longer lies on the panel.
 - No error popup and no "blocked action" line that names Pocket Essentials should come, least
   of all in a fight. If one does, Flag it: that is the most important finding of this round.
 - Switched On for the first time in a fight, both switches start when the fight ends.
-- In a raid the teammate boxes hide, and the taps and the signs with them.
+- In a raid the teammate boxes hide, and the signs with them. The tap buttons hide with them
+  out of a fight. When a raid forms **during** a fight, the four tap buttons stay where they
+  were, unseen, until the fight ends: a tap on that spot still targets until then.
+- A tap follows the game's own rules. With a spell waiting for a target, the tap casts it on
+  that teammate.
+- With an item on the cursor, the tap drops it on that teammate.
+- After a teammate leaves, the one who moves up into his box must not keep his sign (fixed in
+  0.32.1). If a box shows a sign for an effect its teammate does not have, Flag it.
 - The boxes are narrower on a smaller screen: 66 wide at UI scale 100%, 51 at 110%, 43 at 120%.
 
 **Reading it afterwards** (on the computer): `scripts/read-log.sh --report <the file or folder>`
@@ -4387,14 +4400,18 @@ On, the boxes run, and no button was made) and `dispel-refused` (the game refuse
 box, so the sign is drawn by us and is missing in fights). Then:
 
 - `scripts/read-log.sh <PocketEssentials.lua> --grep "taps:"`: `4 buttons made`; `on: a tap on
-  a box targets that teammate`; every tap with its count and `in a fight` or `out of one`;
+  a box targets that teammate`; every tap with its count and `in a fight`, or out of a fight `out of one, target
+  changed` or `out of one, target not changed` (0.32.1: whether the target was that teammate
+  right after the tap; `target not known` when the game gave no usable answer);
   `party3 shown by the game (in a fight)` when a teammate joined in a fight; `waits for the
   fight to end (...)` when something had to wait; `<call> refused: <error>` when the game
   refused a call.
 - `scripts/read-log.sh <PocketEssentials.lua> --grep "dispel:"`: `drawn by the game`, or `the
   game's box refused: ..., drawn by us`; for each teammate what our own read got, `party1 read
   plain / hidden / refused / none`, `in a fight` or `out of one` (the answer to what the game
-  lets an addon read in a fight); `signs this session: magic 2, curse 0, poison 1, disease 0`
+  lets an addon read in a fight; 0.32.1: only in a party and only for a teammate who is there,
+  so an empty place has no line); `the sign takes no taps`, or `the sign may take taps: ...`
+  (what the sign's button answered about the mouse, once a session); `signs this session: magic 2, curse 0, poison 1, disease 0`
   when the boxes stop.
 - `--grep "boxes "`: `boxes 51 wide`, the width the teammate boxes were placed at.
 
@@ -4404,7 +4421,7 @@ that shows and goes in a fight; and what the `read` lines say in a fight.
 **Known limits.**
 
 - Everything in this build is unproven on the device. The unverified game calls and their worst
-  cases are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.32.0).
+  cases are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.32.0 and 0.32.1).
 - The sign shows the first effect you can remove; a second one on the same teammate shows when
   the first is gone.
 - A sign above a friendly player's head is not in this round.
