@@ -875,9 +875,9 @@ test("lighter 7: the clock is asked once for all the lines of one second, and ev
     c.now = c.now + 5
     PE:Debug("stampTest", "later")
     eq(asked, n + 1, "a later second did not ask the clock")
+    local before = asked
     PE:SetDebug(false)
     PE:SetDebug(true)
-    local before = asked
     PE:Debug("stampTest", "new session")
     check(asked > before, "the new session did not ask the clock")
     eq(c:problems(), {})
