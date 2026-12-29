@@ -86,6 +86,7 @@ local errors = 0
 local said            -- the last group line said (so each is said once per change)
 local logged = {}     -- [text] = true: that line is in the debug log this session
 local holder, listener
+local placedW         -- 0.32.0 (§1): the width the boxes were last placed at (said when it changes)
 local boxes = {}      -- [i] = { unit, frame, guard, health, power, name, value, shown, state, colour, powerColour }
 
 -- Read only, for the offline tests and for looking around in /dump.
@@ -224,7 +225,7 @@ local function MakeBox(i, T, size)
         line:SetPoint(edge[2], f, edge[2], 0, 0)
         if edge[3] == 1 then line:SetWidth(1) else line:SetHeight(1) end
     end
-    local b = { unit = UNITS[i], frame = f, colour = GREEN, powerColour = nil }
+    local b = { unit = UNITS[i], frame = f, colour = GREEN, powerColour = nil, w = T.w }
     b.power = Fill(f, T.w, 1, T.power, GREEN)
     b.health = Fill(f, T.w, 1 + T.power + 1, T.h - 2 - T.power - 1 - T.name, GREEN)
     b.value = Text(b.health, size)
@@ -253,14 +254,42 @@ local function Build()
     listener = CreateFrame("Frame")
 end
 
+-- 0.32.0 (§1): how wide a box is now (Plan.TeamWidth: the room before the outer left spell panel on
+-- the real screen), and how far the name stands in from each side (2 under 60 wide).
+local NARROW, NARROW_PAD = 60, 2
+local function Width(plan, T)
+    local fn = plan["TeamWidth"]
+    local w = type(fn) == "function" and fn() or nil
+    if type(w) ~= "number" or w ~= w or w < 1 then w = T.w end
+    return w, (w < NARROW) and NARROW_PAD or T.pad
+end
+
+-- One box at width w: the frame, the two fills and the name's room (the lines follow the frame).
+local function Fit(b, T, w, pad, size)
+    if b.w == w then return end
+    b.w = w
+    b.frame:SetSize(w, T.h)
+    b.power:SetWidth(w - 2)
+    b.health:SetWidth(w - 2)
+    b.name:ClearAllPoints()
+    b.name:SetPoint("TOPLEFT", b.frame, "TOPLEFT", pad, -(T.name - size) / 2)
+    b.name:SetWidth(w - 2 * pad)
+end
+
 -- Each box to its spot: from the screen's bottom left, Plan.B25.team, plus its Arrange offset.
 local function Place()
     local plan = Plan()
     local T = plan.B25.team
+    local w, pad = Width(plan, T)
     for i, b in ipairs(boxes) do
+        Fit(b, T, w, pad, plan.B25.text.small)
         local dx, dy = plan.Moved(nil, "teammate " .. i)
         b.frame:ClearAllPoints()
-        b.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", T.left + (i - 1) * (T.w + T.gap) + dx, T.bottom + dy)
+        b.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy)
+    end
+    if placedW ~= w then
+        placedW = w
+        Note("boxes " .. w .. " wide")
     end
 end
 

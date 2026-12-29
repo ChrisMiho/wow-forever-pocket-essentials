@@ -1351,6 +1351,23 @@ function Plan.TeamShown(v)
     return Plan.B25On("b25Party") and Plan.Group(v) == "party" and Fill(type(v) == "table" and v or nil).slim == 1
 end
 
+-- 0.32.0 (§1): how wide one teammate box is for v (the options, or nil for this session's Spell
+-- panel size): as wide as the room between the screen's left edge and the outer left spell panel
+-- allows for four boxes, never wider than B25.team.w and never under Plan.TEAM_MIN (the smallest
+-- comfortable tap). The room: B25.team.left, four boxes with a gap between them, and one more
+-- gap before the panel's left edge on the real screen. At the least width the fourth box may
+-- still reach the panel: Plan.Fit says so.
+Plan.TEAM_MIN = 43
+function Plan.TeamWidth(v)
+    local T = Plan.B25.team
+    if v == nil then v = Plan.sessionPanel end
+    local g = Geometry(v)
+    local dx = Plan.Base("outer left diamond")
+    local panelLeft = SCREEN_W / 2 - g.outer + dx - g.w / 2 -- from the screen's left edge
+    local w = math.floor((panelLeft - T.gap - T.left - 3 * T.gap) / 4 + 1e-9)
+    return math.max(Plan.TEAM_MIN, math.min(T.w, w))
+end
+
 -- Whether our layout holds the game's party frames at the first teammate box (row b25Party): the
 -- row On and Slim bars On in o (as Fill reads it), whatever the group; the boxes run on the bars.
 function Plan.PartyActive(o)
@@ -1812,7 +1829,7 @@ function Plan.TimerSpots(v)
         local dl, db = Plan.DebuffSpot(tb[1], tb[4], tot[4], size)
         if Plan.DebuffLift(v) then db = db + B.debuffs.size + B.debuffs.up end
         local T, team = B.timers, B.team
-        local teamW = 4 * team.w + 3 * team.gap
+        local teamW = 4 * Plan.TeamWidth(v) + 3 * team.gap -- 0.32.0 (§1): the boxes as wide as they are drawn
         for _, name in ipairs({ "Essential", "Utility" }) do
             local icon, pad = C.icon[name] * s, C.pad.icons
             local x, y, limit = half + dl, db, C.limit[name]
@@ -2332,11 +2349,12 @@ function Plan.Rects(v)
         -- Row b25Party: the four teammate boxes from the left edge, each its own live piece (its
         -- offset added here, as for the other live pieces).
         local T = B.team
+        local tw = Plan.TeamWidth(v) -- 0.32.0 (§1): as wide as the room before the outer left spell panel
         for i = 1, 4 do
             local name = "teammate " .. i
             local dx, dy = Plan.Moved(v, name)
-            local tl = -W / 2 + T.left + (i - 1) * (T.w + T.gap) + dx
-            r[name] = { tl, T.bottom + dy, tl + T.w, T.bottom + T.h + dy }
+            local tl = -W / 2 + T.left + (i - 1) * (tw + T.gap) + dx
+            r[name] = { tl, T.bottom + dy, tl + tw, T.bottom + T.h + dy }
         end
     end
     if Plan.RaidShown(v) then
@@ -4289,6 +4307,10 @@ Snap.ScreenApply = function()
     Snap.screenAt = { w = w, h = h }
     Snap.inStepDone = nil -- the layout's record is compared with the new size (Snap.InStep)
     SyncBars()
+    -- 0.32.0 (§1): the teammate boxes are as wide as the new screen allows (our own frames; the
+    -- placement above reaches them only with Arrange it yourself On).
+    local team = PE.TeamBoxes
+    if Snap.slimOn and type(team) == "table" and type(team["Place"]) == "function" then PE:Safe("ctrlLayout", team["Place"]) end
     -- The marks beside the slim bars count the target's PvP mark from the screen's middle to its edge.
     local marks = PE.SlimMarks
     if Snap.slimOn and type(marks) == "table" and type(marks["StatusSize"]) == "function" then marks["StatusSize"]() end
@@ -4352,6 +4374,7 @@ Snap.View = function()
     end
     local view = Snap.view
     view.panelSize = SessionSize()
+    Plan.sessionPanel = view.panelSize -- 0.32.0 (§1): for Plan.TeamWidth() asked without options (TeamBoxes.lua)
     Plan.size = view.panelSize -- 0.22.0: for the lifts asked with no options
     view.hints, view.mapButtons = opts.hints, opts.mapButtons
     -- 0.19.0: the map look counts at once (the size it asks of Edit Mode follows the reload).

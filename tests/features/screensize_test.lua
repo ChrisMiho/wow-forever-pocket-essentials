@@ -72,9 +72,13 @@ test("screen: Plan.SetScreen moves the plan's edges, not its middle", function()
     local now = Plan.Rects(o)
     local dx, dy = (1365.33 - 1241.21) / 2, 768 - 698.18
     -- From the left edge: 62.06 further right.
-    for _, name in ipairs({ "chat", "teammate 1", "teammate 4", "small timer icons", "buff timer bars", "round button" }) do
+    for _, name in ipairs({ "chat", "teammate 1", "small timer icons", "buff timer bars", "round button" }) do
         S.near(now[name][1], was[name][1] + dx, name .. " left")
     end
+    -- 0.32.0 (§1): the boxes are 51 wide on this screen (66 at the built size), so the fourth
+    -- starts 45 nearer to the first.
+    S.near(now["teammate 4"][1], was["teammate 4"][1] + dx - 3 * (66 - 51), "teammate 4 left")
+    S.near(now["teammate 4"][3] - now["teammate 4"][1], 51, "teammate 4 width")
     -- From the right edge: 62.06 further left.
     for _, name in ipairs({ "tooltip", "quest tracker", "buffs and debuffs" }) do
         S.near(now[name][3], was[name][3] - dx, name .. " right")
@@ -255,8 +259,8 @@ S.FIT = {
     },
     [1.1] = {
         solo = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
-        party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker",
-            "outer left diamond + teammate 4" },
+        -- 0.32.0 (§1): the boxes are 51 wide here, so teammate 4 no longer reaches the spell panel.
+        party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
         raid = { "XP bars + raid corner", "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "focus frame + quest tracker" },
         hints = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
@@ -270,7 +274,8 @@ S.FIT = {
             "outer left diamond + small timer icons", "outer right diamond + tooltip" },
         party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
-            "outer left diamond + small timer icons", "outer left diamond + teammate 3", "outer left diamond + teammate 4",
+            -- 0.32.0 (§1): at the least width, 43, only teammate 4 still reaches the panel.
+            "outer left diamond + small timer icons", "outer left diamond + teammate 4",
             "outer right diamond + tooltip" },
         raid = { "XP bars + raid corner", "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "buff timer bars + tracked buff icons", "chat + round button", "chat + your cast bar", "focus frame + quest tracker",
@@ -331,7 +336,8 @@ test("screen matrix: where the overlaps begin as the screen gets narrower (16:9)
     end
     eq(first({ group = "raid" }, "XP bars + raid corner"), 1361)
     eq(first({}, "focus frame + quest tracker"), 1357)
-    eq(first({ group = "party" }, "outer left diamond + teammate 4"), 1351)
+    -- 0.32.0 (§1): the boxes get narrower with the screen, down to 43 wide (was 1351 at a fixed 66).
+    eq(first({ group = "party" }, "outer left diamond + teammate 4"), 1167)
     eq(first({}, "buff timer bars + player bar"), 1349)
 end)
 
@@ -914,6 +920,96 @@ test("screen arrange: the outlines and the edge follow a size change in the sess
     -- the middle, the edge is 620.6, so twenty steps of 10 and no more.
     for i = 1, 20 do eq(A:Step("focus frame", 1, 0), true, "step " .. i) end
     eq({ A:Step("focus frame", 1, 0) }, { false, "the edge of the screen" })
+end)
+
+---------------------------------------------------------------------------
+-- 0.32.0 (spec 2026-12-28-0.32.0-healer-taps-and-dispel.md, §1): teammate boxes as wide as the
+-- real room before the outer left spell panel
+---------------------------------------------------------------------------
+
+test("team width 0.32: Plan.TeamWidth by screen width and Spell panel size, never over 66 and never under 43", function()
+    local Plan = S.plan()
+    local WANT = {
+        [1] = { [80] = 66, [90] = 66, [100] = 66, [110] = 59, [120] = 53 },
+        [1.1] = { [80] = 64, [90] = 57, [100] = 51, [110] = 44, [120] = 43 },
+        [1.2] = { [80] = 51, [90] = 44, [100] = 43, [110] = 43, [120] = 43 },
+    }
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        S.at(Plan, scale)
+        local got = {}
+        for _, size in ipairs(Plan.PANEL_SIZES) do got[size] = Plan.TeamWidth({ panelSize = size }) end
+        eq(got, WANT[scale], (scale * 100) .. "%")
+        -- A size alone, and options without a size (the default, 100).
+        eq(Plan.TeamWidth(110), WANT[scale][110])
+        eq(Plan.TeamWidth({}), WANT[scale][100])
+    end
+    eq(Plan.TEAM_MIN, 43)
+    -- The four boxes, their gaps and one more gap end before the panel wherever the width is over the least.
+    for _, scale in ipairs({ 1, 1.1 }) do
+        local w = S.at(Plan, scale)
+        for _, size in ipairs({ 100, 110 }) do
+            local o = S.opts({ group = "party", panelSize = size })
+            local r = Plan.Rects(o)
+            local tw = Plan.TeamWidth(o)
+            S.near(r["teammate 1"][1] + w / 2, 17, "teammate 1 from the left edge")
+            for i = 1, 4 do S.near(r["teammate " .. i][3] - r["teammate " .. i][1], tw, "teammate " .. i .. " width") end
+            S.near(r["teammate 2"][1] - r["teammate 1"][3], 4, "the gap")
+            check(r["teammate 4"][3] + 4 <= r["outer left diamond"][1] + 1e-6,
+                (scale * 100) .. "% panels " .. size .. ": teammate 4 ends " .. r["teammate 4"][3] .. ", the panel starts " .. r["outer left diamond"][1])
+        end
+    end
+    -- The small timer row under the boxes is never longer than the four boxes as drawn: seven
+    -- icons of 24 with gaps of 2 are 180, which fits under four boxes of 43 (184) too.
+    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+        S.at(Plan, scale)
+        local o = S.opts({ group = "party" })
+        local u = Plan.TimerSpots(o).Utility
+        eq(u.limit, 7, (scale * 100) .. "%")
+        check(u.rect[3] - u.rect[1] <= 4 * Plan.TeamWidth(o) + 3 * 4 + 1e-9, "the small icons run past the boxes: " .. (u.rect[3] - u.rect[1]))
+    end
+end)
+
+test("team width 0.32: the boxes are 51 wide at 110% and 66 at the built size, name padding 2 under 60, and a screen change refits them", function()
+    local function party(scale)
+        local c, PE = S.placed({ scale = scale, group = "party", saved = { options = { ctrlLayout = { slim = 1, b25Party = 1 } } },
+            setup = function(cl)
+                cl:addUnitFrames()
+                for i = 1, 4 do cl.world.units["party" .. i] = { name = "Mate" .. i, health = 50, healthMax = 100, power = 10, powerMax = 100 } end
+            end })
+        return c, PE, PE.TeamBoxes
+    end
+    local function said(c, text)
+        local n = 0
+        for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+            if line:find("---- session ---- ", 1, true) then n = 0 end
+            if line:match("^%S+ party: (.*)$") == text then n = n + 1 end
+        end
+        return n
+    end
+    local function widths(c, Team)
+        local out = {}
+        for i = 1, 4 do
+            local b = Team.view.boxes[i]
+            local l, r = c._rect(b.frame)
+            local scale = c.uiScale
+            out[i] = { math.floor(l / scale + 0.5), math.floor((r - l) / scale + 0.5), b.health:GetWidth(), b.power:GetWidth(), b.name:GetWidth(),
+                (select(4, b.name:GetPoint(1))) }
+        end
+        return out
+    end
+    local c, PE, Team = party(1)
+    eq(Team.Shown(), 4, "the boxes do not show: the layout is not placed in this test")
+    eq(widths(c, Team), { { 17, 66, 64, 64, 58, 4 }, { 87, 66, 64, 64, 58, 4 }, { 157, 66, 64, 64, 58, 4 }, { 227, 66, 64, 64, 58, 4 } })
+    -- The player sets the UI scale to 110%: the boxes follow without a reload.
+    c:setUIScale(1.1)
+    c:advance(0.5)
+    eq(widths(c, Team), { { 17, 51, 49, 49, 47, 2 }, { 72, 51, 49, 49, 47, 2 }, { 127, 51, 49, 49, 47, 2 }, { 182, 51, 49, 49, 47, 2 } })
+    eq({ said(c, "boxes 66 wide"), said(c, "boxes 51 wide") }, { 1, 1 })
+    c:assertClean()
+    -- A login at 110%.
+    local c2, _, Team2 = party(1.1)
+    eq(widths(c2, Team2)[4], { 182, 51, 49, 49, 47, 2 })
+    c2:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }
