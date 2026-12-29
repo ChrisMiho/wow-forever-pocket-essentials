@@ -1106,6 +1106,7 @@ GiveBack	-
 GiveMask	-
 Go	-
 Gold	-
+Gone	-
 GoodNumber	-
 GossipFrame	-
 GossipOffer	-

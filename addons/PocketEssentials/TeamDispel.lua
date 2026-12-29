@@ -35,7 +35,8 @@ local ADDON_NAME, PE = ...
 --      (UpdateAllAuras, as the game's own party frames do for theirs), in a fight too.
 --   2. Our own read, for the log and as the fallback: UNIT_AURA for party1 to party4 marks a
 --      teammate as changed, and each changed teammate is read once on the next frame
---      (C_UnitAuras.GetAuraDataByIndex(unit, 1, "HARMFUL|RAID") in pcall). It draws, on a plain
+--      (C_UnitAuras.GetAuraDataByIndex(unit, 1, "HARMFUL|RAID") in pcall; 0.32.1: only in a
+--      party, and only a teammate who is there, UnitExists). It draws, on a plain
 --      frame of ours over the box, only when the game's box could not be made. A read the game
 --      refuses or hides in a fight clears that box's sign (a sign left behind costs a healer a
 --      wasted dispel; a missing one is what he has without this option), and that teammate is
@@ -446,9 +447,26 @@ local function Show(i, kind)
     if game.refused then Draw(i, kind) end
 end
 
+-- 0.32.1: false only when the game says plainly that this unit is not there. No answer, a
+-- refused one or a hidden one: not known, and the read is made as before.
+local function Gone(who)
+    local fn = UnitExists
+    if type(fn) ~= "function" then return false end
+    local ok, there = pcall(fn, who)
+    if not ok or IsSecret(there) then return false end
+    return there == false
+end
+
 -- One read of teammate i: the first harmful effect this character can remove.
+-- 0.32.1: only where it can matter. Not in a party (in a raid the boxes are hidden; alone there
+-- is nobody) and for a place nobody stands in, nothing is read and no line is written; what was
+-- seen there goes.
 local function Read(i)
     local who = UNITS[i] -- a plain name of ours
+    if Team("Group") ~= "party" or Gone(who) then
+        Show(i, nil)
+        return
+    end
     if stopped[who] then return end
     local api = C_UnitAuras
     local get = type(api) == "table" and api.GetAuraDataByIndex or nil

@@ -560,8 +560,66 @@ test("dispel: many aura events in one frame are one read for each teammate, and 
     c:fire("GROUP_ROSTER_UPDATE")
     c:fire("GROUP_ROSTER_UPDATE")
     c:advance(0.1)
-    eq(#c:callsTo(D.READ), before + 6)
+    eq(#c:callsTo(D.READ), before + 5, "the three who are there, and not the empty place")
     check(ticks ~= nil)
+    c:assertClean()
+end)
+
+-- 0.32.1: our own read only where it can matter.
+test("dispel: in a raid no teammate is read, and back in a party they are read again", function()
+    local c, PE, Team, Dispel = D.new({ group = "raid", mates = { D.mate("Ana", { D.aura("Magic") }), D.mate("Bo") } })
+    c:advance(0.1)
+    c:fire("UNIT_AURA", "party1", {})
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    c:enterCombat()
+    D.changed(c, "party2")
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(#c:callsTo(D.READ), 0, "read in a raid")
+    for _, l in ipairs(D.lines(c)) do check(not l:find(" read ", 1, true), "a read line in a raid: " .. l) end
+    eq(Dispel.view.counts.Magic, 0)
+    c.world.group = "party"
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    eq(#c:callsTo(D.READ), 2)
+    eq(Dispel.view.counts.Magic, 1)
+    -- Alone (not in a group): nothing is read either.
+    c.world.group = "none"
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    eq(#c:callsTo(D.READ), 2, "read while not in a group")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("dispel: an empty place is not read and gets no log line; a teammate who leaves loses his sign", function()
+    local c, PE, Team, Dispel = D.new({ box = false, mates = { D.mate("Ana"), D.mate("Bo", { D.aura("Poison") }) } })
+    c:advance(0.1)
+    eq(#c:callsTo(D.READ), 2, "only the two who are there")
+    c:fire("UNIT_AURA", "party3", {})
+    c:fire("UNIT_AURA", "party4", {})
+    c:advance(0.1)
+    eq(#c:callsTo(D.READ), 2, "an empty place was read")
+    eq(D.said(c, "party1 read none, out of one"), 1)
+    eq(D.said(c, "party2 read plain, out of one"), 1)
+    for _, l in ipairs(D.lines(c)) do
+        check(not l:find("^party[34] "), "a line for an empty place: " .. l)
+    end
+    eq(D.ours(c, Dispel, 2)[5], D.ATLAS.Poison)
+    -- Bo leaves: his place is not read, and what was seen there goes.
+    c.world.units.party2 = nil
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(0.1)
+    eq(#c:callsTo(D.READ), 3, "party1 again, and nobody else")
+    eq(Dispel.view.seen[2], nil)
+    eq(D.ours(c, Dispel, 2), nil)
+    -- An answer of UnitExists that is hidden or refused: the read is made as before.
+    c.world.unitAnswerHidden.UnitExists = true
+    D.changed(c, "party3")
+    eq(#c:callsTo(D.READ), 4, "not read while it is not known whether the teammate is there")
+    c.world.unitAnswerHidden.UnitExists = nil
+    eq(#PE.errors, 0)
     c:assertClean()
 end)
 
