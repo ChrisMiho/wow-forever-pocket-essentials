@@ -188,6 +188,9 @@ Plan.DEFAULTS = {
     -- 0.32.0 (§3): a teammate's box takes the colour of a harmful effect this character can
     -- remove, with a sign in its corner (TeamDispel.lua): 0 Off, 1 On.
     teamDispel = 0,
+    -- 0.33.0 (spec 2026-12-29-0.33.0-count-and-combo-max.md, §1): the equipped ammo's or the soul
+    -- shards' count in a small box under your bar's left end (SlimCount.lua): 0 Off, 1 On.
+    ammoCount = 0,
     -- 0.25.0 (raid frames): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
     -- (Plan.RaidHints).
     raidHints = 0,
@@ -589,7 +592,7 @@ Plan.ARRANGE = {
       pair = "LB targeting picture", rects = { "RB targeting picture" } },
     { key = "player bar", label = "Slim bars, you and pet", kind = "live", twin = "target bar", pair = "player bar", when = "slim",
       rects = { "player bar", "pet bar", "pet boxes room", "pet buffs", "pvp mark", "pet happiness", "druid mana",
-        "resting mark" } },
+        "count", "resting mark" } },
     { key = "target bar", label = "Slim bars, target", kind = "live", twin = "player bar", pair = "player bar", when = "slim",
       rects = { "target bar", "cast bar", "target of target bar", "target boxes room", "combo points", "quest boss mark",
         "raid marker", "target pvp mark", "target debuffs", "combo gems", "kind mark" } },
@@ -1264,6 +1267,10 @@ Plan.MARKS = {
 --   combo      Marks at 16 (Marks at 16): the five gems, from the target bar's inner (left) end,
 --              `gap` above the bar's top. Your debuffs (bigger debuffs) stand over this strip with
 --              Marks at 16 Off too. `glow`: the circle behind each gem at 5 points (across)
+--   count      0.33.0, the ammo and shard count (SlimCount.lua): one box `gap` under your bar's
+--              left end, h high: the item's picture (a square inside the edge), a divider, the
+--              number, `pad` each side of it and `digit` for each of its characters; never wider
+--              than w (Plan.CountWidth)
 --   kind       the elite dragon, past the target bar's inner end (its right edge `gap` from the
 --              bar), centred on the bar
 --   pvp        your PvP mark at 16; targetPvp the target's, `gap` right of the quest-boss mark,
@@ -1295,6 +1302,7 @@ Plan.B25 = {
         small = { w = 136, h = 22, gap = 3 } },
     text = { bar = 16, small = 16, cast = 16, rest = 16, count = 16 },
     combo = { n = 5, size = 16, step = 18, gap = 3, glow = 22 },
+    count = { h = 22, gap = 2, w = 62, pad = 3, digit = 9 },
     kind = { w = 20, h = 16, gap = 3 },
     pvp = { w = 16, h = 16 },
     targetPvp = { w = 16, h = 16, gap = 3 },
@@ -1489,8 +1497,28 @@ end
 Plan.OPTIONAL_SLIM = {
     ["resting mark"] = true, ["pvp mark"] = true, ["target pvp mark"] = true, ["pet happiness"] = true,
     ["combo points"] = true, ["raid marker"] = true, ["quest boss mark"] = true, ["druid mana"] = true,
-    ["target debuffs"] = true, ["combo gems"] = true, ["kind mark"] = true,
+    ["target debuffs"] = true, ["combo gems"] = true, ["kind mark"] = true, ["count"] = true,
 }
+
+-- 0.33.0 (spec 2026-12-29-0.33.0-count-and-combo-max.md, §1): the ammo and shard count's box
+-- (SlimCount.lua), on Plan.B25.count. Plan.CountOn(v): the option ammoCount is On (v.ammoCount
+-- when v is an options table that has it, otherwise the saved options). Plan.CountWidth(chars):
+-- the box's width for a number of that many characters, never over B25.count.w.
+function Plan.CountOn(v)
+    local on = type(v) == "table" and v.ammoCount or nil
+    if on == nil then
+        local db = PE.db
+        local saved = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout
+        on = type(saved) == "table" and saved.ammoCount or nil
+    end
+    return on == 1
+end
+
+function Plan.CountWidth(chars)
+    local C = Plan.B25.count
+    if type(chars) ~= "number" or chars < 1 then chars = 1 end
+    return math.min(C.w, C.h + 1 + 2 * C.pad + chars * C.digit)
+end
 
 -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the free strip from the pet
 -- bar's top up to the chat's edit box (the "pet boxes room", kept free since 0.17.0 for pet boxes
@@ -1609,6 +1637,12 @@ function Plan.SlimRects(v)
     local B = Plan.B25
     out["pet happiness"] = centred(-r + S.small.w + M.gap, M.happy.w, M.happy.h, smallMid)
     out["druid mana"] = { -r, b - M.mana.gap - M.mana.h, -l, b - M.mana.gap }
+    -- 0.33.0 (§1): the ammo and shard count, only while its row is On: from your bar's left end,
+    -- 2 under it, at its widest (the drawn box is as wide as its number: Plan.CountWidth).
+    if Plan.CountOn(v) then
+        local C = B.count
+        out["count"] = { -r, b - C.gap - C.h, -r + C.w, b - C.gap }
+    end
     do
         -- 0.25.0: the gems in the strip above the target bar, from its inner end; the dragon past
         -- that end, centred on the bar.
@@ -1974,8 +2008,11 @@ function Plan.Overlaps(rects)
         local a = rects[names[i]]
         for j = i + 1, #names do
             local b = rects[names[j]]
+            -- 0.33.0: the ammo and shard count and a druid's mana strip have the same room and
+            -- never the same character (a druid has no count).
             local one = (names[i] == "LB+LT button" and names[j] == "LB+LT prompt")
                 or (names[i] == "RB+RT button" and names[j] == "RB+RT prompt")
+                or (names[i] == "count" and names[j] == "druid mana")
             if not one then
                 local w = math.min(a[3], b[3]) - math.max(a[1], b[1])
                 local h = math.min(a[4], b[4]) - math.max(a[2], b[2])
@@ -7125,6 +7162,14 @@ do
         help = "Colours friendly players' health by class on your bars and team boxes.",
         choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
         OnChange = function() Snap.SlimCall("ClassColour") end }
+    -- 0.33.0 (spec 2026-12-29-0.33.0-count-and-combo-max.md, §1): the equipped ammo's or the soul
+    -- shards' count under your bar's left end (SlimCount.lua). No reload: a plain frame of ours,
+    -- shown at once, in a fight too. A class with no count gets nothing.
+    OPTIONS[#OPTIONS + 1] = { key = "ammoCount", label = "Ammo and shard count", shown = More,
+        help = "A small box under the left end of your bar shows how much ammo you have, or a warlock's "
+            .. "soul shards. It turns red when you run low. Other classes see nothing.",
+        choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsSlim,
+        OnChange = function() Snap.TeamCall("SlimCount") end }
     -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md, §3): the pet's buffs and debuffs
     -- drawn by the game's aura box right above the pet bar (SlimMarks.lua). No reload: the box is
     -- made out of a fight, at once or after it.

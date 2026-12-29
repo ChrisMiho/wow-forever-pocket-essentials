@@ -1466,7 +1466,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
-        "Fade teammates out of range", "Tap a teammate to target", "Show what you can dispel", "Class colours", "Pet buffs", "Buff icon size", "Status icon size", "Ranged timer",
+        "Fade teammates out of range", "Tap a teammate to target", "Show what you can dispel", "Class colours", "Ammo and shard count", "Pet buffs", "Buff icon size", "Status icon size", "Ranged timer",
         "Main hand timer", "Off hand timer", "Big cooldowns", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")
@@ -7603,8 +7603,8 @@ test("marks 0.24: each mark's rectangle at its spot", function()
         { 4, { w = 15, h = 15 }, { w = 12, h = 12, gap = 5 }, { w = 17, h = 17 }, { n = 5, size = 8, step = 10, gap = 5 },
           { size = 17, gap = 5 }, { h = 4, gap = 2 }, { size = 21, gap = 2, perRow = 6, rows = 2 }, { n = 4, size = 17, gap = 2 },
           { h = 3 }, { thin = 2, thick = 3 }, { w = 160, h = 45 } })
-    eq(M24.names(Plan.OPTIONAL_SLIM), { "combo gems", "combo points", "druid mana", "kind mark", "pet happiness", "pvp mark",
-        "quest boss mark", "raid marker", "resting mark", "target debuffs", "target pvp mark" }) -- 0.25.0: the gems and the dragon
+    eq(M24.names(Plan.OPTIONAL_SLIM), { "combo gems", "combo points", "count", "druid mana", "kind mark", "pet happiness", "pvp mark",
+        "quest boss mark", "raid marker", "resting mark", "target debuffs", "target pvp mark" }) -- 0.25.0: the gems and the dragon; 0.33.0: the count
     -- Each side's marks move with its bar.
     local left, right = {}, {}
     for _, n in ipairs(Plan.ARRANGE_BY["player bar"].rects) do left[n] = true end

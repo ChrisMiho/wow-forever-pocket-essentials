@@ -362,9 +362,10 @@ test("test_real_screen_layout_card_rows", function()
     -- 0.30.6 (§3): Pet buffs, the fifth. 0.30.7 (§1): Buff icon size, the sixth. 0.31.0 (§5): Status
     -- icon size left the section and sits with the proven rows.
     -- 0.32.0 (§2, §3): Tap a teammate to target and Show what you can dispel, after the teammates' fade.
-    for i = #rows - 7, #rows do tail[#tail + 1] = rows[i].key end
-    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "teamTaps", "teamDispel", "classColour", "petBuffs", "buffSize" })
-    for i = 1, #rows - 8 do check(rows[i].experimental ~= true, "an experimental row before the last eight") end
+    -- 0.33.0 (§1): Ammo and shard count, after Class colours.
+    for i = #rows - 8, #rows do tail[#tail + 1] = rows[i].key end
+    eq(tail, { "gameDebuffs", "lowTint", "rangeFade", "teamTaps", "teamDispel", "classColour", "ammoCount", "petBuffs", "buffSize" })
+    for i = 1, #rows - 9 do check(rows[i].experimental ~= true, "an experimental row before the last nine") end
     -- 0.30.8 (§2): under More settings, with the number control "- value +" from 100% to 250%.
     local status
     for i = 1, #rows - 6 do if rows[i].key == "statusSize" then status = rows[i] end end

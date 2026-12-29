@@ -4,6 +4,40 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.0] - 2026-12-29
+
+Sixty-second test build: two small pieces by the bars. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-29-0.33.0-count-and-combo-max.md`. This is a test build: the
+Debug log switches itself on. PocketProbe 0.11.1 rides along unchanged.
+
+### Added
+
+- **Ammo and shard count** (Screen layout, More settings; experimental, Off). One small box
+  under the left end of your bar: the item's own picture, a divider, the number. A class the
+  game says uses ammo sees the ammo it has equipped; a warlock sees soul shards; every other
+  class sees nothing, and nothing is made for it. The edge, the divider and the number turn red
+  when you run low: ammo under 200, or no shard left (the shard's picture also dims then). With
+  nothing in the ammo slot the box shows no picture and a red 0. It moves with "Slim bars, you
+  and pet" in Arrange, takes no taps and has no tooltip. It listens for three of the game's
+  events only while the switch is On and your class has a count; no timer. A number the game
+  hides shows as a white `?`. Needs Slim bars. New file `SlimCount.lua`.
+- **Combo points turn gold at five.** No switch: part of the combo gems. Each gem has a second,
+  gold fill over the red one that the game itself fills only at five points, so the whole row
+  turns gold when it is time for a finisher. The glow behind the gems is gold too. Under five
+  nothing gold shows.
+
+### Changed
+
+- `docs/TESTING.md` 48, `docs/SCREEN-MAP.md` (the count's spot) and `docs/ARCHITECTURE.md`
+  (three unverified rows: the soul shard's item number, what the game answers for ammo, and
+  the gold fill's layer).
+
+### Not done
+
+- The spec also asks for a gold bar over "the small combo points (one wide bar)". That bar no
+  longer exists: since 0.26.0 the combo points are always drawn as the five gems, so there was
+  nothing to lay it over.
+
 ## [0.32.1] - 2026-12-28
 
 Sixty-first test build: 0.32.0 with four fixes from its review, made before any device saw it.

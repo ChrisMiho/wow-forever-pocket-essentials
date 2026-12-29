@@ -367,6 +367,14 @@ local function PlainNumber(v)
     return not IsSecret(v) and type(v) == "number"
 end
 
+-- 0.33.0: one of the ammo and shard count's functions (SlimCount.lua, which loads after this
+-- file), looked up at call time and run through PE:Safe; nothing when the file is not there.
+function Slim.CountCall(name)
+    local count = PE.SlimCount
+    local fn = type(count) == "table" and count[name] or nil
+    if type(fn) == "function" then PE:Safe(KEY, fn) end
+end
+
 -- 0.24.0: one of the marks' functions (SlimMarks.lua, which loads after this file), looked up at
 -- call time: true and its answers, or false when it is not there or raised. It runs through
 -- PE:Safe, so an error goes to the error log (the Errors page) under Controller layout, never
@@ -1534,6 +1542,7 @@ StopNow = function(why, keepGame)
         -- guard stays up with ours.
         MarksCall("Stop", keepGame == true)
         TeamCall("Stop") -- 0.25.0: the teammate boxes (our own frames) hide and drop their events
+        Slim.CountCall("Stop") -- 0.33.0: the ammo and shard count hides and drops its events
         partySaid = nil
         if restMark then restMark:Hide() end
         restShown, restSaid = false, REST_NO
@@ -1608,6 +1617,7 @@ local function StartNow(plan)
     RefreshRest()
     MarksCall("Start") -- 0.24.0: the marks whose row is On (SlimMarks.lua)
     TeamCall("Start") -- 0.25.0: the teammate boxes, while their row is On (TeamBoxes.lua)
+    Slim.CountCall("Start") -- 0.33.0: the ammo and shard count, while its row is On (SlimCount.lua)
     -- Only now, with our bars showing, do the game's frames go.
     HideGame(false)
     PlaceGuards()

@@ -400,6 +400,7 @@ Alpha	-
 AlphaWords	-
 Always	-
 Ambiguate	-
+AmmoSlot	-
 Anchor	-
 AnchorBar	-
 AnchorNote	-
@@ -717,7 +718,9 @@ CopyIcon	-
 CopyOfPresets	-
 CopySpecial	-
 CountAction	-
+CountCall	-
 CountCasts	-
+CountOn	-
 CountOthersBlock	-
 CountSale	-
 CountShown	-
@@ -731,6 +734,7 @@ CountTimeOver50Ms	-
 CountTimeOver5Ms	-
 CountUnanswered	-
 CountWarning	-
+CountWidth	-
 Countdown	-
 Counters	-
 Covered	-
@@ -1049,6 +1053,8 @@ GetFramerate	-
 GetGameTime	-
 GetGuildRosterInfo	-
 GetInventoryItemCooldown	-
+GetInventoryItemCount	-
+GetInventoryItemTexture	-
 GetItemInfoInstant	-
 GetLineHeight	-
 GetMapInfo	-
@@ -1920,6 +1926,7 @@ Reaction	-
 ReadActive	-
 ReadAggro	-
 ReadAllDim	-
+ReadAmmo	-
 ReadApi	-
 ReadAsk	-
 ReadBox	-
@@ -1956,6 +1963,7 @@ ReadPvp	-
 ReadSecret	-
 ReadSet	-
 ReadSetting	-
+ReadShards	-
 ReadState	-
 ReadStep	-
 ReadStepIndex	-
@@ -2127,6 +2135,7 @@ SavedId	-
 SavedLoaded	-
 SavedTemplate	-
 Say	-
+SayLow	-
 SayMarks	-
 SayMissing	-
 SayPvp	-
@@ -2336,6 +2345,7 @@ Slim	-
 SlimBars	-
 SlimCall	-
 SlimComing	-
+SlimCount	-
 SlimLift	-
 SlimOffSaid	-
 SlimRects	-
@@ -2628,6 +2638,7 @@ UnitPowerMax	-
 UnitPowerType	-
 UnitReaction	-
 UnitThreatSituation	-
+UnitUsesAmmo	-
 UnitXP	-
 UnitXPMax	-
 Units	-
@@ -2784,6 +2795,8 @@ allowed	-
 alone	-
 alpha	-
 amber	-
+ammo	-
+ammoCount	-
 anchor	-
 anchorInfo	-
 anchorPoints	-
@@ -3062,6 +3075,7 @@ del	-
 desc	-
 details	-
 difficult	-
+digit	-
 dim	-
 dimOn	-
 dirKey	-
@@ -3201,6 +3215,7 @@ glyph	-
 glyphFill	-
 gmatch	-
 gold	-
+golds	-
 good	-
 gp	-
 graphics	-
@@ -3680,6 +3695,7 @@ rebuilt	-
 rect	-
 rectOf	-
 rects	-
+red	-
 refresh	-
 refused	-
 registered	-
@@ -3774,6 +3790,7 @@ setup	-
 shadowMode	-
 shadows	-
 shape	-
+shards	-
 shield	-
 short	-
 shortcuts	-
@@ -4011,6 +4028,7 @@ welcome	-
 what	-
 where	-
 whispers	-
+white	-
 whole	-
 why	-
 wide	-

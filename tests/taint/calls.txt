@@ -571,6 +571,7 @@ Start	addons/PocketEssentials/QuestTimer.lua	ours	QT["Start"] is defined here (Q
 Start	addons/PocketEssentials/Setup.lua	engine	never called: the string is a button label
 Start	addons/PocketEssentials/SlimBars.lua	ours	Slim["Start"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Start (SlimMarks.lua); 0.25.0: and the name handed to TeamCall, which calls PE.TeamBoxes' own Start (TeamBoxes.lua)
 Start	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Start"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
+Start	addons/PocketEssentials/SlimCount.lua	ours	Count["Start"] is defined here (SlimCount.lua); SlimBars.lua calls it by this name through Slim.CountCall
 Start	addons/PocketEssentials/TeamBoxes.lua	ours	Team["Start"] is defined here (TeamBoxes.lua); SlimBars.lua calls it by this name through TeamCall
 Start	addons/PocketEssentials/TeamDispel.lua	ours	local Start in TeamDispel.lua: our own event frame takes UNIT_AURA for the four party units
 Start	probe/PocketProbe/Errors.lua	engine	never called: the string is a button label
@@ -588,6 +589,7 @@ Status	addons/PocketEssentials/FaceBars.lua	ours	Face["Status"] is defined here 
 Status	addons/PocketEssentials/QuestIcons.lua	ours	local Status in QuestIcons.lua
 Status	addons/PocketEssentials/Settings.lua	ours	the list drawer's Drawer:Status (Settings.lua)
 Status	addons/PocketEssentials/SlimBars.lua	ours	Slim["Status"] is defined here (SlimBars.lua)
+Status	addons/PocketEssentials/SlimCount.lua	ours	Count["Status"] is defined here (SlimCount.lua): what the ammo and shard count wants, counts and shows
 Status	addons/PocketEssentials/TeamDispel.lua	ours	Dispel["Status"] is defined here (TeamDispel.lua); Checks.lua calls it by this name
 Status	addons/PocketEssentials/TeamTaps.lua	ours	Taps["Status"] is defined here (TeamTaps.lua); Checks.lua calls it by this name
 Status	probe/PocketProbe/Watch.lua	ours	local Status in probe/PocketProbe/Watch.lua
@@ -598,6 +600,7 @@ Stop	addons/PocketEssentials/QuestAuto.lua	ours	local Stop in QuestAuto.lua: wri
 Stop	addons/PocketEssentials/QuestTimer.lua	ours	QT["Stop"] is defined here (QuestTimer.lua); ControllerLayout.lua calls it by this name through Snap.QuestCall
 Stop	addons/PocketEssentials/SlimBars.lua	ours	Slim["Stop"] is defined here (SlimBars.lua); 0.24.0: also the name handed to MarksCall, which calls PE.SlimMarks' own Stop (SlimMarks.lua); 0.25.0: and the name handed to TeamCall, which calls PE.TeamBoxes' own Stop (TeamBoxes.lua)
 Stop	addons/PocketEssentials/SlimMarks.lua	ours	Marks["Stop"] is defined here (SlimMarks.lua); SlimBars.lua calls it by this name through MarksCall
+Stop	addons/PocketEssentials/SlimCount.lua	ours	Count["Stop"] is defined here (SlimCount.lua); SlimBars.lua calls it by this name through Slim.CountCall
 Stop	addons/PocketEssentials/TeamBoxes.lua	ours	Team["Stop"] is defined here (TeamBoxes.lua); SlimBars.lua calls it by this name through TeamCall
 Stop	addons/PocketEssentials/TeamDispel.lua	ours	local Stop in TeamDispel.lua: our own event frame drops its events
 Stop	addons/PocketEssentials/UI.lua	engine	AnimationGroup widget method on the addon's own animation groups
