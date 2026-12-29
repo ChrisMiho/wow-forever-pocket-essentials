@@ -1,11 +1,12 @@
 local ADDON_NAME, P = ...
 
--- The panel that drives the probe: "Pocket Probe 0.11.1".
+-- The panel that drives the probe: "Pocket Probe 0.11.2".
 --
 --   top     the title, the Check everything button, beside it the next thing to do in a
 --           few words (0.11.1; the whole status is on the wide line under the rows), and (only with Pocket Essentials
 --           loaded) the recording line: "Recording 12 min" and Stop, or
---           "Not recording" and Start recording (Perf.lua, probe 0.6.0).
+--           "Not recording: starts only with this button" and Start recording
+--           (Perf.lua, probe 0.6.0; 0.11.2: a recording never starts by itself).
 --           The minutes are as of the last redraw: nothing ticks for them.
 --   left    one tab per area, each with "N / M run"
 --   right   one row per trial: its label, a result chip and Run (or, for a

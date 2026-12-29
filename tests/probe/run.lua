@@ -552,7 +552,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.11.1")
+    eq(db.probe, "0.11.2")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1182,7 +1182,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.11.1")
+    eq(db.probe, "0.11.2")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1471,11 +1471,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.11.1" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.11.2" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.11.1")
+    check(titleText, "titled Pocket Probe 0.11.2")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -3459,7 +3459,7 @@ end
 local function newPerf(opts)
     opts = opts or {}
     local inner = opts.setup
-    return new({ saved = opts.saved, auto = opts.auto == true, screen = opts.screen, setup = function(c)
+    local c, P, db = new({ saved = opts.saved, auto = opts.auto == true, screen = opts.screen, setup = function(c)
         installPerf(c, opts)
         if opts.pe ~= false then installPE(c, opts) end
         if opts.reload then
@@ -3471,7 +3471,14 @@ local function newPerf(opts)
         end
         if inner then inner(c) end
     end })
+    -- Probe 0.11.2: a recording starts only from its own button. The tests below are about a
+    -- recording that runs, so after a fresh login the helper starts one the way the button does
+    -- (P.StartRecording). opts.idle = true leaves it alone; after a reload (opts.reload) nothing
+    -- is started here either: a running recording carries on by itself, any other stays off.
+    if opts.pe ~= false and not opts.reload and not opts.idle then P.StartRecording() end
+    return c, P, db
 end
+
 
 -- One sample line as a table of its fields (text).
 local function fields(line)
@@ -3513,9 +3520,28 @@ test("recorder: without Pocket Essentials nothing starts, shows or ticks, and th
     noErrors(c)
 end)
 
-test("recorder: starts by itself at login; the dot takes no touch; Stop sits beside the PE button; the hook is on", function()
-    local c, P, db = newPerf()
-    eq(P.Recording(), true, "recording from the first moment in the world")
+-- Probe 0.11.2 (spec 2026-12-29-0.33.1-lighter.md, section 8): until 0.11.1 it started by itself
+-- at login. Now nothing of it runs until Start recording is tapped: no run, no ticker, no dot,
+-- and Pocket Essentials' measuring hook is never switched on (PE:StartMeasure is not called).
+test("recorder 0.11.2: nothing starts by itself at login and the hook stays off; Start recording starts it; the dot takes no touch; Stop sits beside the PE button", function()
+    local c, P, db = newPerf({ idle = true })
+    c:advance(60)
+    c:enterCombat(); c:advance(5); c:leaveCombat(); c:advance(5)
+    eq(P.Recording(), false, "recording by itself after a login")
+    eq(c.pe.starts, 0, "PE:StartMeasure was called while idle"); eq(c.pe.measuring, false)
+    eq(#db.perf.runs, 0); eq(db.perf.on, false)
+    eq(#c.tickers, 0, "a ticker while idle")
+    check(not button(c, "PocketProbeRecDot"):IsShown(), "the dot shows while idle")
+    check(not button(c, "PocketProbeRecStopButton"):IsShown(), "Stop shows while idle")
+    eq(countLog(db, "recording"), 0, "something about recording in the log")
+    -- The window says so, and its button starts it.
+    openPanel(c)
+    local rec = button(c, "PocketProbeRecordButton")
+    eq(rec.ppLabel:GetText(), "Start recording")
+    eq(P.panelRecordText:GetText(), "Not recording: starts only with this button")
+    c:click(rec)
+    c:click(button(c, "PocketProbeCloseButton"))
+    eq(P.Recording(), true, "recording after the tap")
     eq(c.pe.starts, 1); eq(c.pe.measuring, true)
     eq(db.perf.on, true); eq(db.perf.stopped, false)
     eq(#db.perf.runs, 1)
@@ -3684,7 +3710,7 @@ test("recorder: activity tags come from events and show / hide hooks, and cover 
     noErrors(c2)
 end)
 
-test("recorder: Stop ends the run and stays stopped over a reload; Start recording and a fresh login record again", function()
+test("recorder: Stop ends the run and stays stopped over a reload; Start recording records again; a fresh login does not (0.11.2)", function()
     local saved = {}
     local c, P, db = newPerf({ saved = saved })
     c.pe:work("core", "BAG_UPDATE", 1, 2)
@@ -3714,12 +3740,12 @@ test("recorder: Stop ends the run and stays stopped over a reload; Start recordi
     c2:advance(30)
     eq(P2.Recording(), false); eq(#saved.perf.runs, 1); eq(c2.pe.starts, 0)
     check(not button(c2, "PocketProbeRecDot"):IsShown(), "no dot after the reload")
-    eq(countLog(saved, "recording not started: it was stopped before the reload"), 1)
+    eq(countLog(saved, "recording not started"), 0, "0.11.2: nothing was to start, so nothing is said")
     -- Start recording, in the probe window.
     openPanel(c2)
     local rec = button(c2, "PocketProbeRecordButton")
     eq(rec.ppLabel:GetText(), "Start recording")
-    eq(P2.panelRecordText:GetText(), "Not recording")
+    eq(P2.panelRecordText:GetText(), "Not recording: starts only with this button")
     c2:click(rec)
     eq(P2.Recording(), true); eq(#saved.perf.runs, 2); eq(c2.pe.starts, 1)
     eq(rec.ppLabel:GetText(), "Stop")
@@ -3736,10 +3762,43 @@ test("recorder: Stop ends the run and stays stopped over a reload; Start recordi
     eq(P2.Recording(), false); eq(saved.perf.runs[2].why, "stopped")
     eq(rec.ppLabel:GetText(), "Start recording")
     noErrors(c2)
-    -- A fresh login records again, though the last session ended stopped.
-    local c3, P3 = newPerf({ saved = saved })
-    eq(P3.Recording(), true); eq(#saved.perf.runs, 3); eq(saved.perf.stopped, false)
+    -- 0.11.2: a fresh login does not record (until 0.11.1 it did, though the last session ended stopped).
+    local c3, P3 = newPerf({ saved = saved, idle = true })
+    c3:advance(30)
+    eq(P3.Recording(), false); eq(#saved.perf.runs, 2); eq(c3.pe.starts, 0)
     noErrors(c3)
+end)
+
+test("recorder 0.11.2: a recording left running at a logout is closed at the next login, and none starts", function()
+    local saved = {}
+    local c, P = newPerf({ saved = saved })
+    c:advance(20)
+    eq(P.Recording(), true)
+    c:fire("PLAYER_LOGOUT")
+    eq(saved.perf.on, true, "test setup: the run was not left running")
+    local c2, P2 = newPerf({ saved = saved, idle = true })
+    c2:advance(40)
+    eq(P2.Recording(), false, "recording by itself after a login")
+    eq(c2.pe.starts, 0, "PE:StartMeasure was called at the login")
+    eq(saved.perf.on, false)
+    eq(#saved.perf.runs, 1, "a new run was made")
+    eq(saved.perf.runs[1].why, "ended at a reload or a logout")
+    eq(#c2.tickers, 0)
+    noErrors(c2)
+end)
+
+test("recorder 0.11.2: a reload with no recording running starts none", function()
+    local saved = {}
+    local c, P = newPerf({ saved = saved, idle = true })
+    c:advance(20)
+    c:fire("PLAYER_LOGOUT")
+    local c2, P2 = newPerf({ saved = saved, reload = true })
+    c2:advance(40)
+    eq(P2.Recording(), false, "recording by itself after a reload")
+    eq(c2.pe.starts, 0)
+    eq(#saved.perf.runs, 0)
+    eq(countLog(saved, "recording"), 0)
+    noErrors(c2)
 end)
 
 test("recorder: a recording carries on over a reload as the same run; counters that start again are not counted twice", function()
@@ -3798,7 +3857,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.11.1", perf = { on = true, runs = {
+    local saved = { probe = "0.11.2", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -3907,10 +3966,15 @@ test("recorder: trials are refused while it records, and it is refused while a t
     P.StartRecording()
     eq(P.Recording(), true)
     noErrors(c)
-    -- A clean run going at login keeps the recording off; so does a guided trial waiting for its answer.
-    local c2, P2, db2 = newPerf({ saved = { clean = { index = 0, running = true } }, reload = true })
+    -- A clean run going at a reload ends the recording that was running (it cannot carry on beside
+    -- a trial); so does a guided trial waiting for its answer. 0.11.2: no new one is started.
+    local saved2 = { probe = "0.11.2", clean = { index = 0, running = true }, perf = { on = true, runs = {
+        { started = "2026-01-01 10:00:00", t0 = 0, interval = 15, reloads = 0, keys = {}, feat = {}, samples = {} } } } }
+    local c2, P2, db2 = newPerf({ saved = saved2, reload = true })
     eq(P2.Recording(), false)
-    eq(countLog(db2, "recording not started: A trial is running"), 1)
+    eq(countLog(db2, "recording ended at the reload: A trial is running"), 1)
+    eq(db2.perf.on, false); eq(#db2.perf.runs, 1); eq(db2.perf.runs[1].why, "ended at a reload or a logout")
+    eq(c2.pe.starts, 0)
     noErrors(c2)
 end)
 
