@@ -16,6 +16,8 @@ local ADDON_NAME, PE = ...
 --   PE.TeamBoxes.Rect()    the union of the boxes that show, in UIParent's units from the screen's
 --                          bottom left (left, bottom, width, height), or nil when none shows: where
 --                          SlimBars.lua lays the game's party frames' tap guard.
+--   PE.TeamBoxes.Active()  (0.32.0) whether the boxes run; InParty(): and the group is a party.
+--   PE.TeamBoxes.Spot(i)   (0.32.0) box i's spot from the plan: left, bottom, width, height, level.
 --
 -- It is part of Controller layout (error key "ctrlLayout"; debug lines under "party") and runs
 -- only while Slim bars run: SlimBars.lua starts and stops it, and the game's own party frames are
@@ -86,6 +88,7 @@ local errors = 0
 local said            -- the last group line said (so each is said once per change)
 local logged = {}     -- [text] = true: that line is in the debug log this session
 local holder, listener
+local inParty = false -- 0.32.0: the last group read was a party, not a raid (Team.InParty)
 local placedW         -- 0.32.0 (§1): the width the boxes were last placed at (said when it changes)
 local boxes = {}      -- [i] = { unit, frame, guard, health, power, name, value, shown, state, colour, powerColour }
 
@@ -155,6 +158,18 @@ end
 ---------------------------------------------------------------------------
 
 local StopNow -- below
+
+-- 0.32.0 (§2, §3): the two files that sit on the boxes (TeamTaps.lua: tap a teammate to target;
+-- TeamDispel.lua: the dispel sign) follow them. Each one's Sync is looked up when called (both
+-- load after this file) and run through PE:Safe, at the end of a start, a stop, a placing and a
+-- group change. A file that is not there, or whose switch is Off, does nothing.
+local function SyncOthers()
+    for _, name in ipairs({ "TeamTaps", "TeamDispel" }) do
+        local other = PE[name]
+        local fn = type(other) == "table" and other["Sync"] or nil
+        if type(fn) == "function" then PE:Safe(KEY, fn) end
+    end
+end
 
 -- Broken: the guard over the boxes goes at once (our own frame), and the game's party frames get
 -- their see-through back (SlimBars.lua, out of a fight; in a fight when it ends).
@@ -529,6 +544,7 @@ end
 -- Every box again: shown while in a party (not a raid) and its unit is there.
 local function RefreshAll()
     local group = Group()
+    inParty = group == "party"
     if group ~= "party" then
         for _, b in ipairs(boxes) do ShowBox(b, false) end
         Say(group == "raid" and "hidden, in a raid" or "hidden, not in a group")
@@ -559,6 +575,7 @@ local function OnEvent(_, event, unit)
     if event == "GROUP_ROSTER_UPDATE" then
         RefreshAll()
         PartyGuard() -- the party frames' guard follows the boxes that show
+        SyncOthers()
         return
     end
     if event == RANGE_EVENT then
@@ -610,7 +627,9 @@ StopNow = function(why)
     end
     if holder then holder:Hide() end
     said = nil
+    inParty = false
     Note("off: " .. tostring(why))
+    SyncOthers()
 end
 
 local function StartNow()
@@ -641,6 +660,7 @@ local function StartNow()
     Note("on")
     RefreshAll()
     RangeSync()
+    SyncOthers()
 end
 
 -- The public functions are set by string key, as in SlimBars.lua ("Start" and "Stop" are also
@@ -676,6 +696,30 @@ Team["Place"] = function()
     if not active then return end
     Place()
     PartyGuard()
+    SyncOthers()
+end
+
+-- 0.32.0: whether the boxes run (started with the row On), and whether the last group read was a
+-- party (in a raid, or alone, the boxes hide).
+Team["Active"] = function()
+    return active
+end
+
+Team["InParty"] = function()
+    return active and inParty
+end
+
+-- 0.32.0: box i's spot as the plan has it now, in UIParent's units from the screen's bottom left:
+-- left, bottom, width, height, and the box's frame level. Plain numbers from the plan, never read
+-- off a frame, so this also answers in a fight. Nothing while the boxes do not run.
+Team["Spot"] = function(i)
+    local b = boxes[i]
+    if not (active and b) then return nil end
+    local plan = Plan()
+    local T = plan.B25.team
+    local w = Width(plan, T)
+    local dx, dy = plan.Moved(nil, "teammate " .. i)
+    return T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy, w, T.h, b.frame:GetFrameLevel()
 end
 
 Team["Broken"] = function()

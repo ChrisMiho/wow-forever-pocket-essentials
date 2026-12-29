@@ -848,4 +848,55 @@ test("class colours 0.30: Off is green and makes no class call; turning it On an
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.32.0 (spec 2026-12-28-0.32.0-healer-taps-and-dispel.md, §2 and §3): what the boxes tell the
+-- two files that sit on them (TeamTaps.lua, TeamDispel.lua)
+---------------------------------------------------------------------------
+
+test("hooks 0.32: Active and Spot are plain plan numbers, and Sync is called after a start, a stop, a placing and a group change", function()
+    local c, PE, Slim, Team = new({ mates = { mate("Ana"), mate("Bo") } })
+    local calls = { taps = 0, dispel = 0 }
+    local real = { taps = PE.TeamTaps, dispel = PE.TeamDispel }
+    PE.TeamTaps = { Sync = function() calls.taps = calls.taps + 1 end }
+    PE.TeamDispel = { Sync = function() calls.dispel = calls.dispel + 1 end }
+    eq(Team.Active(), false)
+    eq(Team.Spot(1), nil, "no spot before the boxes run")
+    check(Slim:Start() == true, "Slim bars did not start")
+    eq(Team.Active(), true)
+    eq(calls, { taps = 1, dispel = 1 }, "after the start")
+    local T25 = PE.LayoutPlan.B25.team
+    for i = 1, 4 do
+        local l, b, w, h, level = Team.Spot(i)
+        eq({ l, b, w, h }, { T25.left + (i - 1) * (66 + T25.gap), T25.bottom, 66, T25.h }, "spot " .. i)
+        eq(rectOf(c, box(Team, i).frame), { l, b, w, h }, "box " .. i .. " stands at its spot")
+        eq(level, box(Team, i).frame:GetFrameLevel(), "level " .. i)
+    end
+    eq(Team.Spot(5), nil)
+    eq(Team.InParty(), true)
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(calls, { taps = 2, dispel = 2 }, "after a group change")
+    Team.Place()
+    eq(calls, { taps = 3, dispel = 3 }, "after a placing")
+    c.world.group = "raid"
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.InParty(), false)
+    eq(calls, { taps = 4, dispel = 4 })
+    setRow(PE, "b25Party", false)
+    eq(Team.Active(), false)
+    eq(calls, { taps = 5, dispel = 5 }, "after the stop")
+    -- A Sync that raises is caught and logged; the boxes go on.
+    PE.TeamTaps = { Sync = function() error("no sync") end }
+    setRow(PE, "b25Party", true)
+    eq(Team.Active(), true)
+    eq(#PE.errors, 1)
+    check(tostring(PE.errors[1].msg):find("no sync", 1, true), "the error is not the hook's")
+    -- Neither file there: nothing is called and nothing fails.
+    PE.TeamTaps, PE.TeamDispel = nil, nil
+    c.world.group = "party"
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq(Team.Shown(), 2)
+    eq(#PE.errors, 1)
+    PE.TeamTaps, PE.TeamDispel = real.taps, real.dispel
+end)
+
 return { known = KNOWN_FAILURES }
