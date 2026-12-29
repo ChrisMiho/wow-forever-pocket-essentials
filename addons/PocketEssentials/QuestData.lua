@@ -785,6 +785,9 @@ local function LogQuestError(id, err)
     LogError("Quest " .. tostring(id) .. " could not be read: " .. tostring(err))
 end
 
+-- 0.33.1: one table for the parts of a quest's text below, used again for every quest.
+local sigParts = {}
+
 -- Returns "same", "rebuilt", or "later" (it needs rebuilding but `allowed` is false).
 local function UpdateQuest(id, title, allowed)
     local QL = C_QuestLog
@@ -792,11 +795,13 @@ local function UpdateQuest(id, title, allowed)
     local blizz = List(QL.GetQuestObjectives and QL.GetQuestObjectives(id))
 
     -- A quest is only rebuilt when this text changes.
-    local parts = { complete and "C" or "c", title or "" }
+    local parts, n = sigParts, 2
+    parts[1], parts[2] = complete and "C" or "c", title or ""
     for _, o in ipairs(blizz) do
-        parts[#parts + 1] = (o.finished and "1" or "0") .. tostring(o.text)
+        n = n + 1
+        parts[n] = (o.finished and "1" or "0") .. tostring(o.text)
     end
-    local sig = table.concat(parts, "\n")
+    local sig = table.concat(parts, "\n", 1, n)
     local entry = questCache[id]
     if entry and entry.sig == sig then return "same" end
     if not allowed then return "later" end

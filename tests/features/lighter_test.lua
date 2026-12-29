@@ -272,4 +272,319 @@ questTest("lighter 2: after a walk in small steps every minimap icon rests on it
     c:assertClean("minimap walk")
 end)
 
+---------------------------------------------------------------------------
+-- Section 3: quest log reads
+---------------------------------------------------------------------------
+
+local function debugLines(c)
+    return rawget(c.env, "PocketEssentialsDB").debug.lines
+end
+
+local function lastLine(c, pattern)
+    local found
+    for _, line in ipairs(debugLines(c)) do
+        if line:find(pattern) then found = line end
+    end
+    return found
+end
+
+-- The table of a quest's parts is shared by every quest now: a quest with few parts read after
+-- one with many must not pick up the longer one's leftovers, so a change in the long quest
+-- rebuilds that quest alone.
+questTest("lighter 3: with one table for every quest's parts, a change in one quest rebuilds only that quest", function()
+    local c, PE = T.new({ quest = true, on = { "questIcons" }, setup = function(c)
+        QW.setup(c, { quests = { { id = QW.MANY }, { id = QW.ONE } }, focus = QW.MANY, watched = {} })
+        local long = c.world.questLog.quests[1].objectives
+        for i = 1, 4 do long[#long + 1] = { text = "Extra part " .. i .. ": 0/1", type = "event", finished = false } end
+    end })
+    PE:SetDebug(true)
+    c:advance(1.2)
+    local QD = PE.QuestData
+    local function spots(id)
+        local n = 0
+        for _, list in pairs(QD:GetPinsForQuest(id)) do n = n + #list end
+        return n
+    end
+    local many, one = spots(QW.MANY), spots(QW.ONE)
+    check(many > 0 and one > 0, "test setup: no spots")
+    local long = c.world.questLog.quests[1].objectives
+    long[#long].text = "Extra part 4: 1/1"
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(1.5)
+    local line = lastLine(c, "questData: rebuild: ")
+    check(line and line:find("2 quests in log, 1 rebuilt", 1, true), "the rebuild line says: " .. tostring(line))
+    -- The short quest alone.
+    c.world.questLog.quests[2].objectives[1].text = "Changed: 0/1"
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(1.5)
+    line = lastLine(c, "questData: rebuild: ")
+    check(line and line:find("2 quests in log, 1 rebuilt", 1, true), "the rebuild line after the short quest says: " .. tostring(line))
+    eq({ spots(QW.MANY), spots(QW.ONE) }, { many, one }, "the spots changed")
+    c:assertClean("quest parts")
+end)
+
+local function plateClient(quest, spot, debug)
+    local c, PE = T.new({})
+    if debug ~= false then PE:SetDebug(true) end
+    if quest then PE:SetModuleEnabled("questMarks", true) end
+    if spot then PE:SetModuleEnabled("spotTarget", true) end
+    c:advance(0.1)
+    return c, PE
+end
+
+local function enemy(c, unit, quest)
+    c.world.units[unit] = { level = 10, health = 100, healthMax = 100, attackable = true }
+    if quest then c.world.questMobs[unit] = true end
+    return c:addNameplate(unit)
+end
+
+-- Our frames hung on a plate (children of the plate that are not a game UnitFrame).
+local function ours(c, plate)
+    local out = {}
+    for _, ch in ipairs(c._state(plate).children) do
+        if ch ~= plate.UnitFrame and rawget(ch, "healthBar") == nil then out[#out + 1] = ch end
+    end
+    return out
+end
+
+local function texture(c, plate, word)
+    local f = ours(c, plate)[1]
+    if not f or not f:IsShown() then return nil end
+    for _, r in ipairs(c._state(f).regions) do
+        local st = c._state(r)
+        if st.type == "Texture" and st.texture and tostring(st.texture):find(word, 1, true) then
+            return r:IsShown() and r:GetAlpha() > 0 and r or nil
+        end
+    end
+end
+local function sword(c, plate) return texture(c, plate, "slay_mono") end
+local function arrow(c, plate) return texture(c, plate, "arrow") end
+
+test("lighter 3: a quest pass with no plate tracked asks the game nothing; with a plate it asks as before", function()
+    local c = plateClient(true, false, false)
+    local inInstance = count(c.env, "IsInInstance")
+    local related = count(rawget(c.env, "C_QuestLog"), "UnitIsRelatedToActiveQuest")
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    eq({ inInstance.n, related.n }, { 0, 0 }, "asked with no plate tracked")
+    local a = enemy(c, "nameplate1", false)
+    inInstance.n, related.n = 0, 0
+    c.world.questMobs.nameplate1 = true
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    eq({ inInstance.n, related.n }, { 1, 1 }, "one pass over one plate")
+    check(sword(c, a), "no mark after the quest event")
+    c:assertClean("quest pass")
+end)
+
+test("lighter 3: three quest events in a row are still one pass, and the next event gets its own", function()
+    local c = plateClient(true, false, false)
+    enemy(c, "nameplate1", false)
+    local related = count(rawget(c.env, "C_QuestLog"), "UnitIsRelatedToActiveQuest")
+    c:fire("QUEST_LOG_UPDATE")
+    c:fire("UNIT_QUEST_LOG_CHANGED", "player")
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    eq(related.n, 1, "passes for three events in a row")
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    eq(related.n, 2, "the next event got no pass")
+end)
+
+---------------------------------------------------------------------------
+-- Section 4: nameplates
+---------------------------------------------------------------------------
+
+-- Counts the questions for a plate other than the target's.
+local function plateLookups(c)
+    local ns = rawget(c.env, "C_NamePlate")
+    local orig, counter = ns.GetNamePlateForUnit, { n = 0 }
+    rawset(ns, "GetNamePlateForUnit", function(unit)
+        if unit ~= "target" then counter.n = counter.n + 1 end
+        return orig(unit)
+    end)
+    return counter
+end
+
+test("lighter 4: with both rows on, a plate that appears is tracked once per event", function()
+    local c = plateClient(true, true)
+    local lookups = plateLookups(c)
+    local a = enemy(c, "nameplate1", true)
+    eq(lookups.n, 1, "plate lookups for one plate-added event")
+    check(sword(c, a), "no quest mark")
+    c.world.nameplates.target = a
+    c:fire("PLAYER_TARGET_CHANGED")
+    check(arrow(c, a), "no arrow on the target")
+    c:assertClean("tracked once")
+end)
+
+test("lighter 4: with one row on, every plate-added event still tracks", function()
+    for _, rows in ipairs({ { true, false }, { false, true } }) do
+        local c = plateClient(rows[1], rows[2])
+        local lookups = plateLookups(c)
+        enemy(c, "nameplate1", true)
+        c:fire("NAME_PLATE_UNIT_ADDED", "nameplate1")   -- the same unit again, in the same frame
+        eq(lookups.n, 2, "plate lookups for two events")
+    end
+end)
+
+test("lighter 4: a plate that goes and comes back in the same frame is tracked anew, on its new plate", function()
+    local c = plateClient(true, true)
+    local a = enemy(c, "nameplate1", true)
+    c.world.nameplates.target = a
+    c:fire("PLAYER_TARGET_CHANGED")
+    check(sword(c, a) and arrow(c, a), "test setup: no marks on the first plate")
+    local lookups = plateLookups(c)
+    c:removeNameplate("nameplate1")
+    local b = c:addNameplate("nameplate1")
+    c.world.nameplates.target = b
+    c:fire("PLAYER_TARGET_CHANGED")
+    eq(lookups.n, 1, "plate lookups for the plate that came back")
+    check(sword(c, b), "no quest mark on the new plate")
+    check(arrow(c, b), "no arrow on the new plate")
+    check(not sword(c, a) and not arrow(c, a), "marks left on the plate that went")
+    -- The game lends the unit another plate without a removal: both rows get the new plate.
+    local d = c:addNameplate("nameplate1")
+    check(sword(c, d), "no quest mark after the unit changed plates without a removal")
+    check(not sword(c, b), "a mark left on the plate the unit left")
+    c:assertClean("back in the same frame")
+end)
+
+test("lighter 4: a plate the game closes to addons is refused once per event for both rows, and nothing is drawn", function()
+    local c = plateClient(true, true)
+    local plate
+    local ns = rawget(c.env, "C_NamePlate")
+    local orig, n = ns.GetNamePlateForUnit, 0
+    rawset(ns, "GetNamePlateForUnit", function(unit)
+        local p = orig(unit)
+        if unit ~= "target" then
+            n = n + 1
+            if p then rawset(p, "IsForbidden", function() return true end) end
+        end
+        return p
+    end)
+    c.world.units.nameplate1 = { level = 10, health = 100, healthMax = 100, attackable = true }
+    c.world.questMobs.nameplate1 = true
+    plate = c:addNameplate("nameplate1")
+    eq(n, 1, "plate lookups for a closed plate")
+    eq(#ours(c, plate), 0, "a frame of ours on a closed plate")
+    c:assertClean("closed plate")
+end)
+
+test("lighter 4: a new plate is compared with the target's plate alone; a change of target still settles every plate", function()
+    local c = plateClient(false, true)
+    local a = enemy(c, "nameplate1")
+    local b = enemy(c, "nameplate2")
+    c.world.nameplates.target = a
+    c:fire("PLAYER_TARGET_CHANGED")
+    check(arrow(c, a) and not arrow(c, b), "test setup: the arrow is not on the target alone")
+    local pieceA = ours(c, a)[1]
+    local shows, hides = count(pieceA, "Show"), count(pieceA, "Hide")
+    local d = enemy(c, "nameplate3")
+    eq({ shows.n, hides.n }, { 0, 0 }, "the target's plate was settled again for a plate that is not the target")
+    check(arrow(c, a) and not arrow(c, b) and not arrow(c, d), "the arrows changed with a new plate")
+    -- A change of target: every plate.
+    c.world.nameplates.target = d
+    c:fire("PLAYER_TARGET_CHANGED")
+    check(arrow(c, d) and not arrow(c, a) and not arrow(c, b), "the arrow did not follow the target")
+    check(hides.n >= 1, "the old target's plate was not settled at the change of target")
+    c:assertClean("new plate and target")
+end)
+
+test("lighter 4: the target's plate coming up after the target was chosen gets the arrow", function()
+    local c = plateClient(false, true)
+    local a = enemy(c, "nameplate1")
+    c:fire("PLAYER_TARGET_CHANGED")         -- a target whose plate is not up yet
+    check(not arrow(c, a), "an arrow with no target plate")
+    c.world.units.nameplate2 = { level = 10, health = 100, healthMax = 100, attackable = true }
+    -- The plate is the target's from the moment it is there: the stand-in's answer for "target"
+    -- is set by the lookup of the new unit, which is asked first.
+    local ns = rawget(c.env, "C_NamePlate")
+    local orig = ns.GetNamePlateForUnit
+    rawset(ns, "GetNamePlateForUnit", function(unit)
+        if unit == "target" then return orig("nameplate2") end
+        return orig(unit)
+    end)
+    local b = c:addNameplate("nameplate2")
+    check(arrow(c, b), "no arrow on the target's plate when it came up")
+    check(not arrow(c, a), "an arrow on another plate")
+    c:assertClean("target plate comes up")
+end)
+
+test("lighter 4: our frame on a plate is made when the quest answer is yes or hidden, not for a no", function()
+    local c = plateClient(true, false)
+    local no = enemy(c, "nameplate1", false)
+    eq(#ours(c, no), 0, "a frame was made for a plate that is no quest mob")
+    local yes = enemy(c, "nameplate2", true)
+    eq(#ours(c, yes), 1, "no frame for a quest mob")
+    check(sword(c, yes), "no mark on the quest mob")
+    -- The answer becomes yes later: the frame is made then.
+    c.world.questMobs.nameplate1 = true
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    eq(#ours(c, no), 1, "no frame after the answer became yes")
+    check(sword(c, no), "no mark after the answer became yes")
+    -- And back to no: the frame stays, hidden.
+    c.world.questMobs.nameplate1 = nil
+    c:fire("QUEST_LOG_UPDATE")
+    c:advance(0.3)
+    check(not sword(c, no), "the mark stayed")
+    check(not ours(c, no)[1]:IsShown(), "our frame stayed shown with nothing on it")
+    c:assertClean("frame when needed")
+end)
+
+test("lighter 4: a hidden quest answer makes the frame and goes to the game unread, for a new plate with the log on", function()
+    local c = plateClient(true, false)
+    c:enterCombat()
+    local asked = 0
+    c.env.C_QuestLog.UnitIsRelatedToActiveQuest = function(u)
+        asked = asked + 1
+        return c:secret(u == "nameplate1")
+    end
+    local a = enemy(c, "nameplate1")
+    eq(asked, 1, "questions for one new plate")
+    eq(#ours(c, a), 1, "no frame for a hidden answer")
+    check(sword(c, a), "no mark for a hidden yes")
+    local found = false
+    for _, line in ipairs(debugLines(c)) do
+        if line:find("plate added nameplate1 quest=secret idSecret=false", 1, true) then found = true end
+    end
+    check(found, "the log line of the new plate is missing or changed")
+    c:assertClean("hidden answer")
+end)
+
+test("lighter 4: the quest question is asked once for a new plate, with the log on or off, and the line is the same", function()
+    for _, debug in ipairs({ true, false }) do
+        local c = plateClient(true, false, debug)
+        local related = count(rawget(c.env, "C_QuestLog"), "UnitIsRelatedToActiveQuest")
+        local a = enemy(c, "nameplate1", true)
+        eq(related.n, 1, "questions for a new enemy plate, log " .. tostring(debug))
+        check(sword(c, a), "no mark, log " .. tostring(debug))
+        if debug then
+            local found = false
+            for _, line in ipairs(debugLines(c)) do
+                if line:find("plate added nameplate1 quest=true idSecret=false", 1, true) then found = true end
+            end
+            check(found, "the log line of the new plate is missing or changed")
+        end
+        -- A friendly plate: the mark never asks; the log line (log on) still does, as before.
+        related.n = 0
+        c.world.units.nameplate2 = { level = 10, health = 100, healthMax = 100, attackable = false }
+        local b = c:addNameplate("nameplate2")
+        eq(related.n, debug and 1 or 0, "questions for a friendly plate, log " .. tostring(debug))
+        check(not sword(c, b), "a mark on a friendly plate")
+        c:assertClean("asked once")
+    end
+end)
+
+test("lighter 4: a quest question that fails for a new plate leaves the mark as it was, with the log on", function()
+    local c = plateClient(true, false)
+    local a = enemy(c, "nameplate1", true)
+    check(sword(c, a), "test setup: no mark")
+    c.world.unitCallFails.UnitIsRelatedToActiveQuest = true
+    c:fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+    check(sword(c, a), "the mark went when the question failed")
+    c.world.unitCallFails.UnitIsRelatedToActiveQuest = nil
+end)
+
 return { known = KNOWN_FAILURES }
