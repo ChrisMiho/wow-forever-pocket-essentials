@@ -80,7 +80,7 @@ local M_FONTSTRING = list("SetText SetFormattedText GetText SetWordWrap SetMaxLi
 local M_FRAME = list([[GetAlpha SetAlpha SetAlphaFromBoolean GetScale SetScale GetEffectiveScale CreateTexture CreateMaskTexture CreateFontString CreateLine
     CreateAnimationGroup RegisterEvent UnregisterEvent UnregisterAllEvents IsEventRegistered SetFrameStrata
     GetFrameStrata SetFrameLevel GetFrameLevel SetClampedToScreen SetHitRectInsets Raise RegisterUnitEvent GetChildren]])
-local M_BUTTON = list("RegisterForClicks IsEnabled SetText GetText GetAttribute")
+local M_BUTTON = list("RegisterForClicks IsEnabled SetText GetText GetAttribute SetAttribute")
 local M_SCROLLFRAME = list("SetScrollChild SetVerticalScroll")
 local M_EDITBOX = list("SetText GetText IsEnabled SetFont GetFont SetFontObject SetTextColor")
 local M_MESSAGEFRAME = list("AddMessage SetFont GetFont SetFontObject")
@@ -249,6 +249,17 @@ function Client.new(opts)
     for kind, names in pairs({
         event = [[UI_SCALE_CHANGED DISPLAY_SIZE_CHANGED]],
         method = [[GetLineHeight]],
+    }) do
+        for name in names:gmatch("%S+") do snap[kind][name] = true end
+    end
+    -- 0.32.0 (tap a teammate, the dispel sign): the unit watch (Blizzard_RestrictedAddOnEnvironment/
+    -- SecureStateDriver.lua:36-49), a frame's attributes (SimpleFrameAPIDocumentation.lua), the aura
+    -- button's dispel textures (Blizzard_AuraContainer/Blizzard_CustomAuraButton.lua:112) and their
+    -- two styles (AuraContainerSharedDocumentation.lua:18-29).
+    for kind, names in pairs({
+        global = [[RegisterUnitWatch UnregisterUnitWatch]],
+        method = [[SetAttribute AddDispelTypeTexture]],
+        enum = [[Enum.CustomAuraButtonDispelTypeTextureStyle.Icon Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset]],
     }) do
         for name in names:gmatch("%S+") do snap[kind][name] = true end
     end
@@ -735,7 +746,41 @@ function Client.new(opts)
         h[#h + 1] = fn
         st.hooks[name] = h
     end
-    function METHODS:IsProtected() return St(self).protected and true or false, false end
+    -- 0.32.0: (protected, explicitly so). A frame made from a secure template is protected
+    -- explicitly; a frame that carries one (its parent, and that one's parents) or that one is
+    -- anchored to counts as protected too, as the device probe saw. UIParent is left out.
+    local secureFrames = {} -- every frame made from SecureUnitButtonTemplate, in creation order
+    local function CountsProtected(w)
+        if #secureFrames == 0 then return false end
+        local set, queue = {}, {}
+        for _, f in ipairs(secureFrames) do set[f] = true queue[#queue + 1] = f end
+        local i = 1
+        while queue[i] do
+            local st = W[queue[i]]
+            i = i + 1
+            local function add(x)
+                if x and x ~= UIParent and W[x] and IS_FRAME[W[x].type] and not set[x] then
+                    set[x] = true
+                    queue[#queue + 1] = x
+                end
+            end
+            add(st.parent)
+            for _, p in ipairs(st.points) do add(p.rel) end
+        end
+        return set[w] == true
+    end
+    function METHODS:IsProtected()
+        local st = St(self)
+        if st.protected then return true, true end
+        return CountsProtected(self), false
+    end
+    -- SimpleFrameAPIDocumentation.lua (SetAttribute): kept in st.attributes, read by GetAttribute.
+    function METHODS:SetAttribute(name, value)
+        if type(name) ~= "string" then error("SetAttribute(): attribute name expected", 2) end
+        local st = St(self)
+        st.attributes = st.attributes or {}
+        st.attributes[name] = value
+    end
     function METHODS:SetPoint(point, a, b, cc, d)
         local st = St(self)
         if not POINTS[point] then error("SetPoint(): Invalid region point '" .. tostring(point) .. "'", 2) end
@@ -1339,12 +1384,35 @@ function Client.new(opts)
     end
     c.typeMethods = typeIndex
 
+    -- 0.32.0: the calls the game refuses on a protected frame in a fight when addon code makes
+    -- them (documented IsProtectedFunction in Blizzard_APIDocumentationGenerated; SetAttribute is
+    -- counted with them). On a frame that is protected or counts as protected, in a fight, the
+    -- call does nothing and is kept in c.blocked ("Button:Hide"), as the game's "action blocked".
+    -- The game's own show and hide (the unit watch) do not come through here. Nothing is
+    -- wrapped until the first secure frame is made.
+    local GUARDED = {}
+    for _, n in ipairs(list([[Show Hide SetShown SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight
+        SetScale SetFrameLevel SetFrameStrata EnableMouse RegisterForClicks SetAttribute]])) do
+        local inner = METHODS[n]
+        GUARDED[n] = function(self, ...)
+            local st = W[self]
+            if world.inCombat and st and IS_FRAME[st.type] and (st.protected or CountsProtected(self)) then
+                c.blocked[#c.blocked + 1] = { name = st.type .. ":" .. n, stack = debug.traceback("", 2) }
+                return
+            end
+            return inner(self, ...)
+        end
+    end
+
     local meta = {}
     for t, m in pairs(typeIndex) do
         meta[t] = {
             __index = function(_, k)
                 local f = m[k]
-                if f ~= nil then return f end
+                if f ~= nil then
+                    if secureFrames[1] and GUARDED[k] then return GUARDED[k] end
+                    return f
+                end
                 if type(k) == "string" and k:match("^%u") then Miss("method", t .. ":" .. k) end
                 return nil
             end,
@@ -2625,6 +2693,8 @@ function Client.new(opts)
         PowerType = { Mana = 0, Rage = 1, Focus = 2, Energy = 3, ComboPoints = 4 },
         -- 0.30.0 (Accept summons): SummonConstantsDocumentation.lua:13-14.
         SummonReason = { Spell = 0, Scenario = 1 },
+        -- 0.32.0 (the dispel sign): AuraContainerSharedDocumentation.lua:18-29.
+        CustomAuraButtonDispelTypeTextureStyle = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3, CustomAsset = 4 },
     }
     rawset(env, "Enum", Gated("Enum", Enum))
 
@@ -3807,11 +3877,19 @@ function Client.new(opts)
         if kind == "AuraContainer" and not world.auraContainer then
             error("CreateFrame(): Unknown frame type 'AuraContainer'", 2)
         end
-        if template ~= nil and not cooldownTemplate and not auraTemplate then
+        -- 0.32.0: SecureUnitButtonTemplate (Blizzard_FrameXML/SecureTemplates.xml:21-25), a
+        -- protected button whose click is the game's own (c:click). world.noSecureTemplate: this
+        -- client has no such template.
+        local unitTemplate = kind == "Button" and template == "SecureUnitButtonTemplate" and not world.noSecureTemplate
+        if template ~= nil and not cooldownTemplate and not auraTemplate and not unitTemplate then
             error("CreateFrame(): templates are not modelled by the stand-in (" .. tostring(template) .. ")", 2)
         end
         if name ~= nil and type(name) ~= "string" then error("CreateFrame(): name must be a string", 2) end
         local w = CreateWidget(kind, name, parent)
+        if unitTemplate then
+            W[w].protected, W[w].secureUnit, W[w].attributes = true, true, {}
+            secureFrames[#secureFrames + 1] = w
+        end
         if kind == "AuraContainer" then c:_makeAuraContainer(w) end
         if kind == "Cooldown" then
             -- Documented as protected (FrameAPICooldownDocumentation.lua:281; refused with the
@@ -4164,6 +4242,9 @@ function Client.new(opts)
             local pass = not (filter:find("HARMFUL", 1, true) and a.helpful)
                 and not (filter:find("HELPFUL", 1, true) and not a.helpful)
                 and not (filter:find("PLAYER", 1, true) and a.other)
+                -- 0.32.0: "RAID" (AuraUtil.lua:275): harmful ones this character can remove
+                -- (a.canDispel), helpful ones it can cast (a.canApply).
+                and not (filter:find("RAID", 1, true) and not ((a.helpful and a.canApply) or (not a.helpful and a.canDispel)))
             if pass then out[#out + 1] = { a = a, id = a.id or (1000 + i) } end
         end
         return out
@@ -4182,6 +4263,10 @@ function Client.new(opts)
     Namespace("C_UnitAuras", {
         GetAuraDataByIndex = function(unit, index, filter)
             if world.unitCallFails.GetAuraDataByIndex then error("GetAuraDataByIndex failed", 2) end
+            -- 0.32.0: world.auraFightRaises: in a fight the game raises for addon code.
+            if world.auraFightRaises and world.inCombat then
+                error("Auras cannot be accessed when secret while tainted by PocketEssentials", 2)
+            end
             local e = AuraList(unit, filter)[index]
             if not e then return nil end
             local a = e.a
@@ -4189,7 +4274,10 @@ function Client.new(opts)
             if world.auraSecret and not world.auraIdPlain then id = c:secret(id) end
             local data = { icon = AuraHid(a.icon or 136118), auraInstanceID = id, applications = AuraHid(a.count or 0),
                 duration = AuraHid(a.duration or 0), expirationTime = AuraHid((a.start or 0) + (a.duration or 0)),
-                sourceUnit = AuraHid(a.other and "party1" or "player") }
+                sourceUnit = AuraHid(a.other and "party1" or "player"),
+                -- 0.32.0: the kind a dispel removes ("Magic", "Curse", "Disease", "Poison"; nil: none)
+                -- and whether this character can remove it (a.dispelName, a.canDispel).
+                dispelName = AuraHid(a.dispelName), canActivePlayerDispel = AuraHid(a.canDispel == true) }
             if world.auraWhole then return c:secret(data) end
             return data
         end,
@@ -4244,6 +4332,44 @@ function Client.new(opts)
     Global("InRepairMode", function() return world.repairMode and true or false end)
     Global("SpellIsTargeting", function() return world.spellTargeting and true or false end)
     Global("InCombatLockdown", function() return world.inCombat and true or false end)
+    -- 0.32.0: the unit watch (SecureStateDriver.lua:36-49, :58-80, :171-175). RegisterUnitWatch
+    -- writes an attribute on the game's own manager, a protected frame: refused in a fight and
+    -- kept in c.blocked. A watched frame is shown while its unit (its "unit" attribute) is there
+    -- and hidden while not, by the game itself: at once when registered, at GROUP_ROSTER_UPDATE
+    -- (before any addon frame hears it: the manager registered first) and at the manager's own
+    -- tick (c:advance). Those shows and hides are the game's, in a fight too, and no refusal.
+    -- c.unitWatch[frame] = true while watched.
+    c.unitWatch = {}
+    local watchOrder = {}
+    local function WatchUpdate(frame)
+        local st = W[frame]
+        local unit = st.attributes and st.attributes.unit
+        local there = unit ~= nil and world.units[unit] ~= nil
+        st.attributes = st.attributes or {}
+        st.attributes.statehidden = (not there) and true or nil
+        SetShownState(frame, there)
+    end
+    function c:_runUnitWatch()
+        for _, frame in ipairs(watchOrder) do
+            if c.unitWatch[frame] then WatchUpdate(frame) end
+        end
+    end
+    local function WatchCall(name, fn)
+        Global(name, function(frame, asState)
+            if world.inCombat then
+                c.blocked[#c.blocked + 1] = { name = name, stack = debug.traceback("", 2) }
+                return
+            end
+            if not IsWidget(frame) then error(name .. "(): frame expected", 2) end
+            return fn(frame, asState)
+        end, true)
+    end
+    WatchCall("RegisterUnitWatch", function(frame)
+        if not c.unitWatch[frame] then watchOrder[#watchOrder + 1] = frame end
+        c.unitWatch[frame] = true
+        WatchUpdate(frame)
+    end)
+    WatchCall("UnregisterUnitWatch", function(frame) c.unitWatch[frame] = nil end)
     -- 0.28.0: the group the dungeon finder made (LE_PARTY_CATEGORY_INSTANCE = 2) is world.instanceGroup.
     Global("IsInGroup", function(category)
         if category == 2 then return world.instanceGroup and true or false end
@@ -4722,6 +4848,18 @@ function Client.new(opts)
         for _, x in pairs(enum) do if x == v then return true end end
         return false
     end
+    -- 0.32.0: AuraContainerSharedDocumentation.lua:18-29 (the addon sees the two in the snapshot).
+    local DISPEL_STYLE = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3, CustomAsset = 4 }
+    -- The game's colours and pictures for each kind (AuraUtil.lua:4-11; the colours are the
+    -- engine's DEBUFF_TYPE_*_COLOR, here the long-standing values of DebuffTypeColor).
+    local DISPEL_INFO = {
+        Magic = { 0.2, 0.6, 1.0, icon = "RaidFrame-Icon-DebuffMagic" },
+        Curse = { 0.6, 0.0, 1.0, icon = "RaidFrame-Icon-DebuffCurse" },
+        Disease = { 0.6, 0.4, 0.0, icon = "RaidFrame-Icon-DebuffDisease" },
+        Poison = { 0.0, 0.6, 0.0, icon = "RaidFrame-Icon-DebuffPoison" },
+        Bleed = { 0.8, 0.0, 0.0, icon = "RaidFrame-Icon-DebuffBleed" },
+        None = { 0.8, 0.0, 0.0 },
+    }
     local function Under(object, owner)
         local st = W[object]
         while st and st.parent do
@@ -4758,6 +4896,26 @@ function Client.new(opts)
             Log("AuraButton:SetHideTooltipInCombat", v)
             rec.aura.hideTooltipInCombat = (v == true)
         end)
+        -- 0.32.0 (CustomAuraButton.lua:112-125): a Texture under the button, and options whose
+        -- style, when given, is one of the game's. Kept in rec.aura.dispel[i] = { texture, options }.
+        rec.aura.dispel = {}
+        rawset(button, "AddDispelTypeTexture", function(self, object, options)
+            Log("AuraButton:AddDispelTypeTexture", object, options)
+            if not IsWidget(object) or W[object].type ~= "Texture" then
+                error("bad object in function call (expected object type 'Texture')", 2)
+            end
+            if not Under(object, self) then
+                error("bad object in function call (must be the owner or a direct or indirect descendant of owner)", 2)
+            end
+            if options ~= nil and type(options) ~= "table" then error("options must be a table or nil.", 2) end
+            local copy = {}
+            for k, v in pairs(options or {}) do copy[k] = v end
+            if copy.style == nil then copy.style = DISPEL_STYLE.BorderWithIcon end
+            if not ValidEnum(DISPEL_STYLE, copy.style) then
+                error("style must be a valid CustomAuraButtonDispelTypeTextureStyle.", 2)
+            end
+            rec.aura.dispel[#rec.aura.dispel + 1] = { texture = object, options = copy }
+        end)
         return button
     end
     local function MakeButtons(st, g, n)
@@ -4771,7 +4929,45 @@ function Client.new(opts)
         local parts = {}
         for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
         return table.concat(parts, "|")
+    end,
+    -- 0.32.0 (AuraUtil.lua:609-612): a colour object for the kind; no kind, or one not known, the
+    -- plain debuff red. world.noBorderColour: this client's AuraUtil has no such function.
+    GetAuraBorderColor = function(kind)
+        if kind ~= nil and world.secrets[kind] then error("attempt to use a secret value as a table key", 2) end
+        local info = DISPEL_INFO[kind] or DISPEL_INFO.None
+        local r, g, b = info[1], info[2], info[3]
+        return { r = r, g = g, b = b, GetRGB = function() return r, g, b end, GetRGBA = function() return r, g, b, 1 end }
     end })
+    -- 0.32.0: what the game draws for one group of a container now (CustomAuraButton.lua:519-560,
+    -- :694-705): the group's first button shows while its unit has an aura that passes the filter,
+    -- and each dispel texture of it shows while that aura has a kind: style Icon gets the kind's
+    -- picture and a white tint, PreserveAsset keeps its asset and gets the kind's colour. The
+    -- game does this by itself at UNIT_AURA, in a fight too; a test calls it after changing auras.
+    function c:drawAuraGroup(container, key)
+        local st
+        for _, a in ipairs(c.auraContainers) do if a.frame == container then st = a end end
+        local g = st and st.groups[key]
+        if not g then error("fakeclient: drawAuraGroup(): no such group " .. tostring(key), 2) end
+        local e = (st.enabled and g.enabled) and AuraList(st.unit, g.filter)[1] or nil
+        local button = g.frames[1]
+        W[button].shown = e ~= nil
+        for _, d in ipairs(W[button].aura.dispel) do
+            local ts = W[d.texture]
+            local kind = e and e.a.dispelName or nil
+            if e and (kind or d.options.showWithoutDispelType or d.options.showAlways) then
+                local info = DISPEL_INFO[kind] or DISPEL_INFO.None
+                if d.options.style == DISPEL_STYLE.Icon then
+                    ts.atlas, ts.texture, ts.color = info.icon, nil, nil
+                    ts.vertexColor = { 1, 1, 1, 1 }
+                elseif d.options.style == DISPEL_STYLE.PreserveAsset then
+                    ts.vertexColor = { info[1], info[2], info[3], 1 }
+                end
+                ts.shown = true
+            else
+                ts.shown = false
+            end
+        end
+    end
     function c:_makeAuraContainer(w)
         local st = { frame = w, groups = {}, enabled = true, preview = true, flow = {} }
         c.auraContainers[#c.auraContainers + 1] = st
@@ -5118,6 +5314,8 @@ end
 -- Delivers an event to every frame registered for it, in registration order.
 function Client:fire(event, ...)
     if not self.snapshot.event[event] then error("fakeclient: c:fire(): unknown event " .. tostring(event), 2) end
+    -- 0.32.0: the game's unit watch hears the group change before any addon frame.
+    if event == "GROUP_ROSTER_UPDATE" and self._runUnitWatch then self:_runUnitWatch() end
     for _, f in ipairs(self:_eventOrder(event)) do
         local rec = self._state(f)
         local units = rec.unitFilter and rec.unitFilter[event]
@@ -5145,6 +5343,7 @@ function Client:advance(seconds)
     local ok, err = pcall(function()
         for _ = 1, steps do
             self.now = self.now + dt
+            if self._runUnitWatch and next(self.unitWatch) then self:_runUnitWatch() end -- 0.32.0: the unit watch's own tick
             -- timers due now (callbacks added meanwhile wait for the next step)
             local timers = self._timers
             local due = {}
@@ -5236,6 +5435,30 @@ function Client:click(f, button)
     local st = self._state(f)
     if not st or st.type ~= "Button" then error("fakeclient: c:click(): not a button", 2) end
     if not f:IsVisible() then error("fakeclient: c:click(): the button is not visible", 2) end
+    -- 0.32.0: a button from SecureUnitButtonTemplate. Only a click it is registered for reaches
+    -- it; then PreClick, the game's own click (SecureUnitButton_OnClick, SecureTemplates.lua:841:
+    -- the action of "*type1" / "type1" / "type" for the left button; "target" on a unit that is
+    -- there calls TargetUnit, logged in c.calls; a unit that is not there does nothing, :719),
+    -- PostClick. In a fight too: the click is the game's.
+    if st.secureUnit then
+        button = button or "LeftButton"
+        local takes = false
+        for _, kind in ipairs(st.clicks or { "LeftButtonUp" }) do
+            if kind == "AnyUp" or kind == button .. "Up" then takes = true end
+        end
+        if not takes then return end
+        self._runScript(f, "PreClick", button, false)
+        local a = st.attributes or {}
+        local n = ({ LeftButton = "1", RightButton = "2", MiddleButton = "3" })[button] or ""
+        local action = a["type" .. n] or a["*type" .. n] or a.type
+        local unit = a.unit
+        if action == "target" and unit ~= nil and self.world.units[unit] ~= nil then
+            self.calls[#self.calls + 1] = { name = "TargetUnit", args = { unit, n = 1 } }
+            self.targeted = unit
+        end
+        self._runScript(f, "PostClick", button, false)
+        return
+    end
     self._runScript(f, "OnMouseDown", button or "LeftButton")
     self._runScript(f, "OnMouseUp", button or "LeftButton")
     self._runScript(f, "OnClick", button or "LeftButton", false)
