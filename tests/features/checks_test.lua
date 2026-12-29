@@ -116,9 +116,9 @@ test("checks: one run about five seconds after login; a healthy screen gets one 
     c:advance(4)
     eq(checkLines(c), {}, "ran before five seconds")
     c:advance(2)
-    eq(checkLines(c), { "ok, 10 checks" })
+    eq(checkLines(c), { "ok, 12 checks" })
     c:advance(30)
-    eq(checkLines(c), { "ok, 10 checks" }, "the login run came again")
+    eq(checkLines(c), { "ok, 12 checks" }, "the login run came again")
     eq(shots(c), 0)
     eq(#PE.errors, 0)
     c:assertClean()
@@ -590,6 +590,83 @@ test("flag: the typing line lines are written at a flag", function()
     check(got[1]:find("^typing line: box=ChatFrame1 \"General\" docked=y .* why=flag$"), got[1])
     check(got[2]:find("^typing line at: box "), got[2])
     eq(#PE.errors, 0)
+end)
+
+---------------------------------------------------------------------------
+-- 0.32.0 (spec 2026-12-28-0.32.0-healer-taps-and-dispel.md, §2 and §3): the two checks of the
+-- files that sit on the teammate boxes
+---------------------------------------------------------------------------
+
+-- A placed character in a party of two with Teammate boxes On and `rows` saved besides.
+local function party(rows, setup)
+    local ctrl = { slim = 1, b25Party = 1 }
+    for k, v in pairs(rows or {}) do ctrl[k] = v end
+    local function world(c2)
+        c2:addUnitFrames()
+        c2.world.group = "party"
+        for i = 1, 2 do c2.world.units["party" .. i] = { name = "Mate" .. i, health = 50, healthMax = 100, power = 10, powerMax = 100 } end
+        if setup then setup(c2) end
+    end
+    local a = client({ saved = { options = { ctrlLayout = ctrl } }, setup = world })
+    local c, PE = relogin(a, { setup = world })
+    c:advance(6)
+    return c, PE
+end
+
+test("checks 0.32: taps-not-made says so when the option is On, the boxes run and no button could be made; silent otherwise", function()
+    local c, PE = party({ teamTaps = 1 }, function(c2) c2.world.noSecureTemplate = true end)
+    eq(PE.TeamBoxes.Active(), true, "the boxes do not run in this test")
+    local got = found(c, "taps-not-made")
+    eq(#got, 1)
+    check(got[1]:find("^Tap a teammate to target is On and the teammate boxes run, but no button is made: CreateFrame"), got[1])
+    -- Once a session, never in chat, and the line is not cut by the log.
+    PE.Checks.Run("asked")
+    eq(#found(c, "taps-not-made"), 1)
+    eq(shots(c), 0)
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        check(not line:find("taps%-not%-made") or #line < 200, "a cut line: " .. line)
+    end
+    c:assertClean()
+    -- Made: nothing. Off: nothing.
+    local d, PEd = party({ teamTaps = 1 })
+    eq(#PEd.TeamTaps.view.buttons, 4)
+    eq(found(d, "taps-not-made"), {})
+    d:assertClean()
+    local e = party({})
+    eq(found(e, "taps-not-made"), {})
+    eq(checkLines(e), { "ok, 12 checks" })
+    e:assertClean()
+    -- Switched On in a fight: the buttons wait, and that is no finding.
+    local f, PEf = party({})
+    f:enterCombat()
+    PEf.db.options.ctrlLayout.teamTaps = 1
+    PEf:GetModule("ctrlLayout").opts.teamTaps = 1
+    PEf.TeamTaps.Sync()
+    PEf.Checks.Run("asked")
+    eq(found(f, "taps-not-made"), {})
+    f:leaveCombat()
+    f:assertClean()
+end)
+
+test("checks 0.32: dispel-refused says so when the game refused its aura box; silent when the game draws or the option is Off", function()
+    local c, PE = party({ teamDispel = 1 }) -- the stand-in has no aura box unless a test asks for one
+    local got = found(c, "dispel-refused")
+    eq(#got, 1)
+    check(got[1]:find("^the game refused its aura box for the dispel sign %(.+%): drawn by us, so it is missing in fights$"), got[1])
+    PE.Checks.Run("asked")
+    eq(#found(c, "dispel-refused"), 1)
+    eq(shots(c), 0)
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        check(not line:find("dispel%-refused") or #line < 200, "a cut line: " .. line)
+    end
+    c:assertClean()
+    local d = party({ teamDispel = 1 }, function(c2) c2.world.auraContainer = true end)
+    eq(found(d, "dispel-refused"), {})
+    eq(checkLines(d), { "ok, 12 checks" })
+    d:assertClean()
+    local e = party({})
+    eq(found(e, "dispel-refused"), {})
+    e:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

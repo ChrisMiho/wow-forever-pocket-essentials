@@ -139,8 +139,9 @@ local function Once(text)
     Note(text)
 end
 
+-- An error's text for the log: without the file and line it was raised at, and not too long.
 local function Short(err)
-    local text = tostring(err)
+    local text = tostring(err):gsub("^.-%.lua:%d+: ", "")
     if #text > ERROR_LEN then text = text:sub(1, ERROR_LEN) .. "..." end
     return text
 end

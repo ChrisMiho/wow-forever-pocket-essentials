@@ -4329,3 +4329,82 @@ came. The probe's answers: `scripts/read-probe.sh <PocketProbe.lua>`.
   cases are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.31.0).
 - The overlaps at 110% are reported, not fixed (`docs/SCREEN-MAP.md`, "Smaller screens").
 - The chat window note rests on one photo; Tim's saved file decides whether that was the cause.
+
+### 47. Version 0.32.0: tap a teammate to target, a sign for what you can dispel, teammate boxes that fit
+
+Not yet tested on a device. Spec `docs/superpowers/specs/2026-12-28-0.32.0-healer-taps-and-dispel.md`.
+Two players in one party, the healer's device decides. Set up once, then play; no checklist to
+walk. The Debug log is on by itself in this test build. The probe is unchanged (0.11.1).
+
+**What is new, in short.** Two switches for the healer, both Off until you turn them on:
+**Tap a teammate to target** (a tap on a teammate's box targets that player, also in a fight)
+and **Show what you can dispel** (the box takes the colour of a harmful effect your character
+can remove, with a small sign in its corner). And one thing without a switch: the teammate
+boxes are now as wide as the room in front of the left spell panel, so at UI scale 110% the
+fourth box no longer lies on the panel.
+
+**Set up once (two minutes).**
+
+1. Both players update PocketEssentials to 0.32.0 and log in. Join one party.
+2. On the **healer's** device: Settings, General, **Show experimental features** On. Then
+   Screen layout, **More settings**: **Tap a teammate to target** On and **Show what you can
+   dispel** On. (Both need Teammate boxes, which is On unless you switched it off.)
+3. The other player needs no switch. He may turn them on too; it changes nothing for the test.
+
+**Then play together. Along the way, on the healer's device:**
+
+4. **Tap a box out of a fight.** Does the game target that teammate? Then **tap a box in a
+   fight**. Same question. A screenshot of each with the target showing is the best answer.
+5. **A teammate leaves the party and joins again during a fight.** Does his box come back, and
+   does a tap on it target him?
+6. **Switch Tap a teammate to target Off during a fight.** Taps still target until the fight
+   ends; after it they do not. That is how it is meant: the game lets nothing about these
+   buttons change in a fight. Switch it On again afterwards.
+7. **A teammate with a magic, curse, poison or disease effect** that your character can remove,
+   once out of a fight and once in one. Does his box get an edge and a light wash in the kind's
+   colour (magic blue, curse purple, poison green, disease brown) and a small sign in the top
+   right corner? Is all of it gone the moment you dispel it? A screenshot of each kind you meet.
+8. **At UI scale 110%** (the owner's size): do the four boxes end before the left spell panel?
+   A screenshot with four teammates, or with as many as you have.
+9. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. **Both** players
+   send `SavedVariables/PocketEssentials.lua`, and the screenshots. Tap **Flag this** (the PE
+   button's window, or Help) whenever something looks wrong, and take a screenshot right then.
+
+**Things to know.**
+
+- A character with nothing to dispel with (no cleansing spell learned) sees **no sign at all**.
+  That is by design: the game only reports effects your character can remove. A healer who can
+  remove magic but not curses sees the sign for magic and none for a curse.
+- No error popup and no "blocked action" line that names Pocket Essentials should come, least
+  of all in a fight. If one does, Flag it: that is the most important finding of this round.
+- Switched On for the first time in a fight, both switches start when the fight ends.
+- In a raid the teammate boxes hide, and the taps and the signs with them.
+- The boxes are narrower on a smaller screen: 66 wide at UI scale 100%, 51 at 110%, 43 at 120%.
+
+**Reading it afterwards** (on the computer): `scripts/read-log.sh --report <the file or folder>`
+first: sessions, errors, and the self-checks, with two new ones: `taps-not-made` (the switch is
+On, the boxes run, and no button was made) and `dispel-refused` (the game refused its own aura
+box, so the sign is drawn by us and is missing in fights). Then:
+
+- `scripts/read-log.sh <PocketEssentials.lua> --grep "taps:"`: `4 buttons made`; `on: a tap on
+  a box targets that teammate`; every tap with its count and `in a fight` or `out of one`;
+  `party3 shown by the game (in a fight)` when a teammate joined in a fight; `waits for the
+  fight to end (...)` when something had to wait; `<call> refused: <error>` when the game
+  refused a call.
+- `scripts/read-log.sh <PocketEssentials.lua> --grep "dispel:"`: `drawn by the game`, or `the
+  game's box refused: ..., drawn by us`; for each teammate what our own read got, `party1 read
+  plain / hidden / refused / none`, `in a fight` or `out of one` (the answer to what the game
+  lets an addon read in a fight); `signs this session: magic 2, curse 0, poison 1, disease 0`
+  when the boxes stop.
+- `--grep "boxes "`: `boxes 51 wide`, the width the teammate boxes were placed at.
+
+What decides the round: taps that target in a fight with no refused action in the log; a sign
+that shows and goes in a fight; and what the `read` lines say in a fight.
+
+**Known limits.**
+
+- Everything in this build is unproven on the device. The unverified game calls and their worst
+  cases are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.32.0).
+- The sign shows the first effect you can remove; a second one on the same teammate shows when
+  the first is gone.
+- A sign above a friendly player's head is not in this round.

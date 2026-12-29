@@ -104,16 +104,17 @@ owner's 110% and at 120%:
 |---|---|---|---|---|
 | XP bars + raid corner | 1361 | Yes | Yes | In a raid |
 | Focus frame + the game's quest list | 1357 | Yes | Yes | Only while the game's quest list shows (not with "Hide the game's quest list" On) |
-| Outer left spell panel + teammate 4 | 1351 | Yes | Yes | In a party |
+| Outer left spell panel + teammate 4 | 1167 (0.32.0: the boxes get narrower with the screen, down to 43 wide; 1351 before) | No | Yes | In a party |
 | Buff timer bars + your bar (also the pet bar and the pet buffs) | 1349 | Yes | Yes | Always, with the game's timers placed |
 | Chat + PE button | 1220 | No | Yes | In a raid |
-| Outer left spell panel + teammate 3 | 1211 | No | Yes | In a party |
 | Outer right spell panel + tooltip | 1185 | No | Yes | Always |
 | Outer left spell panel + small timer icons | 1159 | No | Yes | Always |
 | Buff timer bars + tracked buff icons | 1153 | No | Yes | Always |
 | Chat + your cast bar | 1141 | No | Yes | Always |
 
-The widths are for Spell panel size 100% and the first four are pinned in the tests. With Spell
+The widths are for Spell panel size 100% and those of the raid corner, the focus frame, teammate 4
+and the buff timer bars are pinned in the tests. Since 0.32.0 teammate 3 no longer meets the
+spell panel at any of these sizes. With Spell
 panel size 120% the two outer spell panel pairs (tooltip, small timer icons) are there at 110%
 already, and the two targeting pictures meet the inner panels on any screen (an older overlap,
 not the screen's).

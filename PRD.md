@@ -162,6 +162,20 @@ items are closed there are **no new features**. Every open item ends in one of f
 saved file back. The list of open items, the rounds and what waits for a mockup are in
 `docs/superpowers/plans/2026-12-28-game-plan.md`.
 
+**0.32.0, tap a teammate and the dispel sign, built 2026-12-28, not yet tested on a device**
+(branch `round-0.32.0`, probe 0.11.1 unchanged). Approved from the mockup page (board "In a
+party"). Two switches for a healer, both experimental and Off: Tap a teammate to target (the
+game's own unit buttons on UIParent over the teammate boxes, the addon's first secure frames;
+shown and hidden by the game, everything else out of a fight only) and Show what you can dispel
+(the game's own aura box on each teammate box draws an edge, a wash and a corner sign in the
+kind's colour for a harmful effect the character can remove; our own read is for the log and
+the fallback). Without a switch: the teammate boxes are as wide as the room before the outer
+left spell panel on the real screen (66 at UI scale 100%, 51 at 110%, never under 43), so
+teammate 4 no longer meets the panel at 110%. Two new self-checks. Spec
+`docs/superpowers/specs/2026-12-28-0.32.0-healer-taps-and-dispel.md`; waiting for the device
+test with two players in one party: `docs/TESTING.md` 47. The sign above a friendly player's
+head waits for the nameplate marks to be seen on a device.
+
 **0.31.0, the first stabilise round, built 2026-12-28, not yet tested on a device** (branch
 `round-0.31.0`, with probe 0.11.0). No new features. The layout reads the real screen size
 (the owner plays at UI scale 110% since 12-26: 1241 by 698 units, not the 1365 by 768 the layout

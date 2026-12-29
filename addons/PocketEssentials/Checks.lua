@@ -393,6 +393,45 @@ Checks.Add("chat-box-astray", function(ctx)
     } }
 end)
 
+-- 0.32.0 (spec 2026-12-28-0.32.0-healer-taps-and-dispel.md, §2 and §3): the two files that sit on
+-- the teammate boxes, each asked for its own state (read only; neither is visible, so no chat line).
+--   taps-not-made    "Tap a teammate to target" is On, the teammate boxes run, we are out of a
+--                    fight, and the buttons are not made (in a fight they wait for its end)
+--   dispel-refused   "Show what you can dispel" is On and the game refused its aura box, so the
+--                    sign is drawn by us and is missing in fights
+local CHECK_WHY = 50 -- letters of a reason kept, so the log's line is not cut
+
+local function Why(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    if #text > CHECK_WHY then text = text:sub(1, CHECK_WHY) .. "..." end
+    return text
+end
+
+Checks.Add("taps-not-made", function()
+    local taps = PE.TeamTaps
+    local fn = type(taps) == "table" and taps["Status"] or nil
+    if type(fn) ~= "function" or PE:InCombat() then return nil end
+    local ok, want, made, why = pcall(fn)
+    if not ok or want ~= true or made == true then return nil end
+    why = Why(why)
+    return { {
+        text = "Tap a teammate to target is On and the teammate boxes run, but no button is made" .. (why and (": " .. why) or ""),
+        key = "not made",
+    } }
+end)
+
+Checks.Add("dispel-refused", function()
+    local dispel = PE.TeamDispel
+    local fn = type(dispel) == "table" and dispel["Status"] or nil
+    if type(fn) ~= "function" then return nil end
+    local ok, want, mode, why = pcall(fn)
+    if not ok or want ~= true or mode ~= "ours" then return nil end
+    return { {
+        text = "the game refused its aura box for the dispel sign (" .. (Why(why) or "no reason given") .. "): drawn by us, so it is missing in fights",
+        key = "refused",
+    } }
+end)
+
 ---------------------------------------------------------------------------
 -- The run after login
 ---------------------------------------------------------------------------

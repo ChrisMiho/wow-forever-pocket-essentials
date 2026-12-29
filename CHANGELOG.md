@@ -4,6 +4,54 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.0] - 2026-12-28
+
+Sixtieth test build: two things for a healer, each behind a switch that starts Off, and
+teammate boxes that fit the screen. **Not yet tested on a device.** Spec
+`docs/superpowers/specs/2026-12-28-0.32.0-healer-taps-and-dispel.md`. This is a test build: the
+Debug log switches itself on. PocketProbe 0.11.1 rides along unchanged.
+
+### Added
+
+- **Tap a teammate to target** (Screen layout, More settings; experimental, Off). A tap on a
+  teammate's box targets that player, also in a fight. Over each box lies a button of the
+  game's own kind for unit buttons, so the game itself does the targeting. Needs Teammate
+  boxes. Switched during a fight, it changes when the fight ends: the game lets nothing about
+  such a button be changed in a fight, so everything except the tap itself waits for the
+  fight's end. A teammate who joins or leaves in a fight is handled by the game.
+- **Show what you can dispel** (Screen layout, More settings; experimental, Off). A teammate's
+  box takes the colour of a harmful effect your character can remove (magic blue, curse
+  purple, poison green, disease brown): an edge, a light wash and a small sign in the top right
+  corner, gone when the effect is. It is drawn by the game's own aura box, so it holds in
+  fights. A character with nothing to dispel with sees no sign, by design. Needs Teammate
+  boxes.
+- Two self-checks for the saved file: `taps-not-made` (the switch is On, the boxes run, no
+  button was made) and `dispel-refused` (the game refused its aura box; the sign is then drawn
+  by us and is missing in fights).
+
+### Changed
+
+- **Teammate boxes are as wide as the room they have.** Four boxes now end before the outer
+  left spell panel on the screen you really have: 66 wide at UI scale 100% as before, 51 at
+  110%, never under 43 (the smallest comfortable tap). Larger Spell panel sizes make them
+  narrower too (59 and 53 at 110% and 120% panels on a full-size screen). A change of the UI
+  scale is followed without a reload. Under 60 wide the name stands 2 in from the edge, not 4.
+- The **Teammate boxes** help text no longer says that tapping a box does not target.
+
+### Known
+
+- Nothing in this build has run on a device yet. The device steps are `docs/TESTING.md` 47:
+  two players in one party, the healer's saved file decides.
+- Whether the game shows and hides the tap buttons in a fight, whether a tap reaches the
+  game's target action on this client, and how the game colours the edge, the wash and the
+  sign are the device's to answer. The log says what happened (`taps:` and `dispel:` lines).
+- The sign shows the first effect you can remove; a second one on the same teammate shows
+  when the first is gone.
+- At UI scale 110% teammate 4 no longer meets the outer left spell panel. At 120% the boxes are
+  at their least width and the fourth still reaches it; that is reported, not fixed. The other
+  overlaps of 0.31.0 at 110% are unchanged.
+- A sign above a friendly player's head is not in this round.
+
 ## [0.31.0] - 2026-12-28
 
 Fifty-ninth test build, the first of the "stabilise" rounds: no new features, only open items
