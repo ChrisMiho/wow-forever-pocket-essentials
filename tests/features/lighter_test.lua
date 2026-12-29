@@ -829,4 +829,82 @@ test("lighter 5: the empty-art names are searched only when the texture or the a
     c:assertClean("empty art")
 end)
 
+---------------------------------------------------------------------------
+-- Section 7: the log line's time
+---------------------------------------------------------------------------
+
+local function logLines(c, text)
+    local out = {}
+    for _, line in ipairs(rawget(c.env, "PocketEssentialsDB").debug.lines) do
+        if line:find(text, 1, true) then out[#out + 1] = line end
+    end
+    return out
+end
+
+test("lighter 7: the clock is asked once for all the lines of one second, and every stamp is the one it was before", function()
+    local c, PE = T.new({})
+    local realDate = c.env.date
+    local asked = 0
+    rawset(c.env, "date", function(fmt, t)
+        if t ~= nil then asked = asked + 1 end
+        return realDate(fmt, t)
+    end)
+    c.now = 2000.05
+    asked = 0
+    PE:SetDebug(true)       -- writes its own first line at the same moment as line 1 below
+    local want = {}
+    local wall = rawget(c.env, "time")()
+    local start = c.now
+    -- 25 lines, 0.03 s apart: 0.75 s, so they lie in one second or two.
+    local seconds = {}
+    for i = 1, 25 do
+        PE:Debug("stampTest", "line " .. i)
+        local stamp = wall + (c.now - start)
+        local whole = math.floor(stamp)
+        seconds[whole] = true
+        want[i] = realDate("%H:%M:%S", whole) .. string.format(".%03d", math.floor((stamp - whole) * 1000))
+        c.now = c.now + 0.03
+    end
+    local got = logLines(c, "stampTest: line ")
+    eq(#got, 25)
+    for i = 1, 25 do eq(got[i]:sub(1, 12), want[i], "the stamp of line " .. i) end
+    local n = 0
+    for _ in pairs(seconds) do n = n + 1 end
+    eq(asked, n, "clock questions for " .. n .. " seconds of lines")
+    -- A new second asks again; a new session of the log (off and on) starts from the clock again.
+    c.now = c.now + 5
+    PE:Debug("stampTest", "later")
+    eq(asked, n + 1, "a later second did not ask the clock")
+    PE:SetDebug(false)
+    PE:SetDebug(true)
+    local before = asked
+    PE:Debug("stampTest", "new session")
+    check(asked > before, "the new session did not ask the clock")
+    eq(c:problems(), {})
+end)
+
+test("lighter 7: a clock that starts to raise in the middle of a session still stops no line and raises nothing", function()
+    local c, PE = T.new({})
+    local realDate = c.env.date
+    local broken = false
+    rawset(c.env, "date", function(fmt, t)
+        if broken and t ~= nil then error("date: no second argument here") end
+        return realDate(fmt, t)
+    end)
+    c.now = 3000.2
+    PE:SetDebug(true)
+    PE:Debug("stampTest", "one")
+    PE:Debug("stampTest", "two")
+    broken = true
+    PE:Debug("stampTest", "three")          -- the same second: the kept text
+    c.now = c.now + 2
+    PE:Debug("stampTest", "four")           -- a new second: the clock raises, the plain form takes over
+    c.now = c.now + 2
+    PE:Debug("stampTest", "five")
+    local got = logLines(c, "stampTest: ")
+    eq(#got, 5)
+    for _, l in ipairs(got) do check(l:find("^%d%d:%d%d:%d%d%.%d%d%d "), "bad line format: " .. l) end
+    eq(c:problems(), {})
+end)
+
 return { known = KNOWN_FAILURES }
