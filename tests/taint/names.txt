@@ -1305,6 +1305,7 @@ KnownByName	-
 LINE_ALPHA	-
 LINE_PX	-
 LabelText	-
+Landed	-
 Large	-
 LargeAboveTarget	-
 Larger	-
@@ -1493,6 +1494,7 @@ MountLabel	-
 Mounted	-
 Mounts	-
 MouseNote	-
+MouseSaid	-
 Movable	-
 MoveAnchors	-
 MoveButton	-

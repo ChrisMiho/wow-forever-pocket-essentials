@@ -206,7 +206,7 @@ test("taps: a tap targets that teammate, out of a fight and in one, and is count
     c:click(Tp.button(Taps, 2).frame)
     eq(#c:callsTo("TargetUnit"), 1)
     eq(c:callsTo("TargetUnit")[1].args[1], "party2")
-    eq(Tp.said(c, "tap on party2 (1), out of one"), 1)
+    eq(Tp.said(c, "tap on party2 (1), out of one, target changed"), 1)
     c:enterCombat()
     c:click(Tp.button(Taps, 1).frame)
     c:click(Tp.button(Taps, 2).frame)
@@ -219,9 +219,58 @@ test("taps: a tap targets that teammate, out of a fight and in one, and is count
     -- The first twenty taps on a unit are each said, then every tenth.
     for _ = 1, 30 do c:click(Tp.button(Taps, 1).frame) end
     eq(Tp.button(Taps, 1).taps, 31)
-    eq(Tp.said(c, "tap on party1 (20), out of one"), 1)
-    eq(Tp.said(c, "tap on party1 (21), out of one"), 0)
-    eq(Tp.said(c, "tap on party1 (30), out of one"), 1)
+    eq(Tp.said(c, "tap on party1 (20), out of one, target changed"), 1)
+    eq(Tp.said(c, "tap on party1 (21), out of one, target changed"), 0)
+    eq(Tp.said(c, "tap on party1 (30), out of one, target changed"), 1)
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+-- 0.32.1: the line also says whether the tap did its work, out of a fight only (in a fight the
+-- comparison of two units may be hidden, so it is not asked).
+test("taps: out of a fight the line says whether the target is that teammate now; in a fight nothing is compared", function()
+    local c, PE, Team, Taps = Tp.new({})
+    c:click(Tp.button(Taps, 1).frame)
+    eq(Tp.said(c, "tap on party1 (1), out of one, target changed"), 1)
+    local last = c:callsTo("UnitIsUnit")
+    eq(#last, 1)
+    eq({ last[1].args[1], last[1].args[2] }, { "target", "party1" })
+    -- The click arrived and the target stayed: said.
+    c.world.tapTargetsNobody = true
+    c:click(Tp.button(Taps, 2).frame)
+    eq(Tp.said(c, "tap on party2 (1), out of one, target not changed"), 1)
+    c.world.tapTargetsNobody = nil
+    -- In a fight: no comparison, and the line ends as before.
+    c:enterCombat()
+    c:restrict(true)
+    local before = #c:callsTo("UnitIsUnit")
+    c:click(Tp.button(Taps, 2).frame)
+    eq(#c:callsTo("UnitIsUnit"), before, "units compared in a fight")
+    eq(Tp.said(c, "tap on party2 (2), in a fight"), 1)
+    c:restrict(false)
+    c:leaveCombat()
+    -- A hidden or refused answer out of a fight is never compared or printed.
+    c.world.unitAnswerHidden.UnitIsUnit = true
+    c:click(Tp.button(Taps, 2).frame)
+    eq(Tp.said(c, "tap on party2 (3), out of one, target not known"), 1)
+    c.world.unitAnswerHidden.UnitIsUnit = nil
+    c.world.unitCallFails.UnitIsUnit = true
+    c:click(Tp.button(Taps, 2).frame)
+    eq(Tp.said(c, "tap on party2 (4), out of one, target not known"), 1)
+    c.world.unitCallFails.UnitIsUnit = nil
+    for _, l in ipairs(Tp.lines(c)) do check(not l:find("<secret>", 1, true), "a hidden value in the log: " .. l) end
+    -- Past the first twenty only every tenth tap is said, and only then are the units compared.
+    for _ = 1, 16 do c:click(Tp.button(Taps, 2).frame) end
+    before = #c:callsTo("UnitIsUnit")
+    for _ = 1, 9 do c:click(Tp.button(Taps, 2).frame) end
+    eq(#c:callsTo("UnitIsUnit"), before, "compared for a tap that is not said")
+    c:click(Tp.button(Taps, 2).frame)
+    eq(Tp.said(c, "tap on party2 (30), out of one, target changed"), 1)
+    -- With the Debug log off nothing is compared.
+    PE:SetDebug(false)
+    before = #c:callsTo("UnitIsUnit")
+    c:click(Tp.button(Taps, 1).frame)
+    eq(#c:callsTo("UnitIsUnit"), before, "compared with the log off")
     eq(#PE.errors, 0)
     c:assertClean()
 end)

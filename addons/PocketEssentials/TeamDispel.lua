@@ -50,6 +50,7 @@ local ADDON_NAME, PE = ...
 --   * The aura box: SlimMarks.lua's header gives the lines (AddAuraGroup
 --     A/Blizzard_CustomAuraContainer.lua:286-328, the buttons' batches, initializeFrame, and that
 --     a button is closed to addons afterwards while auras are secret).
+--   * IsMouseEnabled(): DOC/SimpleScriptRegionAPIDocumentation.lua:467, a read.
 --   * AddDispelTypeTexture(texture, options): A/Blizzard_CustomAuraButton.lua:112-125; the
 --     texture must lie under the button. The styles: DOC/AuraContainerSharedDocumentation.lua:18-29;
 --     what each does: A/Blizzard_CustomAuraButton.lua:519-540 (Icon: AuraUtil.SetAuraDispelTypeIcon
@@ -121,7 +122,8 @@ local seen = {}        -- [i] = the kind last read plain for teammate i, or nil
 local counts = { Magic = 0, Curse = 0, Poison = 0, Disease = 0 } -- signs this session, plain reads only
 local counted = false  -- a plain sign was read since the last tally line
 local ours = {}        -- [i] = { frame, edges, wash, sign }: our own drawing over box i (the fallback)
-local game = { made = false, refused = nil, frames = {}, buttons = {}, spots = {}, on = nil, w = nil, h = nil, said = false }
+local game = { made = false, refused = nil, frames = {}, buttons = {}, spots = {}, on = nil, w = nil, h = nil, said = false,
+    mouseSaid = false }
 local waitSaid
 local logged = {}
 
@@ -203,6 +205,27 @@ local function Styles()
     return keep, icon
 end
 
+-- 0.32.1: what the first aura button answers about the mouse after EnableMouse(false), said once
+-- a session: a sign that takes taps would lie between the finger and the teammate box. In
+-- pcall; a hidden answer is tested first and never compared or printed.
+local function MouseSaid(b)
+    if game.mouseSaid then return end
+    game.mouseSaid = true
+    local ok, on = pcall(b.IsMouseEnabled, b)
+    local read
+    if not ok then
+        read = "the read was refused: " .. Short(on)
+    elseif IsSecret(on) then
+        read = "hidden"
+    elseif on == false then
+        Note("the sign takes no taps")
+        return
+    else
+        read = tostring(on)
+    end
+    Note("the sign may take taps: " .. read)
+end
+
 -- One aura button, set up once as the game makes it: as large as the teammate box, four white
 -- edges and a white wash the game tints, the corner sign the game sets the picture of; no icon,
 -- count or time; no click to cancel, no tooltip in a fight, and no taps.
@@ -229,6 +252,7 @@ local function StyleButton(b, list)
     Said(pcall(b.SetCancelAuraButtons, b, nil))
     Said(pcall(b.SetHideTooltipInCombat, b, true))
     if not PE:InCombat() then Said(pcall(b.EnableMouse, b, false)) end
+    MouseSaid(b)
 end
 
 -- Where box i's aura box goes: on the teammate box, or on UIParent at the box's spot.

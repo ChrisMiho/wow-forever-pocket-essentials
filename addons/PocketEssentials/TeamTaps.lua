@@ -50,9 +50,12 @@ local ADDON_NAME, PE = ...
 --     SetAttribute is not flagged there and is treated as refused in a fight all the same.
 --     SetScript and HookScript are not protected; PostClick is a Button script
 --     (Blizzard_SharedXML/UI.xsd:418).
+--   * UnitIsUnit(unit1, unit2): DOC/UnitDocumentation.lua:2410; its answer is hidden while the
+--     game restricts the comparison of units (SecretWhenUnitComparisonRestricted).
 -- Not proven off the device (docs/ARCHITECTURE.md, Unverified API): that the unit watch shows and
--- hides our button in a fight, and that the click reaches the target action with this client's
--- click bindings.
+-- hides our button in a fight, that the click reaches the target action with this client's
+-- click bindings, and that the target is already the tapped teammate when PostClick runs (if
+-- the game changes it a moment later, a line "target not changed" is a false alarm).
 
 local type, ipairs, pcall, tostring = type, ipairs, pcall, tostring
 
@@ -133,10 +136,27 @@ local function Where()
     return PE:InCombat() and "in a fight" or "out of one"
 end
 
+local function IsSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v) == true
+end
+
+-- 0.32.1: whether the tap did its work, for the log: is the target that teammate now? Asked out
+-- of a fight only (in a fight the game may hide the answer of a comparison of two units, so
+-- nothing is compared then and the line ends "in a fight" as before). In pcall; a hidden answer
+-- is tested first and never compared or printed.
+local function Landed(unit)
+    if PE:InCombat() then return "in a fight" end
+    local same = UnitIsUnit
+    if type(same) ~= "function" then return "out of one, target not known" end
+    local ok, is = pcall(same, "target", unit)
+    if not ok or IsSecret(is) then return "out of one, target not known" end
+    return is == true and "out of one, target changed" or "out of one, target not changed"
+end
+
 local function Tapped(b)
     b.taps = b.taps + 1
-    if b.taps <= TAPS_EACH or b.taps % 10 == 0 then
-        Note("tap on " .. b.unit .. " (" .. b.taps .. "), " .. Where())
+    if PE.debugOn and (b.taps <= TAPS_EACH or b.taps % 10 == 0) then
+        Note("tap on " .. b.unit .. " (" .. b.taps .. "), " .. Landed(b.unit))
     end
 end
 
@@ -161,7 +181,8 @@ local function MakeOne(i)
     if ok then ok, err = Try("SetAttribute", f.SetAttribute, f, "*type1", "target") end
     if ok then ok, err = Try("RegisterForClicks", f.RegisterForClicks, f, "LeftButtonUp") end
     if ok then ok, err = Try("SetFrameStrata", f.SetFrameStrata, f, "MEDIUM") end
-    -- After the game's own click: only counts the tap. No PreClick.
+    -- After the game's own click: only counts the tap (0.32.1: and, out of a fight, reads whether
+    -- the target is that teammate now). No PreClick.
     if ok then ok, err = Try("SetScript", f.SetScript, f, "PostClick", PE:Wrap(KEY, function() Tapped(b) end)) end
     if ok then ok, err = Try("HookScript", f.HookScript, f, "OnShow", PE:Wrap(KEY, function() Seen(b, "shown") end)) end
     if ok then ok, err = Try("HookScript", f.HookScript, f, "OnHide", PE:Wrap(KEY, function() Seen(b, "hidden") end)) end

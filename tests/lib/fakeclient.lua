@@ -70,7 +70,7 @@ local function list(s) local t = {} for w in s:gmatch("%S+") do t[#t + 1] = w en
 
 local M_OBJECT = list("GetParent GetName IsForbidden")
 local M_SCRIPT_REGION = list([[Show Hide SetShown IsShown IsVisible GetWidth GetHeight GetCenter GetTop
-    GetBottom GetLeft GetRight EnableMouse EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
+    GetBottom GetLeft GetRight EnableMouse IsMouseEnabled EnableMouseWheel SetMouseMotionEnabled SetScript GetScript HookScript IsProtected
     SetPoint ClearAllPoints SetAllPoints SetSize SetWidth SetHeight GetPoint GetNumPoints GetRect]])
 local M_REGION = list("GetAlpha SetAlpha SetAlphaFromBoolean SetVertexColorFromBoolean GetScale SetScale GetEffectiveScale SetVertexColor GetVertexColor CreateAnimationGroup")
 local M_TEXTURE = list("SetColorTexture SetTexture GetTexture SetAtlas GetAtlas SetRotation SetTexCoord GetTexCoord SetDesaturated IsDesaturated AddMaskTexture RemoveMaskTexture GetNumMaskTextures SetSpriteSheetCell")
@@ -718,6 +718,8 @@ function Client.new(opts)
         return unpack(St(self).children)
     end
     function METHODS:EnableMouse(v) St(self).mouse = v and true or false end
+    -- 0.32.1 (SimpleScriptRegionAPIDocumentation.lua:467): what EnableMouse last set; false before.
+    function METHODS:IsMouseEnabled() return St(self).mouse == true end
     function METHODS:EnableMouseWheel(v) St(self).wheel = v and true or false end
     function METHODS:SetMouseMotionEnabled(v) St(self).motion = v and true or false end
     function METHODS:SetScript(name, fn)
@@ -4080,6 +4082,18 @@ function Client.new(opts)
         local u = world.units[unit]
         return Open("UnitIsPlayer", u ~= nil and (unit == "player" or u.player == true))
     end)
+    -- 0.32.1 (UnitDocumentation.lua:2410; SecretWhenUnitComparisonRestricted): whether two unit
+    -- names stand for the same one. "target" is the unit a secure unit button's click last
+    -- targeted (c.targeted). Hidden with world.unitSecret. Logged in c.calls.
+    Unit("UnitIsUnit", function(a, b)
+        Log("UnitIsUnit", a, b)
+        local function Real(u)
+            if u == "target" and c.targeted ~= nil then return world.units[c.targeted] end
+            return world.units[u]
+        end
+        local ua, ub = Real(a), Real(b)
+        return Hid(Open("UnitIsUnit", ua ~= nil and ua == ub))
+    end)
     Unit("UnitIsConnected", function(unit)
         local u = world.units[unit]
         return Open("UnitIsConnected", u ~= nil and u.offline ~= true)
@@ -4872,6 +4886,15 @@ function Client.new(opts)
         local button = Blizz("Button", nil, container)
         local rec = W[button]
         rec.aura = {}
+        -- 0.32.1: world.auraButtonKeepsMouse: the button answers that it still takes the mouse,
+        -- whatever EnableMouse was given.
+        -- world.auraButtonMouseAnswer: that answer instead (a hidden value, say).
+        if world.auraButtonKeepsMouse then
+            rawset(button, "IsMouseEnabled", function()
+                if world.auraButtonMouseAnswer ~= nil then return world.auraButtonMouseAnswer end
+                return true
+            end)
+        end
         local function Takes(name, field, kind)
             rawset(button, name, function(self, object)
                 Log("AuraButton:" .. name, object)
@@ -5486,7 +5509,8 @@ function Client:click(f, button)
         local n = ({ LeftButton = "1", RightButton = "2", MiddleButton = "3" })[button] or ""
         local action = a["type" .. n] or a["*type" .. n] or a.type
         local unit = a.unit
-        if action == "target" and unit ~= nil and self.world.units[unit] ~= nil then
+        -- 0.32.1: world.tapTargetsNobody: the game's click runs and the target stays as it was.
+        if action == "target" and unit ~= nil and self.world.units[unit] ~= nil and not self.world.tapTargetsNobody then
             self.calls[#self.calls + 1] = { name = "TargetUnit", args = { unit, n = 1 } }
             self.targeted = unit
         end

@@ -202,6 +202,8 @@ test("dispel: On makes four aura boxes of the game's on the teammate boxes, each
         -- The teammate box stays a plain frame of ours.
         eq({ box:IsProtected() }, { false, false })
     end
+    -- 0.32.1: what the button answers after EnableMouse(false), once a session.
+    eq(D.said(c, "the sign takes no taps"), 1)
     -- Our own listener: the two events, UNIT_AURA for the four party units only.
     eq(D.events(c), { "PLAYER_REGEN_ENABLED", "UNIT_AURA" })
     eq(#PE.errors, 0)
@@ -322,6 +324,20 @@ test("dispel: with the constant the other way the aura boxes stand on UIParent a
     eq({ select(4, D.container(c, Dispel, 2).frame:GetPoint(1)) }, { l, bottom })
     PE.LayoutPlan.session = nil
     c:assertClean()
+end)
+
+test("dispel: an aura button that still takes the mouse after EnableMouse(false) is said once, hidden answers never printed", function()
+    local c, PE, Team, Dispel = D.new({ setup = function(c) c.world.auraButtonKeepsMouse = true end })
+    eq(D.said(c, "the sign may take taps: true"), 1)
+    eq(D.said(c, "the sign takes no taps"), 0)
+    local d = D.new({ setup = function(d)
+        d.world.auraButtonKeepsMouse = true
+        local secret = d:secret(true)
+        d.world.auraButtonMouseAnswer = secret
+    end })
+    eq(D.said(d, "the sign may take taps: hidden"), 1)
+    c:assertClean()
+    d:assertClean()
 end)
 
 -- 0.32.1: the game's aura box hears UNIT_AURA for its unit only; nobody tells it that another
