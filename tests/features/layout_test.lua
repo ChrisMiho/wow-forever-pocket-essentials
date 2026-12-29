@@ -1466,7 +1466,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
-        "Fade teammates out of range", "Class colours", "Pet buffs", "Buff icon size", "Status icon size", "Ranged timer",
+        "Fade teammates out of range", "Tap a teammate to target", "Class colours", "Pet buffs", "Buff icon size", "Status icon size", "Ranged timer",
         "Main hand timer", "Off hand timer", "Big cooldowns", "Controls reminder",
         "Controls reminder in a raid", "Map buttons", "Pause without the Gamepad UI", "Remove the old shared layout" })
     local size = optRow(PE, "panelSize")

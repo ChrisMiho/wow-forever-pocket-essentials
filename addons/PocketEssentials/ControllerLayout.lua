@@ -182,6 +182,9 @@ Plan.DEFAULTS = {
     -- 0.30.0 (spec §8): a friendly player's health fill in the class colour on the slim bars and the
     -- teammate boxes (SlimBars.lua, TeamBoxes.lua): 0 Off, 1 On.
     classColour = 0,
+    -- 0.32.0 (spec 2026-12-28-0.32.0-healer-taps-and-dispel.md, §2): a tap on a teammate's box
+    -- targets that player (TeamTaps.lua): 0 Off, 1 On.
+    teamTaps = 0,
     -- 0.25.0 (raid frames): the game's hint box in a raid: 0 Off (hidden), 1 Under the raid frames
     -- (Plan.RaidHints).
     raidHints = 0,
@@ -6993,8 +6996,7 @@ do
         end }
     -- Two of the four rows kept from the batch (their listeners are below).
     OPTIONS[#OPTIONS + 1] = { key = "b25Party", label = "Teammate boxes", choices = ON_OFF,
-        help = "Plain boxes for your party in the lower left, in place of the game's party frames. "
-            .. "Tapping one does not target. Needs Slim bars.",
+        help = "Plain boxes for your party in the lower left, in place of the game's party frames. Needs Slim bars.",
         OnChange = function() PE.Batch.Changed("b25Party") end }
     OPTIONS[#OPTIONS + 1] = { key = "b25Quests", label = "Hide the game's quest list", choices = ON_OFF,
         help = "Hides the quest list in the top right. A timed quest still shows its timer there.",
@@ -7090,6 +7092,23 @@ do
             local team = PE.TeamBoxes
             if type(team) == "table" and type(team["RangeFade"]) == "function" then team["RangeFade"]() end
         end }
+    -- 0.32.0 (spec 2026-12-28-0.32.0-healer-taps-and-dispel.md, §2): a tap on a teammate's box
+    -- targets that player (TeamTaps.lua). No reload: the buttons are made out of a fight, at once or
+    -- after it. Snap.NeedsTeam: what such a row says while the Teammate boxes or Slim bars are Off;
+    -- Snap.TeamCall: the Sync of one of the files that sit on the boxes, looked up when called.
+    Snap.NeedsTeam = function(m)
+        if not Plan.B25On("b25Party") then return "Needs Teammate boxes" end
+        return Snap.NeedsSlim(m)
+    end
+    Snap.TeamCall = function(name)
+        local other = PE[name]
+        if type(other) == "table" and type(other["Sync"]) == "function" then PE:Safe("ctrlLayout", other["Sync"]) end
+    end
+    OPTIONS[#OPTIONS + 1] = { key = "teamTaps", label = "Tap a teammate to target", shown = More,
+        help = "Tap a teammate's box to target that player, also in a fight. Needs Teammate boxes. "
+            .. "Switched during a fight, it changes when the fight ends.",
+        choices = ON_OFF, experimental = true, guide = false, value = Snap.NeedsTeam,
+        OnChange = function() Snap.TeamCall("TeamTaps") end }
     -- 0.30.0 (spec §8): the health fill of friendly players in their class colour, on our own bars and
     -- boxes only. Changes no Edit Mode piece: the bars read their colour again at once.
     OPTIONS[#OPTIONS + 1] = { key = "classColour", label = "Class colours", shown = More,

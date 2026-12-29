@@ -391,6 +391,7 @@ global	QuestDifficultyColors	Blizzard_FrameXMLBase/Constants.lua used
 global	QuestFlagsPVP	Blizzard_UIPanels_Game/Mainline/QuestFrame.lua used
 global	QuestGetAutoAccept	Blizzard_UIPanels_Game/Mainline/QuestFrame.lua used
 global	QuestMapLogTitleButton_CreateContextMenu	Blizzard_UIPanels_Game/Mainline/QuestMapFrame.lua used
+global	RegisterUnitWatch	Blizzard_RestrictedAddOnEnvironment/SecureStateDriver.lua used
 global	ReloadUI	Blizzard_SharedXML/InterfaceUtil.lua used
 global	RepairAllItems	Blizzard_StaticPopup_Game/GameDialogDefs.lua used
 global	ResurrectHasSickness	Blizzard_APIDocumentationGenerated/PlayerScriptDocumentation.lua documented
@@ -443,6 +444,7 @@ global	UnitSelectionColor	Blizzard_APIDocumentationGenerated/UnitDocumentation.l
 global	UnitThreatSituation	Blizzard_APIDocumentationGenerated/UnitDocumentation.lua documented
 global	UnitXP	Blizzard_APIDocumentationGenerated/UnitDocumentation.lua documented
 global	UnitXPMax	Blizzard_APIDocumentationGenerated/UnitDocumentation.lua documented
+global	UnregisterUnitWatch	Blizzard_RestrictedAddOnEnvironment/SecureStateDriver.lua used
 global	UpdateContainerFrameAnchors	Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua used
 global	WillAcceptInviteRemoveQueues	Blizzard_LFGUtil/Mainline/LFGUtil.lua used
 global	date	Blizzard_ArchaeologyUI/Blizzard_ArchaeologyUI.xml used

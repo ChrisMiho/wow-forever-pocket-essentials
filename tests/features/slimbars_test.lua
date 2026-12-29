@@ -2076,7 +2076,11 @@ test("class colours 0.30: the row is in More settings after the teammates' fade,
     local at
     for i, o in ipairs(list) do if o.key == "classColour" then at = i end end
     check(at ~= nil, "no Class colours row")
-    eq(list[at - 1].key, "rangeFade")
+    -- 0.32.0: the rows that sit on the teammate boxes stand between the fade and this one.
+    local fade
+    for i, o in ipairs(list) do if o.key == "rangeFade" then fade = i end end
+    check(fade ~= nil and fade < at, "not after the teammates' fade")
+    for i = fade + 1, at - 1 do check(list[i].key:find("^team"), "a row that is not the teammates' between them: " .. list[i].key) end
     eq(list[at].label, "Class colours")
     eq(list[at].help, "Colours friendly players' health by class on your bars and team boxes.")
     eq(list[at].experimental, true)

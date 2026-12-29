@@ -16,7 +16,7 @@ local ADDON_NAME, PE = ...
 --   PE.TeamBoxes.Rect()    the union of the boxes that show, in UIParent's units from the screen's
 --                          bottom left (left, bottom, width, height), or nil when none shows: where
 --                          SlimBars.lua lays the game's party frames' tap guard.
---   PE.TeamBoxes.Active()  (0.32.0) whether the boxes run; InParty(): and the group is a party.
+--   PE.TeamBoxes.Active()  (0.32.0) whether the boxes run; Group(): "party", "raid" or nil then.
 --   PE.TeamBoxes.Spot(i)   (0.32.0) box i's spot from the plan: left, bottom, width, height, level.
 --
 -- It is part of Controller layout (error key "ctrlLayout"; debug lines under "party") and runs
@@ -26,8 +26,9 @@ local ADDON_NAME, PE = ...
 --
 -- Display only: plain frames of ours on UIParent, never a secure template, no click handler. Over
 -- each box lies one plain frame of ours that takes the mouse and does nothing with it (its tap
--- guard, as the slim bars' guards), so a tap on a box never targets anyone. Tapping a box to
--- target a teammate is left for a later round (spec item 1: display only, for now).
+-- guard, as the slim bars' guards), so a tap on a box itself never targets anyone. 0.32.0: with
+-- the option "Tap a teammate to target" On, TeamTaps.lua lays the game's own unit buttons over
+-- the boxes, on UIParent; no box carries one or is anchored to one, so the boxes stay plain.
 --
 -- Each box's spot is Plan.B25.team (ControllerLayout.lua) plus its own Arrange offset
 -- ("teammate 1" to "teammate 4", live pieces saved per character), read through Plan.Moved, the
@@ -88,7 +89,7 @@ local errors = 0
 local said            -- the last group line said (so each is said once per change)
 local logged = {}     -- [text] = true: that line is in the debug log this session
 local holder, listener
-local inParty = false -- 0.32.0: the last group read was a party, not a raid (Team.InParty)
+local lastGroup       -- 0.32.0: the last group read while the boxes run: "party", "raid" or nil (Team.Group)
 local placedW         -- 0.32.0 (§1): the width the boxes were last placed at (said when it changes)
 local boxes = {}      -- [i] = { unit, frame, guard, health, power, name, value, shown, state, colour, powerColour }
 
@@ -544,7 +545,7 @@ end
 -- Every box again: shown while in a party (not a raid) and its unit is there.
 local function RefreshAll()
     local group = Group()
-    inParty = group == "party"
+    lastGroup = group
     if group ~= "party" then
         for _, b in ipairs(boxes) do ShowBox(b, false) end
         Say(group == "raid" and "hidden, in a raid" or "hidden, not in a group")
@@ -627,7 +628,7 @@ StopNow = function(why)
     end
     if holder then holder:Hide() end
     said = nil
-    inParty = false
+    lastGroup = nil
     Note("off: " .. tostring(why))
     SyncOthers()
 end
@@ -699,14 +700,14 @@ Team["Place"] = function()
     SyncOthers()
 end
 
--- 0.32.0: whether the boxes run (started with the row On), and whether the last group read was a
--- party (in a raid, or alone, the boxes hide).
+-- 0.32.0: whether the boxes run (started with the row On), and the last group read while they
+-- do: "party", "raid" (the boxes hide) or nil (alone, or not known).
 Team["Active"] = function()
     return active
 end
 
-Team["InParty"] = function()
-    return active and inParty
+Team["Group"] = function()
+    return active and lastGroup or nil
 end
 
 -- 0.32.0: box i's spot as the plan has it now, in UIParent's units from the screen's bottom left:

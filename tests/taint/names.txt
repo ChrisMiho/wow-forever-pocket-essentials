@@ -191,6 +191,7 @@ RegisterAddOnCategory	Blizzard_Settings_Shared/Blizzard_Settings.lua:134
 RegisterCallback	Blizzard_FrameXMLUtil/ItemUtil.lua:68
 RegisterEvent	Blizzard_Dispatcher/Blizzard_Dispatcher.lua:131
 RegisterInitializer	Blizzard_Settings_Shared/Blizzard_Settings.lua:170
+RegisterUnitWatch	Blizzard_RestrictedAddOnEnvironment/RestrictedEnvironment.lua:257
 RegisterVerticalLayoutCategory	Blizzard_Settings_Shared/Blizzard_Settings.lua:154
 Release	Blizzard_FrameXMLBase/IconDataProvider.lua:221
 ReleaseAll	Blizzard_SharedMapDataProviders/FrameCloneManager.lua:14
@@ -306,6 +307,7 @@ Unregister	Blizzard_AuraContainer/Blizzard_AuraContainer.lua:12
 UnregisterAllEvents	Blizzard_Dispatcher/Blizzard_Dispatcher.lua:191
 UnregisterCallback	Blizzard_FrameXMLUtil/ItemUtil.lua:72
 UnregisterEvent	Blizzard_Dispatcher/Blizzard_Dispatcher.lua:160
+UnregisterUnitWatch	Blizzard_RestrictedAddOnEnvironment/RestrictedEnvironment.lua:261
 UpdateAction	Blizzard_ActionBar/Shared/ActionButton.lua:539
 UpdateAddOnMemoryUsage	Blizzard_AddOnList/AddonList.lua:775
 UpdateAllAuras	Blizzard_AuraContainer/Blizzard_AuraContainer.lua:50
@@ -362,6 +364,7 @@ AcceptStep	-
 Account	-
 AcquirePanel	-
 ActionRow	-
+Active	-
 ActiveBox	-
 ActiveLayout	-
 AddEntrances	-
@@ -440,6 +443,7 @@ Ask	-
 AskGuided	-
 AskLists	-
 AskReload	-
+Asked	-
 At	-
 AtStage	-
 AtlasOf	-
@@ -1207,6 +1211,7 @@ InFightNow	-
 InGroup	-
 InInstance	-
 InLockdown	-
+InPlace	-
 InRepairMode	-
 InStep	-
 InUse	-
@@ -1312,6 +1317,7 @@ LeaveOpen	-
 Left	-
 LeftAnchor	-
 LeftButton	-
+LeftButtonUp	-
 LeftCenteredAnchor	-
 LeftClassAction	-
 LeftInputPrompt	-
@@ -1382,12 +1388,14 @@ MainButton	-
 MainChatWindow	-
 MainHand	-
 MainStatusTrackingBarContainer	-
+Make	-
 MakeArrow	-
 MakeBox	-
 MakeButton	-
 MakeFallback	-
 MakeGuard	-
 MakeHandlers	-
+MakeOne	-
 MakePair	-
 MakePetBox	-
 MakePicture	-
@@ -1511,6 +1519,7 @@ NearestInDirection	-
 NearestMiniPin	-
 NeedsSlim	-
 NeedsSwitch	-
+NeedsTeam	-
 NeutralColour	-
 NewButton	-
 NewCooldown	-
@@ -1619,6 +1628,7 @@ OpensChat	-
 Opt	-
 OptionChanged	-
 OptionList	-
+OptionOn	-
 OptionRow	-
 Optional	-
 Options	-
@@ -1806,6 +1816,7 @@ Poor	-
 PortraitUnit	-
 PosKey	-
 PositionOf	-
+PostClick	-
 PowerColour	-
 Preset	-
 Presets	-
@@ -2436,9 +2447,11 @@ SyncButton	-
 SyncConfirm	-
 SyncFrame	-
 SyncIcons	-
+SyncOthers	-
 SyncPieces	-
 SyncScale	-
 T	-
+TEAM_MIN	-
 TEXT	-
 TEXTURES	-
 TEXT_DEBUG_FIRST	-
@@ -2471,8 +2484,12 @@ TargetFrame	-
 TargetState	-
 TargetThere	-
 TargetWord	-
+Team	-
 TeamCall	-
+TeamDispel	-
 TeamShown	-
+TeamTaps	-
+TeamWidth	-
 TellLayout	-
 TemplateBase	-
 Text	-
@@ -2685,6 +2702,7 @@ Whispers	-
 WhoNote	-
 Whole	-
 Why	-
+WhyOff	-
 Widget	-
 Width	-
 WidthHundreds	-
@@ -3265,6 +3283,7 @@ keep	-
 key	-
 keys	-
 kind	-
+l	-
 l3	-
 label	-
 labelW	-
@@ -3853,6 +3872,7 @@ target	-
 targettarget	-
 tconcat	-
 team	-
+teamTaps	-
 template	-
 test	-
 testOn	-

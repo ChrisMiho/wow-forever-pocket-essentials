@@ -332,8 +332,12 @@ test("party: a secret teammate and one who leaves in a fight", function()
     c:assertClean()
 end)
 
+-- 0.32.0: this is so with "Tap a teammate to target" Off (the default), and the boxes themselves
+-- stay like this with it On too: the unit buttons are TeamTaps.lua's own frames on UIParent
+-- (teamtaps_test.lua).
 test("party: the boxes take taps and never target", function()
-    local c, PE, Slim, Team = started({ mates = { mate("Ana") } })
+    for _, taps in ipairs({ 0, 1 }) do
+    local c, PE, Slim, Team = started({ mates = { mate("Ana") }, rows = { teamTaps = taps } })
     for i = 1, 4 do
         local b = box(Team, i)
         for _, region in ipairs({ b.frame, b.guard, b.health, b.power }) do
@@ -352,7 +356,9 @@ test("party: the boxes take taps and never target", function()
         eq(st(c, b.frame).mouse, nil, "box " .. i .. " frame")
     end
     eq(#c:callsTo("TargetUnit"), 0)
+    eq(#PE.TeamTaps.view.buttons, taps == 1 and 4 or 0, "the unit buttons")
     c:assertClean()
+    end
 end)
 
 -- The guard ruling: the party frames' guard covers only the teammate boxes that show (their
@@ -872,14 +878,14 @@ test("hooks 0.32: Active and Spot are plain plan numbers, and Sync is called aft
         eq(level, box(Team, i).frame:GetFrameLevel(), "level " .. i)
     end
     eq(Team.Spot(5), nil)
-    eq(Team.InParty(), true)
+    eq(Team.Group(), "party")
     c:fire("GROUP_ROSTER_UPDATE")
     eq(calls, { taps = 2, dispel = 2 }, "after a group change")
     Team.Place()
     eq(calls, { taps = 3, dispel = 3 }, "after a placing")
     c.world.group = "raid"
     c:fire("GROUP_ROSTER_UPDATE")
-    eq(Team.InParty(), false)
+    eq(Team.Group(), "raid")
     eq(calls, { taps = 4, dispel = 4 })
     setRow(PE, "b25Party", false)
     eq(Team.Active(), false)
