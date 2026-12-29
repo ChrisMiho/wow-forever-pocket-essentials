@@ -587,4 +587,246 @@ test("lighter 4: a quest question that fails for a new plate leaves the mark as 
     c.world.unitCallFails.UnitIsRelatedToActiveQuest = nil
 end)
 
+---------------------------------------------------------------------------
+-- Section 5: spell pictures
+---------------------------------------------------------------------------
+
+local function faceClient()
+    local c, PE = T.new({})
+    local Face = PE.FaceBars
+    local ok, why = Face:Start()
+    check(ok == true, "Start failed: " .. tostring(why))
+    return c, PE, Face
+end
+
+local function pic(Face, g, n) return Face.view[g].pics[n] end
+local function shown(c, region) return c._state(region).shown == true end
+
+local function faceOnUpdates(c)
+    local n = 0
+    for _, rec in ipairs(c:frames()) do
+        if rec.addonFile == "FaceBars.lua" and rec.scripts.OnUpdate then n = n + 1 end
+    end
+    return n
+end
+
+-- Everything of one picture a player can see.
+local function looks(c, p)
+    local icon = c._state(p.icon)
+    local cd = c._state(p.cd).cooldown
+    return {
+        empty = p.empty, icon = shown(c, p.icon), texture = icon.texture, colour = icon.vertexColor,
+        grey = icon.desaturated and true or false,
+        range = shown(c, p.range), rangeColour = shown(c, p.range) and c._state(p.range).vertexColor or nil,
+        count = p.count:GetText() or "", glow = shown(c, p.glow), checked = shown(c, p.checked),
+        dim = shown(c, p.dim), sweep = cd and cd.duration or 0,
+    }
+end
+
+-- The same things happen to the real button of a picture of the left-trigger bar.
+local function busyButton(c, real)
+    local slot = real.action
+    c:setAction(slot, { texture = 4321, start = 0, duration = 7, count = "3", usable = true })
+    c:advance(0.1)
+    real.icon:SetVertexColor(0.5, 0.5, 1)
+    real.icon:SetDesaturated(true)
+    c:setRange(real, true, false)
+    real.Count:SetText("7")
+    c:spellAlert(real, true)
+    c.world.actions[slot].checked = true
+    real:UpdateState()
+    c:fire("SPELL_UPDATE_COOLDOWN")
+    c:advance(0.1)
+    real.icon:SetVertexColor(1, 1, 0.5)
+    c:setRange(real, true, true)
+    c:advance(0.1)
+end
+
+test("lighter 5: a picture out of view copies the colour, range dot, count and glow only when its half shows", function()
+    local c, PE, Face = faceClient()
+    local real, p = c.barButtons.LeftCenteredAnchor[2], pic(Face, 2, 2)
+    eq(shown(c, Face.view[2].halves[1]), false, "test setup: the left-trigger half shows at rest")
+    -- Another spell in the slot is copied at once, as before (the cooldown goes by it).
+    c:setAction(real.action, { texture = 4321, duration = 0, count = "" })
+    c:advance(0.1)
+    eq(p.empty, false, "the new spell was not copied while out of view")
+    eq(c._state(p.icon).texture, 4321)
+    local textureReads = count(real.icon, "GetTexture")
+    local rangeReads = count(real.RangeIndicator, "IsShown")
+    local countReads = count(real.Count, "GetText")
+    real.icon:SetVertexColor(0.5, 0.5, 1)
+    c:setRange(real, true, false)
+    real.Count:SetText("7")
+    c:spellAlert(real, true)
+    eq(faceOnUpdates(c), 0, "an update was set for a picture out of view")
+    c:advance(0.3)
+    eq({ textureReads.n, rangeReads.n, countReads.n }, { 0, 0, 0 }, "the real button was read for a picture out of view")
+    eq(shown(c, p.glow), false, "the glow was copied while out of view")
+    -- The half shows: everything is right in the same update.
+    c:pressTriggers(true, false)
+    c:advance(0.1)
+    eq(shown(c, Face.view[2].halves[1]), true, "the half did not show")
+    eq(c._state(p.icon).vertexColor, { 0.5, 0.5, 1, 1 }, "the colour after showing")
+    eq(shown(c, p.range), true, "the range dot after showing")
+    eq(c._state(p.range).vertexColor, { 1, 0.1, 0.1, 1 })
+    eq(p.count:GetText(), "7", "the count after showing")
+    eq(shown(c, p.glow), true, "the glow after showing")
+    -- In view it follows at once, as before.
+    real.icon:SetVertexColor(1, 1, 1)
+    c:advance(0.1)
+    eq(c._state(p.icon).vertexColor, { 1, 1, 1, 1 }, "the colour in view")
+    c:assertClean("out of view")
+end)
+
+test("lighter 5: a picture that was out of view ends the same as one that was in view all along", function()
+    -- A: the left trigger is pressed only after everything happened. B: held from the start.
+    local a, _, faceA = faceClient()
+    busyButton(a, a.barButtons.LeftCenteredAnchor[2])
+    a:pressTriggers(true, false)
+    a:advance(0.1)
+    local b, _, faceB = faceClient()
+    b:pressTriggers(true, false)
+    b:advance(0.1)
+    busyButton(b, b.barButtons.LeftCenteredAnchor[2])
+    local la, lb = looks(a, pic(faceA, 2, 2)), looks(b, pic(faceB, 2, 2))
+    eq(lb.texture, 4321, "test setup: the picture in view did not follow")
+    eq(lb.colour, { 1, 1, 0.5, 1 }, "test setup: the colour in view")
+    eq(lb.count, "7") eq(lb.glow, true) eq(lb.checked, true) eq(lb.range, true)
+    eq(la, lb, "out of view, then shown")
+    -- And every other picture of the half too.
+    for n = 1, 8 do eq(looks(a, pic(faceA, 2, n)), looks(b, pic(faceB, 2, n)), "picture " .. n) end
+    a:assertClean("A") b:assertClean("B")
+end)
+
+test("lighter 5: a picture that empties while out of view loses its overlays, and gets them back with a spell", function()
+    local c, PE, Face = faceClient()
+    local real, p = c.barButtons.LeftCenteredAnchor[2], pic(Face, 2, 2)
+    c:pressTriggers(true, false)
+    c:setAction(real.action, { texture = 4321, duration = 0, count = "4" })
+    c:setRange(real, true, false)
+    c:spellAlert(real, true)
+    c:advance(0.1)
+    eq({ p.empty, p.count:GetText(), shown(c, p.range), shown(c, p.glow) }, { false, "4", true, true }, "test setup")
+    c:pressTriggers(false, false)
+    c:advance(0.1)
+    c:setAction(real.action, nil)
+    c:advance(0.1)
+    eq(p.empty, true, "the emptied slot was not seen while out of view")
+    c:pressTriggers(true, false)
+    c:advance(0.1)
+    eq({ shown(c, p.icon), p.count:GetText() or "", shown(c, p.range), shown(c, p.glow) }, { false, "", false, false }, "an empty picture kept an overlay")
+    c:pressTriggers(false, false)
+    c:advance(0.1)
+    c:setAction(real.action, { texture = 4322, duration = 0, count = "9" })
+    c:advance(0.1)
+    c:pressTriggers(true, false)
+    c:advance(0.1)
+    eq({ p.empty, c._state(p.icon).texture, p.count:GetText(), shown(c, p.range), shown(c, p.glow) }, { false, 4322, "9", true, true },
+        "the spell that arrived while out of view")
+    c:assertClean("empties out of view")
+end)
+
+test("lighter 5: the hooks on the game's buttons stay out of the error catcher while stopped, and when the mark is set already", function()
+    local c, PE, Face = faceClient()
+    local real, hid = c.barButtons.TopCenteredAnchor[1], c.barButtons.LeftCenteredAnchor[1]
+    local runs = catcherRuns(c, PE)
+    c:advance(0.1)
+    -- In view: five colour changes in one frame are one mark and one update.
+    local before = runs("ctrlLayout")
+    for i = 1, 5 do real.icon:SetVertexColor(i / 5, 1, 1) end
+    eq(runs("ctrlLayout"), before + 1, "runs for five changes of one picture in one frame")
+    c:advance(0.1)
+    eq(c._state(pic(Face, 1, 1).icon).vertexColor, { 1, 1, 1, 1 }, "the last colour was not copied")
+    -- Out of view: the first change sets the mark (when it is not set since the start), the
+    -- others find it set, in this frame and in later ones.
+    before = runs("ctrlLayout")
+    hid.icon:SetVertexColor(0.1, 1, 1)
+    c:setRange(hid, true, false)
+    check(runs("ctrlLayout") <= before + 2, "more than one run per part for a picture out of view")
+    before = runs("ctrlLayout")
+    for i = 1, 5 do hid.icon:SetVertexColor(i / 5, 1, 1) end
+    for _ = 1, 5 do c:setRange(hid, true, false) end
+    c:advance(0.3)
+    for i = 1, 5 do hid.icon:SetVertexColor(i / 5, 1, 1) end
+    eq(runs("ctrlLayout"), before, "runs for marks already set on a picture out of view")
+    -- Stopped: nothing at all.
+    Face:Stop()
+    before = runs("ctrlLayout")
+    real.icon:SetVertexColor(0.2, 0.2, 0.2)
+    real.Count:SetText("1")
+    real:UpdateState()
+    c:setRange(real, true, true)
+    c:spellAlert(real, true)
+    c:setAction(real.action, { texture = 99, duration = 0, count = "" })
+    eq(runs("ctrlLayout"), before, "a hook entered the error catcher while stopped")
+    eq(faceOnUpdates(c), 0, "an update was set while stopped")
+    c:assertClean("hooks")
+end)
+
+test("lighter 5: the game's alert for a button that is not ours stays out of the error catcher", function()
+    local c, PE, Face = faceClient()
+    local runs = catcherRuns(c, PE)
+    local before = runs("ctrlLayout")
+    c:spellAlert({}, true)
+    c:spellAlert({}, false)
+    eq(runs("ctrlLayout"), before, "runs for a button that is not ours")
+    c:spellAlert(c.barButtons.TopCenteredAnchor[1], true)
+    eq(runs("ctrlLayout"), before + 1, "our button's alert was not marked")
+    c:advance(0.1)
+    eq(shown(c, pic(Face, 1, 1).glow), true, "no glow")
+    c:assertClean("alerts")
+end)
+
+-- The names are searched for "empty" (string.lower, then find) only when the texture or the
+-- atlas is another one; the answer for the same pair is the one found before.
+test("lighter 5: the empty-art names are searched only when the texture or the atlas changed", function()
+    local c, PE, Face = faceClient()
+    local real, p = c.barButtons.TopCenteredAnchor[3], pic(Face, 1, 3)
+    local NAME, ATLAS = "Interface\\Icons\\Spell_Test_One", "some-spell-atlas"
+    local searched = { [NAME] = 0, [ATLAS] = 0 }
+    local strings = getmetatable("").__index
+    local lower = strings.lower
+    strings.lower = function(s)
+        if searched[s] then searched[s] = searched[s] + 1 end
+        return lower(s)
+    end
+    local ok, err = pcall(function()
+        rawset(real.icon, "GetAtlas", function() return ATLAS end)
+        c:setAction(3, { texture = NAME, duration = 0, count = "" })
+        c:advance(0.1)
+        eq(p.empty, false, "a spell reads as empty")
+        local first = { searched[NAME], searched[ATLAS] }
+        check(first[1] >= 1 and first[2] >= 1, "the names were not searched for a new texture")
+        for i = 1, 4 do
+            real.icon:SetVertexColor(i / 4, 1, 1)
+            c:advance(0.1)
+        end
+        eq({ searched[NAME], searched[ATLAS] }, first, "the names were searched again for the same texture and atlas")
+        eq(c._state(p.icon).vertexColor, { 1, 1, 1, 1 }, "the colour was not copied")
+        -- The same texture with the game's empty-slot atlas: empty, as before.
+        rawset(real.icon, "GetAtlas", function() return "gamepad-actionbar-slot-bg-empty" end)
+        real.icon:SetVertexColor(1, 1, 1)
+        c:advance(0.1)
+        eq(p.empty, true, "the empty-slot atlas on the same texture was not seen")
+        -- And back.
+        rawset(real.icon, "GetAtlas", function() return ATLAS end)
+        real.icon:SetVertexColor(1, 1, 1)
+        c:advance(0.1)
+        eq(p.empty, false, "the spell did not come back")
+        eq(c._state(p.icon).texture, NAME)
+        -- A hidden atlas is never searched and never kept: the texture alone decides, as before.
+        rawset(real.icon, "GetAtlas", function() return c:secret("gamepad-actionbar-slot-bg-empty") end)
+        real.icon:SetVertexColor(1, 1, 1)
+        c:advance(0.1)
+        eq(p.empty, false, "a hidden atlas emptied the picture")
+        rawset(real.icon, "GetAtlas", function() return "gamepad-actionbar-slot-bg-empty" end)
+        real.icon:SetVertexColor(1, 1, 1)
+        c:advance(0.1)
+        eq(p.empty, true, "the empty-slot atlas after a hidden one was not seen")
+    end)
+    strings.lower = lower
+    if not ok then error(err, 0) end
+    c:assertClean("empty art")
+end)
+
 return { known = KNOWN_FAILURES }
