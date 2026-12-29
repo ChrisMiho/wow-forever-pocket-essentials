@@ -785,6 +785,9 @@ local function LogQuestError(id, err)
     LogError("Quest " .. tostring(id) .. " could not be read: " .. tostring(err))
 end
 
+-- 0.33.1: one table for the parts of a quest's text below, used again for every quest.
+local sigParts = {}
+
 -- Returns "same", "rebuilt", or "later" (it needs rebuilding but `allowed` is false).
 local function UpdateQuest(id, title, allowed)
     local QL = C_QuestLog
@@ -792,11 +795,13 @@ local function UpdateQuest(id, title, allowed)
     local blizz = List(QL.GetQuestObjectives and QL.GetQuestObjectives(id))
 
     -- A quest is only rebuilt when this text changes.
-    local parts = { complete and "C" or "c", title or "" }
+    local parts, n = sigParts, 2
+    parts[1], parts[2] = complete and "C" or "c", title or ""
     for _, o in ipairs(blizz) do
-        parts[#parts + 1] = (o.finished and "1" or "0") .. tostring(o.text)
+        n = n + 1
+        parts[n] = (o.finished and "1" or "0") .. tostring(o.text)
     end
-    local sig = table.concat(parts, "\n")
+    local sig = table.concat(parts, "\n", 1, n)
     local entry = questCache[id]
     if entry and entry.sig == sig then return "same" end
     if not allowed then return "later" end
@@ -1202,9 +1207,21 @@ local function ReadPosition()
     return mapID, x, y
 end
 
+-- 0.33.1: the icons, the arrow and the log ask in the same frame; the second and third get the
+-- first one's answer (the game's clock stands still within a frame, and so does the player).
+-- Only a readable answer is kept: "not readable" is asked again every time, as before.
+local posFrame = {}    -- .at (the game's clock when read), .mapID, .x, .y
+
 function QD:GetPlayerPosition()
+    local now = type(GetTime) == "function" and GetTime() or nil
+    if IsSecret(now) or type(now) ~= "number" then now = nil end
+    if now and posFrame.at == now then return posFrame.mapID, posFrame.x, posFrame.y end
     local ok, mapID, x, y = pcall(ReadPosition)
-    if ok and mapID then return mapID, x, y end
+    if ok and mapID then
+        if now then posFrame.at, posFrame.mapID, posFrame.x, posFrame.y = now, mapID, x, y end
+        return mapID, x, y
+    end
+    posFrame.at = nil
     return nil
 end
 

@@ -67,7 +67,10 @@ publishes nothing and uses no secrets.
    things, the setup guide, the shared window code). Each states
    the feature's rules in plain terms ("never sells a non-grey item", "does
    nothing in combat", "off means nothing ticks") and checks them in a
-   stand-in game client.
+   stand-in game client. `lighter_test.lua` (0.33.1) holds the rules of the
+   performance round: it counts the calls into the game and the runs inside
+   the error catcher, to show that work is done only when something changed,
+   and compares what is on screen with what the same events gave before.
 5. **Smoke test** (`tests/smoke/`). Loads every file in the addon's TOC in the
    stand-in client, the way the game would, presses every option on and off,
    checks the arrow, and fails on any error raised along the way.
@@ -4505,3 +4508,80 @@ right moment; and five gold gems in a fight.
   warlock's box stays hidden until the number is corrected.
 - The spec's gold bar over "the small combo points" is not built: that bar has not existed
   since 0.26.0, the points are always the five gems.
+
+### 49. Version 0.33.1: lighter (same look, less work), probe 0.11.2
+
+Not yet tested on a device. Spec `docs/superpowers/specs/2026-12-29-0.33.1-lighter.md`.
+Nothing new to look at in this build: everything should look and behave exactly as in 0.33.0.
+What changed is how much work the addon does while nothing happens. This test is one number,
+read twice: once on 0.33.0 and once on 0.33.1.
+
+**What is new, in short.** The addon now does its work only when something changed (your
+position, a quest, a plate, a spell picture that is actually on screen). And the test tool
+(PocketProbe 0.11.2) no longer records performance by itself: it records only after you tap
+**Start recording** in its window.
+
+**The number (ten minutes, the same way both times).** Use the same meter you used when you
+saw about 5%, the same character, the same zone, the same settings switched On.
+
+1. **Still on 0.33.0:** log in and go to a zone where you have several quests with icons on the
+   minimap. Leave the probe as you had it. Stand still for one minute, nothing open, no
+   target. Read the CPU number and write it down ("0.33.0, standing still: ...").
+2. Still on 0.33.0: fight two or three monsters, and read the number during the fights
+   ("0.33.0, fight: ..."). Then walk into a town or a busy place with many players and name
+   bars, stand still for a minute, and read it again ("0.33.0, town: ...").
+3. **Update PocketEssentials to 0.33.1 and PocketProbe to 0.11.2** and log in. Change no
+   setting.
+4. The same three readings in the same places: standing still in the quest zone, a fight, the
+   town. Write them down the same way ("0.33.1, standing still: ...").
+5. If the game stuttered with the probe enabled on 0.33.0: does it still? Play a few minutes
+   with the probe enabled and **without** tapping Start recording.
+
+**While you play, look for anything that is different from 0.33.0.** Nothing should be. The
+places that were touched:
+
+6. **Minimap quest icons and the quest arrow:** do the icons slide smoothly as you walk and sit
+   on the right spots when you stop? Does the arrow turn and count down as before?
+7. **Spell pictures:** hold the left trigger, then the right, then both. Are the pictures that
+   come up right at once: the right spells, greyed when you cannot cast, the red range dot,
+   the numbers (charges, reagents), the glow of a spell that is ready, the cooldown sweep and
+   the darkening? Do this in a fight too, right after casting something.
+8. **Enemy name bars** (if Quest mob marks or Spot your target is On): the sword on quest
+   monsters and the arrow on your target, as before, also when new monsters come into view.
+9. **Your target's bar:** kill something. Does it read **Dead** at once? Target a dead or
+   ghost player if you meet one: the word and the grey or blue tint as before.
+10. **In a group** (if you play in one): the teammate boxes' colours (class colour, grey when
+    dead or offline) and the dispel signs as before.
+11. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. Send
+    `SavedVariables/PocketEssentials.lua` and your six numbers. Tap **Flag this** whenever
+    something looks different from 0.33.0, and take a screenshot right then.
+
+**The probe (only if you want a recording).** Open the probe's window. Top right it reads
+"Not recording: starts only with this button". Tap **Start recording** to record, **Stop** to
+end. A recording goes on over a reload; logging out ends it, and it does not start again by
+itself. Send `SavedVariables/PocketProbe.lua` as well if you recorded.
+
+**Things to know.**
+
+- A lower number standing still is the goal. The fight and town numbers may change less.
+- If a number is higher on 0.33.1 than on 0.33.0, that is a finding: send it as it is.
+- No error popup and no "blocked action" line that names Pocket Essentials should come. If one
+  does, Flag it.
+- If a spell picture shows the wrong thing for a moment right after you press a trigger, say
+  which trigger and what was wrong (colour, dot, number, glow): those four are now copied when
+  the picture comes up, not before.
+
+**Reading it afterwards** (on the computer): `scripts/read-log.sh --report <the file or folder>`
+first: sessions and errors. The log lines are the same as in 0.33.0. If a recording was made:
+`scripts/read-probe.sh <PocketProbe.lua> --perf`.
+
+What decides the round: the standing-still number on 0.33.1 against 0.33.0, with nothing
+looking different.
+
+**Known limits.**
+
+- Nothing in this build was measured off the device; how much it saves is what this test finds
+  out.
+- Four parts of the plan were left as they were, or done only in part, because they would have
+  changed what shows (the changelog lists them under "Not done").
+- While you walk, a minimap icon can be up to half a pixel off until it next moves or you stop.

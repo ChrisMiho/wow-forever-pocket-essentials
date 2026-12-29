@@ -148,6 +148,9 @@ end
 -- with the game timer (GetTime()); every stamp is that pair's start plus the
 -- timer's progress, so seconds and milliseconds agree and never run backwards.
 local stampWall, stampTimer, stampLast
+-- 0.33.1: the clock text of the last line and the whole second it belongs to. A line in the
+-- same second takes the text from here: the clock is not asked again.
+local stampWhole, stampClock
 local legendWritten = false -- the fight legend goes out once per session
 
 local stampBroken = false -- time() or date(fmt, ts) misbehaved: use the plain form this session
@@ -178,6 +181,7 @@ ResetTally()
 
 local function ResetDebugSession()
     stampWall, stampTimer, stampLast = nil, nil, nil
+    stampWhole, stampClock = nil, nil
     legendWritten = false
     stampBroken = false
     newsLast, firstSeen, firstCount = {}, {}, 0
@@ -198,7 +202,21 @@ local function PairedStamp(timer)
     local clock = date("%H:%M:%S", whole)
     if type(clock) ~= "string" then return nil end
     stampLast = stamp
+    stampWhole, stampClock = whole, clock
     return clock .. string.format(".%03d", math.floor((stamp - whole) * 1000))
+end
+
+-- 0.33.1: the same stamp for a line in the second the last line was in, from the kept text; nil
+-- for a new second (or before the first line), which goes through PairedStamp. Plain sums only:
+-- nothing here asks the clock, so it needs no pcall.
+local function SameSecondStamp(timer)
+    if not (stampWall and stampWhole) then return nil end
+    local stamp = stampWall + (timer - stampTimer)
+    if stampLast and stamp < stampLast then stamp = stampLast end
+    local whole = math.floor(stamp)
+    if whole ~= stampWhole then return nil end
+    stampLast = stamp
+    return stampClock .. string.format(".%03d", math.floor((stamp - whole) * 1000))
 end
 
 -- Never raises: on any trouble it falls back to the clock plus the timer's
@@ -207,6 +225,8 @@ local function DebugStamp()
     local timer = GetTime and GetTime()
     if type(timer) ~= "number" then timer = nil end
     if timer and not stampBroken then
+        local same = SameSecondStamp(timer)
+        if same then return same end
         local ok, stamp = pcall(PairedStamp, timer)
         if ok and stamp then return stamp end
         stampBroken = true

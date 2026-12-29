@@ -899,12 +899,19 @@ end
 -- only when it changed; a secret one is always set (it cannot be compared).
 -- True when the texture or atlas of the game's icon is the game's empty-slot art (a name with
 -- "empty" in it). Only read with the row On; a secret or unreadable name is not empty art.
-local function IsEmptyArt(icon, tex)
-    if type(tex) == "string" and tex:lower():find("empty", 1, true) then return true end
+-- 0.33.1: in two steps, so the names are searched only when one of them changed (CopyIcon).
+-- The icon's atlas when it is a readable text, else nil.
+local function AtlasOf(icon)
     if type(icon.GetAtlas) == "function" then
         local ok, atlas = pcall(icon.GetAtlas, icon)
-        if ok and not IsSecret(atlas) and type(atlas) == "string" and atlas:lower():find("empty", 1, true) then return true end
+        if ok and not IsSecret(atlas) and type(atlas) == "string" then return atlas end
     end
+    return nil
+end
+
+local function IsEmptyArt(tex, atlas)
+    if type(tex) == "string" and tex:lower():find("empty", 1, true) then return true end
+    if atlas and atlas:lower():find("empty", 1, true) then return true end
     return false
 end
 
@@ -917,7 +924,14 @@ local function CopyIcon(pic, icon)
         pic.tex = nil
     else
         if tex == nil or tex == "" then return ShowEmpty(pic, "no texture") end
-        if IsEmptyArt(icon, tex) then pic.tex = nil return ShowEmpty(pic, "the game's empty art") end
+        -- 0.33.1: the texture and atlas kept on the picture passed the empty-art test when they
+        -- were kept; the names are searched again only when one of the two differs. A hidden
+        -- atlas is nil here, as it was for the test before (never searched).
+        local atlas = AtlasOf(icon)
+        if tex ~= pic.tex or atlas ~= pic.atlas then
+            if IsEmptyArt(tex, atlas) then pic.tex = nil return ShowEmpty(pic, "the game's empty art") end
+            pic.atlas = atlas
+        end
         if tex ~= pic.tex then
             if not pcall(pic.icon.SetTexture, pic.icon, tex) then pic.tex = nil return ShowEmpty(pic, "no texture") end
             pic.tex = tex
@@ -1065,11 +1079,17 @@ end
 
 -- The parts of one picture that were marked, each copied from its real button. The
 -- icon goes first: checked and the cooldown depend on what it found.
+-- 0.33.1: a picture out of view copies only what the cooldown and the darkening go by (dIcon:
+-- another texture, the icon shown or hidden, the game's special icon). The icon's colour alone
+-- (dTint), the range dot, the count and the glow keep their marks, as the checked colour and
+-- the sweep already did, and are copied when its half shows (ApplyState sets picsDirty then).
 local function RefreshMarked(pic)
-    if pic.dIcon then
-        pic.dIcon = false
+    local view = pic.inView
+    if pic.dIcon or (pic.dTint and view) then
+        pic.dIcon, pic.dTint = false, false
         RefreshIcon(pic)
     end
+    if not view then return end
     if pic.dRange then
         pic.dRange = false
         RefreshRange(pic)
@@ -1078,7 +1098,7 @@ local function RefreshMarked(pic)
         pic.dCount = false
         RefreshCount(pic)
     end
-    if pic.dChecked and pic.inView then
+    if pic.dChecked then
         pic.dChecked = false
         RefreshChecked(pic)
     end
@@ -1185,15 +1205,35 @@ end
 -- Following the real buttons
 ---------------------------------------------------------------------------
 
--- One part of the picture bound to a real button needs copying again ("dIcon",
+-- 0.33.1: the parts a picture out of view copies only when its half shows (RefreshMarked).
+local WAITS = { dTint = true, dRange = true, dCount = true, dChecked = true, dGlow = true }
+
+-- One part of the picture bound to a real button needs copying again ("dIcon", "dTint",
 -- "dRange", "dCount", "dChecked", "dGlow").
 local function MarkPart(b, part)
     if not running then return end
     local pic = buttonPic[b]
     if not pic then return end
     pic[part] = true
+    -- 0.33.1: nothing to do yet for a picture out of view; the mark waits for its half.
+    if not pic.inView and WAITS[part] then return end
     picsDirty = true
     Schedule()
+end
+
+-- 0.33.1: the function hooked on a real button's part. The test "is there anything to do" is
+-- outside the error catcher: nothing while stopped, for a button with no picture, or when the
+-- mark is already set and either waits for its half or will be copied on the next frame. The
+-- mark itself is made inside the catcher (`guarded`), as before.
+local function PartHook(b, part)
+    local guarded = Guard(function() MarkPart(b, part) end)
+    return function()
+        if not running then return end
+        local pic = buttonPic[b]
+        if not pic then return end
+        if pic[part] and ((not pic.inView and WAITS[part]) or (picsDirty and pending)) then return end
+        guarded()
+    end
 end
 
 local function MarkAll()
@@ -1230,6 +1270,8 @@ local function Hook(t, name, fn)
 end
 
 local ICON_CALLS = { "SetTexture", "SetVertexColor", "SetDesaturated", "Show", "Hide" }
+-- 0.33.1: the calls that change only the colour of a picture (the mark dTint, see RefreshMarked).
+local TINT_CALLS = { SetVertexColor = true, SetDesaturated = true }
 local SPECIAL_CALLS = { "SetTexture", "SetAtlas", "SetTexCoord", "SetColorTexture", "SetVertexColor", "Show", "Hide" }
 local RANGE_CALLS = { "SetVertexColor", "Show", "Hide" }
 
@@ -1238,19 +1280,19 @@ local RANGE_CALLS = { "SetVertexColor", "Show", "Hide" }
 local function HookButton(b)
     if hooked[b] then return end
     hooked[b] = true
-    local markIcon = Guard(function() MarkPart(b, "dIcon") end)
+    local markIcon, markTint = PartHook(b, "dIcon"), PartHook(b, "dTint")
     local icon = Field(b, "icon")
-    for _, name in ipairs(ICON_CALLS) do Hook(icon, name, markIcon) end
+    for _, name in ipairs(ICON_CALLS) do Hook(icon, name, TINT_CALLS[name] and markTint or markIcon) end
     local sp = Field(b, "SpecialActionIcon")
-    for _, name in ipairs(SPECIAL_CALLS) do Hook(sp, name, markIcon) end
-    local markRange = Guard(function() MarkPart(b, "dRange") end)
+    for _, name in ipairs(SPECIAL_CALLS) do Hook(sp, name, TINT_CALLS[name] and markTint or markIcon) end
+    local markRange = PartHook(b, "dRange")
     local range = Field(b, "RangeIndicator")
     for _, name in ipairs(RANGE_CALLS) do Hook(range, name, markRange) end
-    Hook(Field(b, "Count"), "SetText", Guard(function() MarkPart(b, "dCount") end))
-    if type(b.UpdateState) == "function" then Hook(b, "UpdateState", Guard(function() MarkPart(b, "dChecked") end)) end
+    Hook(Field(b, "Count"), "SetText", PartHook(b, "dCount"))
+    if type(b.UpdateState) == "function" then Hook(b, "UpdateState", PartHook(b, "dChecked")) end
     if type(b.UpdateAction) == "function" then
         -- The button may hold another action now: everything, the darkening read again.
-        Hook(b, "UpdateAction", Guard(function()
+        local whole = Guard(function()
             if not running then return end
             local pic = buttonPic[b]
             if not pic then return end
@@ -1258,7 +1300,12 @@ local function HookButton(b)
             pic.dimSlot = nil
             picsDirty = true
             Schedule()
-        end))
+        end)
+        -- 0.33.1: stopped, or a button with no picture: not into the error catcher at all.
+        Hook(b, "UpdateAction", function()
+            if not running or not buttonPic[b] then return end
+            whole()
+        end)
     end
 end
 
@@ -1548,7 +1595,13 @@ local function HookOnce(root)
     local manager = ActionButtonSpellAlertManager
     if not alertsHooked and type(manager) == "table" then
         alertsHooked = true
-        local glow = Guard(function(_, button) MarkPart(button, "dGlow") end)
+        local markGlow = Guard(function(_, button) MarkPart(button, "dGlow") end)
+        -- 0.33.1: the game calls these for every button it has; only one of ours while running
+        -- goes into the error catcher.
+        local function glow(manager_, button)
+            if not running or type(button) ~= "table" or not buttonPic[button] then return end
+            markGlow(manager_, button)
+        end
         if type(manager.ShowAlert) == "function" then Hook(manager, "ShowAlert", glow) end
         if type(manager.HideAlert) == "function" then Hook(manager, "HideAlert", glow) end
     end

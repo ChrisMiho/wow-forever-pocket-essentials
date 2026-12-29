@@ -288,6 +288,9 @@ end)
 test("face: range dot copies the real RangeIndicator (shown, colour)", function()
     local c, PE, Face = started()
     local real, p = c.barButtons.LeftCenteredAnchor[2], pic(Face, 2, 2)
+    -- 0.33.1: a picture out of view copies its dot only when its half shows (lighter_test.lua),
+    -- so the left trigger is held: the left group's pictures are on screen.
+    c:pressTriggers(true, false)
     -- 0.26.0: an empty slot shows no dot (b22Empty, built in), so the slot holds a spell.
     c:setAction(10, { texture = 4321, duration = 0, count = "" })
     c:advance(0.1)
@@ -307,6 +310,9 @@ end)
 
 test("face: the count text is passed on as it is, a secret one too", function()
     local c, PE, Face = started()
+    -- 0.33.1: a picture out of view copies its count only when its half shows (lighter_test.lua),
+    -- so the left trigger is held: the left group's pictures are on screen.
+    c:pressTriggers(true, false)
     c:setAction(9, { texture = 5, duration = 0, count = "5" })
     c:advance(0.1)
     eq(pic(Face, 2, 1).count:GetText(), "5")
@@ -335,6 +341,9 @@ end)
 test("face: the proc glow follows the game's alert on that button only", function()
     local c, PE, Face = started()
     local p = pic(Face, 3, 4)
+    -- 0.33.1: a picture out of view copies its glow only when its half shows (lighter_test.lua),
+    -- so the right trigger is held: the right group's pictures are on screen.
+    c:pressTriggers(false, true)
     -- 0.26.0: an empty slot shows no glow (b22Empty, built in), so both slots hold a spell.
     c:setAction(20, { texture = 4321, duration = 0, count = "" })
     c:setAction(19, { texture = 4322, duration = 0, count = "" })

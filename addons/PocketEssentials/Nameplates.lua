@@ -51,6 +51,9 @@ local STATUS_OFF = "Turn on enemy nameplates (the health bars above enemies) in 
 local entries = {}          -- [unit] = { plate, unitFrame, questOn, arrowOn } for every plate we look after
 local pieces = setmetatable({}, { __mode = "k" }) -- [plate frame] = our frame on it (kept for the plate's next unit)
 local passPending = false
+-- 0.33.1: the plate-added event being handled, for the second switch that hears it (TrackOnce):
+-- .unit, .at (the game's clock), .by (the switch that tracked), .e (its answer, false: none).
+local heard = {}
 local attackHiddenNoted = false
 local questMod, spotMod
 
@@ -271,6 +274,7 @@ end
 
 -- Everything of ours leaves the plate, and the plate leaves our list (its plate went, or a stale entry).
 local function Release(unit)
+    heard.by = nil
     local e = entries[unit]
     if not e then return end
     entries[unit] = nil
@@ -323,6 +327,24 @@ local function Track(unit)
     return e
 end
 
+-- 0.33.1: both switches hear the same plate-added event. The second one to hear it takes the
+-- first one's answer instead of tracking the plate again: same unit, same frame of the game
+-- (its clock stands still within a frame), the other switch, and nothing released in between.
+local function TrackOnce(mod, unit)
+    if type(unit) ~= "string" or IsSecret(unit) then return Track(unit) end
+    local now = type(GetTime) == "function" and GetTime() or nil
+    if IsSecret(now) or type(now) ~= "number" then now = nil end
+    if now and heard.by ~= nil and heard.by ~= mod and heard.at == now and heard.unit == unit then
+        local e = heard.e
+        heard.by = nil
+        if e == false then return nil end
+        if entries[unit] == e then return e end
+    end
+    local e = Track(unit)
+    heard.unit, heard.at, heard.by, heard.e = unit, now, now and mod or nil, e or false
+    return e
+end
+
 ---------------------------------------------------------------------------
 -- Quest mob marks
 ---------------------------------------------------------------------------
@@ -343,16 +365,19 @@ local function HideSword(e)
 end
 
 -- Settles the sword of one plate. `inside`: the player is in an instance.
-local function UpdateQuest(unit, e, inside)
+-- 0.33.1: `asked`: the log line of a new plate (DebugAdded) asked the game's quest question a
+-- moment ago in the same event; its answer (ok, related) is used and the game is not asked twice.
+-- Our frame on the plate is made when the answer is yes or hidden, not before.
+local function UpdateQuest(unit, e, inside, asked, ok, related)
     if inside then return HideSword(e) end
     local okP, isPlayer = Game(UnitIsPlayer, unit)
     isPlayer = Plain(okP, isPlayer)
     if not CanAttack(unit) or isPlayer == true then return HideSword(e) end
     if not (C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest) then return HideSword(e) end
-    local ok, related = pcall(C_QuestLog.UnitIsRelatedToActiveQuest, unit)
+    if not asked then ok, related = pcall(C_QuestLog.UnitIsRelatedToActiveQuest, unit) end
     if not ok then return end -- no answer: the mark keeps what it had
-    local f = Piece(e.plate)
     if IsSecret(related) then
+        local f = Piece(e.plate)
         -- Never compared: the game turns the answer into the sword's alpha.
         local set = Game(f.sword.SetAlphaFromBoolean, f.sword, related, 1, 0)
         if not set then return HideSword(e) end
@@ -362,6 +387,7 @@ local function UpdateQuest(unit, e, inside)
         return
     end
     if related == true then
+        local f = Piece(e.plate)
         f.sword:SetAlpha(1)
         f.sword:Show()
         e.questOn = true
@@ -372,43 +398,58 @@ local function UpdateQuest(unit, e, inside)
 end
 
 local function QuestPass()
-    local inside = InInstance()
     local n = 0
-    for unit, e in pairs(entries) do
-        UpdateQuest(unit, e, inside)
-        n = n + 1
+    -- 0.33.1: with no plate tracked the game is asked nothing.
+    if next(entries) ~= nil then
+        local inside = InInstance()
+        for unit, e in pairs(entries) do
+            UpdateQuest(unit, e, inside)
+            n = n + 1
+        end
     end
     -- 0.31.0 (§7): only when "any plates" changes, not after every pass.
     if PE.debugOn and PE:DebugNews("plates.pass", n > 0) then Note("quest pass " .. n .. " plates") end
     NoPlatesNote(n)
 end
 
+-- 0.33.1: one function for every pass (no new one made per pass).
+local function PassDue()
+    passPending = false
+    if On(questMod) then QuestPass() end
+end
+
 local function QueueQuestPass(mod)
     if passPending then return end
     passPending = true
-    mod:After(QUEST_DELAY, function()
-        passPending = false
-        if On(questMod) then QuestPass() end
-    end)
+    mod:After(QUEST_DELAY, PassDue)
 end
 
 ---------------------------------------------------------------------------
 -- Spot your target
 ---------------------------------------------------------------------------
 
-local function ApplyArrow()
+-- The arrow of one plate; `tp` is the target's plate (nil: no target, or its plate is not up).
+local function ArrowOf(e, tp)
+    local isTarget = tp ~= nil and e.plate == tp
+    if isTarget then
+        Piece(e.plate).arrow:Show()
+        e.arrowOn = true
+    elseif e.arrowOn then
+        local f = pieces[e.plate]
+        if f then f.arrow:Hide() end
+        e.arrowOn = false
+    end
+    SyncFrame(e)
+end
+
+-- Every plate (a change of target), or with `only` just that one (0.33.1: a plate that came up
+-- is compared with the target's plate; the others were settled when the target last changed).
+local function ApplyArrow(only)
     local tp = PlateFor("target")
-    for _, e in pairs(entries) do
-        local isTarget = tp ~= nil and e.plate == tp
-        if isTarget then
-            Piece(e.plate).arrow:Show()
-            e.arrowOn = true
-        elseif e.arrowOn then
-            local f = pieces[e.plate]
-            if f then f.arrow:Hide() end
-            e.arrowOn = false
-        end
-        SyncFrame(e)
+    if only then
+        ArrowOf(only, tp)
+    else
+        for _, e in pairs(entries) do ArrowOf(e, tp) end
     end
     -- 0.31.0 (§3): the line the fade's pass wrote, without its fade count.
     -- 0.31.0 (§6): only when the answer differs from the last one written this session.
@@ -449,9 +490,7 @@ end
 local ANSWER_TEXT = { "n/a", "error", "secret", "true", "false" }
 
 -- 1 no such call, 2 the call failed, 3 a hidden value, 4 true, 5 false, 6 anything else (given back too).
-local function Answer(fn, unit)
-    if type(fn) ~= "function" then return 1 end
-    local ok, v = pcall(fn, unit)
+local function Code(ok, v)
     if not ok then return 2 end
     if IsSecret(v) then return 3 end
     if v == true then return 4 end
@@ -459,13 +498,29 @@ local function Answer(fn, unit)
     return 6, v
 end
 
+local function Answer(fn, unit)
+    if type(fn) ~= "function" then return 1 end
+    return Code(pcall(fn, unit))
+end
+
+-- 0.33.1: returns asked, ok, related: whether the game's quest question was asked here, and its
+-- raw answer, for UpdateQuest in the same event (so the game is asked once, not twice).
 local function DebugAdded(unit)
-    if not PE.debugOn then return end
-    local quest, questOther = Answer(C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest, unit)
+    if not PE.debugOn then return false end
+    local fn = C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest
+    local asked, ok, related = false, nil, nil
+    local quest, questOther = 1, nil
+    if type(fn) == "function" then
+        asked = true
+        ok, related = pcall(fn, unit)
+        quest, questOther = Code(ok, related)
+    end
     local id, idOther = Answer(C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret, unit)
-    if not PE:DebugNews("plates.added", quest * 8 + id) then return end
-    Note("plate added " .. unit .. " quest=" .. (ANSWER_TEXT[quest] or tostring(questOther))
-        .. " idSecret=" .. (ANSWER_TEXT[id] or tostring(idOther)))
+    if PE:DebugNews("plates.added", quest * 8 + id) then
+        Note("plate added " .. unit .. " quest=" .. (ANSWER_TEXT[quest] or tostring(questOther))
+            .. " idSecret=" .. (ANSWER_TEXT[id] or tostring(idOther)))
+    end
+    return asked, ok, related
 end
 
 ---------------------------------------------------------------------------
@@ -491,10 +546,10 @@ end
 
 local function QuestAdded(mod, _, unit)
     SentNote(unit)
-    local e = Track(unit)
+    local e = TrackOnce(mod, unit)
     if not e then return end
-    DebugAdded(unit)
-    UpdateQuest(unit, e, InInstance())
+    local asked, ok, related = DebugAdded(unit)
+    UpdateQuest(unit, e, InInstance(), asked, ok, related)
 end
 
 local function QuestOnEvent(mod, event, unit)
@@ -522,6 +577,7 @@ questMod = PE:RegisterModule({
     status = StatusLine,
 
     OnEnable = function(mod)
+        heard.by = nil
         enablingMod = mod
         mod:RegisterEvent("NAME_PLATE_UNIT_ADDED", QuestAdded)
         mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
@@ -537,6 +593,7 @@ questMod = PE:RegisterModule({
     end,
 
     OnDisable = function(mod)
+        heard.by = nil
         passPending = false
         for _, e in pairs(entries) do HideSword(e) end
         DropUnused()
@@ -554,10 +611,12 @@ spotMod = PE:RegisterModule({
     status = StatusLine,
 
     OnEnable = function(mod)
+        heard.by = nil
         enablingMod = mod
         mod:RegisterEvent("NAME_PLATE_UNIT_ADDED", function(_, _, unit)
             SentNote(unit)
-            if Track(unit) then ApplyArrow() end
+            local e = TrackOnce(mod, unit)
+            if e then ApplyArrow(e) end
         end)
         mod:RegisterEvent("NAME_PLATE_UNIT_REMOVED", PlateRemoved)
         mod:RegisterEvent("PLAYER_TARGET_CHANGED", function() ApplyArrow() end)
@@ -569,6 +628,7 @@ spotMod = PE:RegisterModule({
     end,
 
     OnDisable = function(mod)
+        heard.by = nil
         HideArrows()
         DropUnused()
         Note("watcher off (" .. Switches() .. ")")

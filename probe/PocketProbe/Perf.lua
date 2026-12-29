@@ -1,14 +1,19 @@
 local ADDON_NAME, P = ...
 
 -- The performance recorder (probe 0.6.0). While Pocket Essentials is loaded
--- it records, every 15 seconds, what Pocket Essentials costs: the game's own
+-- it can record, every 15 seconds, what Pocket Essentials costs: the game's own
 -- profiler numbers, memory, frame rate, and Pocket Essentials' own counters
 -- per feature (its measuring hook, when it has one). scripts/read-probe.sh
 -- <file> --perf prints the report.
 --
---   * It starts by itself at login and carries on over a reload. Stop (the
---     round button beside the PE button, or the one in the probe window)
---     ends the run; it stays stopped until Start recording or a fresh login.
+--   * Probe 0.11.2: it starts only from its own button (Start recording, in
+--     the probe window), never by itself. Until then nothing of it runs: no
+--     ticker, no listener, and Pocket Essentials' measuring hook is not
+--     switched on (PE:StartMeasure is not called), so Pocket Essentials runs
+--     as it does without the probe. A recording that runs carries on over a
+--     reload; a logout ends it, and the next login does not start one. Stop
+--     (the round button beside the PE button, or the one in the probe
+--     window) ends the run.
 --   * A small red dot in the bottom-right corner shows while it records. The
 --     dot takes no mouse and no touch.
 --   * Trials and a recording never run together (Run.lua refuses the one
@@ -30,7 +35,8 @@ local ADDON_NAME, P = ...
 --
 -- The saved data (PocketProbeDB.perf):
 --   on       a recording is running (it carries on after a reload)
---   stopped  it was stopped by hand, or it filled up; a reload keeps that
+--   stopped  it was stopped by hand, or it filled up (kept for older saved
+--            files; since 0.11.2 nothing starts by itself whatever it says)
 --   memAt    the game's clock when the memory was last counted
 --   runs     the last three runs, oldest first. One run:
 --     started, ended   date and time
@@ -779,14 +785,23 @@ local function StartRefusal()
     return nil
 end
 
+-- The newest run, when it was left running and can go on after a reload; else nil.
+local function Carried(perf, now)
+    local r = perf.runs[#perf.runs]
+    if type(r) == "table" and type(r.samples) == "table" and #r.samples < MAX_SAMPLES and r.ended == nil
+        and now and type(r.t0) == "number" and now >= r.t0 and type(r.keys) == "table" and type(r.feat) == "table" then
+        return r
+    end
+    return nil
+end
+
 -- carryOn: the newest run goes on (after a reload) when it still can.
 local function Begin(carryOn)
     local perf = Saved()
     local now = Clock()
-    local r = carryOn and perf.runs[#perf.runs] or nil
+    local r = carryOn and Carried(perf, now) or nil
     local carried = false
-    if type(r) == "table" and type(r.samples) == "table" and #r.samples < MAX_SAMPLES and r.ended == nil
-        and now and type(r.t0) == "number" and now >= r.t0 and type(r.keys) == "table" and type(r.feat) == "table" then
+    if r then
         r.reloads = (type(r.reloads) == "number" and r.reloads or 0) + 1
         carried = true
         Log("recording carries on after the reload")
@@ -846,7 +861,8 @@ function P.RecordingText()
     local perf = Saved()
     local last = perf and perf.runs[#perf.runs]
     if type(last) == "table" and last.why == "full" then return "Stopped at 2 hours" end
-    return "Not recording"
+    -- Probe 0.11.2: it says that nothing records until the button is tapped.
+    return "Not recording: starts only with this button"
 end
 
 -- Start recording, from the probe window.
@@ -1054,15 +1070,19 @@ local function OnEnteringWorld(isInitialLogin, isReloadingUi)
     entered = true
     local reload = not IsSecret(isReloadingUi) and isReloadingUi == true
         and not (not IsSecret(isInitialLogin) and isInitialLogin == true)
-    -- A fresh login records again, whatever the last session ended with.
+    -- Probe 0.11.2: nothing starts by itself. A fresh login never records. A reload carries on
+    -- the recording that was running (it was started from its button) when it still can; one
+    -- that cannot go on is closed, and no new one is started in its place.
     if not reload then perf.stopped = false end
-    local why = perf.stopped and "it was stopped before the reload" or StartRefusal()
-    if why then
-        if perf.on then CloseLast(perf, "ended at a reload or a logout") end
-        if Loaded(PE_NAME) then Log("recording not started: " .. why) end
+    if reload and perf.on == true and not perf.stopped then
+        local why = StartRefusal()
+        if not why and not Carried(perf, Clock()) then why = "the run cannot go on" end
+        if not why then return Begin(true) end
+        CloseLast(perf, "ended at a reload or a logout")
+        Log("recording ended at the reload: " .. why)
         return
     end
-    Begin(reload and perf.on == true)
+    if perf.on then CloseLast(perf, "ended at a reload or a logout") end
 end
 
 local loginFrame = CreateFrame("Frame", nil, UIParent)

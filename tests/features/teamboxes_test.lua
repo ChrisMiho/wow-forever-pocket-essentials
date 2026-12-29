@@ -905,4 +905,94 @@ test("hooks 0.32: Active and Spot are plain plan numbers, and Sync is called aft
     PE.TeamTaps, PE.TeamDispel = real.taps, real.dispel
 end)
 
+---------------------------------------------------------------------------
+-- 0.33.1 (spec docs/superpowers/specs/2026-12-29-0.33.1-lighter.md, section 6): a box asks the
+-- game once per event whether its teammate is connected and alive; the class colour takes those
+-- answers. The class itself is asked every time, as before (a hidden answer shows green).
+---------------------------------------------------------------------------
+
+local function asksAbout(c, name, unit)
+    local n = 0
+    for _, call in ipairs(c:callsTo(name)) do if call.args[1] == unit then n = n + 1 end end
+    return n
+end
+
+test("lighter 6: with Class colours On a teammate's health event asks connected and dead once each", function()
+    -- The questions are counted from before the addon loads: SlimBars.lua keeps the game's
+    -- functions it uses at its start.
+    local asked = { UnitIsConnected = 0, UnitIsDeadOrGhost = 0, UnitClassBase = 0 }
+    local c, PE, Slim, Team = started({ mates = { mate("Ana", { player = true, class = "MAGE" }) },
+        rows = { b25Party = 1, classColour = 1 },
+        setup = function(cl)
+            for name in pairs(asked) do
+                local fn = rawget(cl.env, name)
+                check(type(fn) == "function", "nothing to count: " .. name)
+                rawset(cl.env, name, function(unit, ...)
+                    if unit == "party1" then asked[name] = asked[name] + 1 end
+                    return fn(unit, ...)
+                end)
+            end
+        end })
+    for name in pairs(asked) do asked[name] = 0 end
+    c.world.units.party1.health = 50
+    c:fire("UNIT_HEALTH", "party1")
+    eq(asked, { UnitIsConnected = 1, UnitIsDeadOrGhost = 1, UnitClassBase = 1 }, "questions for one health event")
+    local f = boxFill(c, Team, 1)
+    near(f[1], MAGE[1]); near(f[2], MAGE[2]); near(f[3], MAGE[3])
+    c:assertClean()
+end)
+
+test("lighter 6: the box still goes grey at a death, back to the class colour after, and green for a hidden class", function()
+    local c, PE, Slim, Team = classClient()
+    local function isMage(what)
+        local f = boxFill(c, Team, 1)
+        check(math.abs(f[1] - MAGE[1]) < 1e-6 and math.abs(f[2] - MAGE[2]) < 1e-6 and math.abs(f[3] - MAGE[3]) < 1e-6, what .. ": not the class colour")
+    end
+    isMage("at the start")
+    c.world.units.party1.dead, c.world.units.party1.health = true, 0
+    c:fire("UNIT_HEALTH", "party1")
+    eq(boxFill(c, Team, 1), GREY, "dead")
+    c.world.units.party1.dead, c.world.units.party1.health = nil, 60
+    c:fire("UNIT_HEALTH", "party1")
+    isMage("alive again")
+    c.world.units.party1.offline = true
+    c:fire("UNIT_CONNECTION", "party1")
+    eq(boxFill(c, Team, 1), GREY, "offline")
+    c.world.units.party1.offline = nil
+    c:fire("UNIT_CONNECTION", "party1")
+    isMage("online again")
+    -- The class hidden in the middle of a fight: green, as before 0.33.1; plain again: the colour.
+    c.world.unitAnswerHidden.UnitClassBase = true
+    c:fire("UNIT_HEALTH", "party1")
+    eq(boxFill(c, Team, 1), GREEN, "a hidden class")
+    c.world.unitAnswerHidden.UnitClassBase = nil
+    c:fire("UNIT_HEALTH", "party1")
+    isMage("the class plain again")
+    -- A hidden connected answer: the box keeps its state and shows green, as before.
+    c.world.unitAnswerHidden.UnitIsConnected = true
+    c:fire("UNIT_HEALTH", "party1")
+    eq(boxFill(c, Team, 1), GREEN, "a hidden connected answer")
+    c.world.unitAnswerHidden.UnitIsConnected = nil
+    -- Another teammate behind the unit after a change of the group.
+    c.world.units.party1 = mate("Eve", { player = true, class = "WARRIOR" })
+    c:fire("GROUP_ROSTER_UPDATE")
+    local f = boxFill(c, Team, 1)
+    check(math.abs(f[1] - MAGE[1]) > 0.01 or math.abs(f[2] - MAGE[2]) > 0.01, "the old teammate's class colour stayed")
+    check(not (f[1] == GREEN[1] and f[2] == GREEN[2] and f[3] == GREEN[3]), "the new teammate has no class colour")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
+test("lighter 6: the row changed: the boxes read everything again, as before", function()
+    local c, PE, Slim, Team = classClient()
+    PE.db.options.ctrlLayout.classColour = 0
+    Slim.ClassColour()
+    eq(boxFill(c, Team, 1), GREEN, "the row Off")
+    PE.db.options.ctrlLayout.classColour = 1
+    Slim.ClassColour()
+    local f = boxFill(c, Team, 1)
+    near(f[1], MAGE[1]); near(f[2], MAGE[2]); near(f[3], MAGE[3])
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

@@ -121,6 +121,11 @@ local RT = {
     -- so dots never take an icon's place under MINI_MAX.
     DOT_MAX = 30,                 -- most route dots on the minimap at once
     dotPin = {}, dotX = {}, dotY = {}, -- scratch: the dots found while placing the icons
+    -- 0.33.1: a minimap icon is placed again only when its spot moved this many pixels (on a 720p
+    -- screen) or more from where the icon is. `loose`: the last pass left an icon up to that far
+    -- from its exact spot; the first update after the player stops places every icon exactly.
+    MOVE_PX = 0.5, loose = false,
+    dotLook = {},                 -- [kind] = "dot <kind>", built once (StylePin)
 }
 
 -- The colour of a route of this kind.
@@ -128,6 +133,18 @@ function RT.Color(kind)
     if kind == "turnin" then return RT.TURNIN end
     local style = STYLE[kind] or STYLE.event
     return style.color
+end
+
+-- Places a minimap icon at dx, dy from the map's middle, unless it is already within `half` of it
+-- (the icon has this one point; SetPoint replaces it). half 0: always placed.
+function RT.Place(p, mm, dx, dy, half)
+    local ox, oy = p.px, p.py
+    if ox and p.pmm == mm and math.abs(dx - ox) < half and math.abs(dy - oy) < half then
+        if dx ~= ox or dy ~= oy then RT.loose = true end
+        return
+    end
+    p.px, p.py, p.pmm = dx, dy, mm
+    p:SetPoint("CENTER", mm, "CENTER", dx, dy)
 end
 
 local BLOB_TEMPLATE = "QuestBlobPinTemplate" -- Blizzard_SharedMapDataProviders/QuestBlobDataProvider.xml
@@ -196,7 +213,7 @@ local label, labelTried, labelSerial = nil, false, 0
 local hazeTouched = setmetatable({}, { __mode = "k" })
 
 -- Script handlers and hooks, wrapped once the module is registered.
-local pinClick, tickHandler, mapChangedHook, mapScaleHook, mapShowHook, mapHideHook, dataChanged
+local pinClick, tickHandler, tickDue, mapChangedHook, mapScaleHook, mapShowHook, mapHideHook, dataChanged
 
 ---------------------------------------------------------------------------
 -- Small helpers
@@ -460,7 +477,14 @@ local function StylePin(f, d, size, hit, dot)
         f.data = d
     end
     local kind = STYLE[d.kind] and d.kind or "event"
-    local look = dot and ("dot " .. kind) or kind
+    local look = kind
+    if dot then
+        look = RT.dotLook[kind]
+        if not look then
+            look = "dot " .. kind
+            RT.dotLook[kind] = look
+        end
+    end
     if f.kind ~= look then
         f.kind = look
         local style = STYLE[kind]
@@ -1010,10 +1034,20 @@ local function UpdateMinimap()
     local zoom = mm:GetZoom()
     local width = mm:GetWidth()
     local indoors = (type(IsIndoors) == "function" and IsIndoors()) and true or false
+    local half = 0
     if last.x == px and last.y == py and last.f == facing and last.z == zoom
        and last.w == width and last.i == indoors then
-        return -- nothing moved
+        -- Nothing moved. 0.33.1: one more pass when the last one left an icon a little off its
+        -- spot, this time placing every icon exactly.
+        if not RT.loose then return end
+    else
+        half = Px(RT.MOVE_PX)
+        -- Px is in the screen's units; the icons are in the minimap's.
+        local mine = type(mm.GetEffectiveScale) == "function" and mm:GetEffectiveScale()
+        local screen = UIParent and UIParent:GetEffectiveScale()
+        if IsNumber(mine) and mine > 0 and IsNumber(screen) and screen > 0 then half = half * screen / mine end
     end
+    RT.loose = false
     last.x, last.y, last.f, last.z, last.w, last.i = px, py, facing, zoom, width, indoors
     if not (IsNumber(width) and width > 0) then return end
 
@@ -1088,7 +1122,7 @@ local function UpdateMinimap()
                     p.alpha = alpha
                     p:SetAlpha(alpha)
                 end
-                p:SetPoint("CENTER", mm, "CENTER", dx, dy) -- replaces the one point it has
+                RT.Place(p, mm, dx, dy, half)
                 ShowPin(p)
             end
             if n >= MINI_MAX and nd >= RT.DOT_MAX then break end
@@ -1114,7 +1148,7 @@ local function UpdateMinimap()
             p.alpha = 1
             p:SetAlpha(1)
         end
-        p:SetPoint("CENTER", mm, "CENTER", dotX[k], dotY[k])
+        RT.Place(p, mm, dotX[k], dotY[k], half)
         ShowPin(p)
     end
     for i = n + 1, miniShown do
@@ -1124,10 +1158,9 @@ local function UpdateMinimap()
     miniShown = n
 end
 
-local function OnTick(_, elapsed)
-    acc = acc + (tonumber(elapsed) or 0)
-    if acc < MINI_INTERVAL then return end
-    acc = 0
+-- 0.33.1: the script that runs every frame is OnFrame, outside the error catcher: it only adds
+-- up the time. The work (OnTick, inside the catcher as tickDue) runs when the interval is due.
+local function OnTick()
     if tickBusy then
         -- The last update stopped with an error (already in the error list).
         -- Stop instead of failing ten times a second; the next zone or quest
@@ -1140,6 +1173,13 @@ local function OnTick(_, elapsed)
     tickBusy = true
     UpdateMinimap()
     tickBusy = false
+end
+
+local function OnFrame(_, elapsed)
+    acc = acc + (tonumber(elapsed) or 0)
+    if acc < MINI_INTERVAL then return end
+    acc = 0
+    tickDue()
 end
 
 ---------------------------------------------------------------------------
@@ -1441,7 +1481,8 @@ mod = PE:RegisterModule({
 if type(mod) ~= "table" or type(mod.Wrap) ~= "function" then return end
 
 pinClick = mod:Wrap(OnPinClick)
-tickHandler = mod:Wrap(OnTick)
+tickDue = mod:Wrap(OnTick)
+tickHandler = OnFrame
 mapChangedHook = mod:Wrap(OnMapChanged)
 mapScaleHook = mod:Wrap(OnMapScale)
 mapShowHook = mod:Wrap(OnMapShow)

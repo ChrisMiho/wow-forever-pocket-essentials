@@ -415,9 +415,9 @@ local function Build(map, parent)
     w.coords:SetPoint("BOTTOMLEFT", w, "BOTTOMLEFT", INSET, INSET)
     w:Hide()
     w.onEvent = PE:Wrap(KEY, function() if on then RefreshPlaceName() end end)
-    w.onUpdate = PE:Wrap(KEY, function(_, elapsed)
-        if not on or not PlainNumber(elapsed) then return end
-        sinceClock, sinceCoords = sinceClock + elapsed, sinceCoords + elapsed
+    -- 0.33.1: the script that runs every frame is outside the error catcher and only adds up
+    -- the time; the two refreshes run inside it (w.onDue) when one of them is due.
+    w.onDue = PE:Wrap(KEY, function()
         if sinceClock >= CLOCK_SECONDS then
             sinceClock = 0
             RefreshClock()
@@ -427,6 +427,11 @@ local function Build(map, parent)
             if coords.mode == "ours" then RefreshCoords() end
         end
     end)
+    w.onUpdate = function(_, elapsed)
+        if not on or not PlainNumber(elapsed) then return end
+        sinceClock, sinceCoords = sinceClock + elapsed, sinceCoords + elapsed
+        if sinceClock >= CLOCK_SECONDS or sinceCoords >= COORD_SECONDS then w.onDue() end
+    end
     edge, words = e, w
     return true
 end

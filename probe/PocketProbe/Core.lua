@@ -22,9 +22,10 @@ local ADDON_NAME, P = ...
 --
 -- Nothing runs by itself: the automatic passes of 0.2.0 only run with the
 -- "Auto" switch on (off by default). The listeners that only record stay.
--- Two exceptions: the performance recorder, which starts at login when
--- Pocket Essentials is loaded too (Perf.lua), and (0.11.1) the fight check of
--- Check everything, which starts in the next fight once its first half is done (Run.lua).
+-- One exception (0.11.1): the fight check of Check everything, which starts in the next fight
+-- once its first half is done (Run.lua). Until 0.11.1 the performance recorder was another: it
+-- started at login when Pocket Essentials was loaded too. Since 0.11.2 it starts only from its
+-- own button (Perf.lua).
 --
 -- Every game name used, and where Blizzard's source for build 1.60.1 (70938)
 -- proves it (paths under Interface/AddOns; "Doc/" is
@@ -203,7 +204,7 @@ local type, tostring, pairs, ipairs, pcall, select = type, tostring, pairs, ipai
 local tconcat, tremove = table.concat, table.remove
 
 P.name = ADDON_NAME or "PocketProbe"
-P.VERSION = "0.11.1"          -- used when the game cannot read the TOC's version line
+P.VERSION = "0.11.2"          -- used when the game cannot read the TOC's version line
 -- An action trial returns this when nothing refused it but it could not see
 -- whether it worked; it is stored as it is (never as "allowed").
 P.CANT_TELL = "can't tell"

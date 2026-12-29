@@ -169,6 +169,22 @@ items are closed there are **no new features**. Every open item ends in one of f
 saved file back. The list of open items, the rounds and what waits for a mockup are in
 `docs/superpowers/plans/2026-12-28-game-plan.md`.
 
+**0.33.1, lighter (performance only), built 2026-12-29, not yet tested on a device** (on top
+of `round-0.33.0`, with probe 0.11.2). After the owner saw about 5% CPU standing still on 0.33.0
+and stutter while the probe was enabled. Nothing the player sees changes: work is done only
+when something changed. The three scripts that run every frame (minimap quest icons, quest
+arrow, the square map's words) only add up the time outside the error catcher; the player's
+position is read once per frame; a minimap icon is placed again only when it moved half a pixel;
+a nameplate that appears is tracked once; a spell picture that is not on screen waits for its
+half to show before it copies its colour, range dot, count and glow; the target's state is read
+once per health event; the log's clock text is kept for its second. Probe 0.11.2: the
+performance recording no longer starts by itself. Four parts of the spec were left as they
+were, or done only in part, because they could not be done without changing what shows (the
+cooldown read of the spell pictures, a class colour kept between health events, the log
+question for a new nameplate, a hidden spell picture's new texture): see the changelog,
+"Not done". Nothing was measured off the device: `docs/TESTING.md` 49 asks for the number
+before and after. Spec `docs/superpowers/specs/2026-12-29-0.33.1-lighter.md`.
+
 **0.33.0, the ammo and shard count and combo points gold at five, built 2026-12-29, not yet
 tested on a device** (branch `round-0.33.0`, probe 0.11.1 unchanged). Two small pieces by the
 bars, decided on the mockup boards "Ornaments" and "By class". One switch, experimental and
