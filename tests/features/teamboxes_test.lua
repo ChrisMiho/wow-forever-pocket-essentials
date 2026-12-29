@@ -918,18 +918,25 @@ local function asksAbout(c, name, unit)
 end
 
 test("lighter 6: with Class colours On a teammate's health event asks connected and dead once each", function()
-    local c, PE, Slim, Team = classClient()
-    local real = { UnitIsConnected = c.env.UnitIsConnected, UnitIsDeadOrGhost = c.env.UnitIsDeadOrGhost }
-    local asked = { UnitIsConnected = 0, UnitIsDeadOrGhost = 0 }
-    for name, fn in pairs(real) do
-        rawset(c.env, name, function(unit, ...)
-            if unit == "party1" then asked[name] = asked[name] + 1 end
-            return fn(unit, ...)
-        end)
-    end
+    -- The questions are counted from before the addon loads: SlimBars.lua keeps the game's
+    -- functions it uses at its start.
+    local asked = { UnitIsConnected = 0, UnitIsDeadOrGhost = 0, UnitClassBase = 0 }
+    local c, PE, Slim, Team = started({ mates = { mate("Ana", { player = true, class = "MAGE" }) },
+        rows = { b25Party = 1, classColour = 1 },
+        setup = function(cl)
+            for name in pairs(asked) do
+                local fn = rawget(cl.env, name)
+                check(type(fn) == "function", "nothing to count: " .. name)
+                rawset(cl.env, name, function(unit, ...)
+                    if unit == "party1" then asked[name] = asked[name] + 1 end
+                    return fn(unit, ...)
+                end)
+            end
+        end })
+    for name in pairs(asked) do asked[name] = 0 end
     c.world.units.party1.health = 50
     c:fire("UNIT_HEALTH", "party1")
-    eq(asked, { UnitIsConnected = 1, UnitIsDeadOrGhost = 1 }, "questions for one health event")
+    eq(asked, { UnitIsConnected = 1, UnitIsDeadOrGhost = 1, UnitClassBase = 1 }, "questions for one health event")
     local f = boxFill(c, Team, 1)
     near(f[1], MAGE[1]); near(f[2], MAGE[2]); near(f[3], MAGE[3])
     c:assertClean()
