@@ -891,13 +891,10 @@ end
 
 local SafeUpdate    -- Update inside the module's error catcher; set below
 
-local function OnUpdate(_, elapsed)
-    S.sinceSelect = S.sinceSelect + elapsed
-    local acc = S.acc + elapsed
-    if acc < S.interval then
-        S.acc = acc
-        return
-    end
+-- 0.33.1: the script that runs every frame is OnFrame (below), outside the error catcher: it
+-- only adds up the time. OnDue, inside the catcher, runs when the interval is due.
+local function OnDue(elapsed, odd)
+    if odd then S.sinceSelect = S.sinceSelect + elapsed end     -- raises here, inside the catcher
     S.acc = 0
     if SafeUpdate() == true then
         S.failures = 0
@@ -910,6 +907,20 @@ local function OnUpdate(_, elapsed)
             StopDriver("failed")
         end
     end
+end
+
+local SafeOnDue     -- OnDue inside the module's error catcher; set below
+
+local function OnFrame(_, elapsed)
+    -- An elapsed time that is not a number: the sum is made inside the catcher, as before 0.33.1.
+    if type(elapsed) ~= "number" then return SafeOnDue(elapsed, true) end
+    S.sinceSelect = S.sinceSelect + elapsed
+    local acc = S.acc + elapsed
+    if acc < S.interval then
+        S.acc = acc
+        return
+    end
+    SafeOnDue()
 end
 
 local function StartDriver()
@@ -1081,7 +1092,8 @@ mod = PE:RegisterModule({
 })
 
 SafeUpdate = mod:Wrap(Update)
-SafeOnUpdate = mod:Wrap(OnUpdate)
+SafeOnDue = mod:Wrap(OnDue)
+SafeOnUpdate = OnFrame
 SafeOnData = mod:Wrap(OnData)
 SafeOnResting = mod:Wrap(OnResting)
 

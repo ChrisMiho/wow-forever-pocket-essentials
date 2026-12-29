@@ -1202,9 +1202,21 @@ local function ReadPosition()
     return mapID, x, y
 end
 
+-- 0.33.1: the icons, the arrow and the log ask in the same frame; the second and third get the
+-- first one's answer (the game's clock stands still within a frame, and so does the player).
+-- Only a readable answer is kept: "not readable" is asked again every time, as before.
+local posFrame = {}    -- .at (the game's clock when read), .mapID, .x, .y
+
 function QD:GetPlayerPosition()
+    local now = type(GetTime) == "function" and GetTime() or nil
+    if IsSecret(now) or type(now) ~= "number" then now = nil end
+    if now and posFrame.at == now then return posFrame.mapID, posFrame.x, posFrame.y end
     local ok, mapID, x, y = pcall(ReadPosition)
-    if ok and mapID then return mapID, x, y end
+    if ok and mapID then
+        if now then posFrame.at, posFrame.mapID, posFrame.x, posFrame.y = now, mapID, x, y end
+        return mapID, x, y
+    end
+    posFrame.at = nil
     return nil
 end
 
