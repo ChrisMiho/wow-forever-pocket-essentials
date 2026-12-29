@@ -263,6 +263,17 @@ function Client.new(opts)
     }) do
         for name in names:gmatch("%S+") do snap[kind][name] = true end
     end
+    -- 0.33.0 (the ammo and shard count): the ammo slot as the game's character window reads it
+    -- (Blizzard_UIPanels_Game/Camelot/PaperDollFrame.lua:1517, 1953-1958, 2178, 2185;
+    -- UnitDocumentation.lua:3359, 4343; PaperDollInfoDocumentation.lua:164) and an item's count and
+    -- picture (ItemDocumentation.lua:451, 611).
+    for kind, names in pairs({
+        global = [[UnitUsesAmmo GetInventoryItemTexture GetInventoryItemCount C_PaperDollInfo]],
+        namespace = [[C_PaperDollInfo.GetInventorySlotInfo C_Item.GetItemCount C_Item.GetItemIconByID]],
+        event = [[UNIT_INVENTORY_CHANGED BAG_UPDATE_DELAYED]],
+    }) do
+        for name in names:gmatch("%S+") do snap[kind][name] = true end
+    end
     local c = setmetatable({}, Client)
     c.root = root
     c.opts = opts
@@ -301,6 +312,16 @@ function Client.new(opts)
         mounted = nil,               -- the id of the mount the player is on, or nil
         resting = false,             -- IsResting()
         class = "WARRIOR",           -- UnitClassBase("player"): the class's file name; nil: no answer
+        -- 0.33.0 (the ammo and shard count). usesAmmo: UnitUsesAmmo("player"). ammoSlot: the
+        -- number C_PaperDollInfo.GetInventorySlotInfo("AmmoSlot") gives (nil: nothing comes back).
+        -- ammo: what is equipped there, { texture =, count = }, or nil for an empty slot (no
+        -- picture, and a count of 1 as the game gives for an empty slot). items: [itemID] =
+        -- { count =, icon = } for C_Item.GetItemCount and GetItemIconByID (an item not listed:
+        -- 0 and no picture). Each answer is hidden when unitAnswerHidden names its function.
+        usesAmmo = false,
+        ammoSlot = 0,
+        ammo = nil,
+        items = {},
         -- 0.24.0, the pet row: C_PetInfo.GetPetHappiness's three answers { happiness, damage
         -- percent, loyalty rate } (nil: nothing), C_PetInfo.GetPetFoodTypes's list, and the totems:
         -- [slot 1-4] = { name =, start =, duration =, icon = } (a slot not listed has none);
@@ -3391,6 +3412,23 @@ function Client.new(opts)
         -- 0.30.0 (ItemDocumentation.lua:659-679): itemID, type, subtype, equip slot, icon, classID,
         -- subclassID for a required item of the quest giver's quests (looked up by its link);
         -- nothing for any other item.
+        -- 0.33.0 (ItemDocumentation.lua:451-467 and 611-624): how many of an item the bags hold,
+        -- and its picture (nothing for an unknown item), from world.items. Hidden when
+        -- unitAnswerHidden names "GetItemCount" or "GetItemIconByID"; raises when unitCallFails does.
+        GetItemCount = function(item)
+            if world.unitCallFails.GetItemCount then error("GetItemCount failed", 2) end
+            local it = world.items[item]
+            local n = it and it.count or 0
+            if world.unitAnswerHidden.GetItemCount then return c:secret(n) end
+            return n
+        end,
+        GetItemIconByID = function(item)
+            if world.unitCallFails.GetItemIconByID then error("GetItemIconByID failed", 2) end
+            local it = world.items[item]
+            local icon = it and it.icon or nil
+            if icon ~= nil and world.unitAnswerHidden.GetItemIconByID then return c:secret(icon) end
+            return icon
+        end,
         GetItemInfoInstant = function(link)
             local qg = world.questGiver
             for _, q in ipairs(qg and qg.quests or {}) do
@@ -4196,6 +4234,38 @@ function Client.new(opts)
             local file = (u and u.class) or (unit == "player" and world.class) or nil
             if file == nil then return end
             return Open("UnitClassBase", file), CLASS_ID[file] or 0
+        end, true)
+    end
+    -- 0.33.0 (the ammo and shard count): whether the player's class uses ammo
+    -- (UnitDocumentation.lua:3359-3372), the ammo slot's number, and what is equipped in it, as the
+    -- game's character window reads them (PaperDollFrame.lua:1517, 1958, 2178, 2185). Each call
+    -- is logged in c.calls.
+    if snap.global.UnitUsesAmmo then
+        Global("UnitUsesAmmo", function(unit)
+            if world.unitCallFails.UnitUsesAmmo then error("UnitUsesAmmo failed", 2) end
+            return Open("UnitUsesAmmo", unit == "player" and world.usesAmmo == true)
+        end, true)
+    end
+    Namespace("C_PaperDollInfo", {
+        GetInventorySlotInfo = function(name)
+            if world.unitCallFails.GetInventorySlotInfo then error("GetInventorySlotInfo failed", 2) end
+            if name ~= "AmmoSlot" or world.ammoSlot == nil then return end
+            return Open("GetInventorySlotInfo", world.ammoSlot), 136520, false
+        end,
+    }, { GetInventorySlotInfo = true })
+    if snap.global.GetInventoryItemTexture then
+        Global("GetInventoryItemTexture", function(unit, slot)
+            if world.unitCallFails.GetInventoryItemTexture then error("GetInventoryItemTexture failed", 2) end
+            local a = (unit == "player" and slot == world.ammoSlot) and world.ammo or nil
+            if not (a and a.texture ~= nil) then return nil end
+            return Open("GetInventoryItemTexture", a.texture)
+        end, true)
+    end
+    if snap.global.GetInventoryItemCount then
+        Global("GetInventoryItemCount", function(unit, slot)
+            if world.unitCallFails.GetInventoryItemCount then error("GetInventoryItemCount failed", 2) end
+            local a = (unit == "player" and slot == world.ammoSlot) and world.ammo or nil
+            return Open("GetInventoryItemCount", a and a.count or 1)
         end, true)
     end
     -- 0.24.0, the pet row (PetInfoDocumentation.lua:26-45; TotemDocumentation.lua:59-80), from
