@@ -22,6 +22,7 @@
 - No libraries in the addon.
 - Event handlers and callbacks go through `PE:Safe` or `PE:Wrap`.
 - Nothing ticks while its feature is off.
+- The handheld comes first (PRD.md rule 8): work only when something changed; no per-frame or timer work without a reason written in the spec; every spec states its cost at 40 fps; measure on the device before and after.
 - Features default off until device-tested.
 - Semantic versioning. Bump the TOC `## Version` and add a CHANGELOG entry together.
 - Verify every new API in `github.com/Gethe/wow-ui-source`, branch `forever`, and log unverified ones in `docs/ARCHITECTURE.md`.

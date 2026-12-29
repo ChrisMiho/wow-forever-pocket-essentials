@@ -27,6 +27,13 @@ These rules come from the owner (the maintainer) and override your defaults.
    approved by the owner, before any plan or code. Then a plan in
    `docs/superpowers/plans/`, a subagent-driven build reviewed against the
    spec, and the owner's device test.
+8. **The handheld comes first.** The device runs the game at about 40 frames a
+   second with little to spare; the addon must leave it to the game. Every
+   spec answers "what does this cost on a handheld at 40 fps?": what runs when
+   nothing changed (it should be nothing), what runs per frame or on a timer,
+   and what it listens to in a fight. A feature that costs too much is cut,
+   slimmed or kept Off, however nice it is. Costs are measured on the device
+   with the probe's recording, before and after, not guessed from the code.
 
 ### Automation rules
 
