@@ -439,6 +439,7 @@ ArrangePlace	-
 ArrangeReady	-
 ArrangeStart	-
 ArrangeTap	-
+ArrowOf	-
 AsUnitButton	-
 AsideBack	-
 AsideTarget	-
@@ -579,6 +580,7 @@ CancelDuel	-
 CancelGuided	-
 CancelReload	-
 Card	-
+Carried	-
 Carry	-
 CarryOnce	-
 CarryOver	-
@@ -647,7 +649,9 @@ ChosenTabButton	-
 CircleMask	-
 Class	-
 ClassColour	-
+ClassColourLive	-
 ClassColourOf	-
+ClassFill	-
 ClassRowOn	-
 Classes	-
 ClassesOf	-
@@ -678,6 +682,7 @@ CloseSettings	-
 CloseTip	-
 Closed	-
 ClusterValue	-
+Code	-
 CoinBagChanged	-
 Collect	-
 Color	-
@@ -979,6 +984,7 @@ FrameRegister	-
 FrameUnregisterIfUnused	-
 FrameXML	-
 Frames	-
+Fresh	-
 FriendName	-
 FromPlan	-
 FullBarSpots	-
@@ -1155,6 +1161,7 @@ HasPlaces	-
 HasRoom	-
 HasSecretRestrictions	-
 HealthOf	-
+Heard	-
 Height	-
 HeightHundreds	-
 HeightTensAndOnes	-
@@ -1299,6 +1306,7 @@ JunkValue	-
 KEY	-
 KIND_LABEL	-
 KeepActive	-
+Kept	-
 Key	-
 KeyFocusIs	-
 KeyOwner	-
@@ -1400,6 +1408,7 @@ MARK	-
 MARKER	-
 MARKS	-
 MESSAGE_MAX	-
+MOVE_PX	-
 Magic	-
 MailFrame	-
 MailTextFontNormal	-
@@ -1696,6 +1705,7 @@ PanelSize	-
 PanelStatus	-
 ParentOf	-
 Part	-
+PartHook	-
 PartTop	-
 Particles	-
 Party	-
@@ -2120,11 +2130,13 @@ SLIM	-
 START	-
 Safe	-
 SafeList	-
+SafeOnDue	-
 SafeUpdate	-
 Said	-
 Same	-
 SamePoint	-
 SameRow	-
+SameSecondStamp	-
 SameSpot	-
 Sample	-
 Save	-
@@ -2577,6 +2589,7 @@ TotemSpec	-
 TotemsFailed	-
 Touch	-
 Track	-
+TrackOnce	-
 Tracked	-
 TrackedNote	-
 Tracking	-
@@ -3052,6 +3065,7 @@ dCount	-
 dGlow	-
 dIcon	-
 dRange	-
+dTint	-
 damage	-
 dark	-
 data	-
@@ -3059,6 +3073,8 @@ date	-
 db	-
 dbgState	-
 dead	-
+deadAt	-
+deadN	-
 debuff	-
 debuffMode	-
 debuffUp	-
@@ -3177,6 +3193,7 @@ format	-
 found	-
 fps	-
 frame	-
+frameAt	-
 frameRight	-
 frames	-
 freeSlots	-
@@ -3233,6 +3250,7 @@ groundEffectDist	-
 group	-
 gsub	-
 guard	-
+guarded	-
 guardsDown	-
 guid	-
 guideSwitch	-
@@ -3321,6 +3339,8 @@ joined	-
 junkCoin	-
 k	-
 keep	-
+keptAt	-
+keptN	-
 key	-
 keys	-
 kind	-
@@ -3379,10 +3399,12 @@ mainHand	-
 make	-
 map	-
 mapButtons	-
+mapID	-
 mapLook	-
 mapSize	-
 mappedButtonKey	-
 mark	-
+markGlow	-
 marks	-
 match	-
 max	-
@@ -3484,6 +3506,7 @@ old	-
 oldScriptErrors	-
 on	-
 onClick	-
+onDue	-
 onEditEvent	-
 onEditExit	-
 onEvent	-
@@ -3916,6 +3939,7 @@ talk	-
 tank	-
 tapped	-
 target	-
+targetHealth	-
 targettarget	-
 tconcat	-
 team	-
@@ -3932,6 +3956,7 @@ theirs	-
 there	-
 thumb	-
 tick	-
+tickDue	-
 tile	-
 time	-
 timeMgrUseLocalTime	-

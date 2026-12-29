@@ -249,6 +249,14 @@ setting, slash command, event, ticker or frame for it. While it is off, each
 run through `PE:Safe`, `PE:Wrap`, `mod:Safe`, `mod:After` and the event
 dispatcher tests one local boolean and then runs the same code as before.
 
+Since probe 0.11.2 the probe wakes it only when its Start recording button is
+tapped (until then it started at login whenever the probe was enabled). Since
+0.33.1 the three scripts that run every frame (minimap quest icons, the quest
+arrow, the square map's words) add up the time outside `PE:Wrap` and enter it
+only when their interval is due, and the hooks on the game's action buttons
+(`FaceBars.lua`) test whether there is anything to do first: the counters
+count those due runs, not every frame or every hook call.
+
 - `PE:StartMeasure()` switches it on and returns the counters. A second call
   returns the same table and keeps its numbers. It returns nil, and changes
   nothing, on a client without `debugprofilestop`.

@@ -4,6 +4,74 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.1] - 2026-12-29
+
+Sixty-third test build: lighter. **Not yet tested on a device.** Performance only: nothing you
+see changes; the addon does its work only when something changed. Written after about 5% CPU
+was seen standing still on 0.33.0 (against about 0.5% on a second device with few quests) and
+stutter while the probe was enabled. Nothing was measured off the device: `docs/TESTING.md` 49
+asks for the number before and after. Spec `docs/superpowers/specs/2026-12-29-0.33.1-lighter.md`.
+This is a test build: the Debug log switches itself on. PocketProbe 0.11.2 rides along.
+
+### Changed
+
+- **The three things that run every frame** (minimap quest icons, the quest arrow, the clock
+  and coordinates inside the square map) now only add up the time on most frames. The error
+  catcher is entered when their interval is due (ten times a second for the first two, every
+  half second and every 20 seconds for the third), as often as before.
+- **Where you stand is read once per frame**, however many features ask (icons, arrow, log).
+  A position the game does not give is never kept.
+- **A minimap quest icon is placed again only when its spot moved half a pixel or more.** When
+  you stop, every icon is put on its exact spot once, so standing still the map is as before.
+- **The quest log read** uses one table for every quest's parts instead of a new one per quest.
+- **Nameplates** (Quest mob marks, Spot your target): a plate that appears is looked up once
+  when both rows are On, not once per row; a quest event with no plate on screen asks the game
+  nothing; a new plate is compared with your target's plate alone (a change of target still
+  settles every plate); our frame on a plate is made when the plate needs a sword or an arrow,
+  not for every enemy; the quest question for a new plate is asked once, not twice, with the
+  Debug log on.
+- **Spell pictures**: a picture whose half is not on screen (the other trigger's bar) no longer
+  copies its colour, range dot, count and glow at every change; it does so once, when its half
+  shows, in the same update that shows it. Another spell in the slot is still copied at once.
+  The hooks on the game's buttons test whether there is anything to do before entering the
+  error catcher. The empty-slot art is looked for only when the picture changed.
+- **The target's bar**: for one health event of the target its state (dead, ghost, unconscious,
+  offline) is read once and shared by the bar and its marks, instead of once each.
+- **Teammate boxes**: with Class colours On, a health event asks the game once, not twice,
+  whether the teammate is connected and alive.
+- **Show what you can dispel**: the log line of a read is built once, not at every read.
+- **The Debug log**: the time text of a line is kept for the second it belongs to.
+- **PocketProbe 0.11.2: the performance recording no longer starts by itself.** It starts only
+  from **Start recording** in the probe's window, and the window says so. Until then the probe
+  does not switch on Pocket Essentials' measuring, so having the probe enabled costs what it
+  did before the recorder existed. A recording that is running still carries on over a reload;
+  a logout ends it and the next login does not start one.
+
+### Not done
+
+Left as they were, because they could not be made without changing what shows:
+
+- **The spell pictures' cooldown read.** The spec asks to read the darkening only for pictures
+  on screen and to skip a second cooldown event in one frame. The game says the answer behind
+  the darkening can only be trusted inside the cooldown event, so a picture read later (when
+  its half shows) could be dark for the length of the global cooldown, and a skipped second
+  event could miss a cooldown that started with it.
+- **A teammate's class kept between health events.** In a fight the game can hide who a
+  teammate is; today the box turns green then, and a class kept from before would stay
+  coloured. The class is still asked every time.
+- **The log's quest question for a new nameplate** is asked once instead of twice. It cannot be
+  left out altogether: its answer is what decides whether a line is written.
+- **A hidden spell picture's new texture** is still copied at once, not when its half shows:
+  the cooldown and the darkening go by which spell is in the slot.
+
+### Known
+
+- The sharing of the target's state counts on the bar hearing a health event before its marks
+  do (the order the game registered them in). With the other order each asks for itself, as
+  before: nothing breaks, nothing is saved.
+- While you walk, a minimap icon can sit up to half a pixel from its exact spot until the next
+  update that moves it or until you stop.
+
 ## [0.33.0] - 2026-12-29
 
 Sixty-second test build: two small pieces by the bars. **Not yet tested on a device.** Spec
