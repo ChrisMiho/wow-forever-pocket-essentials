@@ -1149,13 +1149,18 @@ local function comboBar(c, frame)
 end
 
 -- The combo frame's circle StatusBars of one size, in order of making (gems 16, glows 22).
-local function circlesOf(c, frame, size)
+-- 0.33.0: each gem has a second fill of gold on top (16 too, the range 4 to 5 like the glow's):
+-- with size 16 the red fills are given, `gold` true gives the gold ones.
+local COMBO_GOLD = { 1, 0.82, 0.2 }
+local function circlesOf(c, frame, size, gold)
     local out = {}
     local function walk(w)
         for _, child in ipairs(stOf(c, w).children) do
-            if stOf(c, child).type == "StatusBar" then
+            local st = stOf(c, child)
+            if st.type == "StatusBar" then
                 local r = placeOf(c, child)
-                if math.abs(r[3] - r[1] - size) < 1e-6 then out[#out + 1] = child end
+                local isGold = size == 16 and st.barColor ~= nil and st.barColor[2] == COMBO_GOLD[2]
+                if math.abs(r[3] - r[1] - size) < 1e-6 and isGold == (gold == true) then out[#out + 1] = child end
             end
             walk(child)
         end
@@ -2846,7 +2851,7 @@ test("marks 0.25: combo gems are five 16 circles, 18 apart, lit 3 of 5, a glow o
         local gl = placeOf(c, glows[i])
         close((gl[1] + gl[3]) / 2, (r[1] + r[3]) / 2, "glow " .. i .. " centre x")
         close((gl[2] + gl[4]) / 2, (r[2] + r[4]) / 2, "glow " .. i .. " centre y")
-        eq(stOf(c, glows[i]).barColor, { 0.93, 0.16, 0.12, 0.5 }, "glow " .. i .. " colour")
+        eq(stOf(c, glows[i]).barColor, { 1, 0.82, 0.2, 0.5 }, "glow " .. i .. " colour (0.33.0: gold)")
         eq(barState(c, glows[i]), { 4, 5, 3 }, "glow " .. i .. " range and value (empty below 5)")
     end
     c.world.units.player.comboPoints = 5
@@ -2888,6 +2893,104 @@ test("marks 0.25: a fight that starts at 0 with a hidden count shows the row, an
     end
     c.world.unitSecret = false
     c:assertClean()
+end)
+
+-- 0.33.0 (spec 2026-12-29-0.33.0-count-and-combo-max.md, §2): at five points every gem turns gold.
+-- Each gem carries a second fill, gold (1.00, 0.82, 0.20), exactly on the red one and one frame
+-- level above it, with the range 4 to 5: the game fills it from the count as it came, so under
+-- five nothing gold shows and nothing of ours compares the count.
+test("combo 0.33: each gem has a gold fill on top with the range 4 to 5, empty under five and full at five", function()
+    local c, PE, Slim = targetClient("ROGUE", {}, function(x) x.world.units.player.comboPoints = 1 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local frame = marksOf(Slim).combo
+    setTarget(c, hostile())
+    local gems, golds, glows = circlesOf(c, frame, 16), circlesOf(c, frame, 16, true), circlesOf(c, frame, 22)
+    eq({ #gems, #golds, #glows }, { 5, 5, 5 }, "red fills, gold fills, glows")
+    for i = 1, 5 do
+        sameRect(placeOf(c, golds[i]), placeOf(c, gems[i]), "gold fill " .. i .. " on its gem")
+        eq(stOf(c, golds[i]).barColor, { 1, 0.82, 0.2, 1 }, "gold fill " .. i .. " colour")
+        eq(stOf(c, gems[i]).barColor, COMBO_LIT, "gem " .. i .. " stays red underneath")
+        eq(stOf(c, golds[i]).parent, stOf(c, gems[i]).parent, "gold fill " .. i .. " in its gem's socket")
+        eq(golds[i]:GetFrameLevel(), gems[i]:GetFrameLevel() + 1, "gold fill " .. i .. " above the red one")
+        eq(stOf(c, golds[i]).scripts.OnUpdate, nil, "an OnUpdate on a gold fill")
+    end
+    -- Under five: the gold fills hold the count and stay empty (a StatusBar under its range's start).
+    for n = 1, 4 do
+        c.world.units.player.comboPoints = n
+        c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+        for i = 1, 5 do
+            eq(barState(c, golds[i]), { 4, 5, n }, n .. " points, gold fill " .. i)
+        end
+    end
+    -- Five: every gold fill is full, so the whole row is gold; the red ones are full underneath.
+    c.world.units.player.comboPoints = 5
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    for i = 1, 5 do
+        eq(barState(c, golds[i]), { 4, 5, 5 }, "five points, gold fill " .. i)
+        eq(barState(c, gems[i]), { i - 1, i, 5 }, "five points, gem " .. i)
+        eq(barState(c, glows[i]), { 4, 5, 5 }, "five points, glow " .. i)
+    end
+    -- The finisher: back to red.
+    c.world.units.player.comboPoints = 0
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(frame:IsVisible(), false, "the row at 0 points")
+    for i = 1, 5 do eq(barState(c, golds[i]), { 4, 5, 0 }, "after the finisher, gold fill " .. i) end
+    -- No target: the strip hides as before.
+    c.world.units.player.comboPoints = 5
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(frame:IsVisible(), true)
+    setTarget(c, nil)
+    eq(frame:IsVisible(), false, "five points and no target")
+    c:assertClean()
+end)
+
+test("combo 0.33: a hidden count goes into the gold fills as it came, and a refused one is said once", function()
+    local c, PE, Slim = targetClient("ROGUE", {}, function(x) x.world.units.player.comboPoints = 2 end)
+    check(Slim:Start() == true, "Slim bars did not start")
+    local frame = marksOf(Slim).combo
+    setTarget(c, hostile())
+    local golds = circlesOf(c, frame, 16, true)
+    c.world.unitSecret = true
+    c.world.units.player.comboPoints = 5
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    for i, g in ipairs(golds) do
+        local v = stOf(c, g).barValue
+        check(c.world.secrets[v], "gold fill " .. i .. " did not get the hidden value")
+        eq(c.secretValue[v], 5, "gold fill " .. i .. " value")
+    end
+    eq(noted(c, "combo: the points could not be shown"), 0)
+    -- The game refuses a hidden value for a bar: said once, as before, and nothing raises.
+    c.world.barRefusesSecrets = true
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    eq(noted(c, "combo: the points could not be shown"), 1)
+    c.world.barRefusesSecrets = false
+    c.world.unitSecret = false
+    c:assertClean()
+end)
+
+test("combo 0.33: no gold fill is made for a class without combo points, and none of them listens or ticks", function()
+    local c, PE, Slim = targetClient("WARRIOR", {})
+    check(Slim:Start() == true, "Slim bars did not start")
+    eq(marksOf(Slim).combo, nil, "a combo frame for a warrior")
+    c:assertClean()
+    -- A cat druid has them like a rogue.
+    local d, PEd, SlimD = targetClient("DRUID", {}, function(x)
+        x.world.units.player.powerToken = "ENERGY"
+        x.world.units.player.comboPoints = 5
+    end)
+    check(SlimD:Start() == true, "Slim bars did not start")
+    setTarget(d, hostile())
+    local frame = marksOf(SlimD).combo
+    local golds = circlesOf(d, frame, 16, true)
+    eq(#golds, 5, "a cat's gold fills")
+    for i = 1, 5 do
+        eq(barState(d, golds[i]), { 4, 5, 5 }, "a cat at five, gold fill " .. i)
+        local n = 0
+        for _ in pairs(stOf(d, golds[i]).events) do n = n + 1 end
+        eq(n, 0, "events on gold fill " .. i)
+    end
+    d:assertClean()
 end)
 
 -- The dragon frame's picture.

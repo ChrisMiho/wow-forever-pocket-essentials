@@ -1020,7 +1020,10 @@ end
 -- Combo points (combo points): a rogue, or a druid in cat form
 ---------------------------------------------------------------------------
 
-local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil, gems = nil, glows = nil, zero = false }
+-- 0.33.0 (spec 2026-12-29-0.33.0-count-and-combo-max.md, §2): at five points the gems turn gold.
+-- `gold` is that colour; `golds` each gem's second fill, on top of the red one.
+local combo = { frame = nil, bar = nil, on = false, form = nil, said = nil, gems = nil, glows = nil, zero = false,
+    golds = nil, gold = { 1.00, 0.82, 0.20 } }
 -- Marks at 16: a gem not lit (the dark socket), the circle picture all the gems are drawn from.
 local COMBO_SOCKET = { 0.11, 0.06, 0.05 }
 local COMBO_GLOW_ALPHA = 0.5
@@ -1063,7 +1066,8 @@ end
 
 -- Marks at 16: the count as the game gave it (it may be hidden) straight into each gem's own
 -- StatusBar (gem i runs from i - 1 to i, the glow from 4 to 5), so nothing compares it. Only a
--- plain 0 hides the row; a hidden count leaves it shown.
+-- plain 0 hides the row; a hidden count leaves it shown. 0.33.0: each gem's gold fill (from 4 to
+-- 5, as the glow) gets the same count, so at five the game draws every gem gold.
 local function ReadGems()
     local ok, n = Game(GetComboPoints, "player", "target")
     if not ok or Nothing(n) then return end
@@ -1072,6 +1076,9 @@ local function ReadGems()
         if not pcall(bar.SetValue, bar, n) then all = false end
     end
     for _, bar in ipairs(combo.glows) do
+        if not pcall(bar.SetValue, bar, n) then all = false end
+    end
+    for _, bar in ipairs(combo.golds) do
         if not pcall(bar.SetValue, bar, n) then all = false end
     end
     if not all then Once("combo: the points could not be shown") end
@@ -1099,6 +1106,7 @@ Marks["Part"]({
         local target = view.bars.target
         -- Plan.SlimRects, "combo gems": five circles in the strip above the target bar, from
         -- its inner end; a glow circle behind each, full at 5 points. One StatusBar per circle, not the one wide bar.
+        -- 0.33.0: and a gold fill on each gem, full at 5 points.
         local G = B25().combo
         local gw = (G.n - 1) * G.step + G.size
         local frame = CreateFrame("Frame", nil, target.frame)
@@ -1116,10 +1124,11 @@ Marks["Part"]({
             bar:SetValue(0)
             return bar
         end
-        local glows, gems = {}, {}
+        local glows, gems, golds = {}, {}, {}
         for i = 1, G.n do
             local x = (i - 1) * G.step + G.size / 2
-            local glow = circleBar(frame, G.glow, G.n - 1, G.n, COMBO_RED, COMBO_GLOW_ALPHA)
+            -- 0.33.0: the glow is gold, as the gems are at five.
+            local glow = circleBar(frame, G.glow, G.n - 1, G.n, combo.gold, COMBO_GLOW_ALPHA)
             glow:SetPoint("CENTER", frame, "BOTTOMLEFT", x, G.size / 2)
             glows[i] = glow
         end
@@ -1135,10 +1144,16 @@ Marks["Part"]({
             local gem = circleBar(socket, G.size, i - 1, i, COMBO_RED, 1)
             gem:SetPoint("CENTER", socket, "CENTER", 0, 0)
             gems[i] = gem
+            -- 0.33.0: a second fill of gold over the red one, empty under five points and full
+            -- at five (the range 4 to 5, like the glow's).
+            local gold = circleBar(socket, G.size, G.n - 1, G.n, combo.gold, 1)
+            gold:SetPoint("CENTER", socket, "CENTER", 0, 0)
+            gold:SetFrameLevel(gem:GetFrameLevel() + 1)
+            golds[i] = gold
         end
         target.frame:HookScript("OnShow", PE:Wrap(KEY, ComboState))
         target.frame:HookScript("OnHide", PE:Wrap(KEY, ComboState))
-        combo.frame, combo.gems, combo.glows = frame, gems, glows
+        combo.frame, combo.gems, combo.glows, combo.golds = frame, gems, glows, golds
         view.marks.combo = frame
     end,
     on = function()
