@@ -162,6 +162,16 @@ items are closed there are **no new features**. Every open item ends in one of f
 saved file back. The list of open items, the rounds and what waits for a mockup are in
 `docs/superpowers/plans/2026-12-28-game-plan.md`.
 
+**0.33.0, the ammo and shard count and combo points gold at five, built 2026-12-29, not yet
+tested on a device** (branch `round-0.33.0`, probe 0.11.1 unchanged). Two small pieces by the
+bars, decided on the mockup boards "Ornaments" and "By class". One switch, experimental and
+Off: Ammo and shard count (one box under the left end of your bar with the item's picture and
+the number, red when low; only for a class that uses ammo and for a warlock; `SlimCount.lua`).
+Without a switch: the combo gems turn gold at five points (a second fill on each gem that the
+game fills only at five). Spec `docs/superpowers/specs/2026-12-29-0.33.0-count-and-combo-max.md`;
+waiting for the device test: `docs/TESTING.md` 48. Whether the soul shard is still item 6265 on
+this client is not known until a warlock logs in.
+
 **0.32.1, four fixes from the review of 0.32.0, built 2026-12-28, not yet tested on a device**
 (branch `round-0.32.0`, probe 0.11.1 unchanged). The dispel sign no longer stays on a box after
 the party changes (each of the game's aura boxes is asked to draw again at a group change); our

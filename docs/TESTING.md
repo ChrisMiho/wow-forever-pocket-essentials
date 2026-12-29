@@ -4425,3 +4425,83 @@ that shows and goes in a fight; and what the `read` lines say in a fight.
 - The sign shows the first effect you can remove; a second one on the same teammate shows when
   the first is gone.
 - A sign above a friendly player's head is not in this round.
+
+### 48. Version 0.33.0: an ammo and shard count, and combo points that turn gold at five
+
+Not yet tested on a device. Spec `docs/superpowers/specs/2026-12-29-0.33.0-count-and-combo-max.md`.
+Set up once, then play; no checklist to walk. The Debug log is on by itself in this test build.
+The probe is unchanged (0.11.1). A hunter, a warlock and a rogue (or a druid in cat form) each
+show one part; test with whichever of them you have.
+
+**What is new, in short.** One switch, Off until you turn it on: **Ammo and shard count**, a
+small box under the left end of your bar with the picture of your arrows, bullets or soul
+shards and how many you have, red when you run low. And one thing without a switch: the combo
+gems above your target's bar turn **gold at five points**.
+
+**Set up once (one minute).**
+
+1. Update PocketEssentials to 0.33.0 and log in.
+2. Settings, General, **Show experimental features** On. Then Screen layout, **More
+   settings**: **Ammo and shard count** On. (It needs Slim bars, which is On unless you
+   switched it off.)
+
+**Then play. Along the way:**
+
+3. **On a hunter with ammo equipped:** is there a small box under the left end of your bar,
+   with the ammo's picture, a thin line, and the number? Does the number go down as you shoot?
+   A screenshot.
+4. **Under 200:** shoot (or move ammo to the bank) until you have fewer than 200. Do the box's
+   edge, the line and the number turn red? Buy more: do they go back to black and white?
+5. **Nothing equipped:** take the ammo out of its slot. The box should show no picture and a
+   red 0. Put it back.
+6. **On a warlock:** is there a box with the soul shard's picture and how many you carry? Use
+   them up or destroy them: at none, a red 0 with the picture dimmed. **If the warlock gets no
+   box at all, that is a finding, not a mistake of yours:** it means this game keeps shards
+   another way, and the log will say so.
+7. **On any other class** (a warrior, a mage): no box, and nothing else changes.
+8. **On a rogue or a druid in cat form:** build up to five combo points on a target. Do all
+   five gems turn gold at the fifth point, and go back to red after the finisher? A screenshot
+   at four and one at five, in a fight.
+9. **Switch Ammo and shard count Off** (also once during a fight): the box goes at once. On
+   again: it is back at once.
+10. **At UI scale 110%** (the owner's size): does the box sit clear of everything around it? A
+    screenshot. If you use Arrange: move "Slim bars, you and pet" and see that the box moves
+    with your bar.
+11. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**. Send
+    `SavedVariables/PocketEssentials.lua` and the screenshots. Tap **Flag this** (the PE
+    button's window, or Help) whenever something looks wrong, and take a screenshot right then.
+
+**Things to know.**
+
+- The box is to look at only: a tap goes through it, and it has no tooltip.
+- A white `?` in place of the number means the game hid the number from addons at that moment.
+  If you see it, note whether you were in a fight.
+- No error popup and no "blocked action" line that names Pocket Essentials should come. If one
+  does, Flag it.
+- Whether your class has a count is read once when you log in (or when you first switch the
+  row On). A class that gets a ranged weapon later needs a reload for the box to appear.
+- A druid has a thin mana strip in the same place while in a form. A druid never has a count,
+  so the two never meet.
+
+**Reading it afterwards** (on the computer): `scripts/read-log.sh --report <the file or folder>`
+first: sessions and errors. Then:
+
+- `scripts/read-log.sh <PocketEssentials.lua> --grep "count:"`: `shown for ammo` or `shown for
+  shards`; `low` each time the count turned low; `not for this class`; `no soul shard item
+  found` (a warlock on a client without the classic shard item); `the number is hidden`; `the
+  ammo slot could not be read`; `<call> failed: <error>` or `<call> is missing on this client`
+  when the game refused or lacks a call; `off: switched Off`.
+- `--grep "combo:"`: as before (`shown for rogue`, `hidden (no target)`); `the points could not
+  be shown` if the game refused the count for a gem, its glow or its gold fill.
+
+What decides the round: a count that follows your ammo or shards with no error, red at the
+right moment; and five gold gems in a fight.
+
+**Known limits.**
+
+- Everything in this build is unproven on the device. The unverified game calls and their worst
+  cases are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.33.0).
+- The soul shard is looked up by the classic game's item number. If this game changed it, the
+  warlock's box stays hidden until the number is corrected.
+- The spec's gold bar over "the small combo points" is not built: that bar has not existed
+  since 0.26.0, the points are always the five gems.
