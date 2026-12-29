@@ -317,27 +317,36 @@ end
 ---------------------------------------------------------------------------
 
 -- "dead", "offline" or false; the box's last state when either answer is hidden (or unreadable).
+-- 0.33.1: the second answer is true when both answers were plain and say connected and alive
+-- (what the class colour asks too), false otherwise.
 local function ReadState(b)
     local okC, connected = Call("UnitIsConnected", UnitIsConnected, b.unit)
     local okD, dead = Call("UnitIsDeadOrGhost", UnitIsDeadOrGhost, b.unit)
     if (okC and IsSecret(connected)) or (okD and IsSecret(dead)) then
         Once("a teammate's dead or offline state is hidden: the box keeps its state")
-        return b.state
+        return b.state, false
     end
-    if not (okC and okD) then return b.state end
-    if connected == false then return "offline" end
-    if dead == true then return "dead" end
-    return false
+    if not (okC and okD) then return b.state, false end
+    if connected == false then return "offline", false end
+    if dead == true then return "dead", false end
+    return false, connected == true and dead == false
 end
 
-local function Colour(b)
+-- 0.33.1: live (true or false): ReadState's second answer of a moment ago, so the class colour
+-- does not ask the game the same two questions again (Slim.ClassColourLive). nil (the row
+-- changed): everything is asked now, as before.
+local function Colour(b, live)
     local c = b.state and GREY or GREEN
     -- 0.30.0 (row classColour): a friendly player's class colour, unless the box is grey (dead or
     -- offline). Slim.ClassColourOf says nothing while the row is Off.
     if not b.state then
         local slim = Slim()
+        local kept = live ~= nil and type(slim) == "table" and slim["ClassColourLive"] or nil
         local fn = type(slim) == "table" and slim["ClassColourOf"] or nil
-        if type(fn) == "function" then
+        if type(kept) == "function" then
+            local ok, class = PE:Safe(KEY, kept, b.unit, live)
+            if ok and type(class) == "table" then c = class end
+        elseif type(fn) == "function" then
             local ok, class = PE:Safe(KEY, fn, b.unit)
             if ok and type(class) == "table" then c = class end
         end
@@ -416,8 +425,9 @@ end
 
 -- State, colour and health together (a health or connection change may be a death or a return).
 local function UpdateLife(b)
-    b.state = ReadState(b)
-    Colour(b)
+    local state, live = ReadState(b)
+    b.state = state
+    Colour(b, live)
     UpdateHealth(b)
 end
 

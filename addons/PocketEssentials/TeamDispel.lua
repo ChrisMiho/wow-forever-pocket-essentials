@@ -126,6 +126,10 @@ local game = { made = false, refused = nil, frames = {}, buttons = {}, spots = {
     mouseSaid = false }
 local waitSaid
 local logged = {}
+-- 0.33.1: [teammate * 16 + result * 2 + fight] = true once that read's line went to Once, so its
+-- text is built once a session and not at every read (Once writes each text once anyway).
+local readSaid = {}
+local RESULT_CODE = { none = 1, refused = 2, hidden = 3, plain = 4 }
 
 -- Read only, for the offline tests and for looking around in /dump.
 Dispel.view = { game = game, ours = ours, seen = seen, counts = counts }
@@ -516,7 +520,11 @@ local function Read(i)
             result, kind = "plain", name
         end
     end
-    Once(who .. " read " .. result .. ", " .. (fight and "in a fight" or "out of one"))
+    local code = i * 16 + RESULT_CODE[result] * 2 + (fight and 1 or 0)
+    if not readSaid[code] then
+        readSaid[code] = true
+        Once(who .. " read " .. result .. ", " .. (fight and "in a fight" or "out of one"))
+    end
     -- Refused or hidden in a fight: the sign goes, and this teammate waits for the fight's end.
     if fight and (result == "refused" or result == "hidden") then stopped[who] = true end
     Show(i, kind)

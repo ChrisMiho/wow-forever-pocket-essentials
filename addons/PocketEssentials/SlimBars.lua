@@ -587,7 +587,13 @@ end
 -- name's own functions).
 local NameValue
 
-local function UpdateHealth(bar)
+-- 0.33.1: the health events of the target heard so far and the game's clock at the last one
+-- (OnUnitEvent counts; SlimMarks.lua reads).
+Slim["targetHealth"] = { n = 0, at = nil }
+
+-- 0.33.1: fromHealth: called for a health event of the target itself; SlimMarks.lua then keeps
+-- what its word read for its own parts' read of the same event.
+local function UpdateHealth(bar, fromHealth)
     local unit = bar.def.unit
     local okMax, most = Game("UnitHealthMax", unit)
     local okNow, now = Game("UnitHealth", unit)
@@ -602,7 +608,7 @@ local function UpdateHealth(bar)
     if bar.value then
         ok = Widget("FontString:SetText (the health number)", bar.value, "SetText", now) and ok
         -- 0.24.0 (raid marker and quest boss and combat states): "Dead", "Ghost" or "Unconscious" in place of the number.
-        local okWord, word = MarksCall("Word", unit)
+        local okWord, word = MarksCall("Word", unit, fromHealth == true)
         if okWord and not IsSecret(word) and type(word) == "string" then
             Widget("FontString:SetText (a word for the health number)", bar.value, "SetText", word)
             NameValue(bar, nil, word)
@@ -862,6 +868,10 @@ local function PlainColourPart(v)
 end
 
 -- The class colour of a friendly player, as { r, g, b }, or nil (the caller keeps today's colour).
+-- 0.33.1: the fill for a class file name from the game's table, read each time (it is a table
+-- read, no call into the game), or nil.
+local ClassFill
+
 Slim["ClassColourOf"] = function(unit)
     if not ClassRowOn() then return nil end
     local ok, isPlayer = Game("UnitIsPlayer", unit)
@@ -872,6 +882,25 @@ Slim["ClassColourOf"] = function(unit)
     if not okD or IsSecret(dead) or dead ~= false then return nil end
     local okK, token = Game("UnitClassBase", unit)
     if not okK or IsSecret(token) or type(token) ~= "string" then return nil end
+    return ClassFill(token)
+end
+
+-- 0.33.1 (TeamBoxes.lua): the same answer for a teammate's box, which has just asked the game
+-- whether the teammate is connected and alive (`live`: both answers plain, connected and not
+-- dead), so those two questions are not asked a second time for the same event. Whether it is
+-- a player and its class are asked every time, as before: either answer can be hidden in a
+-- fight, and a class kept from before would then show where green shows today.
+Slim["ClassColourLive"] = function(unit, live)
+    if not ClassRowOn() then return nil end
+    if live ~= true then return nil end
+    local ok, isPlayer = Game("UnitIsPlayer", unit)
+    if not ok or IsSecret(isPlayer) or isPlayer ~= true then return nil end
+    local okK, token = Game("UnitClassBase", unit)
+    if not okK or IsSecret(token) or type(token) ~= "string" then return nil end
+    return ClassFill(token)
+end
+
+ClassFill = function(token)
     local colours = RAID_CLASS_COLORS
     if type(colours) ~= "table" or IsSecret(colours) then return nil end
     local entry = colours[token]
@@ -1456,7 +1485,17 @@ local function OnUnitEvent(event, unit, ...)
     end
     local bar = bars[unit]
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
-        if bar and bar.shown then UpdateHealth(bar) end
+        -- 0.33.1: every health event of the target is counted here, bar shown or not, with the
+        -- game's clock (SlimMarks.lua: what the bar's word reads is kept for its parts' read of
+        -- the same event, and this count is how they know it is the same one).
+        local own = event == "UNIT_HEALTH" and unit == "target"
+        if own then
+            local th = Slim["targetHealth"]
+            local okNow, now = Game("GetTime")
+            th.n = th.n + 1
+            th.at = (okNow and not IsSecret(now) and type(now) == "number") and now or nil
+        end
+        if bar and bar.shown then UpdateHealth(bar, own) end
         -- The game sends no health event for the target's target: read it along.
         if bars.tot.shown then UpdateHealth(bars.tot) end
         return

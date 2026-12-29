@@ -3924,4 +3924,148 @@ test("status 0.30.8: the row sizes the zzz, the swords and the marks, after the 
     c:assertClean()
 end)
 
+---------------------------------------------------------------------------
+-- 0.33.1 (spec docs/superpowers/specs/2026-12-29-0.33.1-lighter.md, section 6): the target's
+-- state is read once per health event and shared by the parts that need it. The target bar
+-- (SlimBars.lua) hears the event first here and asks for the word; the states part and the
+-- marks part, on their own frames, take what that question read.
+---------------------------------------------------------------------------
+
+-- Counts the calls of a game function for the target.
+local function targetAsks(c, name)
+    local orig, counter = rawget(c.env, name), { n = 0 }
+    check(type(orig) == "function", "nothing to count: " .. name)
+    rawset(c.env, name, function(unit, ...)
+        if unit == "target" then counter.n = counter.n + 1 end
+        return orig(unit, ...)
+    end)
+    return counter
+end
+
+test("lighter 6: one health event of the target reads its state once and its dead answer once", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24States = 1, b24Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    setTarget(c, otherPlayer())
+    local unconscious, deadOrGhost = targetAsks(c, "UnitIsUnconscious"), targetAsks(c, "UnitIsDeadOrGhost")
+    -- In the frame the parts started in, nothing is handed on: each asks for itself, as before.
+    c.world.units.target.health = 85
+    c:fire("UNIT_HEALTH", "target")
+    eq({ unconscious.n, deadOrGhost.n }, { 2, 2 }, "reads in the frame the parts started in")
+    c:advance(0.1)
+    unconscious.n, deadOrGhost.n = 0, 0
+    c.world.units.target.health = 80
+    c:fire("UNIT_HEALTH", "target")
+    eq(unconscious.n, 1, "state reads for one health event")
+    eq(deadOrGhost.n, 1, "dead-or-ghost reads for one health event")
+    eq(tostring(targetBar(Slim).value:GetText()), "80")
+    -- A second and third event in the same frame: once each again.
+    c:fire("UNIT_HEALTH", "target")
+    c:fire("UNIT_HEALTH", "target")
+    eq({ unconscious.n, deadOrGhost.n }, { 3, 3 }, "reads for three events of one frame")
+    c:assertClean()
+end)
+
+test("lighter 6: a target that dies between two health events of one frame is seen, with its line and tint", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24States = 1, b24Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local bar = targetBar(Slim)
+    setTarget(c, otherPlayer())
+    c:advance(0.1)
+    -- Two events with no time between them: alive, then dead.
+    c.world.units.target.health = 10
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "10")
+    c.world.units.target.health = 0
+    c.world.units.target.dead = true
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "Dead", "the second event of the frame")
+    eq(bar.colour, DEAD_TINT, "the tint")
+    eq(noted(c, "states: target dead"), 1)
+    -- And back, again in the same frame, through the other health event the bar hears.
+    c.world.units.target.health = 50
+    c.world.units.target.dead = nil
+    c:fire("UNIT_MAXHEALTH", "target")
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "50", "alive again")
+    eq(bar.colour, FRIEND, "the colour again")
+    c:assertClean()
+end)
+
+test("lighter 6: a monster that dies is still said once by the marks, and reads Dead", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24States = 1, b24Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local bar = targetBar(Slim)
+    setTarget(c, hostile())
+    local before = #lines(c)
+    c.world.units.target.health = 0
+    c.world.units.target.dead = true
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "Dead")
+    local said = 0
+    for i = before + 1, #lines(c) do
+        if lines(c)[i]:find("dead", 1, true) then said = said + 1 end
+    end
+    eq(said, 1, "lines about the death")
+    c:fire("UNIT_HEALTH", "target")
+    local again = 0
+    for i = before + 1, #lines(c) do
+        if lines(c)[i]:find("dead", 1, true) then again = again + 1 end
+    end
+    eq(again, 1, "said again")
+    c:assertClean()
+end)
+
+test("lighter 6: a hidden answer is not handed on: each part asks for itself, and hidden counts as no", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24States = 1, b24Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local bar = targetBar(Slim)
+    setTarget(c, otherPlayer({ health = 0, ghost = true }))
+    eq(tostring(bar.value:GetText()), "Ghost")
+    c:advance(0.1)
+    c.world.unitAnswerHidden.UnitIsGhost = true
+    c.world.unitAnswerHidden.UnitIsDeadOrGhost = true
+    c:fire("UNIT_HEALTH", "target")   -- the state changes (a ghost no more): the bar is drawn again
+    eq(tostring(bar.value:GetText()), "0", "hidden answers count as no")
+    local unconscious, deadOrGhost = targetAsks(c, "UnitIsUnconscious"), targetAsks(c, "UnitIsDeadOrGhost")
+    c:fire("UNIT_HEALTH", "target")
+    eq(unconscious.n, 2, "state reads with a hidden answer (the bar's and the part's own)")
+    eq(deadOrGhost.n, 2, "dead-or-ghost reads with a hidden answer")
+    eq(tostring(bar.value:GetText()), "0", "hidden answers count as no")
+    eq(bar.colour, FRIEND)
+    c.world.unitAnswerHidden = {}
+    c:fire("UNIT_HEALTH", "target")
+    eq(tostring(bar.value:GetText()), "Ghost", "plain again")
+    eq(bar.colour, GHOST_TINT)
+    c:assertClean()
+end)
+
+-- The other order: the part's frame hears each health event before the bar's. Nothing kept is
+-- used then (what the bar kept would be of the event before), so a death between two events of
+-- one frame is still seen.
+test("lighter 6: when a part hears the event before the bar, it asks for itself and misses nothing", function()
+    local c, PE, Slim = targetClient("WARRIOR", { b24States = 1, b24Marks = 1 })
+    check(Slim:Start() == true, "Slim bars did not start")
+    local bar = targetBar(Slim)
+    setTarget(c, otherPlayer())
+    c:advance(0.1)
+    local barFrame = c:find(function(r) return r.addonFile == "SlimBars.lua" and r.events.UNIT_HEALTH and r.scripts.OnEvent end)
+    local partFrame = c:find(function(r) return r.addonFile == "SlimMarks.lua" and r.events.UNIT_CONNECTION and r.scripts.OnEvent end)
+    check(barFrame and partFrame, "test setup: the two frames were not found")
+    local function health()
+        c:script(partFrame.frame, "OnEvent", "UNIT_HEALTH", "target")
+        c:script(barFrame.frame, "OnEvent", "UNIT_HEALTH", "target")
+    end
+    local unconscious = targetAsks(c, "UnitIsUnconscious")
+    c.world.units.target.health = 10
+    health()
+    eq(unconscious.n, 2, "reads with the part first (each asks for itself)")
+    c.world.units.target.health = 0
+    c.world.units.target.dead = true
+    health()
+    eq(noted(c, "states: target dead"), 1, "the death between two events of one frame")
+    eq(tostring(bar.value:GetText()), "Dead")
+    eq(bar.colour, DEAD_TINT, "the tint")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

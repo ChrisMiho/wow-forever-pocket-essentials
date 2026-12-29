@@ -312,8 +312,9 @@ end
 -- colour).
 local TargetWord, TargetColour -- the target bar's marks, at the end of this file
 
-Marks["Word"] = function(unit)
-    return TargetWord(unit)
+-- 0.33.1: fromHealth: SlimBars.lua asks for a health event of the target (see marks.Now).
+Marks["Word"] = function(unit, fromHealth)
+    return TargetWord(unit, fromHealth)
 end
 
 Marks["Colour"] = function(unit, c)
@@ -1401,6 +1402,52 @@ Marks["Part"]({
 
 local marks = { raid = nil, raidTex = nil, quest = nil, on = false, said = nil, boss = false, dead = false, marker = "none" }
 
+-- 0.33.1: a health event of the target reaches the target bar (SlimBars.lua, which asks
+-- Marks.Word) and the parts here, each on its own frame. What the bar's question read is kept
+-- for a part's read of the same event, and only of the same event:
+--   * SlimBars.lua counts every health event of the target it hears (Slim.targetHealth: .n the
+--     count, .at the game's clock then; the clock stands still within a frame), and what is kept
+--     carries that count and clock;
+--   * a part uses it only when the count is still the bar's newest and the clock is now's, and
+--     only in a frame in which the bar heard a health event before the part's first one (so the
+--     bar is the one that hears each event first; with the other order nothing is used);
+--   * every read of a part drops what was kept, a part that starts uses nothing in that frame,
+--     and an answer the game hid is never kept: the part then asks for itself, as before.
+-- (Fields of `marks` and `states`: this file has no top-level local to spare.)
+-- The game's clock as a plain number, or nil.
+function marks.Now()
+    local ok, now = Game(GetTime)
+    if ok and not IsSecret(now) and type(now) == "number" then return now end
+    return nil
+end
+
+-- The bar's count of the target's health events, or nil.
+function marks.Heard()
+    local slim = Bars()
+    local th = type(slim) == "table" and slim["targetHealth"] or nil
+    return type(th) == "table" and th or nil
+end
+
+-- A part (`part`: marks or states) hears a health event of the target now: true when what was
+-- kept with the clock `at` and the count `n` is of this same event.
+function marks.Kept(part, at, n)
+    local now, th = marks.Now(), marks.Heard()
+    if now == nil or th == nil then
+        part.frameAt, part.barFirst = nil, false
+        return false
+    end
+    if part.frameAt ~= now then
+        part.frameAt = now
+        part.barFirst = th.at == now
+    end
+    return part.barFirst == true and at ~= nil and at == now and n == th.n
+end
+
+-- A part starts: nothing kept is used in this frame.
+function marks.Fresh(part)
+    part.frameAt, part.barFirst = marks.Now(), false
+end
+
 -- "set" or "none". The index is hidden: only a plain nil is told apart; anything else goes to the
 -- texture as it came.
 local function ReadMarker()
@@ -1448,8 +1495,16 @@ end
 -- The target's health changed (it may have died, or come back): one line when "dead" changes.
 -- SlimBars.lua brings the word itself (Marks.Word at its own health update).
 local function ReadDead()
+    -- 0.33.1: the answer the target bar's word read for this same health event, if it did.
+    local kept = marks.Kept(marks, marks.deadAt, marks.deadN)
+    marks.deadAt = nil
     if marks.said == nil then return end -- no target read yet
-    local dead = PlainTrue(UnitIsDeadOrGhost, "target")
+    local dead
+    if kept then
+        dead = marks.deadWas
+    else
+        dead = PlainTrue(UnitIsDeadOrGhost, "target")
+    end
     if dead == marks.dead then return end
     marks.dead = dead
     SayMarks(false)
@@ -1483,11 +1538,14 @@ Marks["Part"]({
     end,
     on = function()
         marks.on, marks.said = true, nil
+        marks.deadAt = nil
+        marks.Fresh(marks)
         ReadMarks(true)
         Redraw()
     end,
     off = function()
         marks.on = false
+        marks.deadAt = nil
         marks.raid:Hide()
         marks.quest:Hide()
         Redraw()
@@ -1496,6 +1554,7 @@ Marks["Part"]({
     unitEvents = { target = { "UNIT_HEALTH" } },
     onEvent = function(event)
         if event == "UNIT_HEALTH" then return ReadDead() end
+        marks.deadAt = nil
         ReadMarks(event == "PLAYER_TARGET_CHANGED")
     end,
 })
@@ -1814,29 +1873,52 @@ end
 
 -- A player target that is offline (a plain false from UnitIsConnected; a hidden answer counts as
 -- connected). The game shows no word for it (TargetFrame.lua:472-486).
+-- 0.33.1: as PlainTrue, and a hidden answer is noted (states.hidden), so a state read from one
+-- is not kept for the part's read (StatesWord).
+function states.PlainTrue(fn, ...)
+    local ok, answer = Game(fn, ...)
+    if ok and IsSecret(answer) then
+        states.hidden = true
+        return false
+    end
+    return ok and answer == true
+end
+
 local function OfflinePlayer()
-    if not PlainTrue(UnitIsPlayer, "target") then return false end
+    if not states.PlainTrue(UnitIsPlayer, "target") then return false end
     local ok, connected = Game(UnitIsConnected, "target")
+    if ok and IsSecret(connected) then states.hidden = true end
     return ok and not IsSecret(connected) and connected == false
 end
 
 -- "offline" (a player), "unconscious", "ghost" or "dead" (a player), or nil. A hidden answer
 -- counts as no.
 local function TargetState()
-    if not TargetThere() then return nil end
+    if not states.PlainTrue(UnitExists, "target") then return nil end
     if OfflinePlayer() then return "offline" end
-    local player = PlainTrue(UnitIsPlayer, "target")
-    if PlainTrue(UnitIsUnconscious, "target") then return "unconscious" end
+    local player = states.PlainTrue(UnitIsPlayer, "target")
+    if states.PlainTrue(UnitIsUnconscious, "target") then return "unconscious" end
     if not player then return nil end
-    if PlainTrue(UnitIsGhost, "target") then return "ghost" end
-    if PlainTrue(UnitIsDead, "target") then return "dead" end
+    if states.PlainTrue(UnitIsGhost, "target") then return "ghost" end
+    if states.PlainTrue(UnitIsDead, "target") then return "dead" end
     return nil
 end
 
 -- The word for the target's health number, read now; nil while the row is off.
-local function StatesWord()
+-- 0.33.1: fromHealth: asked by the target bar for a health event of the target. The state read
+-- here is then kept for ReadTargetState's read of the same event (see marks.Now), unless one of
+-- the game's answers was hidden.
+local function StatesWord(fromHealth)
     if not states.on then return nil end
-    return STATE_WORD[TargetState()]
+    if not fromHealth then return STATE_WORD[TargetState()] end
+    states.hidden = false
+    local state = TargetState()
+    states.keptAt = nil
+    local th = marks.Heard()
+    if th and not states.hidden then
+        states.keptAt, states.keptN, states.kept = th.at, th.n, state
+    end
+    return STATE_WORD[state]
 end
 
 -- The tint for the target's health fill, read now, or nil: an offline friend's grey (a target the
@@ -1857,7 +1939,16 @@ end
 -- One line when the target's state changes; the bar reads its colour and number again then
 -- (always: a new target, a new connection).
 local function ReadTargetState(always)
-    local state = TargetState()
+    -- 0.33.1: a health event (not `always`): the state the target bar's word read for this same
+    -- event, if it did. Whatever was kept is dropped here.
+    local kept = not always and marks.Kept(states, states.keptAt, states.keptN)
+    states.keptAt = nil
+    local state
+    if kept then
+        state = states.kept
+    else
+        state = TargetState()
+    end
     local changed = state ~= states.target
     if changed then
         states.target = state
@@ -1932,6 +2023,8 @@ local statesPart = {
     end,
     on = function()
         states.on, states.target = true, nil
+        states.keptAt = nil
+        marks.Fresh(states)
         SetCombat(PE:InCombat())
         states.manaShown = false
         if states.mana then states.mana:Hide() end
@@ -1941,6 +2034,7 @@ local statesPart = {
     off = function()
         states.on = false
         states.target = nil
+        states.keptAt = nil
         states.swords:Hide()
         local hadSwords = states.swordsShown
         states.swordsShown = false
@@ -2018,13 +2112,25 @@ end
 -- One colour: the states' tint or grey before a neutral monster's yellow (elite colours).
 ---------------------------------------------------------------------------
 
-TargetWord = function(unit)
+TargetWord = function(unit, fromHealth)
     if unit ~= "target" then return nil end
-    local word = StatesWord()
+    marks.deadAt = nil -- 0.33.1: nothing kept from an earlier question (see marks.Now)
+    local word = StatesWord(fromHealth == true)
     if word then return word end
     -- "Dead" for a dead target while the raid marker and quest boss are on (a hidden answer counts as alive); none for an
     -- offline player, as the game (the states give none for it either).
-    if marks.on and PlainTrue(UnitIsDeadOrGhost, "target") and not OfflinePlayer() then return DEAD_WORD end
+    if marks.on then
+        local ok, answer = Game(UnitIsDeadOrGhost, "target")
+        local hidden = ok and IsSecret(answer)
+        local dead = ok and not hidden and answer == true
+        -- 0.33.1: kept for ReadDead's read of the same health event (see marks.Now); a hidden or
+        -- failed answer is not.
+        local th = fromHealth == true and ok and not hidden and marks.Heard() or nil
+        if th then
+            marks.deadAt, marks.deadN, marks.deadWas = th.at, th.n, dead
+        end
+        if dead and not OfflinePlayer() then return DEAD_WORD end
+    end
     return nil
 end
 

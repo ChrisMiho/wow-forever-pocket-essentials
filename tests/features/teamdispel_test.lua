@@ -703,4 +703,35 @@ test("dispel and taps together: the tap button lies over the sign, and both foll
     c:assertClean()
 end)
 
+-- 0.33.1 (spec docs/superpowers/specs/2026-12-29-0.33.1-lighter.md, section 6): the read's log
+-- line is built once for each teammate, result and fight state; the log has the same lines.
+test("lighter 6: a sign that comes and goes many times writes each read line once, in and out of a fight", function()
+    local c, PE = D.new({ mates = { D.mate("Ana"), D.mate("Bo") } })
+    c:advance(0.1)
+    for _ = 1, 4 do
+        c.world.units.party1.auras = { D.aura("Magic") }
+        c:fire("UNIT_AURA", "party1")
+        c:advance(0.1)
+        c.world.units.party1.auras = nil
+        c:fire("UNIT_AURA", "party1")
+        c:advance(0.1)
+    end
+    eq(D.said(c, "party1 read plain, out of one"), 1)
+    eq(D.said(c, "party1 read none, out of one"), 1)
+    c:enterCombat()
+    for _ = 1, 3 do
+        c.world.units.party1.auras = { D.aura("Curse") }
+        c:fire("UNIT_AURA", "party1")
+        c:advance(0.1)
+        c.world.units.party1.auras = nil
+        c:fire("UNIT_AURA", "party1")
+        c:advance(0.1)
+    end
+    eq(D.said(c, "party1 read plain, in a fight"), 1)
+    eq(D.said(c, "party1 read none, in a fight"), 1)
+    eq(D.said(c, "party1 read plain, out of one"), 1, "the earlier line was written again")
+    eq(#PE.errors, 0)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }
