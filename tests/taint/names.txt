@@ -2384,6 +2384,7 @@ Spawns	-
 SpecialActionIcon	-
 Spell	-
 SpellIsTargeting	-
+SpoilsControls	-
 Spot	-
 SpotsNumber	-
 SpotsValue	-
