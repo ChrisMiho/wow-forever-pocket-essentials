@@ -4,6 +4,25 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.4] - 2026-12-30
+
+Sixty-sixth test build: the Quick Menu's last line after its first use on a device. **Not yet
+tested on a device.** No spec: two changes to one line of the window. Written from the owner's
+report (a refused action after a tap on Reset dungeons or the mount square, on a character with
+no mount); the saved log of that tap was not read. This is a test build: the Debug log switches
+itself on. PocketProbe 0.11.3 rides along unchanged.
+
+### Changed
+
+- **Reset dungeons no longer opens the game's own box.** Opening that box from an addon is the
+  likely cause of the refused action. The first tap turns the button amber and it reads
+  **Tap again to reset**; the second tap resets and closes the window. Closing the window
+  forgets the first tap. The rules are the same: outside a dungeon, not in a fight, and in a
+  group only for the leader.
+- **No mount square on a character that owns no mount**, while another piece of the Quick Menu
+  is On. It comes by itself once the character has a mount. With the mount square as the only
+  piece On it still reads "No mount yet", so the window is never empty.
+
 ## [0.33.3] - 2026-12-30
 
 Sixty-fifth test build: two fixes from the first evening on 0.33.2. **Not yet tested on a

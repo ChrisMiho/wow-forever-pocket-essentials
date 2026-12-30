@@ -1795,9 +1795,9 @@ end
 
 ---------------------------------------------------------------------------
 -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md §5), piece "Dungeon reset"
--- (qmReset): one button that opens the game's own box, StaticPopup_Show("CONFIRM_RESET_INSTANCES")
--- (StaticPopup.lua:309, GameDialogDefs.lua:657-666). Its Yes runs ResetInstances from the game's
--- code; this file never calls it. The game offers the reset (the player portrait's menu,
+-- (qmReset): one button. Until 0.33.3 it opened the game's own box,
+-- StaticPopup_Show("CONFIRM_RESET_INSTANCES") (StaticPopup.lua:309, GameDialogDefs.lua:657-666);
+-- since 0.33.4 it asks for a second tap and calls ResetInstances itself (DR.Tapped). The game offers the reset (the player portrait's menu,
 -- UnitPopupSharedButtonMixins.lua:1189-1215) only outside an instance (IsInInstance,
 -- InstanceDocumentation.lua:170) and, in a group, only to its leader (IsInGroup,
 -- UnitIsGroupLeader, UnitDocumentation.lua:2039). The same rule, and a fight, dim the button
@@ -1844,20 +1844,35 @@ function DR.Blocked()
     return nil
 end
 
--- Allowed: the window closes and the game's box opens (A / B answer it). Not allowed: one chat
--- line, and the window is drawn again (the reason may have changed since it opened).
+-- 0.33.4: the game's own box is no longer opened. On the device a tap gave a refused action:
+-- StaticPopup_Show from addon code writes the box's fields in the addon's name, and the game's
+-- controller code reads them afterwards. The button asks for a second tap instead (it reads
+-- "Tap again to reset" until the window closes), and that tap calls ResetInstances
+-- (InstanceDocumentation.lua:195, no restriction listed; the box's own Yes calls the same,
+-- GameDialogDefs.lua:662). Not allowed: one chat line, and the window is drawn again (the reason
+-- may have changed since it opened).
+DR.CONFIRM = "Tap again to reset"
+
 function DR.Tapped()
     local why = DR.Blocked()
     if why then
+        DR.armed = nil
         if PE.debugOn then PE:Debug("chat", "dungeon reset: not offered (" .. DR.why[why][3] .. ")") end
         mod:Print(DR.why[why][2])
         Refresh()
         return
     end
+    if not DR.armed then
+        DR.armed = true
+        if PE.debugOn then PE:Debug("chat", "dungeon reset: asked to confirm") end
+        Refresh()
+        return
+    end
+    DR.armed = nil
     panel:Hide()
-    local ok = type(StaticPopup_Show) == "function" and pcall(StaticPopup_Show, "CONFIRM_RESET_INSTANCES")
-    if PE.debugOn then PE:Debug("chat", ok and "dungeon reset: dialog shown" or "dungeon reset: dialog failed") end
-    if not ok then mod:Print("The game's reset box could not be opened.") end
+    local ok = type(ResetInstances) == "function" and pcall(ResetInstances)
+    if PE.debugOn then PE:Debug("chat", ok and "dungeon reset: asked of the game" or "dungeon reset: call failed") end
+    if not ok then mod:Print("Dungeons could not be reset on this version of the game.") end
 end
 
 function DR.Height(head)
@@ -1883,7 +1898,9 @@ function DR.Place(y, head, contentWidth, left)
     -- "Dungeons: ...", because it is about the reset only.
     local title = why and DR.why[why][1] or (left > 0 and "Mount and dungeons" or "Dungeons")
     PlaceText(DR.heading, title, y, contentWidth, COLOR_HEAD)
-    PlaceChip(DR.button, "Reset dungeons", 1, y + head, why and "disabled" or "normal")
+    if why then DR.armed = nil end
+    PlaceChip(DR.button, DR.armed and DR.CONFIRM or "Reset dungeons", 1, y + head,
+        why and "disabled" or (DR.armed and "warn" or "normal"))
     -- Two chips wide: the label is long.
     DR.button:SetSize(2 * S.button * CHIP_WIDTH + S.gap - left, S.button)
     if left > 0 then
@@ -1938,6 +1955,9 @@ local function DoRefresh()
         lineHeight = S.smallFontSize * 1.15
         head = lineHeight + gap * 0.4
         quick = QuickState(Live.fight)
+        -- 0.33.4: a character with no mount yet gets no square. It stays only when the mount
+        -- square is the one piece On, so the window is never empty.
+        if quick and quick.action == "none" and (talk or quickLines or whisper or reset) then quick = nil end
         Live.last = quick
         local parts = {}
         if talk then parts[#parts + 1] = head + GridHeight(#targets) end
@@ -2361,6 +2381,7 @@ local function OpenPanel()
     if PE.Setup and PE.Setup.Close then PE.Setup:Close() end
     HookSettings()
     area.offset = 0
+    DR.armed = nil -- 0.33.4: a first tap on Reset dungeons counts only until the window closes
     Chat.openNote = true -- the redraw below writes "picker opened" with what it drew
     if not panel:IsShown() then panel:Show() end
     panel:Raise()
@@ -3225,7 +3246,7 @@ mod = PE:RegisterModule({
         { label = "Mount", value = MountValue, stepper = MountStepper, guide = false,
           help = "The mount the square uses." },
         -- 0.30.6 (spec §5): Off, experimental, not in the setup guide (PieceRow sets guide = false).
-        PieceRow("reset", "Dungeon reset", "A Reset dungeons button, like the one in your portrait's menu. The game asks you to confirm. Works outside dungeons, and in a group only for the leader.", { experimental = true }),
+        PieceRow("reset", "Dungeon reset", "A Reset dungeons button, like the one in your portrait's menu. Tap it twice: the second tap resets. Works outside dungeons, and in a group only for the leader.", { experimental = true }),
         -- 0.30.7 (spec 2026-12-22-0.30.7-cleanup-round.md §3): Off, experimental, not in the setup guide.
         C28Row({ key = "chatLateNote", label = "Late text note",
             help = "If your handheld keyboard hands over part of a message after Send, says so in chat. Off: no note." }),

@@ -1,7 +1,8 @@
 -- 0.30.6 (spec 2026-12-22-0.30.6-walking-npcs-and-buff-row.md §5): the Quick Menu's fifth piece,
--- "Dungeon reset" (Chat.lua, DR). One button, Reset dungeons, that opens the game's own box
--- (StaticPopup_Show("CONFIRM_RESET_INSTANCES")) only when the game itself would offer the reset
--- (outside an instance; in a group only for the leader) and not in a fight. Never ResetInstances.
+-- "Dungeon reset" (Chat.lua, DR). One button, Reset dungeons, that works only when the game
+-- itself would offer the reset (outside an instance; in a group only for the leader) and not in
+-- a fight. 0.33.4: the game's own box is never opened (on the device that gave a refused
+-- action); the button asks for a second tap, and that tap calls ResetInstances.
 local T = ...
 local test, eq, check = T.test, T.eq, T.check
 
@@ -75,6 +76,24 @@ local function resetButton(c)
 end
 
 local function popups(c) return #c:callsTo("StaticPopup_Show") end
+local function resets(c) return #c:callsTo("ResetInstances") end
+
+-- The button after a first tap: it reads "Tap again to reset".
+local function confirmButton(c)
+    local found
+    walk(c, panelOf(c), function(w)
+        if c._state(w).type == "Button" and w:IsVisible() and T.labelOf(w) == "Tap again to reset" then found = w end
+    end)
+    return found
+end
+
+-- Both taps of an allowed reset.
+local function tapTwice(c)
+    c:click(resetButton(c))
+    c:advance(0.1)
+    c:click(confirmButton(c))
+    c:advance(0.1)
+end
 
 test("reset row: Off, experimental, out of the setup guide; the guide's Yes leaves it Off", function()
     local c, PE = T.new({})
@@ -108,18 +127,52 @@ test("reset alone: opens the window with the heading Dungeons and one Reset dung
     c:assertClean()
 end)
 
-test("reset allowed: a tap hides the Quick Menu and opens the game's box, never ResetInstances", function()
+test("reset allowed: the first tap asks for a second, the second resets and closes; the game's box is never opened", function()
     local c, PE = client()
     tapHub(c, PE)
     c:click(resetButton(c))
     c:advance(0.1)
+    check(panelOf(c):IsShown(), "the window closed on the first tap")
+    eq(resets(c), 0, "reset on the first tap")
+    check(resetButton(c) == nil, "the button still reads Reset dungeons")
+    local again = confirmButton(c)
+    check(again, "no Tap again to reset")
+    eq(again.peStyle, "warn")
+    check(hasLine(c, "dungeon reset: asked to confirm"), table.concat(debugLines(c), " / "))
+    c:click(again)
+    c:advance(0.1)
     check(not panelOf(c):IsShown(), "the Quick Menu stayed open")
-    local calls = c:callsTo("StaticPopup_Show")
-    eq(#calls, 1)
-    eq(calls[1].args[1], POPUP)
-    eq(#c:callsTo("ResetInstances"), 0, "the addon called ResetInstances itself")
-    check(hasLine(c, "dungeon reset: dialog shown"), table.concat(debugLines(c), " / "))
+    eq(resets(c), 1)
+    eq(popups(c), 0, "the game's box was opened")
+    check(hasLine(c, "dungeon reset: asked of the game"), table.concat(debugLines(c), " / "))
     eq(#T.chatLines(c), 0, "a chat line of our own")
+    c:assertClean()
+end)
+
+test("reset: a first tap is forgotten when the window closes", function()
+    local c, PE = client()
+    tapHub(c, PE)
+    c:click(resetButton(c))
+    c:advance(0.1)
+    check(confirmButton(c), "no Tap again to reset")
+    tapHub(c, PE) -- closes
+    tapHub(c, PE)
+    check(resetButton(c), "the button does not read Reset dungeons again")
+    check(confirmButton(c) == nil, "still asking for the second tap")
+    eq(resets(c), 0)
+    c:assertClean()
+end)
+
+test("reset: walking into a dungeon between the two taps stops the reset", function()
+    local c, PE = client()
+    tapHub(c, PE)
+    c:click(resetButton(c))
+    c:advance(0.1)
+    c.world.instance = true
+    c:click(confirmButton(c))
+    c:advance(0.1)
+    eq(resets(c), 0)
+    eq(resetButton(c).peStyle, "disabled")
     c:assertClean()
 end)
 
@@ -128,8 +181,9 @@ test("reset allowed: in a group as its leader", function()
     c.world.group, c.world.groupLeader = "party", true
     tapHub(c, PE)
     eq(resetButton(c).peStyle, "normal")
-    c:click(resetButton(c))
-    eq(popups(c), 1)
+    tapTwice(c)
+    eq(resets(c), 1)
+    eq(popups(c), 0)
     c:assertClean()
 end)
 
@@ -162,7 +216,7 @@ for _, case in ipairs(CASES) do
         c:click(btn)
         c:advance(0.1)
         eq(popups(c), 0, "the game's box opened")
-        eq(#c:callsTo("ResetInstances"), 0)
+        eq(resets(c), 0)
         eq(T.chatLines(c), { case.line })
         check(panelOf(c):IsShown(), "the window closed on a refused tap")
         check(hasLine(c, "dungeon reset: not offered (" .. case.log .. ")"), table.concat(debugLines(c), " / "))
@@ -180,7 +234,7 @@ test("reset: the state is read on the tap, not only when drawn", function()
     c.world.instance = true
     c:click(resetButton(c))
     c:advance(0.1)
-    eq(popups(c), 0)
+    eq(resets(c), 0)
     eq(resetButton(c).peStyle, "disabled", "the refused tap did not draw the button again")
     -- Nothing redraws on its own: leaving the instance with the window open changes nothing
     -- until the next tap or opening.
@@ -188,7 +242,9 @@ test("reset: the state is read on the tap, not only when drawn", function()
     c:advance(5)
     eq(resetButton(c).peStyle, "disabled")
     c:click(resetButton(c))
-    eq(popups(c), 1)
+    c:advance(0.1)
+    check(confirmButton(c), "the tap outside did not ask for the second tap")
+    eq(resets(c), 0)
     c:assertClean()
 end)
 
@@ -212,6 +268,12 @@ end
 
 test("reset: on the mount square's line with Flag this, and Off draws nothing", function()
     local c, PE = client({ "mount", "reset" })
+    -- 0.33.4: the square is drawn beside other pieces only when the character owns a mount.
+    rawset(c.env, "C_MountJournal", {
+        GetMountIDs = function() return { 11 } end,
+        GetMountInfoByID = function(id) return "Brown Horse", 5011, 1011, false, true, 1, false, false, nil, false, true, id end,
+        SummonByID = function() end, Dismiss = function() end,
+    })
     tapHub(c, PE)
     local shown = shownTexts(c)
     -- 0.33.3: one heading for the line (two ran together on the device).
@@ -227,7 +289,7 @@ test("reset: on the mount square's line with Flag this, and Off draws nothing", 
     check(sr < bl and br < fl, "the three overlap or are out of order")
     check(math.abs((sr - sl) - (st - sb)) < 0.01, "the square is not square")
     -- No name beside the square on the shared line.
-    check(not shown["No mount yet"], "the text beside the square is drawn on the shared line")
+    check(not shown["Brown Horse"], "the mount's name is drawn on the shared line")
     local shared = panelOf(c):GetHeight()
     tapHub(c, PE) -- closes
     PE.Chat.SetPiece("reset", false)

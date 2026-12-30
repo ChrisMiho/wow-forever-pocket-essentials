@@ -296,7 +296,6 @@ SmartNavigation_ClearJumpNavigationOverridesInDirection	Blizzard_GamepadSmartNav
 SmartNavigation_MarkFrameIgnored	Blizzard_GamepadSmartNavigation/Utility.lua:46
 Sort	Blizzard_SharedXML/DataProvider.lua:208
 Start	Blizzard_AnimatedShine/Shared/AnimatedShine.lua:17
-StaticPopup_Show	Blizzard_StaticPopup/StaticPopup.lua:309
 StaticPopup_Visible	Blizzard_StaticPopup/StaticPopup.lua:179
 Status	Blizzard_TutorialManager/Blizzard_TutorialBase.lua:466
 Stop	Blizzard_AnimatedShine/Shared/AnimatedShine.lua:33
@@ -2061,6 +2060,7 @@ RescaleMapPins	-
 ResetArmed	-
 ResetCovered	-
 ResetDebugSession	-
+ResetInstances	-
 ResetPairs	-
 ResetTally	-
 ResetTap	-

@@ -551,6 +551,19 @@ test("quick slots window: in a fight the square is greyed, a tap calls nothing, 
     c:assertClean("tap in a fight")
 end)
 
+-- 0.33.4: a character with no mount yet gets no square while another piece is drawn; alone, the
+-- square stays with "No mount yet" (the test further down), so the window is never empty.
+test("quick slots window: with no mount owned and another piece On there is no square and no Mount heading", function()
+    local c, PE = new({}, { on = { "chat" }, quick = true })
+    PE:GetModule("chat").opts.qmReset = 1
+    tapHub(c, PE)
+    check(panelOf(c):IsShown(), "the window did not open")
+    eq(square(c), nil, "a square with no mount to show")
+    check(not texts(c)["Mount"] and not texts(c)["Mount and dungeons"] and not texts(c)["No mount yet"], "a mount text is drawn")
+    check(texts(c)["Dungeons"], "the reset's own heading")
+    c:assertClean("no mount")
+end)
+
 -- 0.33.2: with Dungeon reset On the square shares its line with Reset dungeons: one button high,
 -- no name beside it, and the fight note goes to chat.
 test("quick slots window: on the line shared with Reset dungeons the square has no name, mounts with one tap, and in a fight says why in chat", function()
@@ -601,9 +614,12 @@ test("quick slots window: a mount that cannot be used here is greyed and a tap s
 end)
 
 -- Review Focus: no mounts, or no journal: "No mount yet", a tap does nothing, no error.
-test("quick slots window: with no mount the square shows ? and No mount yet, and a tap does nothing", function()
+-- 0.33.4: only while the mount square is the one piece On (beside another piece it is not drawn).
+test("quick slots window: with no mount and no other piece the square shows ? and No mount yet, and a tap does nothing", function()
     for _, mounts in ipairs({ false, {} }) do
         local c, PE, _, j = new(mounts or nil, { on = { "chat" }, quick = true })
+        for _, piece in ipairs({ "talk", "whispers", "quick", "reset" }) do PE.Chat.SetPiece(piece, false) end
+        c:advance(0.1)
         tapHub(c, PE)
         local b = square(c)
         check(b ~= nil, "no square")

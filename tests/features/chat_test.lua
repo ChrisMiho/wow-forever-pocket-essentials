@@ -3610,6 +3610,12 @@ test("test_each_piece_alone: two pieces stack with one gap, in the window's orde
     local _, _, quickTop = c._rect(shown["Quick messages: to Say"])
     check(talkTop > quickTop, "Talk in is not above Quick messages")
     local c2, PE2 = qmClient({ "talk", "whispers", "quick", "mount" })
+    -- 0.33.4: the square is drawn beside other pieces only when the character owns a mount.
+    rawset(c2.env, "C_MountJournal", {
+        GetMountIDs = function() return { 11 } end,
+        GetMountInfoByID = function(id) return "Brown Horse", 5011, 1011, false, true, 1, false, false, nil, false, true, id end,
+        SummonByID = function() end, Dismiss = function() end,
+    })
     tapHub(c2, PE2)
     local all = windowShown(c2)
     local tops = {}
