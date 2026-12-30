@@ -4,6 +4,22 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.2] - 2026-12-29
+
+Sixty-fourth test build: a shorter Quick Menu. **Not yet tested on a device.** Asked for by the
+owner right after 0.33.1: the window scrolled, so the mount took extra presses and Reset
+dungeons was below the fold. No spec: a layout change of one line of the window. This is a test
+build: the Debug log switches itself on.
+
+### Changed
+
+- **Quick Menu: the mount square, Reset dungeons and "Flag this" share one line** while the
+  Dungeon reset piece is On. The square is one button high and shows only the mount's picture
+  (no name beside it); Reset dungeons is beside it, "Flag this" is the third button of the line.
+  The window is about two and a half buttons shorter, so with the usual pieces on it no longer
+  scrolls on a 720p screen. A tap on the greyed square in a fight says why in chat.
+- With Dungeon reset Off nothing changes: the mount square keeps its size and the mount's name.
+
 ## [0.33.1] - 2026-12-29
 
 Sixty-third test build: lighter. **Not yet tested on a device.** Performance only: nothing you

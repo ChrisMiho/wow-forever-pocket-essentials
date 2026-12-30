@@ -192,20 +192,53 @@ test("reset: the state is read on the tap, not only when drawn", function()
     c:assertClean()
 end)
 
-test("reset: drawn under the mount square, and Off draws nothing", function()
+-- 0.33.2: one line for the mount square, Reset dungeons and "Flag this", so the window is
+-- shorter and does not scroll for them.
+local function mountSquare(c)
+    local found
+    walk(c, panelOf(c), function(w)
+        if c._state(w).type == "Button" and w:IsVisible() and w.peSlotIcon then found = w end
+    end)
+    return found
+end
+
+local function flagButton(c)
+    local found
+    walk(c, panelOf(c), function(w)
+        if c._state(w).type == "Button" and w:IsVisible() and T.labelOf(w) == "Flag this" then found = w end
+    end)
+    return found
+end
+
+test("reset: on the mount square's line with Flag this, and Off draws nothing", function()
     local c, PE = client({ "mount", "reset" })
     tapHub(c, PE)
     local shown = shownTexts(c)
     check(shown["Mount"] and shown["Dungeons"], "both headings")
     local _, _, mountTop = c._rect(shown["Mount"])
     local _, _, resetTop = c._rect(shown["Dungeons"])
-    check(mountTop > resetTop, "Dungeons is not under the mount square")
+    eq(mountTop, resetTop, "the two headings are not on one line")
+    local sq, btn, flag = mountSquare(c), resetButton(c), flagButton(c)
+    check(sq and btn and flag, "the square, Reset dungeons or Flag this is missing")
+    local sl, sr, st, sb = c._rect(sq)
+    local bl, br, bt, bb = c._rect(btn)
+    local fl, _, ft, fb = c._rect(flag)
+    eq(bt, st, "Reset dungeons is not level with the square") eq(bb, sb, "not the square's height")
+    eq(ft, st, "Flag this is not level with the square") eq(fb, sb, "Flag this is not the square's height")
+    check(sr < bl and br < fl, "the three overlap or are out of order")
+    check(math.abs((sr - sl) - (st - sb)) < 0.01, "the square is not square")
+    -- No name beside the square on the shared line.
+    check(not shown["No mount yet"], "the text beside the square is drawn on the shared line")
+    local shared = panelOf(c):GetHeight()
     tapHub(c, PE) -- closes
     PE.Chat.SetPiece("reset", false)
     c:advance(0.1)
     tapHub(c, PE)
     check(not shownTexts(c)["Dungeons"], "the heading stays with the piece off")
     check(resetButton(c) == nil, "the button stays with the piece off")
+    -- With Dungeon reset Off the mount line and Flag this each have a line again: the window
+    -- with all three on one line is the shorter one.
+    check(shared < panelOf(c):GetHeight(), "the shared line did not make the window shorter")
     c:assertClean()
 end)
 

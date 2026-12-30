@@ -1527,7 +1527,15 @@ local function SlotClicked()
     end
     -- Drawn again first: a fight may have started since the window opened.
     Refresh()
-    if not (slotText and slotText:IsShown()) then return end
+    if not (slotText and slotText:IsShown()) then
+        -- 0.33.2: on the shared line there is no text beside the square; the note goes to chat,
+        -- as the Reset dungeons button's does.
+        if panel:IsShown() and slotButton and slotButton:IsShown() then
+            if action == "combat" then mod:Print("Mount: " .. NOTE_FIGHT:lower() .. ".")
+            elseif action == "missing" then mod:Print("Mount: " .. NOTE_MISSING:lower() .. ".") end
+        end
+        return
+    end
     if action == "combat" then
         slotText:SetText(NOTE_FIGHT)
     elseif action == "missing" then
@@ -1566,11 +1574,13 @@ local function QuickHeight(head)
 end
 
 -- Draws the line with its heading's top at y. Returns the y under the square.
-local function PlaceQuick(state, y, head, contentWidth)
+-- 0.33.2: shared (the Dungeon reset piece is On too) draws the square one button high with no
+-- text beside it, so the Reset dungeons button fits on the same line (DoRefresh).
+local function PlaceQuick(state, y, head, contentWidth, shared)
     QuickBuild()
     PlaceText(quickText, "Mount", y, contentWidth, COLOR_HEAD)
     local top = y + head
-    local side = S.button * SLOT_SIZE
+    local side = S.button * (shared and 1 or SLOT_SIZE)
     local btn = slotButton
     btn:SetStyle(state.greyed and "disabled" or "normal")
     btn:SetSelected(state.bright and true or false)   -- the bright edge while mounted
@@ -1600,6 +1610,10 @@ local function PlaceQuick(state, y, head, contentWidth)
     btn:Show()
     navList[#navList + 1] = btn
 
+    if shared then
+        slotText:Hide()
+        return top + side
+    end
     local color = state.greyed and COLOR_DIM or COLOR_PLAIN
     slotText:ClearAllPoints()
     slotText:SetPoint("LEFT", btn, "RIGHT", S.gap, 0)
@@ -1629,15 +1643,16 @@ function FlagLine.Tapped()
     PE:Flag()
 end
 
--- Draws the button with its top at y. Returns the y under it.
-function FlagLine.Place(y)
+-- Draws the button with its top at y, as chip number index of its line (1 when not given; 3 on
+-- the line shared with Reset dungeons, 0.33.2). Returns the y under it.
+function FlagLine.Place(y, index)
     if not FlagLine.button then
         local btn = UI:CreateButton(area.child, "Flag this")
         UseFont(btn.peText, "font")
         btn:SetScript("OnClick", mod:Wrap(FlagLine.Tapped))
         FlagLine.button = btn
     end
-    PlaceChip(FlagLine.button, "Flag this", 1, y)
+    PlaceChip(FlagLine.button, "Flag this", index or 1, y)
     return y + S.button
 end
 
@@ -1847,7 +1862,9 @@ function DR.Height(head)
 end
 
 -- Draws the heading and the button with the heading's top at y. Returns the y under the button.
-function DR.Place(y, head, contentWidth)
+-- 0.33.2: left is how far in from the left edge both start (the mount square's room when it is
+-- on the same line, else 0); the button ends where the second chip ends either way.
+function DR.Place(y, head, contentWidth, left)
     if not DR.button then
         DR.heading = UI:CreateText(area.child, "small")
         UseFont(DR.heading, "small")
@@ -1858,10 +1875,17 @@ function DR.Place(y, head, contentWidth)
         DR.button = btn
     end
     local why = DR.Blocked()
-    PlaceText(DR.heading, why and DR.why[why][1] or "Dungeons", y, contentWidth, COLOR_HEAD)
+    left = left or 0
+    PlaceText(DR.heading, why and DR.why[why][1] or "Dungeons", y, contentWidth - left, COLOR_HEAD)
     PlaceChip(DR.button, "Reset dungeons", 1, y + head, why and "disabled" or "normal")
     -- Two chips wide: the label is long.
-    DR.button:SetSize(2 * S.button * CHIP_WIDTH + S.gap, S.button)
+    DR.button:SetSize(2 * S.button * CHIP_WIDTH + S.gap - left, S.button)
+    if left > 0 then
+        DR.heading:ClearAllPoints()
+        DR.heading:SetPoint("TOPLEFT", area.child, "TOPLEFT", left, -y)
+        DR.button:ClearAllPoints()
+        DR.button:SetPoint("TOPLEFT", area.child, "TOPLEFT", left, -(y + head))
+    end
     FitLabel(DR.button)
     return y + head + S.button
 end
@@ -1915,9 +1939,14 @@ local function DoRefresh()
         if talk then parts[#parts + 1] = head + GridHeight(#targets) end
         if quickLines then parts[#parts + 1] = QM.Height(head) end
         if whisper then parts[#parts + 1] = head + (#shown > 0 and GridHeight(#shown + 1) or lineHeight) end
-        if quick then parts[#parts + 1] = QuickHeight(head) end
-        if reset then parts[#parts + 1] = DR.Height(head) end
-        if FlagLine.On() then parts[#parts + 1] = FlagLine.Height() end
+        -- 0.33.2: with Dungeon reset On, the mount square and "Flag this" share its line, so
+        -- the three take one line of the window instead of three.
+        if reset then
+            parts[#parts + 1] = DR.Height(head)
+        else
+            if quick then parts[#parts + 1] = QuickHeight(head) end
+            if FlagLine.On() then parts[#parts + 1] = FlagLine.Height() end
+        end
         contentHeight = 0
         for i, h in ipairs(parts) do contentHeight = contentHeight + h + (i > 1 and gap * 1.5 or 0) end
 
@@ -2025,19 +2054,24 @@ local function DoRefresh()
 
     for i = used + 1, #targetButtons do targetButtons[i]:Hide() end
 
+    -- 0.33.2: with Dungeon reset On, one line holds the mount square (one button high, no name
+    -- beside it), the Reset dungeons button and "Flag this" (third chip). With it Off the mount
+    -- line and "Flag this" are as before, each on its own line.
+    local lineTop
     if quick then
-        y = PlaceQuick(quick, PartTop(), head, contentWidth)
+        lineTop = PartTop()
+        y = PlaceQuick(quick, lineTop, head, contentWidth, reset)
     else
         QuickHide()
     end
-    -- 0.30.6: under the mount square, above "Flag this".
     if reset then
-        y = DR.Place(PartTop(), head, contentWidth)
+        lineTop = lineTop or PartTop()
+        y = DR.Place(lineTop, head, contentWidth, quick and (S.button + gap) or 0)
     else
         DR.Away()
     end
     if FlagLine.On() then
-        y = FlagLine.Place(PartTop())
+        if reset then FlagLine.Place(lineTop + head, 3) else y = FlagLine.Place(PartTop()) end
     else
         FlagLine.Away()
     end

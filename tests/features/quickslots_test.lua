@@ -551,6 +551,33 @@ test("quick slots window: in a fight the square is greyed, a tap calls nothing, 
     c:assertClean("tap in a fight")
 end)
 
+-- 0.33.2: with Dungeon reset On the square shares its line with Reset dungeons: one button high,
+-- no name beside it, and the fight note goes to chat.
+test("quick slots window: on the line shared with Reset dungeons the square has no name, mounts with one tap, and in a fight says why in chat", function()
+    local c, PE, _, j = new({ HORSE() }, { on = { "chat" }, quick = true })
+    PE:GetModule("chat").opts.qmReset = 1
+    tapHub(c, PE)
+    local b = square(c)
+    eq(c._state(b.peSlotIcon).texture, 1011)
+    check(not texts(c)["Brown Horse"], "the mount's name is drawn on the shared line")
+    eq(b:GetHeight(), b:GetWidth())
+    c:click(b)
+    eq(j.calls.SummonByID, 1)
+    eq(panelOf(c):IsShown(), false)
+    c:enterCombat()
+    tapHub(c, PE)
+    b = square(c)
+    eq(b.peStyle, "disabled")
+    c:click(b)
+    eq(j.calls.SummonByID + j.calls.Dismiss, 1)
+    eq(panelOf(c):IsShown(), true)
+    local said = false
+    for _, l in ipairs(T.chatLines(c)) do if l:find("Mount: not in a fight.", 1, true) then said = true end end
+    check(said, "no chat line: " .. table.concat(T.chatLines(c), " / "))
+    eq(#c.blocked, 0)
+    c:assertClean("shared line")
+end)
+
 test("quick slots window: a fight that starts while the window is open still stops the tap", function()
     local c, PE, _, j = new({ HORSE() }, { on = { "chat" }, quick = true })
     tapHub(c, PE)
