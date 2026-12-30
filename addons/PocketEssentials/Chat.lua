@@ -1578,7 +1578,10 @@ end
 -- text beside it, so the Reset dungeons button fits on the same line (DoRefresh).
 local function PlaceQuick(state, y, head, contentWidth, shared)
     QuickBuild()
-    PlaceText(quickText, "Mount", y, contentWidth, COLOR_HEAD)
+    -- 0.33.3: on the shared line the heading is the Dungeon reset piece's ("Mount and dungeons",
+    -- DR.Place): the square is too narrow for a heading of its own (on the device the two ran
+    -- together as "MountDungeons").
+    if shared then quickText:Hide() else PlaceText(quickText, "Mount", y, contentWidth, COLOR_HEAD) end
     local top = y + head
     local side = S.button * (shared and 1 or SLOT_SIZE)
     local btn = slotButton
@@ -1876,13 +1879,14 @@ function DR.Place(y, head, contentWidth, left)
     end
     local why = DR.Blocked()
     left = left or 0
-    PlaceText(DR.heading, why and DR.why[why][1] or "Dungeons", y, contentWidth - left, COLOR_HEAD)
+    -- 0.33.3: one heading for the shared line, from the left edge; a reason still reads
+    -- "Dungeons: ...", because it is about the reset only.
+    local title = why and DR.why[why][1] or (left > 0 and "Mount and dungeons" or "Dungeons")
+    PlaceText(DR.heading, title, y, contentWidth, COLOR_HEAD)
     PlaceChip(DR.button, "Reset dungeons", 1, y + head, why and "disabled" or "normal")
     -- Two chips wide: the label is long.
     DR.button:SetSize(2 * S.button * CHIP_WIDTH + S.gap - left, S.button)
     if left > 0 then
-        DR.heading:ClearAllPoints()
-        DR.heading:SetPoint("TOPLEFT", area.child, "TOPLEFT", left, -y)
         DR.button:ClearAllPoints()
         DR.button:SetPoint("TOPLEFT", area.child, "TOPLEFT", left, -(y + head))
     end

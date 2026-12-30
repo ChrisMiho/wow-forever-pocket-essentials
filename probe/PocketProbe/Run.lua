@@ -569,10 +569,19 @@ end
 -- risky actions last so that whatever they leave behind cannot colour the
 -- rest. With the "Risky" switch off they are left out altogether. Trials
 -- marked manual (the Errors and Graphics areas) are never in these passes.
+-- Probe 0.11.3: the chat box trials and the bag toggle are never in an automatic
+-- pass. On the device, with Auto and Risky both On, every login ran them three
+-- seconds in; the game then refused its own controller actions in the probe's
+-- name until a reload, and the reload ran them again. They run only from a tap
+-- (their rows, Check everything).
+local SPOILS = { ["chat.open"] = true, ["chat.openframe"] = true, ["chat.focus"] = true, ["chat.close"] = true,
+    ["bag.toggle"] = true }
+local function SpoilsControls(t) return SPOILS[t.id] == true end
+
 local function StandardList(withVendor)
     local list, risky = {}, {}
     for _, t in ipairs(P.trials) do
-        if t.kind == "action" and not t.vendor and not t.manual then
+        if t.kind == "action" and not t.vendor and not t.manual and not SpoilsControls(t) then
             if t.risky then risky[#risky + 1] = t else list[#list + 1] = t end
         end
     end

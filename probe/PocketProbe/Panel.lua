@@ -1,6 +1,6 @@
 local ADDON_NAME, P = ...
 
--- The panel that drives the probe: "Pocket Probe 0.11.2".
+-- The panel that drives the probe: "Pocket Probe 0.11.3".
 --
 --   top     the title, the Check everything button, beside it the next thing to do in a
 --           few words (0.11.1; the whole status is on the wide line under the rows), and (only with Pocket Essentials

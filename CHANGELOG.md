@@ -4,6 +4,22 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.3] - 2026-12-30
+
+Sixty-fifth test build: two fixes from the first evening on 0.33.2. **Not yet tested on a
+device.** No spec: one heading and one rule of the probe. This is a test build: the Debug log
+switches itself on. PocketProbe 0.11.3 rides along.
+
+### Fixed
+
+- **Quick Menu: the shared line has one heading, "Mount and dungeons".** On the device the two
+  headings of 0.33.2 ran together as "MountDungeons". When the reset is not possible the
+  heading says why, as before ("Dungeons: leader only").
+- **PocketProbe 0.11.3: the Auto switch never runs the chat box tests or the bag toggle.**
+  With Auto and Risky both On, every login ran them three seconds in; the game then refused its
+  own controller buttons in the probe's name until a reload, and the reload ran them again.
+  They now run only from a tap (their own rows, or Check everything).
+
 ## [0.33.2] - 2026-12-29
 
 Sixty-fourth test build: a shorter Quick Menu. **Not yet tested on a device.** Asked for by the

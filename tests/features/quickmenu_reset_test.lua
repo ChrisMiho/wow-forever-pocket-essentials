@@ -214,10 +214,9 @@ test("reset: on the mount square's line with Flag this, and Off draws nothing", 
     local c, PE = client({ "mount", "reset" })
     tapHub(c, PE)
     local shown = shownTexts(c)
-    check(shown["Mount"] and shown["Dungeons"], "both headings")
-    local _, _, mountTop = c._rect(shown["Mount"])
-    local _, _, resetTop = c._rect(shown["Dungeons"])
-    eq(mountTop, resetTop, "the two headings are not on one line")
+    -- 0.33.3: one heading for the line (two ran together on the device).
+    check(shown["Mount and dungeons"], "no heading Mount and dungeons")
+    check(not shown["Mount"] and not shown["Dungeons"], "a second heading on the shared line")
     local sq, btn, flag = mountSquare(c), resetButton(c), flagButton(c)
     check(sq and btn and flag, "the square, Reset dungeons or Flag this is missing")
     local sl, sr, st, sb = c._rect(sq)

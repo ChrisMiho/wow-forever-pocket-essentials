@@ -404,6 +404,13 @@ local function showTrial(c, P, id)
     error("no row on the panel for " .. id, 2)
 end
 
+-- A tap on a trial's own Run button (probe 0.11.3: the only way the chat box trials and the bag
+-- toggle run outside Check everything). Its result is under trig=press.
+local function tapTrial(c, P, id)
+    c:click(showTrial(c, P, id).ppRun)
+    c:advance(1)
+end
+
 -- A d-pad key, as the game sends it through the override binding: down, then up.
 local function pad(c, key)
     local nav = rawget(c.env, "PocketProbeNavButton")
@@ -504,6 +511,10 @@ local function detail(db, id, key)
     end
 end
 
+-- Probe 0.11.3: the chat box trials and the bag toggle are never in an automatic pass.
+local TAP_ONLY = { ["chat.open"] = true, ["chat.openframe"] = true, ["chat.focus"] = true, ["chat.close"] = true,
+    ["bag.toggle"] = true }
+
 local function countLog(db, text)
     local n = 0
     for _, line in ipairs(db.log) do if line:find(text, 1, true) then n = n + 1 end end
@@ -552,7 +563,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.11.2")
+    eq(db.probe, "0.11.3")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -633,7 +644,8 @@ test("with the risky switch off (the default) a pass leaves the risky trials out
     eq(switch.ppLabel:GetText(), "Risky: On")
     c:click(button(c, "PocketProbeCloseButton"))
     c:enterCombat(); c:advance(0.5); c:leaveCombat(); c:advance(30)
-    eq(cell(db, "chat.open", KEY_AUTO), "allowed")
+    eq(cell(db, "layout.set", KEY_AUTO), "allowed")
+    check(not cell(db, "chat.open", KEY_AUTO), "chat.open ran in an automatic pass (probe 0.11.3)")
     eq(db.situations[KEY_AUTO].passes, 2)
 end)
 
@@ -665,15 +677,20 @@ test("an automatic pass after login records every trial under trig=auto", functi
     c:advance(30)
     noErrors(c)
     for _, t in ipairs(passTrials(db)) do
-        check(cell(db, t.id, KEY_AUTO), "no result for " .. t.id)
+        if TAP_ONLY[t.id] then
+            check(not cell(db, t.id, KEY_AUTO), t.id .. " ran in an automatic pass (probe 0.11.3)")
+        else
+            check(cell(db, t.id, KEY_AUTO), "no result for " .. t.id)
+        end
     end
+    eq(#c:callsTo("ChatFrameUtil.OpenChat"), 0, "the chat box was opened by an automatic pass")
     local s = db.situations[KEY_AUTO]
     check(s, "situation missing")
     eq(s.gamepad, true); eq(s.lockdown, false); eq(s.where, "world"); eq(s.trigger, "auto"); eq(s.passes, 1)
     for _, r in ipairs({ "combat", "encounter", "challenge", "pvp", "map", "chat" }) do eq(s.restrictions[r], false, r) end
     check(s.first:match("^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d$"), "first is a date and time")
-    for _, id in ipairs({ "chat.open", "chat.openframe", "chat.focus", "chat.type", "chat.close", "own.show", "own.escape",
-        "own.create", "win.map.create", "win.map.attach", "win.bag.create", "win.chat.create", "bag.toggle", "bag.move",
+    for _, id in ipairs({ "chat.type", "own.show", "own.escape",
+        "own.create", "win.map.create", "win.map.attach", "win.bag.create", "win.chat.create", "bag.move",
         "bag.scale", "pad.bind", "pad.mark", "bags.sort", "cvar.write", "layout.set", "bars.move", "bars.scale",
         "layout.save", "bars.alpha", "bars.fade" }) do
         eq(cell(db, id, KEY_AUTO), "allowed", id)
@@ -861,8 +878,10 @@ test("a forbidden call and a blocked message are recorded with function and stac
     eq(cell(db, "cvar.write", KEY_AUTO), "allowed")
     -- The message hook: both chat trials that open the box, though the game's
     -- function swapped itself out after the first call.
-    eq(cell(db, "chat.open", KEY_AUTO), "blocked")
-    eq(cell(db, "chat.openframe", KEY_AUTO), "blocked")
+    tapTrial(c, P, "chat.open")
+    tapTrial(c, P, "chat.openframe")
+    eq(cell(db, "chat.open", KEY_PRESS), "blocked")
+    eq(cell(db, "chat.openframe", KEY_PRESS), "blocked")
     local b = detail(db, "chat.openframe")
     eq(b.func, nil)
     check(b.message:find("interface action failed", 1, true), "blocked: message")
@@ -881,8 +900,9 @@ test("an action that does nothing is 'no effect'; Edit Mode open is left alone",
     end, saved = riskyOn() })
     c:advance(30)
     noErrors(c)
-    eq(cell(db, "chat.open", KEY_AUTO), "no effect")
     eq(cell(db, "layout.set", KEY_AUTO), "no effect")
+    tapTrial(c, P, "chat.open")
+    eq(cell(db, "chat.open", KEY_PRESS), "no effect")
     eq(detail(db, "layout.set").message, "Edit Mode open")
     eq(#c:callsTo("C_EditMode.SetActiveLayout"), 0)
 end)
@@ -1006,9 +1026,10 @@ test("a missing function is 'missing'", function()
     check(detail(db, "bags.sort").message:find("C_Container.SortBags", 1, true), "message names it")
     eq(cell(db, "pad.mark", KEY_AUTO), "missing")
     eq(cell(db, "val.name.player", KEY_AUTO), "missing")
-    eq(cell(db, "chat.focus", KEY_AUTO), "missing")
     eq(cell(db, "win.map.create", KEY_AUTO), "missing")
     eq(db.situations[KEY_AUTO].passes, 1)
+    tapTrial(c, P, "chat.focus")
+    eq(cell(db, "chat.focus", KEY_PRESS), "missing")
 end)
 
 test("two different answers for one cell are both kept, across sessions", function()
@@ -1182,7 +1203,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.11.2")
+    eq(db.probe, "0.11.3")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1471,11 +1492,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.11.2" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.11.3" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.11.2")
+    check(titleText, "titled Pocket Probe 0.11.3")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -3857,7 +3878,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.11.2", perf = { on = true, runs = {
+    local saved = { probe = "0.11.3", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -3968,7 +3989,7 @@ test("recorder: trials are refused while it records, and it is refused while a t
     noErrors(c)
     -- A clean run going at a reload ends the recording that was running (it cannot carry on beside
     -- a trial); so does a guided trial waiting for its answer. 0.11.2: no new one is started.
-    local saved2 = { probe = "0.11.2", clean = { index = 0, running = true }, perf = { on = true, runs = {
+    local saved2 = { probe = "0.11.3", clean = { index = 0, running = true }, perf = { on = true, runs = {
         { started = "2026-01-01 10:00:00", t0 = 0, interval = 15, reloads = 0, keys = {}, feat = {}, samples = {} } } } }
     local c2, P2, db2 = newPerf({ saved = saved2, reload = true })
     eq(P2.Recording(), false)
