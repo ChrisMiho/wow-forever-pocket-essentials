@@ -5431,6 +5431,23 @@ test("panel: still fits its tabs at 1365 by 768 with the new rows and trials", f
     noErrors(c)
 end)
 
+-- Probe 0.11.3: idle, the line under the Probe button is hidden (it sat over the game's windows).
+test("the status line shows only while a pass runs; idle it is hidden", function()
+    local c, P = new({ auto = false })
+    c:advance(5)
+    local line = button(c, "PocketProbeStatus")
+    eq(line:IsShown(), false, "shown at login with nothing running")
+    openPanel(c)
+    c:click(button(c, "PocketProbeRunAllButton"))
+    c:advance(0.5)
+    eq(line:IsShown(), true, "hidden while a pass runs")
+    eq(button(c, "PocketProbeStopButton"):IsShown(), true)
+    c:advance(120)
+    eq(button(c, "PocketProbeStopButton"):IsShown(), false, "the pass did not end")
+    eq(line:IsShown(), false, "still shown after the pass")
+    noErrors(c)
+end)
+
 test("probe button at TOP 0,-28; big message and sweep squares follow it", function()
     local saved = riskySaved()
     local c, P = new({ saved = saved })

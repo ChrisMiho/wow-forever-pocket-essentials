@@ -19,6 +19,10 @@ switches itself on. PocketProbe 0.11.3 rides along.
   With Auto and Risky both On, every login ran them three seconds in; the game then refused its
   own controller buttons in the probe's name until a reload, and the reload ran them again.
   They now run only from a tap (their own rows, or Check everything).
+- **PocketProbe 0.11.3: the line of text under the Probe button goes away when nothing runs.**
+  It shows while tests run, while a guided test waits for an answer, and with the "controls
+  may misbehave" warning. The rest of the time the text is only in the probe's window, so it
+  no longer sits over the game's windows while you play or record.
 
 ## [0.33.2] - 2026-12-29
 

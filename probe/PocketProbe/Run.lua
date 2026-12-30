@@ -459,6 +459,7 @@ ShowWarning = function()
     statusFrame:SetHeight(((P.status and #P.status > STATUS_WRAP) and 2 * STATUS_LINE - 4 or STATUS_LINE) + 18)
     warningText:SetText(WARNING)
     warningText:Show()
+    statusFrame:Show()
     if P.OnStatus then pcall(P.OnStatus) end
 end
 
@@ -516,6 +517,10 @@ local function SetStatus(text)
     statusText:SetText(text)
     statusFrame:SetHeight(((#text > STATUS_WRAP) and 2 * STATUS_LINE - 4 or STATUS_LINE) + (P.warning and 18 or 0))
     if Busy() then stopButton:Show() else stopButton:Hide() end
+    -- Probe 0.11.3: the line under the Probe button shows only while something runs, a guided
+    -- trial waits for an answer, or the warning is up. Idle, its text sat over the game's
+    -- windows all session (the device, 12-30); the panel's own line still shows it.
+    statusFrame:SetShown(Busy() or note ~= nil or P.warning ~= nil)
     if P.OnStatus then pcall(P.OnStatus) end
 end
 P.SetStatus = SetStatus
