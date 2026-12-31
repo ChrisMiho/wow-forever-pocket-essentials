@@ -710,6 +710,8 @@ removes a row from the table above: those are still unconfirmed.
 - QuestieDB 1.1.16 ships only `QuestieDB_Forever.toc`. The byte-identical
   `QuestieDB_Camelot.toc` of 1.1.1 is gone (about 18 MB less), so `build.sh` no
   longer chooses between the two.
+- QuestieDB 1.1.20 (bundled since 0.34.1) is a data update over 1.1.16: 35 more quests, 17 more
+  with spots; the offline tests pass against it with no code change.
 - QuestieDB 1.1.16 provides interface ("contract") version 5 and accepts addons
   written for versions 1 to 5; our code asks for 4, so it needed no change. New in
   it: pet food data (format 5, additive; we do not read it), and "greatly reduce

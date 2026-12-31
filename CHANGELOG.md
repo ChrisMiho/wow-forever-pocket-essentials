@@ -4,6 +4,18 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.34.1] - 2026-12-31
+
+Sixty-eighth test build: the bundled quest data brought up to date. **Not yet tested on a device.**
+No spec: a data update, no code change. The newest-release check was not run before 0.34.0; it is
+run now. This is a test build: the Debug log switches itself on. PocketProbe 0.11.3 rides along
+unchanged.
+
+### Changed
+
+- **QuestieDB 1.1.20** in the GitHub zip (was 1.1.16): 35 more quests known, 17 more with spots on
+  the map, and the data's own corrections. The offline tests pass against it.
+
 ## [0.34.0] - 2026-12-31
 
 Sixty-seventh test build: Shortcuts, asked for by the owner for a long herbing session the same

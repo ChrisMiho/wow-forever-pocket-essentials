@@ -12,10 +12,21 @@
 # (older releases also shipped a byte-identical _Camelot TOC).
 set -euo pipefail
 
-QUESTIEDB_VERSION="1.1.16"
-QUESTIEDB_SHA256="5fb4d92bb1d91a44e9946adcf6d2025582769d33146f4de4086bc76ff2159bd0"
+QUESTIEDB_VERSION="1.1.20"
+QUESTIEDB_SHA256="15d69c0aef1ce843097877adbce349ad6cdcd91543ce39e9495a065a02c368e1"
 
 cd "$(dirname "$0")/.."
+
+# PE_QUESTIEDB_ZIP=<zip>: use this copy of the pinned release (already downloaded elsewhere)
+# and leave vendor/ alone. It must match the pinned checksum; it is never removed.
+if [ -n "${PE_QUESTIEDB_ZIP:-}" ]; then
+    if ! echo "$QUESTIEDB_SHA256  $PE_QUESTIEDB_ZIP" | shasum -a 256 -c - >/dev/null; then
+        echo "error: PE_QUESTIEDB_ZIP=$PE_QUESTIEDB_ZIP is not QuestieDB $QUESTIEDB_VERSION (checksum mismatch)" >&2
+        exit 3
+    fi
+    echo "$PE_QUESTIEDB_ZIP"
+    exit 0
+fi
 
 qdb_zip="vendor/QuestieDB-$QUESTIEDB_VERSION-Forever.zip"
 if [ ! -f "$qdb_zip" ]; then
