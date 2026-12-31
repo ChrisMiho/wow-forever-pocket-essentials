@@ -235,6 +235,9 @@ function Hub:Refresh()
         if PE.debugOn then PE:Debug("hub", onMap and "on the map's book icon" or "back to its spot") end
     end
     UpdateBadge()
+    -- 0.34.0: the mount square on the screen follows the button (Shortcuts.lua).
+    local shortcuts = PE.Shortcuts
+    if shortcuts and shortcuts.Place then PE:Safe("shortcuts", shortcuts.Place) end
 end
 
 -- Hooks on the world map, put on once (hooks cannot be taken off again).
@@ -266,6 +269,18 @@ local function OnClick()
         -- The handler failed: fall through to the settings so the player is never stuck.
     end
     if clickHandler then PE:OpenSettings() else PE:ToggleSettings() end
+end
+
+-- 0.34.0: where the button goes by the settings (never the map's book icon): anchor point,
+-- x, y, size. For the mount square on the screen, which sits under it (Shortcuts.lua).
+function Hub:Spot()
+    return Placement()
+end
+
+-- 0.34.0: what a short tap does, for the stick click that opens the PE menu (Shortcuts.lua).
+function Hub:Press()
+    pressedAt = nil
+    OnClick()
 end
 
 local function Create()

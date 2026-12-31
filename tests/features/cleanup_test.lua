@@ -442,7 +442,7 @@ test("tabs: ten (0.28.0 added Combat, 0.29.0 Quick Menu), in the spec's order, a
         "bags=Bags=bagWindow,bags",
         "vendors=Vendors=sellJunk,repair",
         "chat=Chat=chatLook",
-        "quickmenu=Quick Menu=chat",
+        "quickmenu=Quick Menu=chat,shortcuts",
         "controller=Screen layout=ctrlLayout",
         "combat=Combat=",
         "gameFixes=Game fixes=menuBg,sparkles,graphics",

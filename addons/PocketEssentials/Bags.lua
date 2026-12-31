@@ -666,6 +666,17 @@ local function NoteStick(state)
     end
 end
 
+-- 0.34.0, for Shortcuts.lua: a stick chosen there for the mount or the PE menu may be the one
+-- the bag takes for Sort while it is open. Whichever of the two the game then hears, the bag
+-- wins: Shortcuts asks which stick the bag holds ("l3", "r3" or nil) and passes the click on.
+function PE.BagSortStick()
+    return stickState
+end
+
+function PE.BagSortPress()
+    mod:Safe(OnSortKey, nil, nil, false)
+end
+
 local function ApplyBinding()
     if not keyButton then return end
     if not (SetOverrideBindingClick and ClearOverrideBindings) then return end

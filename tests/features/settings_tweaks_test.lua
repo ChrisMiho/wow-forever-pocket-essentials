@@ -243,7 +243,7 @@ test("test_eleven_tabs_fit_at_720p", function()
     eq(labels, { "Quests", "Bags", "Vendors", "Chat", "Quick Menu", "Screen layout", "Combat", "Game fixes", "Social",
         "General", "Help" })
     eq(tabById(PE0, "chat").features, { "chatLook" })
-    eq(tabById(PE0, "quickmenu").features, { "chat" })
+    eq(tabById(PE0, "quickmenu").features, { "chat", "shortcuts" }) -- 0.34.0: the Shortcuts card
     c0:assertClean()
     -- The stand-in's screen is 1280 by 720. At every button size each tab lies inside the window's
     -- content, and stays tall enough for its label with room round it.
@@ -281,7 +281,8 @@ test("test_chat_tab_rows", function()
     c:advance(0.2)
     check(hasText(c, "Quick Menu"), "no Quick Menu card")
     check(hasText(c, "A small window that opens when you tap the PE button. Switch on the pieces you want in it."), "no Quick Menu description")
-    eq(#shownSwitches(c), 0, "the Quick Menu card has a master switch")
+    -- 0.34.0: the one switch on the tab is the Shortcuts card's (experimental, shown here).
+    eq(#shownSwitches(c), 1, "the Quick Menu card has a master switch")
     -- With every piece off: the four pieces only.
     check(hasText(c, "Talk in") and hasText(c, "Mount square"), "a piece's row is missing with every piece off")
     check(not hasText(c, "Window size"), "Window size shows with every piece off")

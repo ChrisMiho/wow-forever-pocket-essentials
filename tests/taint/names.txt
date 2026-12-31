@@ -481,6 +481,8 @@ BagExcludedBody	-
 BagFrame	-
 BagIconList	-
 BagShown	-
+BagSortPress	-
+BagSortStick	-
 BagToUI	-
 Bags	-
 BagsOpen	-
@@ -1307,6 +1309,7 @@ KIND_LABEL	-
 KeepActive	-
 Kept	-
 Key	-
+KeyButton	-
 KeyFocusIs	-
 KeyOwner	-
 Kill	-
@@ -1341,6 +1344,7 @@ LayoutSwitch	-
 LayoutTabs	-
 LeaveOpen	-
 Left	-
+LeftAlone	-
 LeftAnchor	-
 LeftButton	-
 LeftButtonUp	-
@@ -1807,6 +1811,8 @@ PocketEssentialsFont	-
 PocketEssentialsFontSmall	-
 PocketEssentialsFontTitle	-
 PocketEssentialsHubButton	-
+PocketEssentialsMenuKey	-
+PocketEssentialsMountKey	-
 PocketEssentialsMoveOutline	-
 PocketEssentialsMovePanel	-
 PocketEssentialsNavButton	-
@@ -2294,6 +2300,7 @@ SharedFont	-
 Sheet	-
 Short	-
 ShortPath	-
+Shortcuts	-
 Shorten	-
 Shot	-
 ShotsNote	-
@@ -2390,6 +2397,7 @@ SpotsNumber	-
 SpotsValue	-
 Spread	-
 SquareNumbers	-
+SquareWanted	-
 Squash	-
 Stamp	-
 StandardList	-
@@ -2433,6 +2441,8 @@ StepWish	-
 SteppedAside	-
 SteppingBack	-
 StepsText	-
+Stick	-
+StickChanged	-
 StillFaded	-
 StillThere	-
 StopDrag	-
@@ -2492,9 +2502,11 @@ SyncButton	-
 SyncConfirm	-
 SyncFrame	-
 SyncIcons	-
+SyncKeys	-
 SyncOthers	-
 SyncPieces	-
 SyncScale	-
+SyncSquare	-
 T	-
 TEAM_MIN	-
 TEXT	-
@@ -3415,6 +3427,7 @@ measureClock	-
 medium	-
 memAt	-
 menuBg	-
+menuKey	-
 menuLift	-
 message	-
 messageMax	-
@@ -3437,6 +3450,8 @@ moduleList	-
 monster	-
 more	-
 mount	-
+mountKey	-
+mountSquare	-
 mounted	-
 move	-
 moveNow	-
@@ -3896,6 +3911,7 @@ step	-
 stepDim	-
 stepper	-
 steps	-
+stick	-
 stickyType	-
 stillPending	-
 stop	-

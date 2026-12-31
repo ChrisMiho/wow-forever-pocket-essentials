@@ -39,7 +39,8 @@ local TABS = {
     -- 0.29.0 (spec 2026-12-16-0.29.0-after-test-42.md §4): the game's chat on Chat, the PE
     -- button's window on Quick Menu (module key "chat").
     { id = "chat", label = "Chat", features = { "chatLook" } },
-    { id = "quickmenu", label = "Quick Menu", features = { "chat" } },
+    -- 0.34.0: the Shortcuts card (the mount square on the screen and the stick clicks) under it.
+    { id = "quickmenu", label = "Quick Menu", features = { "chat", "shortcuts" } },
     { id = "controller", label = "Screen layout", features = { "ctrlLayout" } },
     { id = "combat", label = "Combat", features = {},
         tweaks = { "spotTarget", "noFightTips" } },

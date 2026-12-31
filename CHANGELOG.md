@@ -4,6 +4,24 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.34.0] - 2026-12-31
+
+Sixty-seventh test build: Shortcuts, asked for by the owner for a long herbing session the same
+day. **Not yet tested on a device.** Spec: `docs/superpowers/specs/2026-12-31-0.34.0-shortcuts.md`
+(written with the build, not approved first; an exception to the stabilise phase). This is a test
+build: the Debug log switches itself on. PocketProbe 0.11.3 rides along unchanged.
+
+### Added
+
+- **Shortcuts**, a new experimental card on the Quick Menu tab, Off by default:
+  - **Mount square on screen**: the Quick Menu's mount square, drawn under the PE button. One tap
+    gets on the mount, the next gets off. Move it with Move on screen ("Mount square").
+  - **Mount with a stick click**: the left or right stick pressed in does the same. The stick's
+    usual job (left: auto-run, right: ping) is gone while the row holds it.
+  - **PE menu with a stick click**: a stick pressed in opens and closes the PE button's window,
+    for playing with a controller alone.
+  - With the bag open and its Sort on the same stick, the stick still sorts.
+
 ## [0.33.4] - 2026-12-30
 
 Sixty-sixth test build: the Quick Menu's last line after its first use on a device. **Not yet
