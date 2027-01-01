@@ -468,6 +468,7 @@ end
 local function Show(i, kind)
     if seen[i] == kind then return end
     seen[i] = kind
+    Team("DispelRedrawn", i) -- 0.35.0: the boxes count it for their target log line (spec 1.4)
     if kind ~= nil and counts[kind] ~= nil then
         counts[kind] = counts[kind] + 1
         counted = true

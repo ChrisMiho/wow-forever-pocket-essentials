@@ -720,7 +720,7 @@ test("party: TeamBoxes.lua never compares or adds a value the game may hide", fu
     local lines = {}
     for line in f:lines() do lines[#lines + 1] = " " .. (line:gsub("%-%-.*$", "")) .. " " end
     f:close()
-    local WATCHED = { "most", "now", "percent", "name", "connected", "dead", "there", "inRaid", "inGroup", "token", "alpha", "guid", "kept" }
+    local WATCHED = { "most", "now", "percent", "name", "connected", "dead", "there", "inRaid", "inGroup", "token", "alpha", "guid", "kept", "is" }
     local OPS = { "==", "~=", "<=", ">=", "<", ">", "%+", "%-", "%*", "/", "%.%." }
     local bad = {}
     for i, line in ipairs(lines) do
@@ -1138,6 +1138,146 @@ test("lighter 6: the row changed: the boxes read everything again, as before", f
     local f = boxFill(c, Team, 1)
     near(f[1], MAGE[1]); near(f[2], MAGE[2]); near(f[3], MAGE[3])
     c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.35.0 (spec 1.3, 1.4): a gold edge on the targeted teammate, and the log line for the flashing
+---------------------------------------------------------------------------
+
+local function edgeAlpha(c, Team, i) return c._state(Team.view.boxes[i].targetEdge).alpha end
+local function targetIs(c, unit)
+    c.targeted = unit
+    c:fire("PLAYER_TARGET_CHANGED")
+end
+local function targetClient(o)
+    o = o or {}
+    return started({ mates = { mate("Ana"), mate("Bo"), mate("Cy"), mate("Di") }, rows = o.rows })
+end
+
+test("target 0.35: the targeted teammate's box has the gold edge, the others do not", function()
+    local c, PE, Slim, Team = targetClient()
+    targetIs(c, "party2")
+    eq(edgeAlpha(c, Team, 2), 1)
+    for _, i in ipairs({ 1, 3, 4 }) do eq(edgeAlpha(c, Team, i), 0, "box " .. i) end
+    local e = Team.view.boxes[2].targetEdge
+    check(c._state(e).shown ~= false, "the edge frame is shown")
+    targetIs(c, nil)
+    for i = 1, 4 do eq(edgeAlpha(c, Team, i), 0, "box " .. i .. " after an enemy or no target") end
+    -- Gold, 2 wide, above the name and the fill.
+    local gold = false
+    for _, t in ipairs(c._state(e).regions or {}) do
+        local col = c._state(t).color
+        if col and col[1] == 1 and math.abs(col[2] - 0.82) < 1e-6 and col[3] == 0 and col[4] == 1 then gold = true end
+    end
+    check(gold, "the edge is gold (1, 0.82, 0)")
+    check(e:GetFrameLevel() > Team.view.boxes[2].top:GetFrameLevel(), "above the name")
+    eq(c._state(e).mouse == true, false, "takes no mouse input")
+    c:assertClean()
+end)
+
+test("target 0.35: in a fight the answer goes to SetAlphaFromBoolean unread", function()
+    local c, PE, Slim, Team = targetClient()
+    c:enterCombat()
+    c.world.unitSecret = true
+    targetIs(c, "party3")
+    local s = c._state(Team.view.boxes[3].targetEdge)
+    eq(s.alphaBool.secret, true, "the hidden answer went to the game's call")
+    eq(s.alphaBool.ifTrue, 1)
+    eq(s.alphaBool.ifFalse, 0)
+    eq(s.alpha, 1)
+    eq(edgeAlpha(c, Team, 1), 0)
+    c:assertClean()
+end)
+
+test("target 0.35: refused alpha call: see-through for the fight, one log line", function()
+    local c, PE, Slim, Team = targetClient()
+    c:enterCombat()
+    c.world.unitSecret = true
+    c.world.alphaBoolRefused = true
+    targetIs(c, "party2")
+    targetIs(c, "party3")
+    for i = 1, 4 do eq(edgeAlpha(c, Team, i), 0, "box " .. i) end
+    eq(noted(c, "target edge: the game refused, hidden for this fight"), 1)
+    -- The next fight says it once more.
+    c.world.unitSecret = false
+    c:leaveCombat()
+    c:enterCombat()
+    c.world.unitSecret = true
+    targetIs(c, "party2")
+    eq(noted(c, "target edge: the game refused, hidden for this fight"), 2)
+end)
+
+test("target 0.35: PLAYER_TARGET_CHANGED is held only while boxes are On and in a party", function()
+    local c, PE, Slim, Team = targetClient()
+    local _, names = eventsHeld(c)
+    eq(names.PLAYER_TARGET_CHANGED, true)
+    c.world.group = "none"
+    c:fire("GROUP_ROSTER_UPDATE")
+    _, names = eventsHeld(c)
+    eq(names.PLAYER_TARGET_CHANGED, nil, "solo")
+    c.world.group = "party"
+    c:fire("GROUP_ROSTER_UPDATE")
+    _, names = eventsHeld(c)
+    eq(names.PLAYER_TARGET_CHANGED, true, "in a party again")
+    setRow(PE, "b25Party", false)
+    _, names = eventsHeld(c)
+    eq(names.PLAYER_TARGET_CHANGED, nil, "row Off")
+    local c2 = started({ on = false, mates = { mate("Ana") } })
+    local _, names2 = eventsHeld(c2)
+    eq(names2.PLAYER_TARGET_CHANGED, nil, "row Off from the start")
+    eq(#c2:callsTo("UnitIsUnit"), 0)
+end)
+
+test("target 0.35: no animation", function()
+    local c, PE, Slim, Team = targetClient()
+    local e = Team.view.boxes[1].targetEdge
+    eq(#(c._state(e).anims or {}), 0)
+    for _, unit in ipairs({ "party1", "party2", nil, "party4", "party1" }) do
+        targetIs(c, unit)
+        for i = 1, 4 do
+            local a = edgeAlpha(c, Team, i)
+            check(a == 0 or a == 1, "alpha " .. tostring(a))
+        end
+    end
+    c:assertClean()
+end)
+
+test("flash 0.35: one log line per target change onto a teammate, at most one a second", function()
+    local c, PE, Slim, Team = targetClient({ rows = { rangeFade = 1 } })
+    local PREFIX = "target onto a teammate: range fade changed "
+    local function count()
+        local n = 0
+        for _, l in ipairs(lines(c)) do if l:find(PREFIX, 1, true) == 1 then n = n + 1 end end
+        return n
+    end
+    targetIs(c, "party2")
+    c.world.inRange.party2 = false
+    c:fire("UNIT_IN_RANGE_UPDATE", "party2")
+    Team.DispelRedrawn(2)
+    Team.DispelRedrawn(3)
+    c:advance(0.6)
+    eq(count(), 1)
+    eq(noted(c, PREFIX .. "1, dispel sign changed 2"), 1)
+    -- Two target changes inside one second: one line.
+    c:advance(2)
+    targetIs(c, "party3")
+    c:advance(0.2)
+    targetIs(c, "party1")
+    c:advance(2)
+    eq(count(), 2)
+    -- A change away from the teammates writes nothing of its own.
+    targetIs(c, nil)
+    c:advance(2)
+    eq(count(), 2)
+    c:assertClean()
+end)
+
+test("flash 0.35: nothing is counted or timed while the boxes are Off", function()
+    local c, PE, Slim, Team = started({ on = false, mates = { mate("Ana") } })
+    Team.DispelRedrawn(1)
+    targetIs(c, "party1")
+    c:advance(1)
+    eq(#c:callsTo("UnitIsUnit"), 0)
 end)
 
 return { known = KNOWN_FAILURES }

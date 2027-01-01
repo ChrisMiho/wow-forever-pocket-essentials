@@ -232,9 +232,10 @@ test("taps: out of a fight the line says whether the target is that teammate now
     local c, PE, Team, Taps = Tp.new({})
     c:click(Tp.button(Taps, 1).frame)
     eq(Tp.said(c, "tap on party1 (1), out of one, target changed"), 1)
+    -- 0.35.0: the teammate boxes' gold edge asks the same about each shown box when the target
+    -- changes (TeamBoxes.lua); the tap's own question is the last one.
     local last = c:callsTo("UnitIsUnit")
-    eq(#last, 1)
-    eq({ last[1].args[1], last[1].args[2] }, { "target", "party1" })
+    eq({ last[#last].args[1], last[#last].args[2] }, { "target", "party1" })
     -- The click arrived and the target stayed: said.
     c.world.tapTargetsNobody = true
     c:click(Tp.button(Taps, 2).frame)

@@ -17,6 +17,8 @@ Begin	Blizzard_BoostTutorial/Blizzard_Tutorial.lua:10
 Build	Blizzard_CombatLogBase/CombatLogUtil.lua:165
 Cancel	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseBuyDialog.lua:272
 Check	Blizzard_BoostTutorial/Blizzard_TutorialRangeManager.lua:55
+CheckAllTargets	-
+CheckTarget	-
 ChooseBoxForSend	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua:572
 Clear	Blizzard_AchievementUI/Cata/Blizzard_AchievementUI.lua:1167
 ClearAll	Blizzard_SharedXMLBase/Flags.lua:86
@@ -30,6 +32,7 @@ CompactRaidFrameManager_Expand	Blizzard_CompactRaidFrames/Mainline/Blizzard_Comp
 CompactRaidFrameManager_Toggle	Blizzard_CompactRaidFrames/Mainline/Blizzard_CompactRaidFrameManager.lua:321
 CompactRaidFrameManager_UpdateShown	Blizzard_CompactRaidFrames/Mainline/Blizzard_CompactRaidFrameManager.lua:298
 Count	Blizzard_SharedXMLBase/MathUtil.lua:125
+CountRange	-
 CreateButton	Blizzard_Menu/MenuTemplates.lua:305
 CreateFontString	Blizzard_Menu/MenuVariants.lua:15
 CreateFrame	Blizzard_AuraContainer/Blizzard_AuraContainerFrameProviders.lua:75
@@ -38,6 +41,7 @@ CreateSettingsListSectionHeaderInitializer	Blizzard_Settings_Shared/Blizzard_Set
 Deactivate	Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSharedTemplates.lua:644
 Debug	Blizzard_BoostTutorial/Blizzard_TutorialLogic.lua:290
 Dim	Blizzard_BoostTutorial/Blizzard_TutorialKeyboardMouseFrame.lua:84
+DispelRedrawn	-
 DisplayInterfaceActionBlockedMessage	Blizzard_ChatFrameBase/Mainline/ChatFrameUtilOverrides.lua:3
 DisplayMessageInternal	Blizzard_ScriptErrorsFrame/Blizzard_ScriptErrorsFrame.lua:88
 Draw	Blizzard_SharedXML/MixinUtil.lua:88
@@ -187,6 +191,7 @@ Read	Blizzard_CooldownViewer/CooldownViewerSettingsDataStoreSerialization.lua:26
 Rebuild	Blizzard_SharedXML/Shared/Scroll/ScrollBox.lua:732
 Refresh	Blizzard_AccountStore/Blizzard_AccountStoreItemRack.lua:31
 RefreshAll	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:699
+RefreshBoxes	-
 RefreshCompactLayout	Blizzard_GamepadActionBars/MainActionBarFrame.lua:141
 RefreshCooldown	Blizzard_FriendsFrame/Mainline/FriendsListTemplates.lua:1258
 RefreshIcon	Blizzard_AzeriteRespecUI/Blizzard_AzeriteRespecUI.lua:128
@@ -304,7 +309,9 @@ StaticPopup_Visible	Blizzard_StaticPopup/StaticPopup.lua:179
 Status	Blizzard_TutorialManager/Blizzard_TutorialBase.lua:466
 Stop	Blizzard_AnimatedShine/Shared/AnimatedShine.lua:33
 Switch	Blizzard_GlueXML/Mainline/CreditsFrame.lua:120
+TargetSync	-
 TogglePanel	Blizzard_CooldownViewer/CooldownViewerSettings.lua:1720
+Traced	-
 UnitExists	Blizzard_FrameXMLUtil/ArenaUtil.lua:3
 UnitName	Blizzard_SharedXMLGame/Tooltip/TooltipDataRules.lua:7
 UnitPower	Blizzard_UnitFrame/Mainline/ShardBar.lua:43
@@ -326,6 +333,7 @@ UpdatePower	Blizzard_NamePlates/Mainline/Blizzard_ClassNameplateBar.lua:110
 UpdateState	Blizzard_ActionBar/Shared/ActionButton.lua:1974
 Wrap	Blizzard_SharedXMLBase/MathUtil.lua:32
 Write	Blizzard_CooldownViewer/CooldownViewerSettingsDataStoreSerialization.lua:276
+WriteTrace	-
 ZoomIn	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:850
 ZoomOut	Blizzard_MapCanvas/Blizzard_MapCanvas.lua:854
 action	Blizzard_Gamepad/UI/Radials/GamepadRadial.lua:159
@@ -334,6 +342,7 @@ checked	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:105
 class	middleclass/middleclass.lua:122
 cos	Blizzard_SharedXMLBase/Compat.lua:27
 disabled	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:343
+dispel	-
 down	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:976
 func	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:100
 handler	Blizzard_AuraContainer/Blizzard_ManagedAuraContainer.lua:76

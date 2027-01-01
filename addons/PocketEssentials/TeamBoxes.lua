@@ -19,6 +19,8 @@ local ADDON_NAME, PE = ...
 --   PE.TeamBoxes.Active()  (0.32.0) whether the boxes run; Group(): "party", "raid" or nil then.
 --   PE.TeamBoxes.Spot(i)   (0.32.0) box i's spot from the plan: left, bottom, width, height, level.
 --   PE.TeamBoxes.Frame(i)  (0.32.0) box i's own frame, while the boxes run.
+--   PE.TeamBoxes.DispelRedrawn(i)  (0.35.0) TeamDispel.lua says box i's sign changed (counted for the
+--                          target log line only, and only while that line is being traced).
 --
 -- It is part of Controller layout (error key "ctrlLayout"; debug lines under "party") and runs
 -- only while Slim bars run: SlimBars.lua starts and stops it, and the game's own party frames are
@@ -80,6 +82,11 @@ local UNIT_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNI
     "UNIT_CONNECTION", "UNIT_NAME_UPDATE" }
 local GREEN = { 0.10, 0.65, 0.20 } -- the slim bars' friend colour
 local GREY = { 0.50, 0.50, 0.50 }  -- dead or offline
+local GOLD = { 1.0, 0.82, 0.0 }    -- 0.35.0: the outline of the teammate you target
+local EDGE_W = 2
+local TARGET_EVENT = "PLAYER_TARGET_CHANGED"
+local TRACE_WAIT = 0.5   -- how long the changes are counted after a target change
+local TRACE_GAP = 1      -- at most one such log line in this many seconds
 local WORD = { dead = "Dead", offline = "Offline" }
 
 local started = false -- between Start and Stop: the slim bars run
@@ -92,6 +99,10 @@ local logged = {}     -- [text] = true: that line is in the debug log this sessi
 local holder, listener
 local lastGroup       -- 0.32.0: the last group read while the boxes run: "party", "raid" or nil (Team.Group)
 local placedW         -- 0.32.0 (§1): the width the boxes were last placed at (said when it changes)
+local targetHeld = false  -- 0.35.0: PLAYER_TARGET_CHANGED is registered (boxes On, in a party)
+local edgeSaid = false    -- 0.35.0: the refused target edge was said in this fight
+local trace               -- 0.35.0: the log line being traced after a target change onto a teammate
+local lastLine            -- 0.35.0: when that line was last written (at most one a second)
 local boxes = {}      -- [i] = { unit, frame, guard, health, power, name, value, shown, state, colour, powerColour }
 
 -- Read only, for the offline tests and for looking around in /dump.
@@ -123,6 +134,11 @@ end
 local function RowOn()
     local batch = PE.Batch
     return type(batch) == "table" and type(batch.On) == "function" and batch.On(ROW) == true
+end
+
+-- 0.35.0: one change of a box's range fade, counted for the target log line while it is traced.
+local function CountRange()
+    if trace then trace.range = trace.range + 1 end
 end
 
 local function Plan() return PE.LayoutPlan end
@@ -207,6 +223,8 @@ end
 -- Building (once)
 ---------------------------------------------------------------------------
 
+local EDGE_ABOVE = 6 -- frame levels of the target edge above its box: over TeamDispel.lua's (5)
+
 local function Text(parent, size)
     local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     local file = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
@@ -284,6 +302,22 @@ local function MakeBox(i, T, size)
     guard:SetAllPoints(f)
     guard:EnableMouse(true)
     b.guard = guard
+    -- 0.35.0: the gold outline of the teammate you target: four 2 wide edges on a frame over the
+    -- fill, the name and the dispel sign (TeamDispel.lua lays its frame 5 levels up), taking no
+    -- mouse input and with no animation. Made see-through; CheckTarget makes it solid.
+    local edge = CreateFrame("Frame", nil, f)
+    edge:SetAllPoints(f)
+    edge:SetFrameLevel(f:GetFrameLevel() + EDGE_ABOVE)
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+        { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local t = edge:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1)
+        t:SetPoint(e[1], edge, e[1], 0, 0)
+        t:SetPoint(e[2], edge, e[2], 0, 0)
+        if e[3] then t:SetHeight(EDGE_W) else t:SetWidth(EDGE_W) end
+    end
+    edge:SetAlpha(0)
+    b.targetEdge = edge
     f:Hide()
     return b
 end
@@ -553,12 +587,14 @@ local function CheckRange(b)
     if IsSecret(inRange) or IsSecret(checked) then
         Once("range answer hidden: the game fades the box")
         b.far = nil
+        CountRange() -- a hidden answer may change the fade: counted as one
         if not Widget("Frame:SetAlphaFromBoolean (a teammate's box)", b.frame, "SetAlphaFromBoolean", inRange, 1, FAR_ALPHA) then
             Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", 1)
         end
         return
     end
     local far = checked == true and inRange == false
+    if (b.far == true) ~= far then CountRange() end
     Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", far and FAR_ALPHA or 1)
     if b.far ~= far then
         if far or b.far ~= nil then Note(b.unit .. (far and " out of range" or " back in range")) end
@@ -593,6 +629,85 @@ local function RangeSync()
             Widget("Frame:SetAlpha (a teammate's box)", b.frame, "SetAlpha", 1)
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- 0.35.0 (spec 1.3, 1.4): the gold outline on the teammate you target, and one log line that says
+-- what changed right after a target change onto a teammate (the flashing Tim sees). The target
+-- event is held only while the boxes are On and a party exists. The game hides the answer to "is
+-- this teammate my target" in a fight: it goes to SetAlphaFromBoolean as it came, never compared.
+---------------------------------------------------------------------------
+
+-- The trace: after a target change onto a teammate, the range fade changes and the dispel sign
+-- redraws are counted for TRACE_WAIT seconds, then one line says the counts. The next target change
+-- writes a pending line at once. A line is dropped when another was written less than TRACE_GAP
+-- seconds before. One C_Timer.After per trace, no ticker; only while the Debug log is on.
+local function WriteTrace(t)
+    if trace ~= t then return end
+    trace = nil
+    local at = GetTime()
+    if lastLine ~= nil and at - lastLine < TRACE_GAP then return end
+    lastLine = at
+    Note("target onto a teammate: range fade changed " .. t.range .. ", dispel sign changed " .. t.dispel)
+end
+
+local function Traced(teammate)
+    if trace then WriteTrace(trace) end
+    if not (teammate and PE.debugOn) then return end
+    local t = { range = 0, dispel = 0 }
+    trace = t
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+        C_Timer.After(TRACE_WAIT, function() PE:Safe(KEY, WriteTrace, t) end)
+    end
+end
+
+-- One box's edge from the game's answer. True only for a plain "this is the target".
+local function CheckTarget(b)
+    if not targetHeld then return false end
+    local edge = b.targetEdge
+    local ok, is = Call("UnitIsUnit", UnitIsUnit, "target", b.unit)
+    if not ok or Nothing(is) then
+        edge:SetAlpha(0)
+        return false
+    end
+    if IsSecret(is) then
+        if pcall(edge.SetAlphaFromBoolean, edge, is, 1, 0) then return false end
+        edge:SetAlpha(0)
+        if not edgeSaid then
+            edgeSaid = true
+            Note("target edge: the game refused, hidden for this fight")
+        end
+        return false
+    end
+    edge:SetAlpha(is == true and 1 or 0)
+    return is == true
+end
+
+local function CheckAllTargets()
+    local teammate = false
+    for _, b in ipairs(boxes) do
+        if b.shown and CheckTarget(b) then teammate = true end
+    end
+    return teammate
+end
+
+-- The event is held while the boxes run and the group is a party; every edge see-through otherwise.
+local function TargetSync()
+    local want = active and lastGroup == "party"
+    if want and not targetHeld then
+        local ok, err = pcall(listener.RegisterEvent, listener, TARGET_EVENT)
+        if not ok then
+            Once("the event " .. TARGET_EVENT .. " could not be registered: " .. tostring(err))
+            return
+        end
+        targetHeld = true
+    elseif not want and targetHeld then
+        pcall(listener.UnregisterEvent, listener, TARGET_EVENT)
+        targetHeld = false
+        trace = nil
+        for _, b in ipairs(boxes) do b.targetEdge:SetAlpha(0) end
+    end
+    if targetHeld then CheckAllTargets() end
 end
 
 local function ReadBox(b)
@@ -641,7 +756,7 @@ local function Count()
 end
 
 -- Every box again: shown while in a party (not a raid) and its unit is there.
-local function RefreshAll()
+local function RefreshBoxes()
     local group = Group()
     lastGroup = group
     if group ~= "party" then
@@ -665,6 +780,11 @@ local function RefreshAll()
     Say(n == 0 and "hidden, no teammate there" or (n == 1 and "1 teammate shown" or (n .. " teammates shown")))
 end
 
+local function RefreshAll()
+    RefreshBoxes()
+    TargetSync() -- 0.35.0: the target event follows the group, the edges follow the boxes
+end
+
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
@@ -678,7 +798,12 @@ end
 
 local function OnEvent(_, event, unit)
     if not active then return end
+    if event == TARGET_EVENT then
+        Traced(CheckAllTargets())
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" then
+        edgeSaid = false -- a refused edge is said once per fight
         RefreshAll() -- the fight is over: names are readable again and any kept cut is checked
         return
     end
@@ -731,8 +856,10 @@ StopNow = function(why)
     if not active then return end
     active = false
     rangeHeld = false
+    targetHeld, trace = false, nil
     if listener then listener:UnregisterAllEvents() end
     for _, b in ipairs(boxes) do
+        b.targetEdge:SetAlpha(0)
         b.shown, b.state, b.far, b.cutGuid, b.cutText = nil, nil, nil, nil, nil
         if b.frame.SetAlpha then pcall(b.frame.SetAlpha, b.frame, 1) end
         b.frame:Hide()
@@ -804,6 +931,11 @@ end
 Team["Health"] = function()
     if not active then return end
     PE:Safe(KEY, Place)
+end
+
+-- 0.35.0: TeamDispel.lua says box i's sign changed; counted only while a target line is traced.
+Team["DispelRedrawn"] = function()
+    if trace then trace.dispel = trace.dispel + 1 end
 end
 
 Team["Shown"] = function()
