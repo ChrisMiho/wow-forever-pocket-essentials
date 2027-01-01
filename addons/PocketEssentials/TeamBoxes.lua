@@ -309,11 +309,14 @@ local function Width(plan, T)
     return w, (w < NARROW) and NARROW_PAD or T.pad
 end
 
+local UpdateName -- below
+
 -- One box at width w: the frame, the two fills and the name's room (the lines follow the frame).
 -- 0.35.0: also when the row "Teammate health" changed (the fill's direction and height).
 local function Fit(b, T, w, pad, size)
     local upright = Upright()
     if b.w == w and b.upright == upright then return end
+    local widthChanged = b.w ~= w
     b.w = w
     b.upright = upright
     b.frame:SetSize(w, T.h)
@@ -322,6 +325,8 @@ local function Fit(b, T, w, pad, size)
     b.health:SetHeight(HealthHeight(T, upright))
     Widget("StatusBar:SetOrientation (a teammate's health)", b.health, "SetOrientation", upright and "VERTICAL" or "HORIZONTAL")
     b.nameW = w - 2 * pad
+    -- 0.35.0: a shown name is cut again for its new room.
+    if widthChanged and b.shown and UpdateName then PE:Safe(KEY, UpdateName, b) end
     b.name:ClearAllPoints()
     b.name:SetPoint("TOPLEFT", b.frame, "TOPLEFT", pad, -(T.name - size) / 2)
     b.name:SetWidth(w - 2 * pad)
@@ -488,7 +493,7 @@ end
 
 -- The name: the first word, cut to the box. A hidden name (in a fight) cannot be cut: the box keeps
 -- the last readable cut, or, with none, takes the name as it came and the font string cuts it.
-local function UpdateName(b)
+UpdateName = function(b)
     local ok, name = Call("UnitName", UnitName, b.unit)
     if not ok or Nothing(name) then return end
     if IsSecret(name) then
@@ -647,8 +652,12 @@ local function RefreshAll()
     for _, b in ipairs(boxes) do
         ShowBox(b, Exists(b.unit))
         -- 0.35.0: a kept name cut is only trusted when the GUID tells it is the same player.
-        local _, guid = Call("UnitGUID", UnitGUID, b.unit)
-        if IsSecret(guid) or type(guid) ~= "string" then b.cutGuid, b.cutText = nil, nil end
+        -- Out of a fight: the kept cut goes when the GUID is another or nothing is readable. In a
+        -- fight nothing can tell that a teammate changed, so the cut stays until a readable name.
+        if not PE:InCombat() then
+            local _, guid = Call("UnitGUID", UnitGUID, b.unit)
+            if IsSecret(guid) or type(guid) ~= "string" or b.cutGuid ~= guid then b.cutGuid, b.cutText = nil, nil end
+        end
         -- After a change in the group another teammate may be behind the same unit: all read again.
         if b.shown then ReadBox(b) end
     end
@@ -669,6 +678,10 @@ end
 
 local function OnEvent(_, event, unit)
     if not active then return end
+    if event == "PLAYER_REGEN_ENABLED" then
+        RefreshAll() -- the fight is over: names are readable again and any kept cut is checked
+        return
+    end
     if event == "GROUP_ROSTER_UPDATE" then
         RefreshAll()
         PartyGuard() -- the party frames' guard follows the boxes that show
@@ -702,6 +715,8 @@ end
 local function Register()
     local ok, err = pcall(listener.RegisterEvent, listener, "GROUP_ROSTER_UPDATE")
     if not ok then Once("the event GROUP_ROSTER_UPDATE could not be registered: " .. tostring(err)) end
+    ok, err = pcall(listener.RegisterEvent, listener, "PLAYER_REGEN_ENABLED")
+    if not ok then Once("the event PLAYER_REGEN_ENABLED could not be registered: " .. tostring(err)) end
     for _, event in ipairs(UNIT_EVENTS) do
         ok, err = pcall(listener.RegisterUnitEvent, listener, event, unpack(UNITS))
         if not ok then Once("the event " .. event .. " could not be registered: " .. tostring(err)) end
