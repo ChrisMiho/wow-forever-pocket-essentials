@@ -29,6 +29,15 @@ if ! command -v luajit >/dev/null 2>&1; then
     exit 0
 fi
 
+# On Windows (Git Bash) the shell commands in the tests go through sh, not cmd.exe (tests/lib/winshell.lua).
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        export LUA_INIT="@tests/lib/winshell.lua"
+        # A temp folder that both luajit.exe and sh can open under the same name.
+        export TMPDIR="$(cygpath -m "${TMPDIR:-${TEMP:-/tmp}}")"
+        ;;
+esac
+
 # Fast API check: every game name the addon uses was checked against Blizzard's
 # source (tests/api/). Needs no network. A new name fails until scripts/audit-api.sh
 # has been run.

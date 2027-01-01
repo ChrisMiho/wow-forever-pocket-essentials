@@ -237,7 +237,7 @@ else
             "Run scripts/audit-api.sh once (it fetches the source), then luajit tests/taint/audit.lua ." })
     end
     local known = {}
-    for l in text:gmatch("[^\n]+") do
+    for l in text:gmatch("[^\r\n]+") do
         local name, where = l:match("^([^\t]+)\t(.+)$")
         if name then
             known[name] = true

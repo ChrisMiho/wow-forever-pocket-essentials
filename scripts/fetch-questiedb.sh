@@ -12,6 +12,11 @@
 # (older releases also shipped a byte-identical _Camelot TOC).
 set -euo pipefail
 
+# shasum is on macOS; Git Bash on Windows may only have sha256sum on its PATH.
+sha_check() {
+    if command -v shasum >/dev/null 2>&1; then shasum -a 256 -c -; else sha256sum -c -; fi
+}
+
 QUESTIEDB_VERSION="1.1.20"
 QUESTIEDB_SHA256="15d69c0aef1ce843097877adbce349ad6cdcd91543ce39e9495a065a02c368e1"
 
@@ -20,7 +25,7 @@ cd "$(dirname "$0")/.."
 # PE_QUESTIEDB_ZIP=<zip>: use this copy of the pinned release (already downloaded elsewhere)
 # and leave vendor/ alone. It must match the pinned checksum; it is never removed.
 if [ -n "${PE_QUESTIEDB_ZIP:-}" ]; then
-    if ! echo "$QUESTIEDB_SHA256  $PE_QUESTIEDB_ZIP" | shasum -a 256 -c - >/dev/null; then
+    if ! echo "$QUESTIEDB_SHA256  $PE_QUESTIEDB_ZIP" | sha_check >/dev/null; then
         echo "error: PE_QUESTIEDB_ZIP=$PE_QUESTIEDB_ZIP is not QuestieDB $QUESTIEDB_VERSION (checksum mismatch)" >&2
         exit 3
     fi
@@ -37,7 +42,7 @@ if [ ! -f "$qdb_zip" ]; then
         || { rm -f "$qdb_zip.part"; echo "error: could not download QuestieDB" >&2; exit 2; }
     mv "$qdb_zip.part" "$qdb_zip"
 fi
-if ! echo "$QUESTIEDB_SHA256  $qdb_zip" | shasum -a 256 -c - >/dev/null; then
+if ! echo "$QUESTIEDB_SHA256  $qdb_zip" | sha_check >/dev/null; then
     rm -f "$qdb_zip"
     echo "error: $qdb_zip does not match the expected checksum; it was removed, so the next run downloads it again" >&2
     exit 3
