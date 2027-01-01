@@ -28,18 +28,32 @@
       "Edit(CHANGELOG.md)",
       "Edit(PRD.md)",
       "Edit(README.md)",
-      "Read(~/.cache/wow-ui-source/**)"
+      "Read(~/.cache/wow-ui-source/**)",
+      "Edit(probe/**)",
+      "Edit(curseforge/**)",
+      "Edit(AGENTS.md)",
+      "Edit(.superpowers/**)",
+      "Edit(/.claude/worktrees/**)",
+      "Bash(git merge *)",
+      "Bash(git checkout *)",
+      "Bash(git switch *)",
+      "Bash(git worktree add *)",
+      "Bash(git rev-parse*)",
+      "Bash(git ls-files*)",
+      "Bash(git stash*)",
+      "Bash(scripts/fetch-questiedb.sh*)"
     ],
     "ask": [
-      "Bash(git push*)",
-      "Bash(git merge *)",
       "Bash(git rebase *)",
       "Bash(git reset *)",
       "Bash(git tag *)",
-      "Bash(gh release create*)",
       "Bash(gh release edit*)",
-      "Bash(gh release upload*)",
-      "Bash(gh pr *)"
+      "Bash(gh pr *)",
+      "Edit(.github/**)",
+      "Edit(/.claude/worktrees/*/.github/**)",
+      "Bash(gh api *)",
+      "Bash(git branch -D *)",
+      "Bash(git worktree remove *)"
     ],
     "deny": [
       "Bash(git push --force*)",
@@ -59,8 +73,40 @@
       "Edit(vendor/**)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
-      "Read(~/.config/gh/**)"
-    ]
+      "Read(~/.config/gh/**)",
+      "Bash(git push origin main*)",
+      "Bash(git push * origin main*)",
+      "Bash(git push *:main*)",
+      "Bash(git push --delete*)",
+      "Bash(git push * --delete*)",
+      "Bash(gh repo edit*)",
+      "Bash(gh secret *)",
+      "Edit(/.claude/worktrees/*/.claude/**)",
+      "Edit(/.claude/worktrees/*/vendor/**)"
+    ],
+    "defaultMode": "auto"
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "autoAllowBashIfSandboxed": true,
+    "excludedCommands": [
+      "git push *",
+      "gh *"
+    ],
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "api.github.com",
+        "codeload.github.com",
+        "*.githubusercontent.com"
+      ]
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.cache/wow-ui-source"
+      ]
+    }
   },
   "hooks": {
     "Stop": [
