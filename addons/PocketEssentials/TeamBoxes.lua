@@ -215,6 +215,23 @@ local function Text(parent, size)
     return fs
 end
 
+-- 0.35.0 (row teamHealth "Teammate health"): 0 (the default, also when nothing is saved) stands the
+-- health fill upright, so lost health empties from the top; 1 (Sideways) is the 0.34.0 fill that
+-- empties toward the left, under the name row.
+local function Upright()
+    local db = PE.db
+    local o = type(db) == "table" and type(db.options) == "table" and db.options.ctrlLayout or nil
+    return not (type(o) == "table" and o.teamHealth == 1)
+end
+
+-- The health fill's height: the box inside its two borders and above the power strip (plus its
+-- 1 gap); Sideways also leaves the name row above it.
+local function HealthHeight(T, upright)
+    local h = T.h - 2 - T.power - 1
+    if not upright then h = h - T.name end
+    return h
+end
+
 local function Fill(parent, w, up, h, colour)
     local sb = CreateFrame("StatusBar", nil, parent)
     sb:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 1, up)
@@ -246,12 +263,21 @@ local function MakeBox(i, T, size)
     end
     local b = { unit = UNITS[i], frame = f, colour = GREEN, powerColour = nil, w = T.w }
     b.power = Fill(f, T.w, 1, T.power, GREEN)
-    b.health = Fill(f, T.w, 1 + T.power + 1, T.h - 2 - T.power - 1 - T.name, GREEN)
+    local upright = Upright()
+    b.upright = upright
+    b.health = Fill(f, T.w, 1 + T.power + 1, HealthHeight(T, upright), GREEN)
+    Widget("StatusBar:SetOrientation (a teammate's health)", b.health, "SetOrientation", upright and "VERTICAL" or "HORIZONTAL")
     b.value = Text(b.health, size)
     b.value:SetPoint("CENTER", b.health, "CENTER", 0, 0)
-    b.name = Text(f, size)
+    -- 0.35.0: the name lies on a frame over the health fill (and its percent), so it is drawn in
+    -- front of the fill in both rows.
+    b.top = CreateFrame("Frame", nil, f)
+    b.top:SetAllPoints(f)
+    b.top:SetFrameLevel(b.health:GetFrameLevel() + 1)
+    b.name = Text(b.top, size)
     b.name:SetPoint("TOPLEFT", f, "TOPLEFT", T.pad, -(T.name - size) / 2)
     b.name:SetWidth(T.w - 2 * T.pad)
+    b.nameW = T.w - 2 * T.pad
     b.name:SetJustifyH("LEFT")
     -- The tap guard: takes a tap and does nothing with it (no click handler, no template).
     local guard = CreateFrame("Frame", nil, f)
@@ -284,12 +310,18 @@ local function Width(plan, T)
 end
 
 -- One box at width w: the frame, the two fills and the name's room (the lines follow the frame).
+-- 0.35.0: also when the row "Teammate health" changed (the fill's direction and height).
 local function Fit(b, T, w, pad, size)
-    if b.w == w then return end
+    local upright = Upright()
+    if b.w == w and b.upright == upright then return end
     b.w = w
+    b.upright = upright
     b.frame:SetSize(w, T.h)
     b.power:SetWidth(w - 2)
     b.health:SetWidth(w - 2)
+    b.health:SetHeight(HealthHeight(T, upright))
+    Widget("StatusBar:SetOrientation (a teammate's health)", b.health, "SetOrientation", upright and "VERTICAL" or "HORIZONTAL")
+    b.nameW = w - 2 * pad
     b.name:ClearAllPoints()
     b.name:SetPoint("TOPLEFT", b.frame, "TOPLEFT", pad, -(T.name - size) / 2)
     b.name:SetWidth(w - 2 * pad)
@@ -416,11 +448,59 @@ local function UpdatePower(b, colour)
     Widget("StatusBar:SetValue (a teammate's power)", b.power, "SetValue", now)
 end
 
--- The first name as it came (it may be hidden); the font string, which does not wrap, cuts it to the box.
+-- 0.35.0: the first word of a name (up to the first space), cut to whole letters that fit `width`
+-- when measured in the font string `fs`; never with dots. Needs a readable text. The font string
+-- is left holding a trial text: the caller sets the result.
+Team["CutName"] = function(text, width, fs)
+    if type(text) ~= "string" then return text end
+    local space = text:find(" ", 1, true)
+    local first = space and text:sub(1, space - 1) or text
+    if first == "" or type(width) ~= "number" or fs == nil then return first end
+    local function fits(s)
+        if not pcall(fs.SetText, fs, s) then return true end
+        local ok, wide = pcall(fs.GetUnboundedStringWidth, fs)
+        if not ok or type(wide) ~= "number" then return true end
+        return wide <= width
+    end
+    if fits(first) then return first end
+    local ends = {} -- the last byte of each whole letter (UTF-8)
+    for at, letter in first:gmatch("()([%z\1-\127\194-\244][\128-\191]*)") do ends[#ends + 1] = at + #letter - 1 end
+    local lo, hi = 1, #ends -- the most letters that fit, at least one
+    while lo < hi do
+        local mid = ceil((lo + hi) / 2)
+        if fits(first:sub(1, ends[mid])) then lo = mid else hi = mid - 1 end
+    end
+    local cut = first:sub(1, ends[lo] or #first)
+    while #cut > 1 and cut:sub(-1) == "." do cut = cut:sub(1, -2) end
+    return cut
+end
+
+-- The last readable cut of a box's name: kept with the unit's GUID while that is readable, else
+-- for the unit's token. nil when there is none (or it belongs to another player).
+local function KeptCut(b)
+    local ok, guid = Call("UnitGUID", UnitGUID, b.unit)
+    if ok and not IsSecret(guid) and type(guid) == "string" then
+        if b.cutGuid == guid then return b.cutText end
+        return nil
+    end
+    return b.cutText
+end
+
+-- The name: the first word, cut to the box. A hidden name (in a fight) cannot be cut: the box keeps
+-- the last readable cut, or, with none, takes the name as it came and the font string cuts it.
 local function UpdateName(b)
     local ok, name = Call("UnitName", UnitName, b.unit)
     if not ok or Nothing(name) then return end
-    Widget("FontString:SetText (a teammate's name)", b.name, "SetText", name)
+    if IsSecret(name) then
+        local kept = KeptCut(b)
+        Widget("FontString:SetText (a teammate's name)", b.name, "SetText", kept or name)
+        return
+    end
+    local cut = Team["CutName"](name, b.nameW, b.name)
+    local done, guid = Call("UnitGUID", UnitGUID, b.unit)
+    b.cutGuid = (done and not IsSecret(guid) and type(guid) == "string") and guid or nil
+    b.cutText = type(cut) == "string" and cut or nil
+    Widget("FontString:SetText (a teammate's name)", b.name, "SetText", cut)
 end
 
 -- State, colour and health together (a health or connection change may be a death or a return).
@@ -566,6 +646,9 @@ local function RefreshAll()
     end
     for _, b in ipairs(boxes) do
         ShowBox(b, Exists(b.unit))
+        -- 0.35.0: a kept name cut is only trusted when the GUID tells it is the same player.
+        local _, guid = Call("UnitGUID", UnitGUID, b.unit)
+        if IsSecret(guid) or type(guid) ~= "string" then b.cutGuid, b.cutText = nil, nil end
         -- After a change in the group another teammate may be behind the same unit: all read again.
         if b.shown then ReadBox(b) end
     end
@@ -635,7 +718,7 @@ StopNow = function(why)
     rangeHeld = false
     if listener then listener:UnregisterAllEvents() end
     for _, b in ipairs(boxes) do
-        b.shown, b.state, b.far = nil, nil, nil
+        b.shown, b.state, b.far, b.cutGuid, b.cutText = nil, nil, nil, nil, nil
         if b.frame.SetAlpha then pcall(b.frame.SetAlpha, b.frame, 1) end
         b.frame:Hide()
     end
@@ -700,6 +783,12 @@ end
 -- 0.28.0 (row rangeFade): the row changed. Out of a fight or in one: our own frames only.
 Team["RangeFade"] = function()
     PE:Safe(KEY, RangeSync)
+end
+
+-- 0.35.0 (row teamHealth): the row changed. The boxes take the other fill at once (our own frames).
+Team["Health"] = function()
+    if not active then return end
+    PE:Safe(KEY, Place)
 end
 
 Team["Shown"] = function()

@@ -197,12 +197,15 @@ test("party: names cut to the box, health percent and power strip in the power's
         eq(B.text.small, 16)
         eq(name.wordWrap, false, "box " .. i .. " name wraps")
         near(b.name:GetWidth(), B.team.w - 8, "box " .. i .. " name width")
+        eq(b.name:GetParent() ~= b.health, true, "box " .. i .. " name is not inside the fill")
         eq(st(c, b.value).font[2], 16, "box " .. i .. " percent size")
         near(rectOf(c, b.power)[4], 4, "box " .. i .. " power strip height")
         near(rectOf(c, b.power)[3], B.team.w - 2, "box " .. i .. " power strip width")
         eq(st(c, b.guard).mouse, true, "box " .. i .. " guard")
     end
-    eq(box(Team, 1).name:GetText(), "Bartholomew the Unbelievably Long", "the whole name, cut by the box's width")
+    -- 0.35.0: the first word only, cut to whole letters that fit the name's width (58 at 8 a letter: 7).
+    eq(box(Team, 1).name:GetText(), "Barthol", "the first name, cut to the box's width")
+    eq(box(Team, 2).name:GetText(), "Bo")
     eq(box(Team, 1).value:GetText(), "67%", "80 of 120")
     eq(box(Team, 2).value:GetText(), "75%")
     eq(st(c, box(Team, 1).health).barColor, GREEN)
@@ -235,6 +238,93 @@ test("party: names cut to the box, health percent and power strip in the power's
     c:fire("UNIT_HEALTH", "player")
     c:fire("UNIT_HEALTH", "party2")
     eq(#lines(c), before, "a health update wrote a line")
+    c:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.35.0: health top to bottom, and the first name (spec 1.1, 1.2)
+---------------------------------------------------------------------------
+test("party 0.35: health stands upright by default", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo") } })
+    local T25 = PE.LayoutPlan.B25.team
+    local high = T25.h - 2 - T25.power - 1 -- inside the two borders, above the power strip and its gap
+    for i = 1, 2 do
+        local b = box(Team, i)
+        eq(st(c, b.health).orientation, "VERTICAL", "box " .. i .. " orientation")
+        local fr, hr = rectOf(c, b.frame), rectOf(c, b.health)
+        near(hr[4], high, "box " .. i .. " fill height")
+        near(hr[2] + hr[4], fr[2] + fr[4] - 1, "box " .. i .. " the fill's top is the box's inner top")
+        near(hr[2], fr[2] + 1 + T25.power + 1, "box " .. i .. " the fill stands on the power strip")
+        near(hr[3], T25.w - 2, "box " .. i .. " fill width")
+        -- The name lies on a frame over the fill's, so it is drawn in front of the fill.
+        check(b.name:GetParent():GetFrameLevel() > b.health:GetFrameLevel(), "box " .. i .. " name is not in front of the fill")
+        local point, rel = b.value:GetPoint(1)
+        eq({ point, rel == b.health }, { "CENTER", true }, "box " .. i .. " percent centred on the fill")
+        check(st(c, b.power).orientation ~= "VERTICAL", "box " .. i .. " power strip stays sideways")
+        near(rectOf(c, b.power)[4], 4, "box " .. i .. " power strip height")
+    end
+    c:assertClean()
+end)
+
+test("party 0.35: Sideways is 0.34.0", function()
+    local c, PE, Slim, Team = started({ rows = { teamHealth = 1 }, mates = { mate("Ana") } })
+    local T25 = PE.LayoutPlan.B25.team
+    local b = box(Team, 1)
+    eq(st(c, b.health).orientation, "HORIZONTAL")
+    near(rectOf(c, b.health)[4], 35, "sideways fill height")
+    eq(T25.h - 2 - T25.power - 1 - T25.name, 35)
+    check(b.name:GetParent():GetFrameLevel() > b.health:GetFrameLevel(), "the name is in front in this row too")
+    -- The row changed while the box shows: the fill changes at once, both ways.
+    PE.db.options.ctrlLayout.teamHealth = 0
+    Team.Health()
+    eq(st(c, b.health).orientation, "VERTICAL")
+    near(rectOf(c, b.health)[4], 55, "upright fill height")
+    PE.db.options.ctrlLayout.teamHealth = 1
+    Team.Health()
+    eq(st(c, b.health).orientation, "HORIZONTAL")
+    near(rectOf(c, b.health)[4], 35, "sideways again")
+    eq(st(c, b.health).barValue, 75, "the health is kept")
+    c:assertClean()
+end)
+
+test("party 0.35: first name only, whole letters, no dots", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana") } })
+    local fs = box(Team, 1).name
+    fs:SetFont("Fonts\\FRIZQT__.TTF", 14, "OUTLINE") -- 7 wide a letter in the stand-in
+    eq(Team.CutName("Badass Bull", 47, fs), "Badass")
+    eq(Team.CutName("Bo", 47, fs), "Bo")
+    local cut = Team.CutName("Bartholomew the Long", 47, fs)
+    check(cut:sub(-1) ~= ".", "ends in a dot: " .. cut)
+    eq(cut, "Bartho")
+    fs:SetText(cut)
+    check(fs:GetUnboundedStringWidth() <= 47, "the cut is too wide")
+    fs:SetText("Bartholomew")
+    fs:SetText(("Bartholomew"):sub(1, #cut + 1))
+    check(fs:GetUnboundedStringWidth() > 47, "one more letter would still have fitted")
+    eq(Team.CutName("Dr. Who", 20, fs):sub(-1) ~= ".", true, "no trailing dot")
+    -- Whole letters: a two byte letter is never split.
+    local wide = Team.CutName(string.rep("\195\169", 7) .. " x", 21, fs)
+    eq(#wide % 2, 0, "a letter was split")
+    c:assertClean()
+end)
+
+test("party 0.35: a hidden name keeps the last readable cut", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Badass Bull") } })
+    local b = box(Team, 1)
+    eq(b.name:GetText(), "Badass")
+    c:enterCombat()
+    c.world.unitSecret = true
+    c:fire("UNIT_NAME_UPDATE", "party1")
+    eq({ given(c, st(c, b.name).text) }, { "Badass", false }, "the last readable cut stays")
+    -- A teammate first seen in the fight with a hidden name: the raw value goes to SetText.
+    c.world.units.party2 = mate("Zed Zee")
+    c:fire("GROUP_ROSTER_UPDATE")
+    eq({ given(c, st(c, box(Team, 2).name).text) }, { "Zed Zee", true }, "the hidden name goes in as it came")
+    eq(#PE.errors, 0)
+    c:leaveCombat()
+    c.world.unitSecret = false
+    c:fire("UNIT_NAME_UPDATE", "party2")
+    eq(box(Team, 2).name:GetText(), "Zed")
     c:assertClean()
 end)
 
@@ -297,7 +387,8 @@ test("party: a secret teammate and one who leaves in a fight", function()
     eq({ given(c, st(c, b.health).barMax) }, { 100, true })
     eq({ given(c, st(c, b.value).text) }, { "40%", true }, "the percent, worked out by the game")
     c:fire("UNIT_NAME_UPDATE", "party1")
-    eq({ given(c, st(c, b.name).text) }, { "Ana", true })
+    -- 0.35.0: the name was read before the fight: the box keeps that cut, plain.
+    eq({ given(c, st(c, b.name).text) }, { "Ana", false })
     c:fire("UNIT_POWER_UPDATE", "party1", "MANA")
     eq({ given(c, st(c, b.power).barValue) }, { 40, true })
     -- A hidden dead or offline state changes nothing: Bo, dead before the answer was hidden, stays grey.
@@ -318,7 +409,7 @@ test("party: a secret teammate and one who leaves in a fight", function()
     c:fire("GROUP_ROSTER_UPDATE")
     eq(Team.Shown(), 2)
     eq(shown(c, box(Team, 3).frame), false, "box 3 hides: two teammates left")
-    eq({ given(c, st(c, box(Team, 2).name).text) }, { "Cy", true }, "box 2 shows who is party2 now")
+    eq({ given(c, st(c, box(Team, 2).name).text) }, { "Cy", true }, "box 2 shows who is party2 now, as it came")
     eq(#PE.errors, 0)
     eq(#c.blocked, 0, "a call the game refuses in a fight")
     c:leaveCombat()
@@ -575,7 +666,7 @@ test("party: TeamBoxes.lua never compares or adds a value the game may hide", fu
     local lines = {}
     for line in f:lines() do lines[#lines + 1] = " " .. (line:gsub("%-%-.*$", "")) .. " " end
     f:close()
-    local WATCHED = { "most", "now", "percent", "name", "connected", "dead", "there", "inRaid", "inGroup", "token", "alpha" }
+    local WATCHED = { "most", "now", "percent", "name", "connected", "dead", "there", "inRaid", "inGroup", "token", "alpha", "guid", "kept" }
     local OPS = { "==", "~=", "<=", ">=", "<", ">", "%+", "%-", "%*", "/", "%.%." }
     local bad = {}
     for i, line in ipairs(lines) do

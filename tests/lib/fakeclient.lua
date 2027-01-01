@@ -93,7 +93,7 @@ local M_MINIMAP_TEX = list([[SetQuestBlobInsideTexture SetQuestBlobOutsideTextur
 -- CreateFrame below, so that a call is recorded rather than raising).
 local M_COOLDOWN = list("SetCooldownFromDurationObject Clear SetHideCountdownNumbers SetDrawBling SetDrawEdge SetSwipeTexture SetSwipeColor SetCountdownFont")
 -- SimpleStatusBarAPIDocumentation.lua:229, 282, 318, 355 (0.17.0, the slim bars).
-local M_STATUSBAR = list("SetMinMaxValues SetValue SetStatusBarTexture SetStatusBarColor GetStatusBarTexture")
+local M_STATUSBAR = list("SetMinMaxValues SetValue SetStatusBarTexture SetStatusBarColor GetStatusBarTexture SetOrientation")
 -- SimpleAnimGroupAPIDocumentation.lua:316 SetLooping (0.24.0, the pet's attack pulse).
 local M_ANIMGROUP = list("CreateAnimation Play Stop SetToFinalAlpha SetLooping SetScript GetScript HookScript GetParent IsForbidden")
 local M_ANIM = list("SetFromAlpha SetToAlpha SetDuration Play Stop SetScript GetScript HookScript GetParent IsForbidden")
@@ -1366,6 +1366,11 @@ function Client.new(opts)
     function METHODS:SetValue(v)
         BarNumber(v, "SetValue()")
         St(self).barValue = v
+    end
+    -- 0.35.0 (SimpleStatusBarAPIDocumentation.lua SetOrientation): the bar's direction, kept as `orientation`.
+    function METHODS:SetOrientation(o)
+        if o ~= "HORIZONTAL" and o ~= "VERTICAL" then error("SetOrientation(): HORIZONTAL or VERTICAL expected", 2) end
+        St(self).orientation = o
     end
     function METHODS:SetStatusBarTexture(asset)
         if type(asset) ~= "string" then error("SetStatusBarTexture(): texture asset expected", 2) end

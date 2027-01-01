@@ -1463,7 +1463,7 @@ test("rows: Spell panel size, the three timer rows and Start over", function()
     -- headings and "Turn all" rows, "Buff timer bars", "Mark a test section" and "Save a snapshot"
     -- are gone; four batch rows stay under a new name; the rows after More settings show while it
     -- is open (cleanup_test.lua).
-    eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Hide the game's quest list",
+    eq(labels, { "Slim bars", "Map look", "Map size", "Spell panel size", "Button style", "Teammate boxes", "Teammate health", "Hide the game's quest list",
         "Your debuffs", "Place the game's timers", "Arrange the screen", "Back to the built-in spots", "Use the Pocket layout",
         "Rebuild the layout", "More settings", "Debuffs drawn by the game", "Low-health colour", "Names on the bars",
         "Fade teammates out of range", "Tap a teammate to target", "Show what you can dispel", "Class colours", "Ammo and shard count", "Pet buffs", "Buff icon size", "Status icon size", "Ranged timer",

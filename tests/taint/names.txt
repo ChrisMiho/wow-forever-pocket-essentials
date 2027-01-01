@@ -1161,6 +1161,8 @@ HasOldEntry	-
 HasPlaces	-
 HasRoom	-
 HasSecretRestrictions	-
+Health	-
+HealthHeight	-
 HealthOf	-
 Heard	-
 Height	-
@@ -1308,6 +1310,7 @@ KEY	-
 KIND_LABEL	-
 KeepActive	-
 Kept	-
+KeptCut	-
 Key	-
 KeyButton	-
 KeyFocusIs	-
@@ -2240,6 +2243,7 @@ SetModuleEnabled	-
 SetMouseMotionEnabled	-
 SetNames	-
 SetNavFocus	-
+SetOrientation	-
 SetOverrideBinding	-
 SetOverrideBindingClick	-
 SetPanelSize	-
@@ -2345,6 +2349,7 @@ ShowsExperimental	-
 ShowsNow	-
 Side	-
 SideText	-
+Sideways	-
 Signal	-
 Since	-
 Situation	-
@@ -2688,6 +2693,7 @@ UpdateQuest	-
 UpdateReloadPrompt	-
 UpdateTemplate	-
 UpdateTint	-
+Upright	-
 Usable	-
 Use	-
 UseContainerItem	-
@@ -3064,6 +3070,7 @@ ctrlOwn	-
 ctrlSeenOurs	-
 curse	-
 custom	-
+cutGuid	-
 cvar	-
 cvarFailed	-
 cvarPrev	-
@@ -3173,6 +3180,7 @@ fadePlates	-
 failReason	-
 failed	-
 fallback	-
+far	-
 farclip	-
 feat	-
 features	-
@@ -3188,6 +3196,7 @@ finished	-
 finishedBy	-
 first	-
 fitText	-
+fits	-
 five	-
 flag	-
 flagged	-
@@ -3461,6 +3470,7 @@ msgBig	-
 n	-
 name	-
 nameRoom	-
+nameW	-
 nameplate	-
 nameplateMaxAlpha	-
 nameplateMinAlpha	-
@@ -3961,6 +3971,7 @@ targettarget	-
 tconcat	-
 team	-
 teamDispel	-
+teamHealth	-
 teamTaps	-
 template	-
 test	-

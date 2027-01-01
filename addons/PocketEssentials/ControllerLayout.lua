@@ -188,6 +188,9 @@ Plan.DEFAULTS = {
     -- 0.32.0 (§3): a teammate's box takes the colour of a harmful effect this character can
     -- remove, with a sign in its corner (TeamDispel.lua): 0 Off, 1 On.
     teamDispel = 0,
+    -- 0.35.0 (spec 2026-01-01 0.35.0, §1.1): a teammate's health fill in the boxes: 0 Top to bottom
+    -- (upright, empties from the top), 1 Sideways (as 0.34.0; TeamBoxes.lua).
+    teamHealth = 0,
     -- 0.33.0 (spec 2026-12-29-0.33.0-count-and-combo-max.md, §1): the equipped ammo's or the soul
     -- shards' count in a small box under your bar's left end (SlimCount.lua): 0 Off, 1 On.
     ammoCount = 0,
@@ -7038,6 +7041,14 @@ do
     OPTIONS[#OPTIONS + 1] = { key = "b25Party", label = "Teammate boxes", choices = ON_OFF,
         help = "Plain boxes for your party in the lower left, in place of the game's party frames. Needs Slim bars.",
         OnChange = function() PE.Batch.Changed("b25Party") end }
+    -- 0.35.0: how a teammate's health shows in their box. No reload: the boxes change at once.
+    OPTIONS[#OPTIONS + 1] = { key = "teamHealth", label = "Teammate health",
+        help = "Top to bottom: a teammate's health empties from the top of the box. Sideways: it empties toward the left, as before.",
+        choices = { { value = 0, label = "Top to bottom" }, { value = 1, label = "Sideways" } },
+        OnChange = function()
+            local team = PE.TeamBoxes
+            if type(team) == "table" and type(team["Health"]) == "function" then team["Health"]() end
+        end }
     OPTIONS[#OPTIONS + 1] = { key = "b25Quests", label = "Hide the game's quest list", choices = ON_OFF,
         help = "Hides the quest list in the top right. A timed quest still shows its timer there.",
         OnChange = function() PE.Batch.Changed("b25Quests") end }
