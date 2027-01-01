@@ -1167,6 +1167,25 @@ function PE:DefaultOnOnce(key, marker)
     return false
 end
 
+-- 0.35.0: a new default for an option, applied once. Every default is written into the saved table
+-- at load, so a saved `old` cannot be told from "never chosen": the first time `marker` is seen it
+-- becomes `new`; any other saved value is kept. The marker is saved at once, so a player who
+-- chooses `old` afterwards keeps it. Run at login after the options are attached, before the
+-- features start. Returns true when it changed the value.
+function PE:DefaultValueOnce(modKey, optKey, old, new, marker)
+    local db = self.db
+    if type(db) ~= "table" or type(marker) ~= "string" then return false end
+    if type(db.defaultsApplied) ~= "table" then db.defaultsApplied = {} end
+    if db.defaultsApplied[marker] then return false end
+    db.defaultsApplied[marker] = true
+    local opts = type(db.options) == "table" and db.options[modKey]
+    if type(opts) == "table" and opts[optKey] == old then
+        opts[optKey] = new
+        return true
+    end
+    return false
+end
+
 ---------------------------------------------------------------------------
 -- Modules
 ---------------------------------------------------------------------------
@@ -1773,6 +1792,8 @@ local function Login()
     end
     -- 0.29.0: Quest XP preview starts On for a player who never touched it (once; Off stays Off).
     xpcall(function() PE:DefaultOnOnce("xpPreview", "0.29.0:xpPreview") end, coreHandler)
+    -- 0.35.0: the quest arrow's size starts at 90; a saved 100 was never chosen (once).
+    xpcall(function() PE:DefaultValueOnce("questArrow", "scale", 100, 90, "0.35.0:arrow90") end, coreHandler)
     for _, mod in ipairs(list) do
         if PE.db.enabled[mod.key] == true then EnableModule(mod) end
     end

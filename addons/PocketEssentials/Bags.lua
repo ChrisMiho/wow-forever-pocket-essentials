@@ -640,12 +640,12 @@ local function SyncButton()
     Free.Sync() -- after the tab: the number sits under it
 end
 
--- The "Sort with a stick click" choice: "l3" or "r3". Anything else reads as "l3".
+-- The "Sort with a stick click" choice: "l3" or "r3". Anything else reads as "r3" (0.35.0).
 local function SortKeyChoice()
     local opts = Opts()
     local value = opts and opts.sortKey
     if SORT_KEYS[value] then return value end
-    return "l3"
+    return "r3"
 end
 
 -- Only ever run through PE:RunOutOfCombat (bindings cannot change in combat).
@@ -1991,7 +1991,7 @@ mod = PE:RegisterModule({
     order = 30,
     -- 0.8.0: the old keys size, iconRow and dpad may still be in a saved
     -- table; they are left there and not read (Bag window has its own).
-    defaults = { showTab = true, sortKey = "l3", freeSlots = false },
+    defaults = { showTab = true, sortKey = "r3", freeSlots = false },
 
     -- The stick always sorts; the d-pad route onto the Sort tab is there
     -- whenever the tab shows. (toggle is kept for old saved values.)
@@ -2044,7 +2044,7 @@ mod = PE:RegisterModule({
         if type(opts) ~= "table" then return end
         if type(opts.showTab) ~= "boolean" then opts.showTab = true end
         -- "Button only" ("none", before 0.8.0) and anything unknown: the left stick.
-        if not SORT_KEYS[opts.sortKey] then opts.sortKey = "l3" end
+        if not SORT_KEYS[opts.sortKey] then opts.sortKey = "r3" end
         if type(opts.freeSlots) ~= "boolean" then opts.freeSlots = false end
         ResolvePendingCVar()
     end,

@@ -848,6 +848,7 @@ DeepOn	-
 Def	-
 Default	-
 DefaultOnOnce	-
+DefaultValueOnce	-
 DeleteMacro	-
 Describe	-
 DetailStep	-
@@ -858,6 +859,7 @@ Disarm	-
 Disc	-
 Discard	-
 Disease	-
+Dismount	-
 Distinct	-
 Divider	-
 DoBack	-

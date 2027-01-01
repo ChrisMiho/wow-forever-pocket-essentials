@@ -573,7 +573,10 @@ test("quick slots window: on the line shared with Reset dungeons the square has 
     local b = square(c)
     eq(c._state(b.peSlotIcon).texture, 1011)
     check(not texts(c)["Brown Horse"], "the mount's name is drawn on the shared line")
-    eq(b:GetHeight(), b:GetWidth())
+    -- 0.35.0: one chip wide, one button high, with the word Mount beside the picture.
+    check(math.abs(b:GetWidth() - PE.UI:Metrics().button * 3.4) < 0.01, "not one chip wide: " .. b:GetWidth())
+    check(math.abs(b:GetHeight() - PE.UI:Metrics().button) < 0.01, "not one button high")
+    eq(T.labelOf(b), "Mount")
     c:click(b)
     eq(j.calls.SummonByID, 1)
     eq(panelOf(c):IsShown(), false)

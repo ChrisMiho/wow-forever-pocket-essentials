@@ -14,9 +14,12 @@ local KNOWN_FAILURES = {
 }
 
 -- Bag sorter on; opts.window = true switches Bag window on too.
+-- Since 0.35.0 a new player sorts with the right stick. The older tests here are about the left
+-- stick (saved), so they start with it saved; opts.newPlayer = true leaves the default alone.
 local function newBags(opts)
     opts = opts or {}
-    return T.new({ on = opts.window and { "bags", "bagWindow" } or { "bags" }, gamepadUI = opts.gamepadUI, setup = function(c)
+    local saved = not opts.newPlayer and { version = 1, enabled = {}, options = { bags = { sortKey = "l3" } } } or nil
+    return T.new({ on = opts.window and { "bags", "bagWindow" } or { "bags" }, gamepadUI = opts.gamepadUI, saved = saved, setup = function(c)
         c.world.cvars.combinedBags = opts.cvar or "0"
         if opts.setup then opts.setup(c) end
     end })
@@ -617,20 +620,24 @@ test("bags: changing Sort key in a fight waits for the fight to end", function()
     eq(bindings(c), { PADRSTICK = "PocketEssentialsBagSortKey" })
 end)
 
-test("bags: a 0.0.9 saved table has no sortKey and binds the left stick; an unknown value reads as left", function()
-    local c = newBags()
+test("bags 0.35: a new player sorts with the right stick; a bad saved value falls back to the right stick; a saved left stick stays left", function()
+    local c = newBags({ newPlayer = true })
     local mod = c.PE:GetModule("bags")
+    eq(mod.opts.sortKey, "r3", "the default")
     mod.opts.sortKey = nil
     c:openBag()
-    eq(bindings(c), { PADLSTICK = "PocketEssentialsBagSortKey" })
+    eq(bindings(c), { PADRSTICK = "PocketEssentialsBagSortKey" })
     c:closeBag()
     mod.opts.sortKey = "bogus"
     c:openBag()
-    eq(bindings(c), { PADLSTICK = "PocketEssentialsBagSortKey" })
+    eq(bindings(c), { PADRSTICK = "PocketEssentialsBagSortKey" })
     -- OnLoad also repairs it.
     mod.opts.sortKey = "bogus"
     mod:OnLoad()
-    eq(mod.opts.sortKey, "l3")
+    eq(mod.opts.sortKey, "r3")
+    mod.opts.sortKey = "l3"
+    mod:OnLoad()
+    eq(mod.opts.sortKey, "l3", "a saved left stick was changed")
 end)
 
 test("bags: switching the feature off hands the chosen stick back", function()
@@ -1977,7 +1984,7 @@ test("split: a fresh install has both off, Bag window at Normal and no iconRow s
     check(not PE:IsModuleEnabled("bagWindow") and not PE:IsModuleEnabled("bags"), "a bag feature is on")
     check(PE.db.enabled.bagWindow ~= true and PE.db.enabled.bags ~= true, "saved on")
     eq({ PE.db.options.bagWindow.size, PE.db.options.bagWindow.iconRow }, { "normal", nil })
-    eq({ PE.db.options.bags.showTab, PE.db.options.bags.sortKey }, { true, "l3" })
+    eq({ PE.db.options.bags.showTab, PE.db.options.bags.sortKey }, { true, "r3" })
 end)
 
 test("split: once Bag window has been saved it is not copied again", function()
@@ -1994,12 +2001,12 @@ test("split: a broken copied size reads as Normal", function()
 end)
 
 -- Spec: "A saved sortKey = "none" becomes l3 at load." The old repair (button back on) is gone.
-test("split: a saved Button only becomes the left stick, and a hidden Sort button stays hidden", function()
+test("split: a saved Button only becomes the right stick, and a hidden Sort button stays hidden", function()
     local _, PE = newSplit({ saved = { version = 1, enabled = { bags = true },
         options = { bags = { sortKey = "none", showTab = false } } } })
-    eq({ PE.db.options.bags.sortKey, PE.db.options.bags.showTab }, { "l3", false })
+    eq({ PE.db.options.bags.sortKey, PE.db.options.bags.showTab }, { "r3", false })
     local _, PE2 = newSplit({ saved = { version = 1, enabled = {}, options = { bags = { sortKey = "bogus" } } } })
-    eq(PE2.db.options.bags.sortKey, "l3")
+    eq(PE2.db.options.bags.sortKey, "r3")
 end)
 
 -- Spec 0.9.0, "Option rows per feature": Bigger bag has only "Bag size". Spec 0.26.0, Part D:
@@ -2069,7 +2076,7 @@ test("split: Bag sorter alone has the tab and the stick at the game's size, icon
     eq(c.bagFrame:GetScale(), 1)
     eq(moves(c), 0, "bag buttons were moved without Bag window")
     check(sortButton(c):IsVisible(), "no Sort tab")
-    eq(bindings(c), { PADLSTICK = "PocketEssentialsBagSortKey" })
+    eq(bindings(c), { PADRSTICK = "PocketEssentialsBagSortKey" })
     c:click(sortButton(c))
     eq(sorts(c), 1)
     c:assertClean("sorter alone")
@@ -2120,7 +2127,7 @@ test("split: Bag window off with Bag sorter on puts the scale and the icons back
     eq(c.bagFrame:GetScale(), 1)
     eq(places(c), places(gameLayout()), "the icons are not back in the grid")
     check(sortButton(c):IsVisible(), "the tab went with Bag window")
-    eq(bindings(c), { PADLSTICK = "PocketEssentialsBagSortKey" })
+    eq(bindings(c), { PADRSTICK = "PocketEssentialsBagSortKey" })
     c:assertClean("window off")
 end)
 

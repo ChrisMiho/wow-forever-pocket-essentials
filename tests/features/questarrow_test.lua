@@ -288,18 +288,19 @@ test("quest arrow: the sizes do not follow Button size", function()
         PE.db.ui.size = size
         PE.UI:Refresh(true)
         local a = parts(c)
-        check(near(a.box.frame:GetWidth(), Px(76)), size .. ": box " .. a.box.frame:GetWidth())
-        check(near(a.display.frame:GetWidth(), Px(400)), size .. ": width " .. a.display.frame:GetWidth())
+        check(near(a.box.frame:GetWidth(), Px(76 * 0.9)), size .. ": box " .. a.box.frame:GetWidth())
+        check(near(a.display.frame:GetWidth(), Px(400 * 0.9)), size .. ": width " .. a.display.frame:GetWidth())
         local _, big = a.distWidget:GetFont()
         local _, small = a.titleWidget:GetFont()
-        check(near(big, Px(28)) and near(small, Px(20)), size .. ": fonts " .. tostring(big) .. ", " .. tostring(small))
+        check(near(big, Px(28 * 0.9)) and near(small, Px(20 * 0.9)), size .. ": fonts " .. tostring(big) .. ", " .. tostring(small))
     end
 end)
 
 -- Spec: "Saved size values move to scale once: small -> 70, normal -> 100, large -> 150. After that size
 -- is ignored."
 test("quest arrow: a saved size moves to scale once", function()
-    for size, scale in pairs({ small = 70, normal = 100, large = 150 }) do
+    -- 0.35.0: a saved "normal" (100) is the never-chosen 100 and becomes 90 once, like any saved 100.
+    for size, scale in pairs({ small = 70, normal = 90, large = 150 }) do
         local c, PE = newArrow({ focus = QW.ONE, saved = { options = { questArrow = { size = size } } } })
         local opts = PE:GetModule("questArrow").opts
         eq(opts.scale, scale, size)
@@ -312,10 +313,40 @@ test("quest arrow: a saved size moves to scale once", function()
     PE:GetModule("questArrow").opts.size = "small"
     setScale(PE, 120)
     check(near(parts(c).box.frame:GetWidth(), PE.UI:Px(76 * 1.2)), "a size saved after the move was read")
-    -- First install: 100, and Hide in cities and inns.
+    -- First install: 90 (0.35.0), and Hide in cities and inns.
     local _, PE2 = newArrow(focusOne())
-    eq(PE2:GetModule("questArrow").opts.scale, 100)
+    eq(PE2:GetModule("questArrow").opts.scale, 90)
     eq(PE2:GetModule("questArrow").opts.restHide, true)
+end)
+
+-- 0.35.0 (spec 5.1): the size starts at 90. A saved 100 cannot be told from "never chosen" (every
+-- default is written at the first load), so it becomes 90 once; the marker is in defaultsApplied.
+test("arrow 0.35: a new player starts at 90", function()
+    local _, PE = newArrow(focusOne())
+    eq(PE:GetModule("questArrow").opts.scale, 90)
+    eq(PE.db.defaultsApplied["0.35.0:arrow90"], true)
+end)
+
+test("arrow 0.35: a saved 100 becomes 90 once", function()
+    local c, PE = newArrow({ focus = QW.ONE, saved = { options = { questArrow = { scale = 100 } } } })
+    eq(PE:GetModule("questArrow").opts.scale, 90)
+    eq(PE.db.defaultsApplied["0.35.0:arrow90"], true)
+    check(near(parts(c).box.frame:GetWidth(), PE.UI:Px(76 * 0.9)), "the box is not drawn at 90")
+end)
+
+test("arrow 0.35: set back to 100 afterwards, it stays 100 at the next login", function()
+    local _, PE = newArrow({ focus = QW.ONE, saved = { options = { questArrow = { scale = 100 } } } })
+    eq(PE:GetModule("questArrow").opts.scale, 90)
+    -- The next login: the saved table carries the marker and the player's 100.
+    local _, PE2 = newArrow({ focus = QW.ONE, saved = { defaultsApplied = { ["0.35.0:arrow90"] = true },
+        options = { questArrow = { scale = 100 } } } })
+    eq(PE2:GetModule("questArrow").opts.scale, 100)
+end)
+
+test("arrow 0.35: a saved 50 stays 50", function()
+    local _, PE = newArrow({ focus = QW.ONE, saved = { options = { questArrow = { scale = 50 } } } })
+    eq(PE:GetModule("questArrow").opts.scale, 50)
+    eq(PE.db.defaultsApplied["0.35.0:arrow90"], true)
 end)
 
 -- Spec "Option rows per feature", Quest arrow (labels exactly); plan "Option-row interface".
@@ -327,7 +358,7 @@ test("quest arrow: the option rows, in order, with the size choice gone", functi
     eq(#o, 3, "rows")
     eq(o[1].key, "scale")
     eq(o[1].label, "Arrow and text size")
-    eq(o[1].number, { min = 50, max = 150, step = 10, default = 100, suffix = "%", unit = "of normal" })
+    eq(o[1].number, { min = 50, max = 150, step = 10, default = 90, suffix = "%", unit = "of normal" })
     eq(o[2].key, "restHide")
     eq(o[2].label, "In cities and inns")
     eq(o[2].help, "The \"No quest focused\" reminder, while you rest in a city or inn.")

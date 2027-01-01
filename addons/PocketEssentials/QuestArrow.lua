@@ -119,7 +119,7 @@ local POSITIONS = {
 }
 -- Sizes of the block at scale 100, in pixels on a 720p screen.
 local BOX_PX, WIDTH_PX, BIG_PX, SMALL_PX, BOX_GAP_PX, LINE_GAP_PX = 76, 400, 28, 20, 4, 2
-local SCALE_MIN, SCALE_MAX, SCALE_STEP, SCALE_DEFAULT = 50, 150, 10, 100
+local SCALE_MIN, SCALE_MAX, SCALE_STEP, SCALE_DEFAULT = 50, 150, 10, 90
 -- The old Small / Normal / Large choice, moved to scale once (then cleared).
 local SIZE_TO_SCALE = { small = 70, normal = 100, large = 150 }
 local DEFAULTS = { position = "top", scale = SCALE_DEFAULT, restHide = true }

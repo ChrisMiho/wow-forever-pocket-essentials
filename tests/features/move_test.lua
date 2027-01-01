@@ -888,7 +888,7 @@ test("move: with the quest arrow picked, a Size row under the cross steps its si
     near(panel.peHeight - plain, M.button + M.gap, "the panel did not grow by one row")
     local texts = panelTexts(c)
     check(texts["Size"], "no Size name")
-    check(texts["100%"] and texts["of normal"], "the value or unit is missing")
+    check(texts["90%"] and texts["of normal"], "the value or unit is missing")  -- 0.35.0: starts at 90
     local minus, plus = button(c, "-"), button(c, "+")
     local up = button(c, "Up")
     local _, _, _, upBottom = c._rect(button(c, "Down"))
@@ -905,8 +905,8 @@ test("move: with the quest arrow picked, a Size row under the cross steps its si
     local _, _, bt, bb = c._rect(box)
     c:click(plus)
     c:advance(0.1)
-    eq(PE.db.options.questArrow.scale, 110)
-    check(panelTexts(c)["110%"], "the value did not follow")
+    eq(PE.db.options.questArrow.scale, 100)
+    check(panelTexts(c)["100%"], "the value did not follow")
     local _, _, bt2, bb2 = c._rect(box)
     check((bt2 - bb2) > (bt - bb), "the outline did not grow with the arrow")
     -- the ends stop at 50 and 150
@@ -944,32 +944,32 @@ test("move: + on the Size row is not taken when the bigger arrow would stick out
     c:advance(0.1)
     local _, _, _, b2 = c._rect(box)
     check(b2 >= -0.01 and b2 < UI:Px(4), "the block is not at the screen bottom: " .. b2)
-    eq(PE.db.options.questArrow.scale, 100)
+    eq(PE.db.options.questArrow.scale, 90)
     c:click(button(c, "+"))
     c:advance(0.1)
-    eq(PE.db.options.questArrow.scale, 100, "a size that sticks out of the screen was taken")
+    eq(PE.db.options.questArrow.scale, 90, "a size that sticks out of the screen was taken")
     local _, _, _, b3 = c._rect(box)
     check(math.abs(b3 - b2) < 0.01, "the outline did not go back to the old size")
-    check(panelTexts(c)["100%"], "the value shown is not the old one")
+    check(panelTexts(c)["90%"], "the value shown is not the old one")
     -- A smaller size is still taken.
     c:click(button(c, "-"))
     c:advance(0.1)
-    eq(PE.db.options.questArrow.scale, 90)
+    eq(PE.db.options.questArrow.scale, 80)
     c:assertClean("size off screen")
 end)
 
 -- Review fix: the Size row shows a saved value only when it is a whole number in
 -- range, as the settings do; otherwise the default 100 (Move.lua SizeRow).
-test("move: a saved arrow size that is not a whole number shows and steps from the default 100", function()
+test("move: a saved arrow size that is not a whole number shows and steps from the default 90", function()
     if not T.questieDB then return end
     local c, PE = T.new({ quest = true, on = { "questArrow" } })
     PE:GetModule("questArrow").opts.scale = 104.5
     PE.Move:Open("questArrow")
     c:advance(0.1)
-    check(panelTexts(c)["100%"], "the Size row does not show the default 100%")
+    check(panelTexts(c)["90%"], "the Size row does not show the default 90%")
     c:click(button(c, "+"))
     c:advance(0.1)
-    eq(PE.db.options.questArrow.scale, 110)
+    eq(PE.db.options.questArrow.scale, 100)
     c:assertClean("size not whole")
 end)
 

@@ -1430,6 +1430,21 @@ test("core 0.29.0: DefaultOnOnce switches a never-touched key on, once, and reco
     c:assertClean()
 end)
 
+-- 0.35.0 (spec 5.1): PE:DefaultValueOnce moves a saved `old` to `new` once, and only that value.
+test("core 0.35: DefaultValueOnce moves a saved 100 to 90 once, keeps other values, and the marker holds", function()
+    local c, PE = T.new({ saved = saved({}, { questArrow = { scale = 100 } }) })
+    eq(PE.db.options.questArrow.scale, 90)
+    eq(PE.db.defaultsApplied["0.35.0:arrow90"], true)
+    PE.db.options.questArrow.scale = 100
+    eq(PE:DefaultValueOnce("questArrow", "scale", 100, 90, "0.35.0:arrow90"), false, "applied a second time")
+    eq(PE.db.options.questArrow.scale, 100)
+    local _, PE2 = T.new({ saved = saved({}, { questArrow = { scale = 50 } }) })
+    eq(PE2.db.options.questArrow.scale, 50)
+    local _, PE3 = T.new({ saved = saved({}) })
+    eq(PE3.db.options.questArrow.scale, 90, "a new player")
+    c:assertClean()
+end)
+
 test("core 0.29.0: a saved Off stays Off, at this login and the next", function()
     local db = saved({ xpPreview = false })
     local c, PE = T.new({ saved = db, defaultOn = true })

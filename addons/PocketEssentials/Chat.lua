@@ -1574,8 +1574,9 @@ local function QuickHeight(head)
 end
 
 -- Draws the line with its heading's top at y. Returns the y under the square.
--- 0.33.2: shared (the Dungeon reset piece is On too) draws the square one button high with no
--- text beside it, so the Reset dungeons button fits on the same line (DoRefresh).
+-- 0.35.0: shared (the Dungeon reset piece is On too) draws the mount as the first of three equal
+-- buttons, one chip wide and one button high: its picture at the left and the word Mount, or Dismount
+-- while mounted, beside it. Reset dungeons and Flag this take the next two places (DoRefresh).
 local function PlaceQuick(state, y, head, contentWidth, shared)
     QuickBuild()
     -- 0.33.3: on the shared line the heading is the Dungeon reset piece's ("Mount and dungeons",
@@ -1588,25 +1589,36 @@ local function PlaceQuick(state, y, head, contentWidth, shared)
     btn:SetStyle(state.greyed and "disabled" or "normal")
     btn:SetSelected(state.bright and true or false)   -- the bright edge while mounted
     btn:ClearAllPoints()
-    btn:SetSize(side, side)
+    btn:SetSize(shared and S.button * CHIP_WIDTH or side, side)
     btn:SetPoint("TOPLEFT", area.child, "TOPLEFT", 0, -top)
     FitLabel(btn)
+    btn.peText:SetJustifyH("CENTER")
     local icon = btn.peSlotIcon
     if state.icon ~= nil then
         -- Inside the button's edge, so the edge (gold while mounted) shows round it.
         local inset = S.border * 3
         icon:ClearAllPoints()
         icon:SetPoint("TOPLEFT", btn, "TOPLEFT", inset, -inset)
-        icon:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -inset, inset)
+        if shared then
+            -- A square picture at the left; the word sits between it and the right edge.
+            local pic = side - 2 * inset
+            icon:SetSize(pic, pic)
+            btn.peText:ClearAllPoints()
+            btn.peText:SetPoint("LEFT", btn, "LEFT", inset + pic + S.gap, 0)
+            btn.peText:SetPoint("RIGHT", btn, "RIGHT", -S.gap * 0.5, 0)
+            btn.peText:SetJustifyH("LEFT")
+        else
+            icon:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -inset, inset)
+        end
         icon:SetTexture(state.icon)
         icon:SetDesaturated(state.greyed and true or false)
         local shade = state.greyed and 0.45 or 1
         icon:SetVertexColor(shade, shade, shade, 1)
         icon:Show()
-        btn:SetLabel("")
+        btn:SetLabel(shared and (state.action == "dismiss" and "Dismount" or "Mount") or "")
     else
         icon:Hide()
-        btn:SetLabel("?")
+        btn:SetLabel(shared and (state.action == "dismiss" and "Dismount" or "Mount") or "?")
     end
     -- The heading counts as part of the stop, so the d-pad brings it into view too.
     btn.peScrollTop, btn.peScrollBottom = y, top + side
@@ -1880,34 +1892,27 @@ function DR.Height(head)
 end
 
 -- Draws the heading and the button with the heading's top at y. Returns the y under the button.
--- 0.33.2: left is how far in from the left edge both start (the mount square's room when it is
--- on the same line, else 0); the button ends where the second chip ends either way.
-function DR.Place(y, head, contentWidth, left)
+-- 0.35.0: shared (the mount button is on the same line) puts the button in the second column, one
+-- chip wide like the others; alone it is the first. The label may use two lines, never cut.
+function DR.Place(y, head, contentWidth, shared)
     if not DR.button then
         DR.heading = UI:CreateText(area.child, "small")
         UseFont(DR.heading, "small")
         DR.heading:SetWordWrap(false)
         local btn = UI:CreateButton(area.child, "Reset dungeons")
         UseFont(btn.peText, "font")
+        btn.peText:SetWordWrap(true)
         btn:SetScript("OnClick", mod:Wrap(DR.Tapped))
         DR.button = btn
     end
     local why = DR.Blocked()
-    left = left or 0
     -- 0.33.3: one heading for the shared line, from the left edge; a reason still reads
     -- "Dungeons: ...", because it is about the reset only.
-    local title = why and DR.why[why][1] or (left > 0 and "Mount and dungeons" or "Dungeons")
+    local title = why and DR.why[why][1] or (shared and "Mount and dungeons" or "Dungeons")
     PlaceText(DR.heading, title, y, contentWidth, COLOR_HEAD)
     if why then DR.armed = nil end
-    PlaceChip(DR.button, DR.armed and DR.CONFIRM or "Reset dungeons", 1, y + head,
+    PlaceChip(DR.button, DR.armed and DR.CONFIRM or "Reset dungeons", shared and 2 or 1, y + head,
         why and "disabled" or (DR.armed and "warn" or "normal"))
-    -- Two chips wide: the label is long.
-    DR.button:SetSize(2 * S.button * CHIP_WIDTH + S.gap - left, S.button)
-    if left > 0 then
-        DR.button:ClearAllPoints()
-        DR.button:SetPoint("TOPLEFT", area.child, "TOPLEFT", left, -(y + head))
-    end
-    FitLabel(DR.button)
     return y + head + S.button
 end
 
@@ -2090,12 +2095,12 @@ local function DoRefresh()
     end
     if reset then
         lineTop = lineTop or PartTop()
-        y = DR.Place(lineTop, head, contentWidth, quick and (S.button + gap) or 0)
+        y = DR.Place(lineTop, head, contentWidth, quick ~= nil)
     else
         DR.Away()
     end
     if FlagLine.On() then
-        if reset then FlagLine.Place(lineTop + head, 3) else y = FlagLine.Place(PartTop()) end
+        if reset then FlagLine.Place(lineTop + head, quick and 3 or 2) else y = FlagLine.Place(PartTop()) end
     else
         FlagLine.Away()
     end

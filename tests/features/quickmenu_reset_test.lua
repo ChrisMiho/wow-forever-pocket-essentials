@@ -278,7 +278,8 @@ test("reset: on the mount square's line with Flag this, and Off draws nothing", 
     local shown = shownTexts(c)
     -- 0.33.3: one heading for the line (two ran together on the device).
     check(shown["Mount and dungeons"], "no heading Mount and dungeons")
-    check(not shown["Mount"] and not shown["Dungeons"], "a second heading on the shared line")
+    -- ("Mount" is the mount button's own word since 0.35.0.)
+    check(not shown["Dungeons"], "a second heading on the shared line")
     local sq, btn, flag = mountSquare(c), resetButton(c), flagButton(c)
     check(sq and btn and flag, "the square, Reset dungeons or Flag this is missing")
     local sl, sr, st, sb = c._rect(sq)
@@ -287,7 +288,6 @@ test("reset: on the mount square's line with Flag this, and Off draws nothing", 
     eq(bt, st, "Reset dungeons is not level with the square") eq(bb, sb, "not the square's height")
     eq(ft, st, "Flag this is not level with the square") eq(fb, sb, "Flag this is not the square's height")
     check(sr < bl and br < fl, "the three overlap or are out of order")
-    check(math.abs((sr - sl) - (st - sb)) < 0.01, "the square is not square")
     -- No name beside the square on the shared line.
     check(not shown["Brown Horse"], "the mount's name is drawn on the shared line")
     local shared = panelOf(c):GetHeight()
@@ -300,6 +300,94 @@ test("reset: on the mount square's line with Flag this, and Off draws nothing", 
     -- With Dungeon reset Off the mount line and Flag this each have a line again: the window
     -- with all three on one line is the shorter one.
     check(shared < panelOf(c):GetHeight(), "the shared line did not make the window shorter")
+    c:assertClean()
+end)
+
+-- 0.35.0 (spec 4): with Dungeon reset On the line is three equal buttons, one chip wide each.
+local function threeButtonClient(logOff)
+    local c, PE
+    if logOff then
+        c, PE = T.new({})
+        for _, name in ipairs({ "mount", "reset" }) do PE.Chat.SetPiece(name, true) c:advance(0.1) end
+    else
+        c, PE = client({ "mount", "reset" })
+    end
+    rawset(c.env, "C_MountJournal", {
+        GetMountIDs = function() return { 11 } end,
+        GetMountInfoByID = function(id) return "Brown Horse", 5011, 1011, false, true, 1, false, false, nil, false, true, id end,
+        SummonByID = function() end, Dismiss = function() end,
+    })
+    return c, PE
+end
+
+test("quick menu 0.35: with Dungeon reset On the line is three buttons of one chip each", function()
+    local c, PE = threeButtonClient()
+    tapHub(c, PE)
+    local sq, btn, flag = mountSquare(c), resetButton(c), flagButton(c)
+    check(sq and btn and flag, "a button is missing")
+    local chip = PE.UI:Metrics().button * 3.4
+    local sl, sr, st, sb = c._rect(sq)
+    local bl, br, bt, bb = c._rect(btn)
+    local fl, fr, ft, fb = c._rect(flag)
+    for _, r in ipairs({ { sl, sr }, { bl, br }, { fl, fr } }) do
+        check(math.abs((r[2] - r[1]) - chip) < 0.01, "a button is not one chip wide: " .. (r[2] - r[1]) .. " vs " .. chip)
+    end
+    check(math.abs((st - sb) - PE.UI:Metrics().button) < 0.01, "not one button high")
+    eq({ bt, ft, bb, fb }, { st, st, sb, sb }, "not on one line")
+    check(sl < bl and bl < fl, "not in columns 1, 2, 3")
+    check(math.abs((bl - sl) - (fl - bl)) < 0.01, "the columns are not evenly spaced")
+    -- The picture at the left, the word Mount beside it.
+    eq(T.labelOf(sq), "Mount")
+    check(sq.peSlotIcon:IsShown(), "no picture")
+    local il, ir = c._rect(sq.peSlotIcon)
+    check(math.abs(il - sl) < PE.UI:Metrics().button * 0.4 and ir < (sl + sr) / 2, "the picture is not at the left")
+    c:assertClean()
+end)
+
+test("quick menu 0.35: the mount button says Dismount while mounted", function()
+    local c, PE = threeButtonClient()
+    c.world.mounted = true
+    rawset(c.env, "IsMounted", function() return true end)
+    tapHub(c, PE)
+    eq(T.labelOf(mountSquare(c)), "Dismount")
+    c:assertClean()
+end)
+
+test("quick menu 0.35: the Reset dungeons label fits its button, two lines allowed, never cut", function()
+    local c, PE = threeButtonClient()
+    tapHub(c, PE)
+    local btn = resetButton(c)
+    eq(c._state(btn.peText).wordWrap, true, "the label cannot wrap")
+    check(not T.labelOf(btn):find("...", 1, true), "the label is cut")
+    eq(T.labelOf(btn), "Reset dungeons")
+    c:assertClean()
+end)
+
+test("quick menu 0.35: with the Debug log off the third column is empty and the others do not move", function()
+    local c, PE = threeButtonClient()
+    tapHub(c, PE)
+    local sl, _, st = c._rect(mountSquare(c))
+    local bl = c._rect(resetButton(c))
+    local c2, PE2 = threeButtonClient(true)
+    tapHub(c2, PE2)
+    check(flagButton(c2) == nil, "Flag this is drawn with the log off")
+    local sl2, _, st2 = c2._rect(mountSquare(c2))
+    local bl2 = c2._rect(resetButton(c2))
+    eq({ sl2, bl2, st2 }, { sl, bl, st })
+    c2:assertClean()
+end)
+
+test("quick menu 0.35: with Dungeon reset Off the square is 1.5 by 1.5 with its label, as before", function()
+    local c, PE = threeButtonClient()
+    PE.Chat.SetPiece("reset", false)
+    c:advance(0.1)
+    tapHub(c, PE)
+    local sq = mountSquare(c)
+    local sl, sr, st, sb = c._rect(sq)
+    local side = PE.UI:Metrics().button * 1.5
+    check(math.abs((sr - sl) - side) < 0.01 and math.abs((st - sb) - side) < 0.01, "the square is not 1.5 by 1.5")
+    check(shownTexts(c)["Brown Horse"], "the mount's name is not beside the square")
+    check(shownTexts(c)["Mount"], "no Mount heading")
     c:assertClean()
 end)
 
