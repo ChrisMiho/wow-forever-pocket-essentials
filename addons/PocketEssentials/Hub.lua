@@ -21,7 +21,7 @@ local Hub = {}
 PE.Hub = Hub
 
 local type, tostring, xpcall, pcall, ipairs = type, tostring, xpcall, pcall, ipairs
-local max = math.max
+local max, min = math.max, math.min
 
 local HOLD_SECONDS = 0.6 -- press and hold this long to open the settings
 
@@ -117,10 +117,97 @@ local function UpdateBadge()
     badge:Show()
 end
 
+-- Where on the screen each anchor point is, as a share of its width and height.
+local SHARE = {
+    LEFT = { 0, 0.5 }, RIGHT = { 1, 0.5 }, TOP = { 0.5, 1 }, BOTTOM = { 0.5, 0 }, CENTER = { 0.5, 0.5 },
+    TOPLEFT = { 0, 1 }, TOPRIGHT = { 1, 1 }, BOTTOMLEFT = { 0, 0 }, BOTTOMRIGHT = { 1, 0 },
+}
+
+-- 0.35.0: the spot moved clear of the raid panel: the same anchor point, x and y shifted by what the
+-- square had to move. `raw` (the seed of Move on screen) leaves it as it is.
+local function ClearPlacement(raw, point, x, y, size)
+    if raw then return point, x, y, size end
+    local at = SHARE[point]
+    if not at or not UIParent then return point, x, y, size end
+    local width, height = UIParent:GetWidth() or 1024, UIParent:GetHeight() or 768
+    local cx = at[1] * width + x + (0.5 - at[1]) * size
+    local cy = at[2] * height + y + (0.5 - at[2]) * size
+    local left, bottom = cx - size / 2, cy - size / 2
+    local nl, nb = Hub.ClearOfRaidPanel(left, bottom, size)
+    if nl == left and nb == bottom then return point, x, y, size end
+    return point, x + (nl - left), y + (nb - bottom), size
+end
+
+-- 0.35.0 (spec 3.2): the game's raid panel (CompactRaidFrameManager) is shown at the left edge in
+-- any group: 222 wide open, a 22-wide tab when collapsed (Mainline/Blizzard_CompactRaidFrameManager
+-- .xml:112-118 and .lua:298-346). The button stands clear of what is showing of it. The panel is only
+-- read here: its size and place, and whether it is shown. Its expand, collapse and show-or-hide
+-- functions are heard with hooksecurefunc, and GROUP_ROSTER_UPDATE re-reads it. Nothing is written
+-- to the panel, no script is set on it.
+local RAID_GAP = 4 -- room kept between the button and the panel, in UI units
+local raidHooked = false
+local raidRect -- the panel's last good rect { left, bottom, right, top } in UIParent units, nil while it is not showing
+
+-- The part of the panel the player sees, as { left, bottom, right, top } in UIParent units; nil while
+-- the panel is hidden or there is none. A read the game refuses keeps the last good answer.
+local function RaidPanelRect()
+    local panel = CompactRaidFrameManager
+    if type(panel) ~= "table" or type(panel.IsShown) ~= "function" or type(panel.GetRect) ~= "function" then
+        raidRect = nil
+        return nil
+    end
+    local okShown, shown = pcall(panel.IsShown, panel)
+    if not okShown then return raidRect end
+    if shown ~= true then
+        raidRect = nil
+        return nil
+    end
+    local ok, left, bottom, width, height = pcall(panel.GetRect, panel)
+    if not (ok and type(left) == "number" and type(bottom) == "number"
+        and type(width) == "number" and type(height) == "number") then
+        return raidRect
+    end
+    local scale = 1
+    if type(panel.GetEffectiveScale) == "function" and UIParent and UIParent.GetEffectiveScale then
+        local ok2, a = pcall(panel.GetEffectiveScale, panel)
+        local ok3, b = pcall(UIParent.GetEffectiveScale, UIParent)
+        if ok2 and ok3 and type(a) == "number" and type(b) == "number" and b > 0 then scale = a / b end
+    end
+    -- Only what is on the screen counts: a collapsed panel hangs most of itself over the edge.
+    raidRect = { max(left * scale, 0), bottom * scale, (left + width) * scale, (bottom + height) * scale }
+    return raidRect
+end
+
+-- The nearest spot at which the button's square (left, bottom, size, in UIParent units) does not meet
+-- the part of the raid panel that shows: straight down (under the panel) if that keeps it on the
+-- screen, else to the right of it, else as near as the screen allows. The square stays as it is
+-- where there is no panel or it is not showing. Returns left, bottom.
+function Hub.ClearOfRaidPanel(left, bottom, size)
+    local rect = RaidPanelRect()
+    if not rect or type(left) ~= "number" or type(bottom) ~= "number" or type(size) ~= "number" then
+        return left, bottom
+    end
+    local pl, pb, pr, pt = rect[1], rect[2], rect[3], rect[4]
+    if not (left < pr and left + size > pl and bottom < pt and bottom + size > pb) then
+        return left, bottom
+    end
+    local width = UIParent:GetWidth() or 1024
+    local under = pb - RAID_GAP - size
+    if under >= 0 then return left, under end
+    local beside = pr + RAID_GAP
+    if beside + size <= width then return beside, bottom end
+    return max(min(beside, width - size), 0), max(under, 0)
+end
+
+-- True once the panel's functions are hooked (for the tests: nothing listens on a client without one).
+function Hub:RaidWatching()
+    return raidHooked
+end
+
 -- Where the button goes: anchor point on UIParent, x, y and size (UI units),
 -- from the chosen position plus the offset saved by "Move on screen", or the
 -- controller layout's spot (see below).
-local function Placement()
+local function Placement(raw)
     local UI = PE.UI
     local size = UI:Metrics().hub
     local key = PE.db and PE.db.ui and PE.db.ui.hubPos
@@ -135,7 +222,7 @@ local function Placement()
         -- 0.22.0: the size, so the layout can centre the button on its spot.
         local ok, point, lx, ly = pcall(layout.HubSpot, layout, size)
         if ok and type(point) == "string" and type(lx) == "number" and type(ly) == "number" then
-            return point, lx, ly, size
+            return ClearPlacement(raw, point, lx, ly, size)
         end
     end
     local margin = UI:Px(10)
@@ -143,14 +230,8 @@ local function Placement()
     local x = pos.x * margin
     local y = pos.y * height
     if pos.point == "TOP" then y = -margin end
-    return pos.point, x + dx, y + dy, size
+    return ClearPlacement(raw, pos.point, x + dx, y + dy, size)
 end
-
--- Where on the screen each anchor point is, as a share of its width and height.
-local SHARE = {
-    LEFT = { 0, 0.5 }, RIGHT = { 1, 0.5 }, TOP = { 0.5, 1 }, BOTTOM = { 0.5, 0 }, CENTER = { 0.5, 0.5 },
-    TOPLEFT = { 0, 1 }, TOPRIGHT = { 1, 1 }, BOTTOMLEFT = { 0, 0 }, BOTTOMRIGHT = { 1, 0 },
-}
 
 -- The middle of a button of `size` anchored at `point` with offset x, y (UI units).
 local function Middle(point, x, y, size, width, height)
@@ -164,7 +245,7 @@ end
 -- stays one from the old default, so a button moved before 0.16.0 is unchanged
 -- and one moved now stays put when the layout goes off. 0, 0 off the layout's spot.
 local function SeedOffset()
-    local point, x, y, size = Placement()
+    local point, x, y, size = Placement(true) -- 0.35.0: not moved off the raid panel
     local key = PE.db and PE.db.ui and PE.db.ui.hubPos
     if not (key == nil or key == "LEFT") then return 0, 0 end
     local pos = POSITIONS.LEFT
@@ -259,6 +340,33 @@ local function HookMap()
     return true
 end
 
+-- 0.35.0: hears the game's raid panel open, close, show and hide, and the group change, once.
+-- Only where the panel exists on this client; without it nothing is hooked or listened to.
+-- The game's own functions (Blizzard_CompactRaidFrameManager.lua:298-346) are hooked, never the
+-- panel itself. The panel settles after its own call, so the button is placed again at once and
+-- once more a moment later.
+local function HookRaid()
+    if raidHooked then return true end
+    if type(CompactRaidFrameManager) ~= "table" or type(hooksecurefunc) ~= "function" then return false end
+    local refresh = PE:Wrap("hub", function() Hub:Refresh() end)
+    local function heard()
+        refresh()
+        if C_Timer and C_Timer.After then C_Timer.After(0, refresh) end
+    end
+    local hooked = 0
+    for _, name in ipairs({ "CompactRaidFrameManager_Expand", "CompactRaidFrameManager_Collapse",
+            "CompactRaidFrameManager_UpdateShown", "CompactRaidFrameManager_Toggle" }) do
+        if type(_G[name]) == "function" and pcall(hooksecurefunc, name, heard) then hooked = hooked + 1 end
+    end
+    raidHooked = true
+    PE:RegisterCoreEvent("GROUP_ROSTER_UPDATE", "hubraid", function()
+        -- The game updates the panel on this event too, maybe after us: read it again a moment later.
+        if C_Timer and C_Timer.After then C_Timer.After(0, refresh) else refresh() end
+    end)
+    if PE.debugOn then PE:Debug("hub", "raid panel heard (" .. hooked .. " functions hooked)") end
+    return true
+end
+
 local function OnClick()
     local held = pressedAt and GetTime and (GetTime() - pressedAt) or 0
     pressedAt = nil
@@ -323,6 +431,7 @@ local function Create()
     button:SetScript("OnClick", PE:Wrap("hub", OnClick))
 
     Hub.button = button
+    HookRaid()
     if not HookMap() then
         -- The map addon may load later; once its hook is on, nothing more to wait for.
         PE:RegisterCoreEvent("ADDON_LOADED", "hub", function(_, name)

@@ -74,6 +74,10 @@ Close	addons/PocketEssentials/Setup.lua	ours	Setup:Close (Setup.lua); the string
 Close	addons/PocketEssentials/UI.lua	engine	never called: the string is a button label
 Close	probe/PocketProbe/Panel.lua	engine	never called: the string is a button label
 CloseAllBags	probe/PocketProbe/Trials.lua	writes-known	Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:2282, called by name through Find: writes the file-local FRAME_THAT_OPENED_BAGS = nil, hides the bag frames through CloseBackpack/CloseBag (their OnHide handlers then run in the caller's name) and fires EventRegistry "ContainerFrame.CloseAllBags" (the probe's deliberate bag trial)
+CompactRaidFrameManager_Collapse	addons/PocketEssentials/Hub.lua	engine	only hooked with hooksecurefunc, by its global name and after a type check, never called (the raid panel of 0.35.0; Hub.lua HookRaid); the hook only places our own button again and writes nothing on the panel
+CompactRaidFrameManager_Expand	addons/PocketEssentials/Hub.lua	engine	only hooked with hooksecurefunc, by its global name and after a type check, never called (the raid panel of 0.35.0; Hub.lua HookRaid); the hook only places our own button again and writes nothing on the panel
+CompactRaidFrameManager_Toggle	addons/PocketEssentials/Hub.lua	engine	only hooked with hooksecurefunc, by its global name and after a type check, never called (the raid panel of 0.35.0; Hub.lua HookRaid); the hook only places our own button again and writes nothing on the panel
+CompactRaidFrameManager_UpdateShown	addons/PocketEssentials/Hub.lua	engine	only hooked with hooksecurefunc, by its global name and after a type check, never called (the raid panel of 0.35.0; Hub.lua HookRaid); the hook only places our own button again and writes nothing on the panel
 Count	addons/PocketEssentials/FaceBars.lua	engine	never called: the string is the key of a game button's Count font string, which is read
 Count	addons/PocketEssentials/Settings.lua	ours	the error catcher module's mod:Count (ErrorCatcher.lua)
 Count	addons/PocketEssentials/TeamBoxes.lua	ours	local Count in TeamBoxes.lua: how many teammate boxes show
@@ -220,6 +224,7 @@ GetQuestID	probe/PocketProbe/Moments.lua	engine	the C global GetQuestID() (Blizz
 GetRGB	addons/PocketEssentials/TeamDispel.lua	clean	Blizzard_SharedXMLBase/Color.lua:23 ColorMixin:GetRGB returns self.r, self.g, self.b and writes nothing; called in pcall on the colour AuraUtil.GetAuraBorderColor gave, only for our own drawing when the game's aura box was refused
 GetRealmName	addons/PocketEssentials/ControllerLayout.lua	engine	the C global GetRealmName (the Lua functions of this name are TransferRealmEditboxMixin methods of the login screen)
 GetRect	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame and its item buttons (read only; RestrictedFrames.lua:136 is the restricted environment's frame handle)
+GetRect	addons/PocketEssentials/Hub.lua	engine	widget method on the game's raid panel, read in a pcall for where it is (Hub.lua RaidPanelRect; RestrictedFrames.lua:136 is the restricted environment's frame handle)
 GetRight	*	engine	widget method; on the addon's own frames and on UIParent (a plain Frame)
 GetRight	addons/PocketEssentials/Setup.lua	engine	widget method on UIParent and on the Minimap widget (neither has a Lua GetRight)
 GetScale	addons/PocketEssentials/Bags.lua	engine	widget method on ContainerFrameCombinedBags (read only)
@@ -298,7 +303,7 @@ IsShown	addons/PocketEssentials/Chat.lua	engine	widget method on our own frames 
 IsShown	addons/PocketEssentials/ControllerLayout.lua	engine	widget method on EditModeManagerFrame, the chat windows' background textures, the minimap ring textures, MinimapCluster.Tracking, GameTimeFrame and AddonCompartmentFrame (no Lua IsShown on them); read only
 IsShown	addons/PocketEssentials/FaceBars.lua	engine	widget method on the game's bar frames, buttons and their textures (GamepadActionBarMixin and the mixins built on it do not replace IsShown; EditModeActionBarMixin and OverrideActionBarMixin, which do, are not these bars' mixins); read only
 IsShown	addons/PocketEssentials/GameOptions.lua	engine	widget method on SettingsPanel, GameMenuFrame and EditModeManagerFrame (SettingsPanelMixin, GameMenuFrameMixin, EditModeManagerFrameMixin and their templates have no Lua IsShown), as Blizzard_SettingsPanel.lua:41 reads it; read only
-IsShown	addons/PocketEssentials/Hub.lua	engine	widget method on WorldMapFrame and its portrait texture (read only)
+IsShown	addons/PocketEssentials/Hub.lua	engine	widget method on WorldMapFrame, its portrait texture and the game's raid panel (read only)
 IsShown	addons/PocketEssentials/MapLook.lua	engine	widget method, called by name through the local Call on MinimapCluster.ZoneTextButton, TimeManagerClockButton, PlayerCoords and, for the debug log, the pieces the game hangs on the map (see GetBottom); none has a Lua IsShown; read only
 IsShown	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's open menu frame, and on the first texture the game attached to it (MenuProxyMixin has no IsShown); read only
 IsShown	addons/PocketEssentials/QuestAuto.lua	engine	widget method on QuestFrame and GossipFrame (no Lua IsShown in Blizzard_UIPanels_Game: QuestFrame.lua, GossipFrameShared.lua and their mixins do not define one), through pcall; read only

@@ -208,6 +208,7 @@ frame	CHAT_FONT_HEIGHTS	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua us
 frame	CHAT_FRAME_TEXTURES	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.lua used
 frame	ChatFrame1	Blizzard_ChatFrameBase/Mainline/FloatingChatFrame.xml used
 frame	ChatFrameUtil	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua used
+frame	CompactRaidFrameManager	Blizzard_CompactRaidFrames/Mainline/Blizzard_CompactRaidFrameManager.xml used
 frame	Constants	Blizzard_AchievementUI/Camelot/Blizzard_AchievementUI.lua used
 frame	ContainerFrameCombinedBags	Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml used
 frame	DEFAULT_CHAT_FRAME	Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua used

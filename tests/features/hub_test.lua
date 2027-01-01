@@ -345,4 +345,132 @@ test("hub: without the Screen layout the default spot is clear of the Battle.net
     c:assertClean("plain default")
 end)
 
+-- 0.35.0 (spec 3.2): the button stands clear of the game's raid panel (CompactRaidFrameManager),
+-- shown in any group: 222 wide open, a 22-wide tab collapsed. The button is ours and moves; the
+-- panel is only read. c:addRaidPanel / c:setGroup / c:collapseRaidPanel are the stand-ins
+-- (tests/lib/fakeclient.lua). The layout's spot is stubbed to one that lies on the panel.
+local function withPanel(collapsed) return function(c) c:addRaidPanel({ collapsed = collapsed }) end end
+
+-- Rects as c._rect gives them: left, right, top, bottom.
+local function meets(a, b)
+    return a[1] < b[2] and a[2] > b[1] and a[4] < b[3] and a[3] > b[4]
+end
+local function rectOf(c, f)
+    local l, r, t, b = c._rect(f)
+    return { l, r, t, b }
+end
+-- The part of the panel a player sees: from the screen's edge.
+local function visiblePanel(c)
+    local l, r, t, b = c._rect(c.raidPanel)
+    return { math.max(l, 0), r, t, b }
+end
+local function clearOfPanel(c, PE, what)
+    check(c.raidPanel:IsShown(), what .. ": the panel is not shown")
+    local hub = rectOf(c, PE.Hub.button)
+    local panel = visiblePanel(c)
+    check(not meets(hub, panel), what .. ": the button " .. table.concat(hub, ",") .. " meets the panel " .. table.concat(panel, ","))
+    local W, H = c.env.UIParent:GetWidth(), c.env.UIParent:GetHeight()
+    check(hub[1] >= -0.01 and hub[4] >= -0.01 and hub[2] <= W + 0.01 and hub[3] <= H + 0.01,
+        what .. ": the button is off the screen")
+end
+local LAYOUT_SPOT = { "BOTTOMLEFT", 10, 500 } -- its square stands on the panel (y 488 to 628)
+
+test("hub 0.35: solo, the button is where 0.34.1 puts it", function()
+    local c, PE = T.new({ setup = withPanel(false) })
+    local before = { point(PE) }
+    check(not c.raidPanel:IsShown(), "the panel is shown solo")
+    eq(before[1], "LEFT", "the LEFT preset")
+    stubSpot(PE, unpack(LAYOUT_SPOT))
+    PE.Hub:Refresh()
+    local p, x, y = point(PE)
+    eq({ p, x, y }, LAYOUT_SPOT, "the layout spot, solo")
+    c:assertClean("solo")
+end)
+
+test("hub 0.35: in a party with the panel open the button's square and the panel's rect do not meet; collapsed it does not meet the tab", function()
+    for _, collapsed in ipairs({ false, true }) do
+        local word = collapsed and "collapsed" or "open"
+        -- the layout's spot
+        local c, PE = T.new({ setup = withPanel(collapsed) })
+        stubSpot(PE, unpack(LAYOUT_SPOT))
+        PE.Hub:Refresh()
+        c:setGroup("party")
+        c:advance(0.1)
+        clearOfPanel(c, PE, "layout spot, " .. word)
+        -- no layout: the TOPLEFT preset lies on the panel (the LEFT one, at mid height, does not)
+        local c2, PE2 = T.new({ setup = withPanel(collapsed), saved = { version = 1, enabled = {}, options = {}, ui = { size = "medium", hubPos = "TOPLEFT" }, errors = {} } })
+        stubSpot(PE2)
+        PE2.Hub:Refresh()
+        c2:setGroup("party")
+        c2:advance(0.1)
+        clearOfPanel(c2, PE2, "preset, " .. word)
+        -- a hand-moved button that stood on the panel
+        local saved = { version = 1, enabled = {}, options = {}, ui = { size = "medium", hubPos = "LEFT", moved = { hub = { x = 30, y = 110 } } }, errors = {} }
+        local c3, PE3 = T.new({ setup = withPanel(collapsed), saved = saved })
+        stubSpot(PE3)
+        PE3.Hub:Refresh()
+        c3:setGroup("party")
+        c3:advance(0.1)
+        clearOfPanel(c3, PE3, "moved, " .. word)
+    end
+end)
+
+test("hub 0.35: the panel closes or the group ends: the button is back at its exact earlier spot, and the hand-moved offset was never rewritten", function()
+    local saved = { version = 1, enabled = {}, options = {}, ui = { size = "medium", hubPos = "LEFT", moved = { hub = { x = 30, y = 110 } } }, errors = {} }
+    local c, PE = T.new({ setup = withPanel(false), saved = saved })
+    stubSpot(PE)
+    PE.Hub:Refresh()
+    local before = { point(PE) }
+    local beforeRect = rectOf(c, PE.Hub.button)
+    c:setGroup("party")
+    c:advance(0.1)
+    clearOfPanel(c, PE, "open")
+    c:collapseRaidPanel(true)
+    c:advance(0.1)
+    clearOfPanel(c, PE, "collapsed")
+    c:collapseRaidPanel(false)
+    c:advance(0.1)
+    clearOfPanel(c, PE, "open again")
+    c:setGroup("none")
+    c:advance(0.1)
+    eq({ point(PE) }, before, "not back at its exact spot after the group ended")
+    eq(rectOf(c, PE.Hub.button), beforeRect, "the square moved")
+    eq(PE.db.ui.moved.hub, { x = 30, y = 110 }, "the hand-moved offset was rewritten")
+    c:assertClean("group ends")
+end)
+
+test("hub 0.35: the panel is read, never written", function()
+    local c, PE = T.new({ setup = withPanel(false) })
+    stubSpot(PE, unpack(LAYOUT_SPOT))
+    PE.Hub:Refresh()
+    c:setGroup("party")
+    c:collapseRaidPanel(true)
+    c:collapseRaidPanel(false)
+    c:setGroup("raid")
+    c:advance(0.1)
+    c:setGroup("none")
+    c:advance(0.1)
+    for _, call in ipairs(c.calls) do
+        check(not tostring(call.name):match("^CompactRaidFrameManager"), "we wrote on the panel: " .. tostring(call.name))
+    end
+    check(PE.Hub:RaidWatching(), "the panel was not heard at all")
+    eq(c.raidPanel.collapsed, false, "the panel's own field was changed")
+    c:assertClean("panel read only")
+end)
+
+test("hub 0.35: no panel on this client (nil): nothing listens and nothing breaks", function()
+    local c, PE = T.new({})
+    check(c.env.CompactRaidFrameManager == nil, "the stand-in panel is there")
+    stubSpot(PE, unpack(LAYOUT_SPOT))
+    PE.Hub:Refresh()
+    local before = { point(PE) }
+    c:setGroup("party")
+    c:advance(0.1)
+    eq({ point(PE) }, before, "the button moved with no panel")
+    check(not PE.Hub:RaidWatching(), "something listens with no panel")
+    local l, b = PE.Hub.ClearOfRaidPanel(100, 100, 40)
+    eq({ l, b }, { 100, 100 }, "the square moved with no panel")
+    c:assertClean("no panel")
+end)
+
 return { known = KNOWN_FAILURES }

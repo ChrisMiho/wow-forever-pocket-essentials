@@ -25,6 +25,10 @@ ClearFocus	Blizzard_HousingTemplates/Blizzard_HousingCatalogCategories.lua:165
 ClearSlot	Blizzard_ObliterumUI/Blizzard_ObliterumUI.lua:100
 Close	Blizzard_CatalogShop/DialogPopup.lua:138
 CloseAllBags	Blizzard_BoostTutorial/Blizzard_TutorialLogic.lua:82
+CompactRaidFrameManager_Collapse	Blizzard_CompactRaidFrames/Mainline/Blizzard_CompactRaidFrameManager.lua:344
+CompactRaidFrameManager_Expand	Blizzard_CompactRaidFrames/Mainline/Blizzard_CompactRaidFrameManager.lua:329
+CompactRaidFrameManager_Toggle	Blizzard_CompactRaidFrames/Mainline/Blizzard_CompactRaidFrameManager.lua:321
+CompactRaidFrameManager_UpdateShown	Blizzard_CompactRaidFrames/Mainline/Blizzard_CompactRaidFrameManager.lua:298
 Count	Blizzard_SharedXMLBase/MathUtil.lua:125
 CreateButton	Blizzard_Menu/MenuTemplates.lua:305
 CreateFontString	Blizzard_Menu/MenuVariants.lua:15
@@ -347,6 +351,14 @@ right	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:867
 sin	Blizzard_SharedXMLBase/Compat.lua:41
 text	Blizzard_ChatFrame/Mainline/ChatConfigFrame.lua:341
 tooltip	Blizzard_CharacterCreate/Camelot/Blizzard_CharacterCreate.lua:101
+HookRaid	-
+RaidPanelRect	-
+ClearOfRaidPanel	-
+ClearPlacement	-
+RaidWatching	-
+hubraid	-
+raidHooked	-
+raidRect	-
 up	Blizzard_PlayerSpells/Blizzard_PlayerSpellsFrame.lua:972
 update	Blizzard_Channels/Classic/ChannelRoster.lua:143
 AFTER_SEND	-

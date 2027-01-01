@@ -4468,6 +4468,42 @@ function Client.new(opts)
         if category == 2 then return world.instanceGroup and world.group == "raid" or false end
         return world.group == "raid"
     end)
+    -- 0.35.0 (spec 3.2): the game's raid panel, CompactRaidFrameManager (Mainline/Blizzard_CompactRaidFrameManager
+    -- .xml:112-118 and .lua:298-346): 222 by 140, TOPLEFT on UIParent at y -140, x 0 open or -200
+    -- collapsed (a 22-wide tab stays), shown by the game while IsInGroup(), the `collapsed` field.
+    -- c:addRaidPanel{ collapsed = true } makes it (call it in T.new's setup); c:setGroup("party" |
+    -- "raid" | "none") changes the group the way the game hears it (the panel first, then the event);
+    -- c:collapseRaidPanel(true | false) stands for the player's tap. Every write on it goes into c.calls.
+    function c:addRaidPanel(o)
+        o = o or {}
+        local panel = Blizz("Frame", "CompactRaidFrameManager", UIParent)
+        panel:SetSize(222, 140)
+        panel.collapsed = o.collapsed == true
+        local function Put() -- the game's own move: not logged as ours
+            METHODS.ClearAllPoints(panel)
+            METHODS.SetPoint(panel, "TOPLEFT", UIParent, "TOPLEFT", panel.collapsed and -200 or 0, -140)
+        end
+        Put()
+        rawset(env, "CompactRaidFrameManager_UpdateShown", function() METHODS.SetShown(panel, world.group ~= "none") end)
+        rawset(env, "CompactRaidFrameManager_Expand", function() panel.collapsed = false Put() end)
+        rawset(env, "CompactRaidFrameManager_Collapse", function() panel.collapsed = true Put() end)
+        env.CompactRaidFrameManager_UpdateShown()
+        -- The game made it: its own setup is not in the log; from here, any write on it is ours.
+        for i = #c.calls, 1, -1 do
+            if tostring(c.calls[i].name):match("^CompactRaidFrameManager") then table.remove(c.calls, i) end
+        end
+        LogBlizzardMutations(panel, "CompactRaidFrameManager")
+        c.raidPanel = panel
+        return panel
+    end
+    function c:collapseRaidPanel(v)
+        if v then env.CompactRaidFrameManager_Collapse() else env.CompactRaidFrameManager_Expand() end
+    end
+    function c:setGroup(kind)
+        world.group = kind
+        if env.CompactRaidFrameManager_UpdateShown then env.CompactRaidFrameManager_UpdateShown() end
+        c:fire("GROUP_ROSTER_UPDATE")
+    end
     rawset(env, "LE_PARTY_CATEGORY_INSTANCE", 2)
     Global("IsInGuild", function() return world.guild ~= nil end)
     Global("IsInInstance", function()
