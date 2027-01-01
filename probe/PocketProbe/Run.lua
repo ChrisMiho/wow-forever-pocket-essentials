@@ -607,14 +607,14 @@ end
 local function SafeList(withVendor)
     local list, last = {}, {}
     for _, t in ipairs(P.trials) do
-        if t.kind == "action" and not t.vendor and not t.risky then
+        if t.kind == "action" and not t.vendor and not t.risky and not t.handheld then
             if t.last then last[#last + 1] = t else list[#list + 1] = t end
         end
     end
     if withVendor then VendorList(list) end
     for _, t in ipairs(P.trials) do
         -- A "may an addon call this" trial (Calls.lua) is never in a pass: a refusal shows the game's box.
-        if (t.kind == "value" or t.kind == "info") and not t.event and not t.risky and not t.callTest then list[#list + 1] = t end
+        if (t.kind == "value" or t.kind == "info") and not t.event and not t.risky and not t.callTest and not t.handheld then list[#list + 1] = t end
     end
     for _, t in ipairs(last) do list[#list + 1] = t end
     return list
@@ -927,7 +927,7 @@ local function CheckOutList()
     local function errorBox(t) return t.area == "Errors" end
     local function passable(t)
         return not listed[t.id] and t.risky and t.kind == "action" and not t.vendor and not t.event
-            and not t.callTest and t.kind ~= "guided"
+            and not t.callTest and not t.handheld and t.kind ~= "guided"
     end
     for _, t in ipairs(P.trials) do
         if passable(t) and not IsChatTrial(t) and not errorBox(t) then list[#list + 1] = t; listed[t.id] = true end
@@ -1145,6 +1145,35 @@ local function RunOne(trial)
             SetStatus(trial.id .. " done")
         end
     end)
+end
+
+-- Probe 0.12.0, the button "New in 0.12.0" (and /probe new): the handheld questions in a
+-- line, one after the other, each taking its own time. Not the key (it waits for a press:
+-- its own button) and not the invite (it asks a real person: its own button); the risky
+-- ones only with Risky on. Nothing here is in a pass: this is the only way they run as a set.
+local HANDHELD_OWN = { ["team-key-bind"] = true }
+local function RunNew()
+    local why = Refusal()
+    if why then return SetStatus(why) end
+    if InFight() then return SetStatus("New in 0.12.0: out of a fight first.") end
+    TakeOver("the handheld questions take over")
+    local list = {}
+    for _, id in ipairs(P.handheldIds or {}) do
+        local t = P.trialById[id]
+        if t and not t.own and not HANDHELD_OWN[id] and (not t.risky or RiskyOn()) then list[#list + 1] = t end
+    end
+    local key, facts = P.Situation("press")
+    P.EnsureSituation(key, facts)
+    FlushQuiet()
+    local i = 0
+    local function Next()
+        i = i + 1
+        local t = list[i]
+        if not t then return SetStatus("New in 0.12.0 done: " .. #list .. " asked" .. (RiskyOn() and "" or " (Risky is off: two left out)")) end
+        SetStatus("running " .. t.id .. " (" .. i .. " of " .. #list .. ")")
+        RunTrial(t, { trigger = "press", key = key }, true, function() After(STEP, Next) end)
+    end
+    Next()
 end
 
 local CancelAllGuided       -- below, with the guided trials
@@ -1787,6 +1816,18 @@ if type(SlashCmdList) == "table" then
             Stop()
         elseif word == "run" then
             RunAllSafe()
+        elseif word == "new" then
+            RunNew()
+        elseif word == "key" then
+            -- /probe key PADLSHOULDER: the key the teammate trial binds (kept in memory only).
+            local name = (Str(msg) or ""):match("^%s*%S+%s+(%S+)")
+            if name then P.teamKey = name:upper() end
+            SetStatus("the teammate key is " .. tostring(P.teamKey))
+        elseif word == "invite" then
+            -- /probe invite Name: invites that name (kept in memory only, never saved).
+            local name = (Str(msg) or ""):match("^%s*%S+%s+(%S+)")
+            if name then P.inviteName = name end
+            if P.trialById["invite-named"] then RunOne(P.trialById["invite-named"]) end
         else
             TogglePanel()
         end
@@ -1906,6 +1947,7 @@ EnsureHook()
 
 -- For the panel and the offline tests.
 P.RunAllSafe, P.RunOne, P.Stop, P.BeginClean, P.Reload = RunAllSafe, RunOne, Stop, BeginClean, Reload
+P.RunNew = RunNew
 P.ToggleOption, P.StartGuided, P.AnswerGuided = ToggleOption, StartGuided, AnswerGuided
 P.CancelGuided = CancelGuided
 P.RunFightTests = RunFightTests

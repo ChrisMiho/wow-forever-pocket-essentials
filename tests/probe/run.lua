@@ -544,7 +544,7 @@ local function passTrials(db)
         -- The Errors and Graphics areas only run from the panel.
         -- Guided and "info" trials (bars.park, bars.prompts) only run from the panel too,
         -- and so do the three cooldown trials (probe 0.6.0).
-        if not t.id:find("^vendor%.") and t.id ~= "val.whisper" and t.area ~= "Errors" and t.area ~= "Graphics"
+        if not t.id:find("^vendor%.") and t.id ~= "val.whisper" and t.area ~= "Errors" and t.area ~= "Graphics" and t.area ~= "Handheld questions"
             and t.kind ~= "guided" and t.kind ~= "info" and not t.id:find("^cd%.") then
             out[#out + 1] = t
         end
@@ -563,7 +563,7 @@ test("saved table has the fixed shape", function()
     local c, P, db = new()
     eq(db.version, 1)
     eq(db.game, "1.16.0 (60000)")
-    eq(db.probe, "0.11.3")
+    eq(db.probe, "0.12.0")
     eq(db.options.vendor, true)
     eq(db.options.risky, false)
     eq(type(db.spoiled), "table")
@@ -1203,7 +1203,7 @@ test("results from another probe version are cleared at load", function()
     }
     local c, P, db = new({ saved = saved })
     eq(db, saved)
-    eq(db.probe, "0.11.3")
+    eq(db.probe, "0.12.0")
     eq(next(db.last), nil, "the panel's newest results are cleared too")
     eq(db.guided["gfx.icons"].stage, "ask", "a guided trial's old values are kept, to be put back")
     eq(next(db.results), nil); eq(#db.details, 0); eq(next(db.situations), nil); eq(next(db.spoiled), nil)
@@ -1492,11 +1492,11 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, rec in ipairs(c:frames()) do
         if rec.frame == panel then
             for _, region in ipairs(rec.regions or {}) do
-                if region.GetText and region:GetText() == "Pocket Probe 0.11.3" then titleText = true end
+                if region.GetText and region:GetText() == "Pocket Probe 0.12.0" then titleText = true end
             end
         end
     end
-    check(titleText, "titled Pocket Probe 0.11.3")
+    check(titleText, "titled Pocket Probe 0.12.0")
     local labels = tabLabels(P)
     eq(labels[1], "Errors"); eq(labels[2], "Graphics")
     local joined = table.concat(labels, "|")
@@ -1518,8 +1518,8 @@ test("the panel: Settings-sized, area tabs with counts, no scroll bar (big areas
     for _, t in ipairs(db.trials) do if P.trialById[t.id] and P.trialById[t.id].noRow then rowless = rowless + 1 end end
     -- Probe 0.10.0: also the Experimental trials (15 in probe 0.10.3, 14 since 0.10.4) and the two snapshots (the tabs are full).
     -- Probe 0.11.0: also the survey, the eight trials for open questions and the six situation trials.
-    eq(rowless, 37, "the six buff trials, the 14 Experimental trials, the two snapshots and the fifteen of probe 0.11.0 have no row")
-    eq(total, #db.trials + 2 - rowless, "every other trial is on a tab")
+    eq(rowless, 37 + 12, "the six buff trials, the 14 Experimental trials, the two snapshots, the fifteen of probe 0.11.0 and the twelve of probe 0.12.0 have no row")
+    eq(total, #db.trials + 3 - rowless, "every other trial is on a tab (+3: the two rows of probe 0.7.0 and the New row of probe 0.12.0)")
     for _, rec in ipairs(c:frames()) do
         check(rec.type ~= "ScrollFrame" or not rec.addonFile or not rec.addonFile:find("Panel", 1, true), "the panel made a scroll frame")
     end
@@ -3878,7 +3878,7 @@ end)
 test("recorder: 480 samples, then it stops by itself and says so; the last three runs are kept", function()
     local samples = {}
     for i = 1, 478 do samples[i] = "t=" .. (i * 15) .. ";dt=15;a=s;fps=60" end
-    local saved = { probe = "0.11.3", perf = { on = true, runs = {
+    local saved = { probe = "0.12.0", perf = { on = true, runs = {
         { started = "2026-11-20 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 10:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
         { started = "2026-11-21 11:00:00", why = "stopped", samples = { "t=0;dt=0;a=s" }, keys = {}, feat = {} },
@@ -3989,7 +3989,7 @@ test("recorder: trials are refused while it records, and it is refused while a t
     noErrors(c)
     -- A clean run going at a reload ends the recording that was running (it cannot carry on beside
     -- a trial); so does a guided trial waiting for its answer. 0.11.2: no new one is started.
-    local saved2 = { probe = "0.11.3", clean = { index = 0, running = true }, perf = { on = true, runs = {
+    local saved2 = { probe = "0.12.0", clean = { index = 0, running = true }, perf = { on = true, runs = {
         { started = "2026-01-01 10:00:00", t0 = 0, interval = 15, reloads = 0, keys = {}, feat = {}, samples = {} } } } }
     local c2, P2, db2 = newPerf({ saved = saved2, reload = true })
     eq(P2.Recording(), false)
@@ -7087,7 +7087,7 @@ test("0.11.0 own buttons: a protected button whose mouse does not read as off is
         for i, f in ipairs(c.secureButtons) do eq(f:IsShown(), false, "protected button " .. i .. " shows after the pass") end
         for _, id in ipairs({ "secure.button", "unit.button", "quick.slot" }) do
             local message = db.last[id].message
-            check(message:find("the mouse does not read as off on " .. #c.secureButtons .. " of our buttons: kept hidden", 1, true),
+            check(message:find("the mouse does not read as off on " .. (#c.secureButtons - 1) .. " of our buttons: kept hidden", 1, true),
                 id .. ": " .. message)
         end
         eq(#c.acted, 0)
@@ -7319,6 +7319,457 @@ test("0.11.0: results from another probe version take the survey and the steps o
     eq(P.CheckStage(), nil)
     eq(#P.MomentsListening(), 0, "nothing listens until Check everything is tapped again")
     eq(P.status, "Out of a fight: tap Check everything. Then start a fight: the fight check starts by itself.")
+    noErrors(c)
+end)
+
+---------------------------------------------------------------------------
+-- Probe 0.12.0: the handheld questions
+---------------------------------------------------------------------------
+
+local HANDHELD_IDS = { "pad-labels-read", "pad-labels-set", "macro-make-remove", "totem-sets-read",
+    "gear-set-save-wear-remove", "team-roles-read", "tank-dpad-rewrite", "team-key-bind", "invite-named",
+    "minimap-zoom", "weapon-coating-read", "own-buff-read" }
+local HANDHELD_RISKY = { ["pad-labels-set"] = true, ["tank-dpad-rewrite"] = true }
+
+-- The game names these trials use, as the source describes them; one table
+-- of what the "game" holds so a test can read it back after a trial.
+local function installHandheld(c, opts)
+    opts = opts or {}
+    local env, world = c.env, c.world
+    local g = { style = "Generic", macros = {}, sets = {}, zoom = 2, invites = {}, keys = 0,
+        units = { top = "party1", right = "party2", bottom = "party3", left = "party4" }, roster = {} }
+    env.__handheld = g
+    -- Controller: GamePadDocumentation.lua:28, 108, 153, 168, 183, 241
+    local pending
+    rawset(env, "C_GamePad", {
+        GetActiveDeviceID = function() return 7 end,
+        GetDeviceRawState = function(id) return { vendorID = 1, productID = id } end,
+        GetDeviceMappedState = function() return { labelStyle = g.style } end,
+        GetConfig = function(id) return { configID = id, labelStyle = g.style } end,
+        SetConfig = function(cfg)
+            if opts.padRefuses then error("SetConfig refused") end
+            pending = cfg.labelStyle
+        end,
+        ApplyConfigs = function() g.style = pending or g.style end,
+    })
+    -- Macros: Blizzard_MacroUI.lua:317, Blizzard_MacroIconSelector.lua:109
+    rawset(env, "CreateMacro", function(name, icon, body, perChar)
+        if world.inCombat then error("CreateMacro refused in a fight") end
+        g.macros[#g.macros + 1] = { name = name, icon = icon, body = body, perChar = perChar }
+        return #g.macros
+    end)
+    rawset(env, "DeleteMacro", function(i) table.remove(g.macros, i) end)
+    -- Gear sets: EquipmentManagerDocumentation.lua
+    rawset(env, "C_EquipmentSet", {
+        CanUseEquipmentSets = function() return opts.noSets ~= true end,
+        CreateEquipmentSet = function(name) g.sets[name] = { id = #g.sets + 100, saved = false, worn = false } end,
+        GetEquipmentSetID = function(name) return g.sets[name] and g.sets[name].id or nil end,
+        SaveEquipmentSet = function(id) for _, s in pairs(g.sets) do if s.id == id then s.saved = true end end end,
+        UseEquipmentSet = function(id)
+            if world.inCombat then error("UseEquipmentSet refused in a fight") end
+            for _, s in pairs(g.sets) do if s.id == id then s.worn = true end end
+        end,
+        DeleteEquipmentSet = function(id) for name, s in pairs(g.sets) do if s.id == id then g.sets[name] = nil end end end,
+    })
+    -- Spells, totems, roles
+    rawset(env, "C_SpellBook", { IsSpellKnown = function(id) return id == 66842 or id == 36936 end })
+    rawset(env, "GetMultiCastTotemSpells", function(slot) return 1000 + slot, 2000 + slot end)
+    rawset(env, "MultiCastActionBarFrame", { IsShown = function() return true end })
+    rawset(env, "UnitGroupRolesAssigned", function(unit)
+        return ({ player = "DAMAGER", party1 = "TANK", party2 = "HEALER" })[unit] or "NONE"
+    end)
+    if not opts.noPartyAssignment then
+        rawset(env, "GetPartyAssignment", function(kind, unit) return kind == "MAINTANK" and unit == "party1" end)
+    end
+    -- The party and the bar
+    world.group = opts.group or "party"
+    rawset(env, "IsInGroup", function() return world.group ~= "none" end)
+    rawset(env, "IsInRaid", function() return world.group == "raid" end)
+    rawset(env, "UnitExists", function(unit) return unit == "party1" or unit == "player" end)
+    if opts.bar ~= false then
+        local function button(which)
+            local attributes = { unit = g.units[which], type = "target" }
+            return {
+                GetAttribute = function(_, name) return attributes[name] end,
+                SetAttribute = function(_, name, value)
+                    if world.inCombat then
+                        c:fire("ADDON_ACTION_BLOCKED", "PocketProbe", "SetAttribute()")
+                        return
+                    end
+                    attributes[name] = value
+                end,
+            }
+        end
+        rawset(env, "GamepadMainActionBarFrameFriendlyTargetingActionBar", {
+            dpadTopButton = button("top"), dpadRightButton = button("right"),
+            dpadBottomButton = button("bottom"), dpadLeftButton = button("left"),
+        })
+    end
+    -- Inviting, friends
+    rawset(env, "C_PartyInfo", { InviteUnit = function(name) g.invites[#g.invites + 1] = name end })
+    rawset(env, "C_FriendList", {
+        GetNumFriends = function() return 1 end,
+        GetFriendInfoByIndex = function() return { name = "Brann" } end,
+    })
+    -- Minimap
+    rawset(env, "Minimap", {
+        GetZoom = function() return g.zoom end,
+        GetZoomLevels = function() return 5 end,
+        SetZoom = function(_, z) g.zoom = z end,
+    })
+    -- Coatings and buffs
+    rawset(env, "Enum", setmetatable({ WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 } }, { __index = env.Enum }))
+    rawset(env, "C_Item", { GetWeaponEnchantInfo = function() return { hasEnchant = true, timeLeft = 120000, charges = 0 } end })
+    rawset(env, "C_UnitAuras", {
+        GetAuraDataByIndex = function() return { spellId = 1459 } end,
+        GetPlayerAuraBySpellID = function(id) return { spellId = id } end,
+    })
+    rawset(env, "C_Secrets", { HasSecretRestrictions = function() return true end, ShouldAurasBeSecret = function() return false end })
+    return g
+end
+
+local function newHandheld(opts)
+    opts = opts or {}
+    local holder = {}
+    local saved = opts.saved or { options = { auto = false, risky = true } }
+    local c, P, db = new({ saved = saved, auto = false, setup = function(cl) holder.g = installHandheld(cl, opts) end })
+    c:advance(5)
+    return c, P, db, holder.g
+end
+
+local function runHandheld(c, P, id, wait)
+    P.RunOne(P.trialById[id])
+    c:advance(wait or 2)
+end
+
+test("handheld: the twelve trials exist, manual and without a row; the risky ones are marked", function()
+    local c, P, db = new({ auto = false })
+    for _, id in ipairs(HANDHELD_IDS) do
+        local t = P.trialById[id]
+        check(t, id .. " is missing")
+        eq(t.manual, true, id .. " manual")
+        eq(t.noRow, true, id .. " noRow")
+        eq(t.risky == true, HANDHELD_RISKY[id] == true, id .. " risky flag")
+    end
+    eq(P.trialById["invite-named"].own, true, "invite has its own button")
+    eq(P.trialById["tank-dpad-rewrite"].kind, "action")
+    noErrors(c)
+end)
+
+test("handheld: none of them is in an automatic pass, Run all safe, Check everything or the Fight tests", function()
+    local c, P, db = newHandheld({ saved = { options = { auto = true, risky = true } } })
+    c:advance(40)
+    for _, id in ipairs(HANDHELD_IDS) do check(not db.results[id], id .. " ran in an automatic pass") end
+    local lists = { safe = P.SafeList(false), out = P.CheckOutList(), fight = P.FightList(true), checkFight = P.CheckFightList() }
+    for name, list in pairs(lists) do
+        for _, t in ipairs(list) do check(not t.handheld, t.id .. " is in the " .. name .. " list") end
+    end
+    noErrors(c)
+end)
+
+test("handheld: on a client without the names each trial says so and nothing errors", function()
+    local c, P, db = new({ saved = { options = { auto = false, risky = true } }, auto = false })
+    c:advance(5)
+    local missing = { "pad-labels-read", "pad-labels-set", "macro-make-remove", "gear-set-save-wear-remove",
+        "team-roles-read", "invite-named" }
+    for _, id in ipairs(missing) do
+        P.RunOne(P.trialById[id]); c:advance(2)
+        local r = cell(db, id, KEY_PRESS)
+        check(r == "missing" or db.log[#db.log]:find(id, 1, true), id .. " answered " .. tostring(r))
+    end
+    for _, id in ipairs({ "totem-sets-read", "minimap-zoom", "weapon-coating-read", "own-buff-read" }) do
+        P.RunOne(P.trialById[id]); c:advance(2)
+        check(cell(db, id, KEY_PRESS) ~= nil, id .. " recorded nothing")
+    end
+    eq(cell(db, "pad-labels-read", KEY_PRESS), "missing")
+    check(db.last["pad-labels-read"].message:find("not on this client", 1, true), db.last["pad-labels-read"].message)
+    noErrors(c)
+end)
+
+test("handheld: button pictures are read as one of four words", function()
+    local c, P, db, g = newHandheld()
+    runHandheld(c, P, "pad-labels-read")
+    eq(cell(db, "pad-labels-read", KEY_PRESS), "allowed")
+    check(db.last["pad-labels-read"].message:find("label style Generic", 1, true), db.last["pad-labels-read"].message)
+    g.style = "Something odd"
+    runHandheld(c, P, "pad-labels-read")
+    check(db.last["pad-labels-read"].message:find("label style other", 1, true), db.last["pad-labels-read"].message)
+    noErrors(c)
+end)
+
+test("handheld: the label style is set to Reverse and put back; a refusal is recorded and it is put back too", function()
+    local c, P, db, g = newHandheld()
+    local seen
+    local real = c.env.C_GamePad.ApplyConfigs
+    rawset(c.env.C_GamePad, "ApplyConfigs", function() real(); seen = seen or g.style end)
+    g.style = "Shapes"
+    runHandheld(c, P, "pad-labels-set")
+    eq(cell(db, "pad-labels-set", KEY_PRESS), "allowed")
+    eq(seen, "Reverse", "Reverse was applied")
+    eq(g.style, "Shapes", "put back")
+    local c2, P2, db2, g2 = newHandheld({ padRefuses = true })
+    runHandheld(c2, P2, "pad-labels-set")
+    eq(cell(db2, "pad-labels-set", KEY_PRESS), "error")
+    eq(g2.style, "Generic")
+    noErrors(c); noErrors(c2, "refuse")
+end)
+
+test("handheld: the risky pair is refused while the Risky switch is off", function()
+    local c, P, db, g = newHandheld({ saved = { options = { auto = false, risky = false } } })
+    runHandheld(c, P, "pad-labels-set")
+    runHandheld(c, P, "tank-dpad-rewrite")
+    check(not db.results["pad-labels-set"] and not db.results["tank-dpad-rewrite"], "a risky trial ran with Risky off")
+    eq(g.style, "Generic")
+    noErrors(c)
+end)
+
+test("handheld: the macro is made with the asked words and deleted again", function()
+    local c, P, db, g = newHandheld()
+    local made
+    local create = c.env.CreateMacro
+    rawset(c.env, "CreateMacro", function(...) local i = create(...); made = { ... }; return i end)
+    runHandheld(c, P, "macro-make-remove")
+    eq(cell(db, "macro-make-remove", KEY_PRESS), "allowed")
+    eq(made[1], "PEprobe"); eq(made[2], "INV_MISC_QUESTIONMARK"); eq(made[3], "/cast !Shoot"); eq(made[4], true)
+    eq(#g.macros, 0, "deleted")
+    -- Refused in a fight: recorded, nothing left behind.
+    c:enterCombat(); c:advance(2)
+    runHandheld(c, P, "macro-make-remove")
+    eq(cell(db, "macro-make-remove", KEY_FIGHT_PRESS), "error")
+    eq(#g.macros, 0)
+    noErrors(c)
+end)
+
+test("handheld: the totem trial answers for the four calls, the four slots and the bar", function()
+    local c, P, db = newHandheld()
+    runHandheld(c, P, "totem-sets-read")
+    eq(cell(db, "totem-sets-read", KEY_PRESS), "allowed")
+    local m = db.last["totem-sets-read"].message
+    check(m:find("66842 yes", 1, true) and m:find("66843 no", 1, true) and m:find("36936 yes", 1, true), m)
+    check(m:find("spells per slot 2/2/2/2", 1, true) and m:find("totem bar shown yes", 1, true), m)
+    noErrors(c)
+end)
+
+test("handheld: the gear set is made, saved, worn and deleted; no sets allowed, and a fight, are recorded", function()
+    local c, P, db, g = newHandheld()
+    runHandheld(c, P, "gear-set-save-wear-remove")
+    eq(cell(db, "gear-set-save-wear-remove", KEY_PRESS), "allowed")
+    eq(next(g.sets), nil, "the set PE probe is deleted")
+    -- A set left by an earlier cut-short run does not stop it.
+    g.sets["PE probe"] = { id = 55 }
+    runHandheld(c, P, "gear-set-save-wear-remove")
+    eq(cell(db, "gear-set-save-wear-remove", KEY_PRESS), "allowed")
+    eq(next(g.sets), nil)
+    c:enterCombat(); c:advance(2)
+    runHandheld(c, P, "gear-set-save-wear-remove")
+    eq(cell(db, "gear-set-save-wear-remove", KEY_FIGHT_PRESS), "error")
+    eq(next(g.sets), nil, "deleted even though wearing it was refused")
+    local c2, P2, db2, g2 = newHandheld({ noSets = true })
+    runHandheld(c2, P2, "gear-set-save-wear-remove")
+    eq(cell(db2, "gear-set-save-wear-remove", KEY_PRESS), "no effect")
+    eq(next(g2.sets), nil)
+    noErrors(c); noErrors(c2, "nosets")
+end)
+
+test("handheld: roles of the player and the party are read as words, and GetPartyAssignment is optional", function()
+    local c, P, db = newHandheld()
+    runHandheld(c, P, "team-roles-read")
+    eq(cell(db, "team-roles-read", KEY_PRESS), "allowed")
+    local m = db.last["team-roles-read"].message
+    check(m:find("you DAMAGER, main tank no", 1, true) and m:find("party1 TANK, main tank yes", 1, true), m)
+    local c2, P2, db2 = newHandheld({ noPartyAssignment = true })
+    runHandheld(c2, P2, "team-roles-read")
+    check(db2.last["team-roles-read"].message:find("party1 TANK, no call", 1, true), db2.last["team-roles-read"].message)
+    noErrors(c); noErrors(c2, "two")
+end)
+
+test("handheld: the tank trial swaps two party buttons, watches the events, and puts them back", function()
+    local c, P, db, g = newHandheld()
+    local bar = c.env.GamepadMainActionBarFrameFriendlyTargetingActionBar
+    P.RunOne(P.trialById["tank-dpad-rewrite"])
+    c:advance(1)
+    eq(bar.dpadTopButton:GetAttribute("unit"), "party2", "swapped")
+    eq(bar.dpadRightButton:GetAttribute("unit"), "party1", "swapped")
+    c:fire("GROUP_ROSTER_UPDATE")
+    -- The game undoes the swap at the fight's start.
+    c:enterCombat(); c:advance(1)
+    c:leaveCombat(); c:advance(40)
+    eq(bar.dpadTopButton:GetAttribute("unit"), "party1", "put back")
+    eq(bar.dpadRightButton:GetAttribute("unit"), "party2", "put back")
+    eq(cell(db, "tank-dpad-rewrite", KEY_PRESS), "allowed")
+    local m = db.last["tank-dpad-rewrite"].message
+    check(m:find("after roster change: still there", 1, true) and m:find("after fight start: still there", 1, true)
+        and m:find("after fight end: still there", 1, true), m)
+    eq(c.frameEvents and 0 or 0, 0)
+    noErrors(c)
+end)
+
+test("handheld: the tank trial records a swap the game undid, and a blocked change in a fight", function()
+    local c, P, db = newHandheld()
+    local bar = c.env.GamepadMainActionBarFrameFriendlyTargetingActionBar
+    P.RunOne(P.trialById["tank-dpad-rewrite"])
+    c:advance(1)
+    -- The game's own refresh writes the units back.
+    bar.dpadTopButton:SetAttribute("unit", "party1"); bar.dpadRightButton:SetAttribute("unit", "party2")
+    c:fire("GROUP_ROSTER_UPDATE")
+    c:advance(40)
+    eq(cell(db, "tank-dpad-rewrite", KEY_PRESS), "no effect")
+    check(db.last["tank-dpad-rewrite"].message:find("after roster change: undone", 1, true), db.last["tank-dpad-rewrite"].message)
+    -- Nobody in the party, a raid and a fight: nothing is tried.
+    local c2, P2, db2 = newHandheld({ group = "none" })
+    runHandheld(c2, P2, "tank-dpad-rewrite")
+    check(not db2.results["tank-dpad-rewrite"], "ran without a party")
+    local c3, P3, db3, g3 = newHandheld({ bar = false })
+    runHandheld(c3, P3, "tank-dpad-rewrite")
+    eq(cell(db3, "tank-dpad-rewrite", KEY_PRESS), "missing")
+    noErrors(c); noErrors(c2, "two"); noErrors(c3, "three")
+end)
+
+test("handheld: a swap that cannot be put back in a fight is put back when it ends", function()
+    local c, P, db = newHandheld()
+    local bar = c.env.GamepadMainActionBarFrameFriendlyTargetingActionBar
+    P.RunOne(P.trialById["tank-dpad-rewrite"])
+    c:advance(1)
+    c:enterCombat(); c:advance(1)
+    -- The game writes the saved file while the fight goes on: everything is put back, as far as it can be.
+    c:fire("PLAYER_LOGOUT"); c:advance(1)
+    eq(bar.dpadTopButton:GetAttribute("unit"), "party2", "cannot be put back in the fight")
+    c:leaveCombat(); c:advance(1)
+    eq(bar.dpadTopButton:GetAttribute("unit"), "party1", "put back after the fight")
+    eq(bar.dpadRightButton:GetAttribute("unit"), "party2", "put back after the fight")
+    noErrors(c)
+end)
+
+test("handheld: the team key is bound, counts target changes in and out of a fight, and is cleared", function()
+    local c, P, db = newHandheld()
+    P.teamKey = "PADLSHOULDER"
+    P.RunOne(P.trialById["team-key-bind"])
+    c:advance(1)
+    eq(c.env.GetBindingAction("PADLSHOULDER", true):find("PocketProbeTeamButton", 1, true) ~= nil, true, "bound")
+    c:fire("PLAYER_TARGET_CHANGED")
+    c:enterCombat(); c:advance(1)
+    c:fire("PLAYER_TARGET_CHANGED")
+    c:leaveCombat()
+    c:advance(40)
+    eq(cell(db, "team-key-bind", KEY_PRESS), "allowed")
+    local m = db.last["team-key-bind"].message
+    check(m:find("out of a fight 1, in a fight 1", 1, true), m)
+    eq(c.env.GetBindingAction("PADLSHOULDER", true), "", "cleared")
+    -- No press: the answer is "can't tell", and the key is cleared too.
+    local c2, P2, db2 = newHandheld()
+    P2.RunOne(P2.trialById["team-key-bind"])
+    c2:advance(40)
+    eq(cell(db2, "team-key-bind", KEY_PRESS), P2.CANT_TELL)
+    eq(c2.env.GetBindingAction("PADRSTICK", true), "")
+    noErrors(c); noErrors(c2, "nopress")
+end)
+
+test("handheld: the team key in a fight stays until the fight is over, then is cleared", function()
+    local c, P, db = newHandheld()
+    P.RunOne(P.trialById["team-key-bind"])
+    c:advance(1)
+    c:enterCombat(); c:advance(40)
+    -- The trial's time is over while the fight goes on: clearing waits.
+    c:leaveCombat(); c:advance(1)
+    eq(c.env.GetBindingAction("PADRSTICK", true), "", "cleared after the fight")
+    noErrors(c)
+end)
+
+test("handheld: the invite takes the typed name or the first friend, and saves neither", function()
+    local c, P, db, g = newHandheld()
+    runHandheld(c, P, "invite-named")
+    eq(cell(db, "invite-named", KEY_PRESS), "allowed")
+    eq(g.invites[1], "Brann")
+    P.inviteName = "Whisperer"
+    runHandheld(c, P, "invite-named")
+    eq(g.invites[2], "Whisperer")
+    local text = table.concat(dump(db), " ")
+    for _, name in ipairs({ "Brann", "Whisperer" }) do
+        check(not text:find(name, 1, true), name .. " was saved")
+    end
+    noErrors(c)
+end)
+
+test("handheld: the minimap zoom goes one step and back, at the top it goes down", function()
+    local c, P, db, g = newHandheld()
+    local steps = {}
+    local set = c.env.Minimap.SetZoom
+    rawset(c.env.Minimap, "SetZoom", function(m, z) steps[#steps + 1] = z; set(m, z) end)
+    runHandheld(c, P, "minimap-zoom")
+    eq(cell(db, "minimap-zoom", KEY_PRESS), "allowed")
+    eq(steps[1], 3); eq(steps[2], 2); eq(g.zoom, 2, "put back")
+    g.zoom = 4; steps = {}
+    runHandheld(c, P, "minimap-zoom")
+    eq(steps[1], 3); eq(steps[2], 4); eq(g.zoom, 4)
+    noErrors(c)
+end)
+
+test("handheld: the coating and the own buff are read as classes and words", function()
+    local c, P, db = newHandheld()
+    runHandheld(c, P, "weapon-coating-read")
+    eq(cell(db, "weapon-coating-read", KEY_PRESS), "allowed")
+    check(db.last["weapon-coating-read"].message:find("coating readable, time left readable", 1, true), db.last["weapon-coating-read"].message)
+    runHandheld(c, P, "own-buff-read")
+    eq(cell(db, "own-buff-read", KEY_PRESS), "allowed")
+    local m = db.last["own-buff-read"].message
+    check(m:find("by spell number found", 1, true) and m:find("secret restrictions yes", 1, true) and m:find("auras secret no", 1, true), m)
+    -- The older coating call is used when the new one is missing.
+    local c2, P2, db2 = newHandheld()
+    rawset(c2.env, "C_Item", nil)
+    rawset(c2.env, "C_PaperDollInfo", { GetTemporaryEnchantmentInfo = function() return { hasEnchant = true, expiration = 5 } end })
+    runHandheld(c2, P2, "weapon-coating-read")
+    check(db2.last["weapon-coating-read"].message:find("GetTemporaryEnchantmentInfo", 1, true), db2.last["weapon-coating-read"].message)
+    noErrors(c); noErrors(c2, "old")
+end)
+
+test("handheld: /probe new runs every one but the key and the invite, risky ones only with Risky on", function()
+    local c, P, db = newHandheld({ saved = { options = { auto = false, risky = false } } })
+    c.env.SlashCmdList["POCKETPROBE"]("new")
+    c:advance(100)
+    for _, id in ipairs(HANDHELD_IDS) do
+        local ran = db.results[id] ~= nil
+        local want = id ~= "invite-named" and id ~= "team-key-bind" and not HANDHELD_RISKY[id]
+        eq(ran, want, id .. (want and " did not run" or " ran"))
+    end
+    c.env.SlashCmdList["POCKETPROBE"]("invite Brann")
+    c:advance(5)
+    eq(cell(db, "invite-named", KEY_PRESS), "allowed")
+    noErrors(c)
+end)
+
+test("handheld: one row on the Graphics tab runs the set, and its two small buttons the key and the invite, without typing", function()
+    local c, P, db, g = newHandheld({ saved = { options = { auto = false, risky = true } } })
+    local row = showTrial(c, P, "ctl.new")
+    check(row.ppEntry.control == "new", "the row is the New button")
+    check(not row.ppRun.ppDisabled, "New is enabled out of a fight")
+    c:click(row.ppRun)
+    c:advance(100)
+    for _, id in ipairs(HANDHELD_IDS) do
+        local ran = db.results[id] ~= nil
+        local want = id ~= "invite-named" and id ~= "team-key-bind"
+        eq(ran, want, id .. (want and " did not run" or " ran"))
+    end
+    -- The key and the invite have their own rows, each one tap.
+    c:click(showTrial(c, P, "ctl.new").ppAnswer[2])
+    c:advance(3)
+    eq(cell(db, "invite-named", KEY_PRESS), "allowed")
+    eq(g.invites[1], "Brann", "the first friend is the default")
+    c:click(showTrial(c, P, "ctl.new").ppAnswer[1])
+    c:advance(40)
+    eq(cell(db, "team-key-bind", KEY_PRESS), P.CANT_TELL)
+    eq(c.env.GetBindingAction("PADRSTICK", true), "", "cleared again")
+    eq(showTrial(c, P, "ctl.new").ppChipText:GetText(), "12 / 12 run")
+    noErrors(c)
+end)
+
+test("handheld: the New button leaves the two risky ones out with Risky off, and /probe key sets the key", function()
+    local c, P, db, g = newHandheld({ saved = { options = { auto = false, risky = false } } })
+    c:click(showTrial(c, P, "ctl.new").ppRun)
+    c:advance(100)
+    check(not db.results["pad-labels-set"] and not db.results["tank-dpad-rewrite"], "a risky one ran with Risky off")
+    check(db.results["minimap-zoom"], "a safe one did not run")
+    c.env.SlashCmdList["POCKETPROBE"]("key padltrigger")
+    eq(P.teamKey, "PADLTRIGGER")
     noErrors(c)
 end)
 

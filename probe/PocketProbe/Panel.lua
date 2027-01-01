@@ -1,6 +1,6 @@
 local ADDON_NAME, P = ...
 
--- The panel that drives the probe: "Pocket Probe 0.11.3".
+-- The panel that drives the probe: "Pocket Probe 0.12.0".
 --
 --   top     the title, the Check everything button, beside it the next thing to do in a
 --           few words (0.11.1; the whole status is on the wide line under the rows), and (only with Pocket Essentials
@@ -111,7 +111,22 @@ end
 local CONTROLS = {
     { id = "ctl.watch", area = "Blizzard windows", label = "Watch my next fights", control = "watch" },
     { id = "ctl.clear", area = "Controller and layout", label = "Clear saved results", control = "clear" },
+    -- Probe 0.12.0: the handheld questions have no rows (the tabs are full). One row: Run asks
+    -- the set, the two answer buttons beside it run the key trial and the invite.
+    { id = "ctl.new", area = "Graphics", label = "New in 0.12.0: handheld questions", control = "new" },
 }
+
+-- The trials the two small buttons of the New row run.
+local HANDHELD_BUTTON = { "team-key-bind", "invite-named" }
+local function HandheldWord()
+    local last = P.db and P.db.last or {}
+    local run, total = 0, 0
+    for _, hid in ipairs(P.handheldIds or {}) do
+        total = total + 1
+        if last[hid] ~= nil then run = run + 1 end
+    end
+    return run .. " / " .. total .. " run"
+end
 
 local function InFightNow()
     if type(InCombatLockdown) ~= "function" then return false end
@@ -341,6 +356,9 @@ for i = 1, POOL_ROWS do
         elseif e and e.control == "clear" then
             P.ClearSaved()
             return Refresh()
+        elseif e and e.control == "new" then
+            P.RunNew()
+            return Refresh()
         end
         if not e or not e.def then return end
         if e.def.kind == "guided" then
@@ -354,6 +372,10 @@ for i = 1, POOL_ROWS do
     for k = 1, 2 do
         r.ppAnswer[k] = NewButton(r, nil, function()
             local e = r.ppEntry
+            if e and e.control == "new" then
+                P.RunOne(P.trialById[HANDHELD_BUTTON[k]])
+                return Refresh()
+            end
             if e and e.def then P.AnswerGuided(e.def, k) end
         end)
     end
@@ -491,6 +513,11 @@ local function DetailsFor(entry)
         return "Arm, out of a fight, and every fight after it is counted until Disarm or a reload: the bar the triggers "
             .. "bring up, the presses, how often the action bar events fire, and once a cooldown sweep on a square of ours "
             .. "with a screenshot. In a fight a round Fight button runs the fight tests."
+    elseif entry.control == "new" then
+        return "Run: asks the new questions one after the other (button pictures, a macro, totems, gear sets, roles, the "
+            .. "party buttons, minimap zoom, coatings, buffs), out of a fight; the two risky ones only with Risky on; "
+            .. "everything it changes is put back. Key: binds a key to your first party member for 30 seconds, press it "
+            .. "out of a fight and in one. Invite: invites your first online friend (tell them first)."
     elseif entry.control == "clear" then
         return "Empties the saved results, answers, watch counts and recordings, after stopping anything that runs. "
             .. "The switches are kept. Tap twice within 5 seconds, out of a fight."
@@ -782,7 +809,15 @@ local function ShowRows()
                 for _, b in ipairs(r.ppAnswer) do b:Hide() end
                 local fight = InFightNow()
                 local word, label, disabled, why
-                if e.control == "watch" then
+                if e.control == "new" then
+                    word, label, disabled = HandheldWord(), "Run", fight or Recording()
+                    why = Recording() and RECORDING_NOTE or "In a fight: run it when the fight is over."
+                    for k, b in ipairs(r.ppAnswer) do
+                        SetButton(b, k == 1 and "Key" or "Invite", "normal", disabled, why)
+                        FitLabel(b, m.answerW - m.gap * 0.5)
+                        b:Show()
+                    end
+                elseif e.control == "watch" then
                     local armed = P.WatchArmed()
                     word, label, disabled = P.WatchText(), armed and "Disarm" or "Arm", fight and not armed
                     why = "In a fight: arm it when the fight is over."

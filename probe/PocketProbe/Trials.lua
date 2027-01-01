@@ -14,6 +14,9 @@ local ADDON_NAME, P = ...
 --   fight = true            worth running in a fight: first in the "Fight tests"
 --                           pass (a risky one last, and only with Risky on)
 --   noFight = true          known to be refused in a fight: left out of that pass
+--   own = true              only from its own button or command (/probe invite)
+--   handheld = true         one of the probe 0.12.0 questions: in no pass, run by the
+--                           "New in 0.12.0", "Team key" and "Invite" buttons
 --   noRow = true            no row in the panel (its ten tabs are full at 16:9);
 --                           it runs in the passes and its result is saved
 --   shots = true            a guided trial that takes a screenshot before and
@@ -2520,6 +2523,602 @@ Add({
         c:note(own and ("a frame with its own see-through: " .. own) or "no frame in the chain reads a see-through of its own")
         c:add("aura container", "found")
         c:note("changed nothing")
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Probe 0.12.0: the trials that the next two builds of Pocket Essentials
+-- depend on. Each asks one plain question ("may an addon do this?"). All of
+-- them are manual and have no row (the panel's twelve tabs are full). They
+-- are in no pass at all (not Run all safe, not Check everything, not the Fight
+-- tests): three buttons on the Game calls tab run them (the button "New in
+-- 0.12.0" runs every one but the key and the invite, the risky ones only with
+-- Risky on; "Team key" and "Invite" have their own), and /probe new, /probe
+-- key and /probe invite do the same by typing.
+-- Whatever a trial changes, it puts back in undo: the label style, the test
+-- macro, the test gear set "PE probe", the zoom, the override binding and the
+-- D-pad units. A game name that is not on the client answers "not on this
+-- client" and no error. Names read from the game are never saved: only our
+-- own words (a label style is one of four known words), counts and classes.
+--
+-- Proof in Blizzard's source (forever branch, Interface/AddOns/):
+--   C_GamePad.GetActiveDeviceID, GetDeviceMappedState (labelStyle), GetDeviceRawState
+--     (vendorID, productID), GetConfig / SetConfig (GamePadConfig.labelStyle), ApplyConfigs
+--                                    Blizzard_APIDocumentationGenerated/GamePadDocumentation.lua
+--   label styles Generic, Letters, Shapes, Reverse   Blizzard_SharedXML/Shared/InputIcons/
+--   CreateMacro, DeleteMacro         Blizzard_MacroUI/Blizzard_MacroIconSelector.lua:109, Blizzard_MacroUI.lua:317
+--   C_SpellBook.IsSpellKnown         Blizzard_CooldownBroadcaster/Blizzard_CooldownBroadcaster.lua:57
+--   GetMultiCastTotemSpells, MultiCastActionBarFrame   Blizzard_ActionBar/Shared/MultiCastActionBarFrame.lua:275
+--   C_EquipmentSet.*                 Blizzard_APIDocumentationGenerated/EquipmentManagerDocumentation.lua
+--   UnitGroupRolesAssigned           Blizzard_SharedXML/UnitUtil.lua:114
+--   GetPartyAssignment               Blizzard_FrameXML/SecureTemplates.lua:537
+--   GamepadMainActionBarFrameFriendlyTargetingActionBar (dpadTopButton = party1, dpadRightButton =
+--     party2, dpadBottomButton = party3, dpadLeftButton = party4, each with the attribute "unit")
+--                                    Blizzard_GamepadActionBars/TargetActionBars/FriendlyTargetingActionBar.lua:118-125
+--   C_PartyInfo.InviteUnit           Blizzard_ChatFrameBase/Mainline/SlashCommandsOverrides.lua:154
+--   Minimap:GetZoom, GetZoomLevels, SetZoom           MinimapFrameAPIDocumentation.lua
+--   C_Item.GetWeaponEnchantInfo (Enum.WeaponSlot)     ItemDocumentation.lua:1141, ItemConstantsDocumentation.lua:819
+--   C_PaperDollInfo.GetTemporaryEnchantmentInfo       PaperDollInfoDocumentation.lua:226
+--   C_UnitAuras.GetPlayerAuraBySpellID                UnitAuraDocumentation.lua:397
+--   C_Secrets.HasSecretRestrictions, ShouldAurasBeSecret   SecretPredicateAPIDocumentation.lua:93, 119
+-- Not found in the interface source: a roleset filter state on the totem bar (only
+-- IsShown is read), and a way for an addon to press a key (the key trial waits for a press by the player).
+---------------------------------------------------------------------------
+
+local HANDHELD = "Handheld questions"
+local LABEL_WORDS = { Generic = true, Letters = true, Shapes = true, Reverse = true }
+local ROLE_WORDS = { TANK = true, HEALER = true, DAMAGER = true, NONE = true }
+local PROBE_MACRO, PROBE_SET = "PEprobe", "PE probe"
+local TEAM_BUTTON_NAME = "PocketProbeTeamButton"
+local TEAM_WAIT = 30             -- seconds the tank and key trials wait for events and presses
+local TANK_BAR = "GamepadMainActionBarFrameFriendlyTargetingActionBar"
+
+P.handheldIds = {}
+
+-- A trial of this group: manual, no row, in no pass (handheld), and listed in
+-- P.handheldIds for the button that runs them.
+local function AddHandheld(t)
+    t.area, t.manual, t.noRow, t.handheld = HANDHELD, true, true, true
+    P.handheldIds[#P.handheldIds + 1] = t.id
+    Add(t)
+end
+
+-- Calls a game function by its path. Returns "missing", "refused" or "secret",
+-- or "accepted" and what it answered (two values at most).
+local function Call(path, ...)
+    local fn = Find(path)
+    if type(fn) ~= "function" then return "missing" end
+    local ok, a, b = pcall(fn, ...)
+    if not ok then return "refused" end
+    if IsSecret(a) or IsSecret(b) then return "secret" end
+    return "accepted", a, b
+end
+
+local function Fighting()
+    local fn = Find("InCombatLockdown")
+    if type(fn) ~= "function" then return false end
+    local ok, v = pcall(fn)
+    return ok and not IsSecret(v) and v and true or false
+end
+
+-- What a call answered, as a short word for a note: "yes", "no", "refused".
+local function YesNo(word, v)
+    if word ~= "accepted" then return word end
+    if v == true then return "yes" elseif v == false then return "no" end
+    return "answered"
+end
+
+-- A few events watched only while a trial waits for them, and work put off
+-- until a fight is over. Nothing is registered when neither is in use.
+local watchFrame = CreateFrame("Frame", nil, holder)
+local watching, watchFn = {}, nil
+local deferred = {}
+local function SyncWatch()
+    if not Has(watchFrame, "RegisterEvent") then return end
+    local want = {}
+    for event in pairs(watching) do want[event] = true end
+    if #deferred > 0 then want.PLAYER_REGEN_ENABLED = true end
+    for _, event in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
+        if want[event] then pcall(watchFrame.RegisterEvent, watchFrame, event)
+        else pcall(watchFrame.UnregisterEvent, watchFrame, event) end
+    end
+end
+local function Watch(events, fn)
+    watching = {}
+    for _, event in ipairs(events) do watching[event] = true end
+    watchFn = fn
+    SyncWatch()
+end
+local function Unwatch()
+    watching, watchFn = {}, nil
+    SyncWatch()
+end
+-- Runs fn now, or after the fight when one is on.
+local function AfterFight(fn)
+    if not Fighting() then return fn() end
+    deferred[#deferred + 1] = fn
+    SyncWatch()
+end
+if Has(watchFrame, "SetScript") then
+    watchFrame:SetScript("OnEvent", P.Guard(function(_, event)
+        if event == "PLAYER_REGEN_ENABLED" and #deferred > 0 then
+            local todo = deferred
+            deferred = {}
+            for _, fn in ipairs(todo) do pcall(fn) end
+            SyncWatch()
+        end
+        if watchFn and watching[event] then watchFn(event) end
+    end))
+end
+
+---------------------------------------------------------------------------
+-- Button pictures on the controller
+---------------------------------------------------------------------------
+
+-- The word for a label style: one of the four the game knows, else "other".
+local function LabelWord(v)
+    if type(v) == "string" and LABEL_WORDS[v] then return v end
+    return v == nil and "none" or "other"
+end
+
+AddHandheld({
+    id = "pad-labels-read", label = "Read which button pictures the controller uses", kind = "info",
+    needs = { "C_GamePad.GetActiveDeviceID", "C_GamePad.GetDeviceMappedState" },
+    run = function()
+        local word, id = Call("C_GamePad.GetActiveDeviceID")
+        if word ~= "accepted" then return word, "GetActiveDeviceID" end
+        local w2, state = Call("C_GamePad.GetDeviceMappedState", id)
+        if w2 ~= "accepted" then return w2, "GetDeviceMappedState" end
+        if type(state) ~= "table" then return "nil", "no mapped state" end
+        local okS, style = pcall(function() return state.labelStyle end)
+        if not okS or IsSecret(style) then return "secret", "labelStyle" end
+        return "allowed", "label style " .. LabelWord(style)
+    end,
+})
+
+-- The config id of the active device, or nil and why; then the device id.
+local function PadConfigId()
+    local word, id = Call("C_GamePad.GetActiveDeviceID")
+    if word ~= "accepted" then return nil, "GetActiveDeviceID " .. word end
+    local w2, raw = Call("C_GamePad.GetDeviceRawState", id)
+    if w2 ~= "accepted" or type(raw) ~= "table" then return nil, "GetDeviceRawState " .. w2 end
+    local okV, vendor, product = pcall(function() return raw.vendorID, raw.productID end)
+    if not okV or IsSecret(vendor) or IsSecret(product) then return nil, "the device ids are secret" end
+    return { vendorID = vendor, productID = product }, nil, id
+end
+
+local function PutBackLabels(st)
+    if not st.configId then return end
+    local configId, old = st.configId, st.old
+    st.configId = nil
+    local config = Find("C_GamePad.GetConfig")(configId)
+    if type(config) ~= "table" then return end
+    config.labelStyle = old
+    Find("C_GamePad.SetConfig")(config)
+    Find("C_GamePad.ApplyConfigs")()
+end
+
+AddHandheld({
+    id = "pad-labels-set", label = "Switch the controller's button pictures to Reverse, then back", kind = "action", risky = true,
+    needs = { "C_GamePad.GetActiveDeviceID", "C_GamePad.GetDeviceRawState", "C_GamePad.GetDeviceMappedState",
+        "C_GamePad.GetConfig", "C_GamePad.SetConfig", "C_GamePad.ApplyConfigs" },
+    ready = NotInCombat,
+    run = function(st)
+        local configId, why, deviceId = PadConfigId()
+        if not configId then return false, why end
+        local config = Find("C_GamePad.GetConfig")(configId)
+        if type(config) ~= "table" or IsSecret(config) then return false, "GetConfig gave nothing to change" end
+        local old = config.labelStyle
+        st.configId, st.old = configId, old
+        -- Called straight: a refusal is this trial's answer (Run.lua records it).
+        config.labelStyle = "Reverse"
+        Find("C_GamePad.SetConfig")(config)
+        Find("C_GamePad.ApplyConfigs")()
+        local word, state = Call("C_GamePad.GetDeviceMappedState", deviceId)
+        local now = (word == "accepted" and type(state) == "table") and state.labelStyle or nil
+        return now == "Reverse", "was " .. LabelWord(old) .. ", then read " .. LabelWord(now) .. "; put back"
+    end,
+    undo = PutBackLabels,
+})
+
+---------------------------------------------------------------------------
+-- A macro of ours
+---------------------------------------------------------------------------
+
+local function RemoveMacro(st)
+    if not st.macro then return end
+    local index = st.macro
+    st.macro = nil
+    Find("DeleteMacro")(index)
+end
+
+AddHandheld({
+    id = "macro-make-remove", label = "Make a macro named PEprobe, then delete it", kind = "action",
+    needs = { "CreateMacro", "DeleteMacro" },
+    run = function(st)
+        -- A macro left by an earlier run that was cut short goes first.
+        local byName = Find("GetMacroIndexByName")
+        if type(byName) == "function" then
+            local ok, index = pcall(byName, PROBE_MACRO)
+            if ok and not IsSecret(index) and type(index) == "number" and index > 0 then Find("DeleteMacro")(index) end
+        end
+        local index = Find("CreateMacro")(PROBE_MACRO, "INV_MISC_QUESTIONMARK", "/cast !Shoot", true)
+        if IsSecret(index) or type(index) ~= "number" or index < 1 then return false, "CreateMacro gave no macro" end
+        st.macro = index
+        return true, "made; deleted again"
+    end,
+    undo = RemoveMacro,
+})
+
+---------------------------------------------------------------------------
+-- Shaman totems
+---------------------------------------------------------------------------
+
+local TOTEM_SPELLS = { 66842, 66843, 66844, 36936 }
+
+AddHandheld({
+    id = "totem-sets-read", label = "Read what the game says about the four totem calls and the totem bar", kind = "info",
+    run = function()
+        local parts, answered = {}, false
+        for _, spell in ipairs(TOTEM_SPELLS) do
+            local word, known = Call("C_SpellBook.IsSpellKnown", spell)
+            if word == "accepted" then answered = true end
+            parts[#parts + 1] = spell .. " " .. YesNo(word, known)
+        end
+        local counts = {}
+        local multi = Find("GetMultiCastTotemSpells")
+        for slot = 1, 4 do
+            if type(multi) ~= "function" then
+                counts[slot] = "missing"
+            else
+                local ok, n = pcall(function() return select("#", multi(slot)) end)
+                counts[slot] = ok and tostring(n) or "refused"
+                if ok then answered = true end
+            end
+        end
+        parts[#parts + 1] = "spells per slot " .. tconcat(counts, "/")
+        local bar = Find("MultiCastActionBarFrame")
+        if type(bar) == "table" then
+            local word, shown = Ask(bar, "IsShown")
+            parts[#parts + 1] = "totem bar shown " .. YesNo(word, shown)
+        else
+            parts[#parts + 1] = "no totem bar"
+        end
+        return answered and "allowed" or "missing", tconcat(parts, ", ")
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Gear sets
+---------------------------------------------------------------------------
+
+local function RemoveSet(st)
+    if not st.setId then return end
+    local id = st.setId
+    st.setId = nil
+    Find("C_EquipmentSet.DeleteEquipmentSet")(id)
+end
+
+AddHandheld({
+    id = "gear-set-save-wear-remove", label = "Make the gear set PE probe, save it, wear it, delete it", kind = "action",
+    needs = { "C_EquipmentSet.CanUseEquipmentSets", "C_EquipmentSet.CreateEquipmentSet", "C_EquipmentSet.GetEquipmentSetID",
+        "C_EquipmentSet.SaveEquipmentSet", "C_EquipmentSet.UseEquipmentSet", "C_EquipmentSet.DeleteEquipmentSet" },
+    run = function(st)
+        local word, can = Call("C_EquipmentSet.CanUseEquipmentSets")
+        if word ~= "accepted" or can ~= true then return false, "CanUseEquipmentSets says " .. YesNo(word, can) end
+        local old = Find("C_EquipmentSet.GetEquipmentSetID")(PROBE_SET)
+        if type(old) == "number" then Find("C_EquipmentSet.DeleteEquipmentSet")(old) end
+        Find("C_EquipmentSet.CreateEquipmentSet")(PROBE_SET, 134400)
+        local id = Find("C_EquipmentSet.GetEquipmentSetID")(PROBE_SET)
+        if IsSecret(id) or type(id) ~= "number" then return false, "the set was not there after CreateEquipmentSet" end
+        st.setId = id
+        Find("C_EquipmentSet.SaveEquipmentSet")(id)
+        Find("C_EquipmentSet.UseEquipmentSet")(id)
+        return true, "made, saved, worn; deleted again"
+    end,
+    undo = RemoveSet,
+})
+
+---------------------------------------------------------------------------
+-- Roles
+---------------------------------------------------------------------------
+
+AddHandheld({
+    id = "team-roles-read", label = "Read the roles of the player and the party", kind = "info",
+    needs = { "UnitGroupRolesAssigned" },
+    run = function()
+        local parts, answered = {}, false
+        for _, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+            local word, role = Call("UnitGroupRolesAssigned", unit)
+            local text = word
+            if word == "accepted" then
+                answered = true
+                text = ROLE_WORDS[role] and role or "other"
+            end
+            local tank = "no call"
+            if type(Find("GetPartyAssignment")) == "function" then
+                local w2, yes = Call("GetPartyAssignment", "MAINTANK", unit)
+                tank = "main tank " .. YesNo(w2, yes)
+            end
+            parts[#parts + 1] = (unit == "player" and "you" or unit) .. " " .. text .. ", " .. tank
+        end
+        return answered and "allowed" or "refused", tconcat(parts, "; ")
+    end,
+})
+
+---------------------------------------------------------------------------
+-- The party buttons of the left bumper bar
+---------------------------------------------------------------------------
+
+local function InParty()
+    local inGroup, inRaid = Find("IsInGroup"), Find("IsInRaid")
+    if type(inGroup) ~= "function" then return false end
+    local okG, g = pcall(inGroup)
+    if not okG or IsSecret(g) or not g then return false end
+    if type(inRaid) == "function" then
+        local okR, r = pcall(inRaid)
+        if okR and not IsSecret(r) and r then return false end
+    end
+    return true
+end
+
+local function PutBackDpad(st)
+    local swap = st.swap
+    if not swap then return end
+    st.swap = nil
+    AfterFight(function()
+        swap.a:SetAttribute("unit", swap.unitA)
+        swap.b:SetAttribute("unit", swap.unitB)
+    end)
+end
+
+-- Whether the two buttons still hold the swapped units (nil: not readable).
+local function SwapKept(swap)
+    local wa, ua = Ask(swap.a, "GetAttribute", "unit")
+    local wb, ub = Ask(swap.b, "GetAttribute", "unit")
+    if wa ~= "accepted" or wb ~= "accepted" then return nil end
+    return ua == swap.unitB and ub == swap.unitA
+end
+
+AddHandheld({
+    id = "tank-dpad-rewrite", label = "Swap two party buttons on the left bumper bar, watch if it stays, put back",
+    kind = "action", risky = true, wait = TEAM_WAIT,
+    ready = function()
+        if Fighting() then return false, "in combat" end
+        if not InParty() then return false, "not in a party of five or fewer" end
+        return true
+    end,
+    run = function(st)
+        local bar = Find(TANK_BAR)
+        if type(bar) ~= "table" or IsSecret(bar) then return "missing", TANK_BAR end
+        local a, b = bar.dpadTopButton, bar.dpadRightButton
+        if type(a) ~= "table" or type(b) ~= "table" or not Has(a, "SetAttribute") or not Has(b, "SetAttribute") then
+            return "missing", "the bar's party buttons"
+        end
+        local wa, ua = Ask(a, "GetAttribute", "unit")
+        local wb, ub = Ask(b, "GetAttribute", "unit")
+        if wa ~= "accepted" or wb ~= "accepted" or type(ua) ~= "string" or type(ub) ~= "string" then
+            return false, "the buttons' units are not readable, so nothing was changed"
+        end
+        st.notes = { "read: the two buttons held " .. ua .. " and " .. ub }
+        st.swap = { a = a, b = b, unitA = ua, unitB = ub }
+        a:SetAttribute("unit", ub)
+        b:SetAttribute("unit", ua)
+        local kept = SwapKept(st.swap)
+        st.notes[#st.notes + 1] = "swap right after: " .. (kept and "there" or "not there")
+        st.seen, st.lost = 0, kept ~= true
+        Watch({ "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }, function(event)
+            local name = event == "GROUP_ROSTER_UPDATE" and "roster change"
+                or event == "PLAYER_REGEN_DISABLED" and "fight start" or "fight end"
+            local now = SwapKept(st.swap)
+            if now ~= nil then
+                st.seen = st.seen + 1
+                if not now then st.lost = true end
+            end
+            st.notes[#st.notes + 1] = "after " .. name .. ": " .. (now and "still there" or now == false and "undone" or "unreadable")
+        end)
+        return "wait"
+    end,
+    check = function(st)
+        Unwatch()
+        st.notes[#st.notes + 1] = (st.seen == 0 and ("no roster change or fight came in " .. TEAM_WAIT .. " seconds")
+            or (st.seen .. " looks")) .. "; put back"
+        local text = tconcat(st.notes, ", ")
+        if st.seen == 0 then return P.CANT_TELL, text end
+        return not st.lost, text
+    end,
+    undo = function(st)
+        Unwatch()
+        PutBackDpad(st)
+    end,
+})
+
+---------------------------------------------------------------------------
+-- A key for a teammate
+---------------------------------------------------------------------------
+
+local teamOwner = CreateFrame("Frame", nil, holder)
+local teamButton
+do
+    local ok, frame = pcall(CreateFrame, "Button", TEAM_BUTTON_NAME, holder, "SecureUnitButtonTemplate")
+    if ok and type(frame) == "table" then
+        teamButton = frame
+        frame:Hide()
+        if Has(frame, "SetAttribute") then
+            frame:SetAttribute("unit", "party1")
+            frame:SetAttribute("*type1", "target")
+        end
+    end
+end
+P.teamKey = "PADRSTICK"        -- the default; /probe key <KEY> changes it, in memory only
+
+local function ClearTeamKey(st)
+    if not st.bound then return end
+    st.bound = nil
+    AfterFight(function() Find("ClearOverrideBindings")(teamOwner) end)
+end
+
+AddHandheld({
+    id = "team-key-bind", label = "Bind a key to target the first party member, wait for a press", kind = "action",
+    wait = TEAM_WAIT,
+    needs = { "SetOverrideBindingClick", "ClearOverrideBindings" },
+    ready = function()
+        if Fighting() then return false, "in combat" end
+        local exists = Find("UnitExists")
+        if type(exists) ~= "function" then return false, "no UnitExists" end
+        local ok, there = pcall(exists, "party1")
+        if not ok or IsSecret(there) or not there then return false, "no party member to target" end
+        return true
+    end,
+    run = function(st)
+        if not teamButton or not Has(teamButton, "SetAttribute") then return "missing", "a secure button" end
+        st.key = P.teamKey
+        Find("SetOverrideBindingClick")(teamOwner, true, st.key, TEAM_BUTTON_NAME, "LeftButton")
+        st.bound = true
+        st.outside, st.inside, st.fight = 0, 0, Fighting()
+        Watch({ "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }, function(event)
+            if event == "PLAYER_REGEN_DISABLED" then st.fight = true
+            elseif event == "PLAYER_REGEN_ENABLED" then st.fight = false
+            elseif st.fight then st.inside = st.inside + 1
+            else st.outside = st.outside + 1 end
+        end)
+        if type(Find("GetBindingAction")) == "function" then
+            local word, action = Call("GetBindingAction", st.key, true)
+            st.listed = word == "accepted" and type(action) == "string" and action:find(TEAM_BUTTON_NAME, 1, true) ~= nil
+        end
+        return "wait"
+    end,
+    check = function(st)
+        Unwatch()
+        local text = "key " .. tostring(st.key) .. " bound" .. (st.listed == false and " but the game does not list it" or "")
+            .. "; target changes out of a fight " .. st.outside .. ", in a fight " .. st.inside
+        if st.outside + st.inside == 0 then return P.CANT_TELL, text .. " (no press seen in " .. TEAM_WAIT .. " seconds)" end
+        return true, text
+    end,
+    undo = function(st)
+        Unwatch()
+        ClearTeamKey(st)
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Inviting by name (its own button only: it asks a real person)
+---------------------------------------------------------------------------
+
+P.inviteName = nil             -- /probe invite <name>; kept in memory only, never saved
+
+-- The name to invite: the one typed, else the first friend the game lists.
+local function InviteTarget()
+    if type(P.inviteName) == "string" and P.inviteName ~= "" then return P.inviteName end
+    local count, info = Find("C_FriendList.GetNumFriends"), Find("C_FriendList.GetFriendInfoByIndex")
+    if type(count) ~= "function" or type(info) ~= "function" then return nil end
+    local ok, n = pcall(count)
+    if not ok or IsSecret(n) or type(n) ~= "number" then return nil end
+    for i = 1, n do
+        local okI, friend = pcall(info, i)
+        if okI and type(friend) == "table" and not IsSecret(friend) then
+            local okN, name = pcall(function() return friend.name end)
+            if okN and type(name) == "string" then return name end
+        end
+    end
+    return nil
+end
+
+AddHandheld({
+    id = "invite-named", label = "Invite a named player to the party (only from its own button)", kind = "action",
+    own = true, needs = { "C_PartyInfo.InviteUnit" },
+    ready = function()
+        if InviteTarget() then return true end
+        return false, "no online friend to invite: type /probe invite Name"
+    end,
+    run = function()
+        Find("C_PartyInfo.InviteUnit")(InviteTarget())
+        return true, "InviteUnit accepted (the name is not saved)"
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Minimap zoom
+---------------------------------------------------------------------------
+
+local function PutBackZoom(st)
+    if st.zoom == nil then return end
+    local zoom = st.zoom
+    st.zoom = nil
+    Find("Minimap"):SetZoom(zoom)
+end
+
+AddHandheld({
+    id = "minimap-zoom", label = "Zoom the minimap one step, then back", kind = "action",
+    run = function(st)
+        local map = Find("Minimap")
+        if type(map) ~= "table" or not Has(map, "GetZoom") or not Has(map, "SetZoom") then return "missing", "Minimap zoom" end
+        local word, zoom = Ask(map, "GetZoom")
+        if word ~= "accepted" or type(zoom) ~= "number" then return false, "GetZoom " .. word .. ", so nothing was changed" end
+        local lw, levels = Ask(map, "GetZoomLevels")
+        levels = (lw == "accepted" and type(levels) == "number") and levels or nil
+        local step = (levels and zoom >= levels - 1) and zoom - 1 or zoom + 1
+        if step < 0 then return false, "no zoom step to try" end
+        st.zoom = zoom
+        map:SetZoom(step)
+        local _, now = Ask(map, "GetZoom")
+        return now == step, "levels " .. (levels and tostring(levels) or "unreadable")
+            .. ", one step " .. (now == step and "taken" or "not taken") .. "; put back"
+    end,
+    undo = PutBackZoom,
+})
+
+---------------------------------------------------------------------------
+-- Weapon coatings and our own buffs
+---------------------------------------------------------------------------
+
+AddHandheld({
+    id = "weapon-coating-read", label = "Read the main hand's coating and the time left", kind = "info",
+    run = function()
+        local slot = 0
+        local enum = Find("Enum.WeaponSlot")
+        if type(enum) == "table" and type(enum.MainHand) == "number" then slot = enum.MainHand end
+        local word, info = Call("C_Item.GetWeaponEnchantInfo", slot)
+        local source = "C_Item.GetWeaponEnchantInfo"
+        if word == "missing" then
+            word, info = Call("C_PaperDollInfo.GetTemporaryEnchantmentInfo", 16)
+            source = "C_PaperDollInfo.GetTemporaryEnchantmentInfo"
+        end
+        if word == "missing" then return "missing", "neither coating call" end
+        if word ~= "accepted" then return word, source end
+        if type(info) ~= "table" then return "allowed", source .. " answered nothing (no coating)" end
+        local okR, has, left = pcall(function()
+            local first = info.hasEnchant ~= nil and info or info[1] or info
+            return first.hasEnchant, first.timeLeft or first.expiration
+        end)
+        if not okR then return "refused", source end
+        return "allowed", source .. ": coating " .. P.Class(has) .. ", time left " .. P.Class(left)
+    end,
+})
+
+AddHandheld({
+    id = "own-buff-read", label = "Read one of the player's own buffs by its spell number", kind = "info",
+    run = function()
+        local parts, result = {}, "allowed"
+        local word, data = Call("C_UnitAuras.GetAuraDataByIndex", "player", 1, "HELPFUL")
+        local spellId
+        if word == "accepted" and type(data) == "table" then
+            local okS, id = pcall(function() return data.spellId end)
+            if okS and not IsSecret(id) and type(id) == "number" then spellId = id end
+            parts[#parts + 1] = "first buff " .. (spellId and "readable" or "spell number unreadable")
+        else
+            parts[#parts + 1] = "first buff " .. (word == "accepted" and "none" or word)
+        end
+        if spellId then
+            local w2, aura = Call("C_UnitAuras.GetPlayerAuraBySpellID", spellId)
+            parts[#parts + 1] = "by spell number " .. (w2 == "accepted" and (type(aura) == "table" and "found" or "nothing") or w2)
+            if w2 ~= "accepted" then result = w2 end
+        end
+        local w3, has = Call("C_Secrets.HasSecretRestrictions")
+        parts[#parts + 1] = "secret restrictions " .. YesNo(w3, has)
+        local w4, auras = Call("C_Secrets.ShouldAurasBeSecret")
+        parts[#parts + 1] = "auras secret " .. YesNo(w4, auras)
+        return result, tconcat(parts, ", ")
     end,
 })
 

@@ -1231,6 +1231,37 @@ do
     check(table.concat(lines, "\n"):find("| you: health | plain number | - |", 1, true), "and prints its table")
 end
 
+---------------------------------------------------------------------------
+-- Probe 0.12.0: the area "Handheld questions" prints, with its answers and notes
+---------------------------------------------------------------------------
+
+do
+    local db = {
+        version = 1, game = "1.60.1 (70959)", probe = "0.12.0",
+        trials = {
+            { id = "pad-labels-read", area = "Handheld questions", label = "Read which button pictures the controller uses", kind = "info" },
+            { id = "pad-labels-set", area = "Handheld questions", label = "Switch the controller's button pictures to Reverse, then back", kind = "action", risky = true },
+            { id = "invite-named", area = "Handheld questions", label = "Invite a named player to the party (only from its own button)", kind = "action" },
+        },
+        results = {
+            ["pad-labels-read"] = { [TOWN_AUTO] = "allowed" },
+            ["pad-labels-set"] = { [TOWN_AUTO] = "blocked" },
+            ["invite-named"] = { [TOWN_AUTO] = "missing" },
+        },
+        details = {
+            { trial = "pad-labels-read", situation = TOWN_AUTO, result = "allowed", message = "label style Shapes" },
+            { trial = "invite-named", situation = TOWN_AUTO, result = "missing", message = "C_PartyInfo.InviteUnit is not on this client" },
+        },
+    }
+    local text = table.concat(R.format(db), "\n")
+    check(text:find("\nHandheld questions\n", 1, true), "the area 'Handheld questions' is not printed:\n" .. text)
+    check(text:find("Read which button pictures the controller uses", 1, true), "the label trial's row")
+    check(text:find("label style Shapes", 1, true), "the label trial's answer")
+    check(text:find("InviteUnit is not on this client", 1, true), "a missing name's note")
+    eq(R.cell(db, "pad-labels-set", TOWN_AUTO), "blocked", "the risky trial's cell")
+    eq(#R.areas(db), 1, "one area")
+end
+
 for _, path in ipairs(temps) do os.remove(path) end
 
 if #failures > 0 then
