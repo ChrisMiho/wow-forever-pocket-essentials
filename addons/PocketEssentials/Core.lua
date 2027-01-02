@@ -824,6 +824,7 @@ local eventFrame = CreateFrame("Frame")
 local coreOwn = {}       -- [event] = true: core itself needs it
 local coreHandlers = {}  -- [event] = { { key =, fn = }, ... } for the other core files
 local eventUsers = {}    -- [event] = { [mod] = handler }
+local eventOrder = {}    -- [event] = the modules holding it, in module order; made when first needed, dropped on any change
 local S = {}             -- [mod] = private state
 setmetatable(S, { __mode = "k" })
 
@@ -1197,6 +1198,7 @@ local function UnregisterAllEvents(mod)
         st.events[event] = nil
         local users = eventUsers[event]
         if users then users[mod] = nil end
+        eventOrder[event] = nil
         FrameUnregisterIfUnused(event)
     end
 end
@@ -1278,6 +1280,7 @@ function Methods:RegisterEvent(event, handler)
         eventUsers[event] = users
     end
     users[self] = handler
+    eventOrder[event] = nil
     st.events[event] = true
     return true
 end
@@ -1288,6 +1291,7 @@ function Methods:UnregisterEvent(event)
     st.events[event] = nil
     local users = eventUsers[event]
     if users then users[self] = nil end
+    eventOrder[event] = nil
     FrameUnregisterIfUnused(event)
 end
 
@@ -1389,6 +1393,7 @@ local function RegisterBody(self, def)
     self.modules[key] = def
     tinsert(self.moduleList, def)
     tsort(self.moduleList, SortModules)
+    for event in pairs(eventOrder) do eventOrder[event] = nil end
 
     if self.db then
         pcall(AttachOptions, def)
@@ -2067,7 +2072,18 @@ local function OnEvent(_, event, ...)
 
     local users = eventUsers[event]
     if users then
-        local mods = PE.moduleList
+        -- 0.35.0: only the modules holding this event, in module order (the list is made again
+        -- after any register or unregister, so a change made inside a handler counts from the
+        -- next event; a module that let go meanwhile is skipped at once, as it always was).
+        local mods = eventOrder[event]
+        if not mods then
+            mods = {}
+            local all = PE.moduleList
+            for i = 1, #all do
+                if users[all[i]] then mods[#mods + 1] = all[i] end
+            end
+            eventOrder[event] = mods
+        end
         for i = 1, #mods do
             local mod = mods[i]
             local handler = users[mod]

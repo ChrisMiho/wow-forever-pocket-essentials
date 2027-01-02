@@ -206,6 +206,12 @@ local last = {}            -- last player position/facing/zoom, to skip work whe
 -- pin list is refreshed and when MapLook says the shape changed, never by the tick.
 local miniSquare, lookHeard = false, false
 local ticker, tickerOn, tickBusy, acc = nil, false, false, 0
+-- 0.35.0: the minimap's turning setting, zoom and indoors answer are kept between ticks and read
+-- again only when the game says one may have changed (the events below). stale: read on the next
+-- tick. heard: every one of those events was accepted; when one was not, the tick reads each time.
+local kept = { stale = true, heard = false, rotate = false, zoom = 0, indoors = false }
+-- (the zone and loading screen events are held by the module already; OnWorldEvent marks them)
+local KEPT_EVENTS = { "MINIMAP_UPDATE_ZOOM", "CVAR_UPDATE", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }
 
 local label, labelTried, labelSerial = nil, false, 0
 
@@ -917,6 +923,22 @@ end
 local function StopTicker()
     if ticker and tickerOn then ticker:SetScript("OnUpdate", nil) end
     tickerOn = false
+    if kept.heard then
+        kept.heard = false
+        for _, event in ipairs(KEPT_EVENTS) do
+            mod:UnregisterEvent(event)
+        end
+    end
+end
+
+-- The game says the zoom, the turning setting or the indoors answer may have changed: read them
+-- again on the next tick. A CVAR_UPDATE for any other setting changes nothing here.
+local function OnKeptEvent(_, event, name)
+    if event == "CVAR_UPDATE" and type(name) == "string" and not (issecretvalue and issecretvalue(name))
+       and name ~= "rotateMinimap" then
+        return
+    end
+    kept.stale = true
 end
 
 local function StartTicker()
@@ -929,6 +951,14 @@ local function StartTicker()
     if not ticker then ticker = CreateFrame("Frame", nil, mm) end
     ticker:SetScript("OnUpdate", tickHandler)
     tickerOn = true
+    kept.stale = true
+    if not kept.heard then
+        local all = true
+        for _, event in ipairs(KEPT_EVENTS) do
+            if not mod:RegisterEvent(event, OnKeptEvent) then all = false end
+        end
+        kept.heard = all
+    end
 end
 
 local function MinimapYards(zoom, indoors)
@@ -1021,7 +1051,14 @@ local function UpdateMinimap()
         return
     end
 
-    local rotate = type(GetCVar) == "function" and GetCVar("rotateMinimap") == "1"
+    -- 0.35.0: these three are read again only after the game said they may have changed.
+    if kept.stale or not kept.heard then
+        kept.stale = false
+        kept.rotate = type(GetCVar) == "function" and GetCVar("rotateMinimap") == "1"
+        kept.zoom = mm:GetZoom()
+        kept.indoors = (type(IsIndoors) == "function" and IsIndoors()) and true or false
+    end
+    local rotate = kept.rotate
     local facing = 0
     if rotate then
         facing = QD:GetPlayerFacing()
@@ -1031,9 +1068,9 @@ local function UpdateMinimap()
             return
         end
     end
-    local zoom = mm:GetZoom()
+    local zoom = kept.zoom
     local width = mm:GetWidth()
-    local indoors = (type(IsIndoors) == "function" and IsIndoors()) and true or false
+    local indoors = kept.indoors
     local half = 0
     if last.x == px and last.y == py and last.f == facing and last.z == zoom
        and last.w == width and last.i == indoors then
@@ -1230,6 +1267,7 @@ end
 -- After a loading screen it is set once more a little later, in case the
 -- engine resets it after the event.
 local function OnWorldEvent(_, event)
+    kept.stale = true
     ReapplyMinimapHaze()
     if event == "PLAYER_ENTERING_WORLD" then
         mod:After(HAZE_AGAIN_SECONDS, ReapplyMinimapHaze)

@@ -20,6 +20,8 @@ local ADDON_NAME, PE = ...
 --                          prepare(view)  optional (0.28.0): runs at each start before the
 --                                     events are held, so they can follow what it decided
 --                          onEvent(event, ...)
+--                          skip(event, ...)  optional (0.35.0): true for an event it has no use
+--                                     for; answered before the error catcher, so it must not raise
 --                          placed()     optional: place its tap guard again (Marks.Placed)
 --                          guardsDown() optional: take its tap guard down (Marks.GuardsDown)
 --                        view is PE.SlimBars.view. Each part has its own listening frame.
@@ -230,9 +232,16 @@ Marks["Part"] = function(def)
     part.guardsDown = Guarded(part, def.guardsDown)
     part.prepare = Guarded(part, def.prepare)
     local onEvent = def.onEvent
-    part.onEvent = Guarded(part, function(_, event, ...)
+    local guarded = Guarded(part, function(_, event, ...)
         if part.active and type(onEvent) == "function" then onEvent(event, ...) end
     end)
+    -- 0.35.0: a part may name events it has no use for (def.skip, a plain check that cannot
+    -- raise); those never enter the error catcher.
+    local skip = def.skip
+    part.onEvent = function(frame, event, ...)
+        if type(skip) == "function" and part.active and skip(event, ...) then return end
+        return guarded(frame, event, ...)
+    end
     parts[#parts + 1] = part
     if started then RunPart(StartPart, part) end
     return true
@@ -1170,13 +1179,14 @@ Marks["Part"]({
     events = { "PLAYER_TARGET_CHANGED", "COMBO_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" },
     unitEvents = { player = { "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_POWER_POINT_CHARGE", "UNIT_MAXPOWER",
         "UNIT_DISPLAYPOWER" } },
+    -- 0.26.0: a power event names the power that changed; energy, rage or mana changes are
+    -- skipped. One with no readable name (missing or hidden) reads the points to be safe.
+    -- 0.35.0: the skip is answered before the error catcher.
+    skip = function(event, _, powerType)
+        return (event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT") and type(powerType) == "string"
+            and not IsSecret(powerType) and powerType ~= COMBO_POWER
+    end,
     onEvent = function(event, _, powerType)
-        -- 0.26.0: a power event names the power that changed; energy, rage or mana changes are
-        -- skipped. One with no readable name (missing or hidden) reads the points to be safe.
-        if (event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT") and type(powerType) == "string"
-            and not IsSecret(powerType) and powerType ~= COMBO_POWER then
-            return
-        end
         if event == "UNIT_DISPLAYPOWER" or event == "PLAYER_ENTERING_WORLD" then ReadForm() end
         ReadCombo()
         if event == "UNIT_DISPLAYPOWER" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_TARGET_CHANGED" then

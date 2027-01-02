@@ -907,4 +907,150 @@ test("lighter 7: a clock that starts to raise in the middle of a session still s
     eq(c:problems(), {})
 end)
 
+---------------------------------------------------------------------------
+-- 0.35.0: the minimap tick keeps the turning setting, the zoom and the indoors answer
+---------------------------------------------------------------------------
+
+-- Counts the reads of the tick: GetCVar, Minimap:GetZoom, IsIndoors and GetPlayerFacing.
+local function countMiniReads(c)
+    local n = { cvar = 0, indoors = 0, facing = 0 }
+    local getCVar, isIndoors, facing = rawget(c.env, "GetCVar"), rawget(c.env, "IsIndoors"), rawget(c.env, "GetPlayerFacing")
+    rawset(c.env, "GetCVar", function(...) n.cvar = n.cvar + 1 return getCVar(...) end)
+    rawset(c.env, "IsIndoors", function(...) n.indoors = n.indoors + 1 return isIndoors(...) end)
+    rawset(c.env, "GetPlayerFacing", function(...) n.facing = n.facing + 1 return facing(...) end)
+    n.zoom = count(c.minimap, "GetZoom")
+    return n
+end
+
+questTest("lighter 0.35: ten idle minimap ticks ask the game for the spot and the facing only", function()
+    local c, PE = newQuests({ "questIcons" })
+    local spot = PE.QuestData:GetPinsForQuest(QW.ONE)[QW.HOME][1]
+    standSoThat(c, spot, 20, 10)
+    c:advance(0.5)
+    c:advance(0.5)
+    local n = countMiniReads(c)
+    for _ = 1, 10 do c:advance(0.11) end
+    eq(n.cvar, 0, "GetCVar in ten idle ticks")
+    eq(n.zoom.n, 0, "Minimap:GetZoom in ten idle ticks")
+    eq(n.indoors, 0, "IsIndoors in ten idle ticks")
+    -- The zoom changes: the event makes the next tick read it, and the icon moves.
+    local icon = miniIcons(c)[1]
+    local dx0 = offsetOf(icon)
+    c.world.minimapZoom = 1
+    c:fire("MINIMAP_UPDATE_ZOOM")
+    c:advance(0.11)
+    eq(n.zoom.n, 1, "zoom read once after its event")
+    eq(n.cvar, 1, "the three are read together")
+    check(offsetOf(icon) ~= dx0, "the icon did not move after a zoom change")
+    -- Indoors: each event the file holds for a change of place marks the kept values stale.
+    for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
+        local before = n.indoors
+        c:fire(event)
+        c:advance(0.11)
+        check(n.indoors > before, "IsIndoors was not read again after " .. event)
+    end
+    -- The turning setting: its own CVAR_UPDATE reads again, another setting's does not.
+    local before = n.cvar
+    c:fire("CVAR_UPDATE", "someOtherSetting", "1")
+    c:advance(0.11)
+    eq(n.cvar, before, "read again for another setting")
+    c.world.cvars.rotateMinimap = "1"
+    c:fire("CVAR_UPDATE", "rotateMinimap", "1")
+    c:advance(0.11)
+    eq(n.cvar, before + 1, "not read again for the turning setting")
+    check(n.facing > 0, "the facing was not asked while the map turns")
+    c:assertClean("kept minimap reads")
+end)
+
+questTest("lighter 0.35: what shows is the same as reading the three every tick", function()
+    local function run(everyTick)
+        local c, PE = newQuests({ "questIcons" })
+        local spot = PE.QuestData:GetPinsForQuest(QW.ONE)[QW.HOME][1]
+        local out = {}
+        local function step(label)
+            -- The reference forces a fresh read before the tick, as the 0.34.1 code did every time.
+            if everyTick then c:fire("ZONE_CHANGED") end
+            c:advance(0.11)
+            local icon = miniIcons(c)[1]
+            local dx, dy = 0, 0
+            if icon then dx, dy = offsetOf(icon) end
+            out[#out + 1] = { label = label, n = #miniIcons(c), dx = dx, dy = dy }
+        end
+        standSoThat(c, spot, 20, 10)
+        step("stand")
+        standSoThat(c, spot, 35, -12)
+        step("walk")
+        c.world.minimapZoom = 2
+        if not everyTick then c:fire("MINIMAP_UPDATE_ZOOM") end
+        step("zoom")
+        c.world.cvars.rotateMinimap = "1"
+        c.world.player.facing = 1.3
+        if not everyTick then c:fire("CVAR_UPDATE", "rotateMinimap", "1") end
+        step("turn on")
+        c.world.player.facing = 2.1
+        step("turn")
+        c.world.indoors = true
+        if not everyTick then c:fire("ZONE_CHANGED_INDOORS") end
+        step("indoors")
+        c.world.cvars.rotateMinimap = "0"
+        if not everyTick then c:fire("CVAR_UPDATE", "rotateMinimap", "0") end
+        step("turn off")
+        return out
+    end
+    local kept, every = run(false), run(true)
+    for i = 1, #every do
+        eq(kept[i].n, every[i].n, "icons at " .. every[i].label)
+        near(kept[i].dx, every[i].dx, "x at " .. every[i].label)
+        near(kept[i].dy, every[i].dy, "y at " .. every[i].label)
+    end
+    check(every[3].dx ~= every[2].dx, "test setup: the zoom step changed nothing")
+end)
+
+test("lighter 0.35: an event reaches only its listeners, in module order", function()
+    local c, PE = T.new({})
+    local seen = {}
+    local function probe(key, order, event)
+        local mod = PE:RegisterModule({ key = key, label = key, order = order })
+        PE:SetModuleEnabled(key, true)
+        if event then mod:RegisterEvent(event, function() seen[#seen + 1] = key end) end
+        return mod
+    end
+    -- Registered out of order on purpose: the visit follows the module order (order 1, 2, 3).
+    local third = probe("lightC", 3, "UNIT_HEALTH")
+    local first = probe("lightA", 1, "UNIT_HEALTH")
+    probe("lightB", 2, "UNIT_POWER_UPDATE")
+    local second = probe("lightD", 2.5, "UNIT_HEALTH")
+    c:fire("UNIT_HEALTH", "player")
+    eq(seen, { "lightA", "lightD", "lightC" }, "the listeners of the event, in module order")
+    -- After one event the visit reads the list of modules no more: a proxy counts every access.
+    local real, reads = PE.moduleList, 0
+    PE.moduleList = setmetatable({}, { __index = function(_, k) reads = reads + 1 return real[k] end,
+        __len = function() reads = reads + 1 return #real end })
+    seen = {}
+    c:fire("UNIT_HEALTH", "player")
+    eq(seen, { "lightA", "lightD", "lightC" })
+    eq(reads, 0, "the whole list of modules was walked for an event")
+    c:fire("MERCHANT_SHOW") -- nobody holds it
+    eq(reads, 0, "a loop for an event nobody holds")
+    PE.moduleList = real
+    -- A module that lets go inside a handler is skipped from then on; one that joins is heard from the next event.
+    seen = {}
+    first:RegisterEvent("UNIT_HEALTH", function()
+        seen[#seen + 1] = "lightA"
+        second:UnregisterEvent("UNIT_HEALTH")
+        if not PE.modules.lightE then probe("lightE", 4, "UNIT_HEALTH") end
+    end)
+    c:fire("UNIT_HEALTH", "player")
+    eq(seen, { "lightA", "lightC" }, "the module that let go was still visited, or the new one came early")
+    seen = {}
+    c:fire("UNIT_HEALTH", "player")
+    eq(seen, { "lightA", "lightC", "lightE" }, "the new module is heard from the next event")
+    -- A module that is switched off hears nothing.
+    PE:SetModuleEnabled("lightC", false)
+    seen = {}
+    c:fire("UNIT_HEALTH", "player")
+    eq(seen, { "lightA", "lightE" }, "a switched-off module heard the event")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

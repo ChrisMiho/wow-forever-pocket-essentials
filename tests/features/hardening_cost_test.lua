@@ -132,6 +132,24 @@ test("hardening combo: energy, rage or mana changes read nothing; COMBO_POINTS, 
     c:assertClean()
 end)
 
+-- 0.35.0: an energy tick is turned away before the error catcher; the combo kinds still enter.
+test("lighter 0.35: an energy tick never enters the guard", function()
+    local c, PE, Slim = markClient("ROGUE", { b24Combo = 1 }, function(x) x.world.units.player.comboPoints = 0 end)
+    setTarget(c, hostile())
+    c.profileMs = 0
+    rawset(c.env, "debugprofilestop", function() return c.profileMs end)
+    local counters = PE:StartMeasure()
+    local function runs() return counters.ctrlLayout and counters.ctrlLayout.calls or 0 end
+    local before = runs()
+    for _ = 1, 100 do c:fire("UNIT_POWER_FREQUENT", "player", "ENERGY") end
+    eq(runs(), before, "the catcher was entered for energy")
+    c.world.units.player.comboPoints = 3
+    c:fire("UNIT_POWER_FREQUENT", "player", "COMBO_POINTS")
+    check(runs() > before, "a combo point change did not enter")
+    eq(comboValue(c, Slim), 3, "the gems did not update")
+    c:assertClean()
+end)
+
 ---------------------------------------------------------------------------
 -- The face pictures (as facebars_test.lua)
 ---------------------------------------------------------------------------
