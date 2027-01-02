@@ -3016,24 +3016,43 @@ AddHandheld({
 -- Inviting by name (its own button only: it asks a real person)
 ---------------------------------------------------------------------------
 
-P.inviteName = nil             -- /probe invite <name>; kept in memory only, never saved
+-- The name this one run invites, set by the caller just before the run (the Invite button
+-- after its second tap, or /probe invite <name>) and cleared by the run: a name is never
+-- remembered for a later run, and is never saved. P.inviteTyped: typed by the player.
+P.inviteName, P.inviteTyped = nil, false
 
--- The name to invite: the one typed, else the first friend who is connected now
--- (a friend who is offline is skipped). nil when there is none.
-local function InviteTarget()
-    if type(P.inviteName) == "string" and P.inviteName ~= "" then return P.inviteName end
+-- The friends the game lists, each as name and whether connected: calls back fn(name, connected);
+-- fn returns true to stop.
+local function EachFriend(fn)
     local count, info = Find("C_FriendList.GetNumFriends"), Find("C_FriendList.GetFriendInfoByIndex")
     if type(count) ~= "function" or type(info) ~= "function" then return nil end
     local ok, n = pcall(count)
-    if not ok or IsSecret(n) or type(n) ~= "number" then return nil end
+    if not ok or IsSecret(n) or type(n) ~= "number" then return end
     for i = 1, n do
         local okI, friend = pcall(info, i)
         if okI and type(friend) == "table" and not IsSecret(friend) then
             local okN, name, connected = pcall(function() return friend.name, friend.connected end)
-            if okN and type(name) == "string" and not IsSecret(connected) and connected == true then return name end
+            if okN and type(name) == "string" and not IsSecret(connected) and fn(name, connected == true) then return end
         end
     end
-    return nil
+end
+
+-- The first friend who is connected now (an offline friend is skipped), or nil.
+local function InviteTarget()
+    local found
+    EachFriend(function(name, connected)
+        if connected then found = name return true end
+    end)
+    return found
+end
+
+-- Whether that friend is connected now.
+local function FriendOnline(who)
+    local online = false
+    EachFriend(function(name, connected)
+        if name == who then online = connected return true end
+    end)
+    return online
 end
 
 P.InviteTarget = InviteTarget
@@ -3042,11 +3061,18 @@ AddHandheld({
     id = "invite-named", label = "Invite a named player to the party (only from its own button)", kind = "action",
     own = true, needs = { "C_PartyInfo.InviteUnit" },
     ready = function()
-        if InviteTarget() then return true end
-        return false, "no friend is online: nobody was invited (/probe invite Name invites that name)"
+        if type(P.inviteName) == "string" and P.inviteName ~= "" then return true end
+        return false, "no name was chosen: use the Invite button (it shows the name first) or /probe invite Name"
     end,
     run = function()
-        Find("C_PartyInfo.InviteUnit")(InviteTarget())
+        -- Exactly the name that was chosen, once: nothing is kept for a later run.
+        local name, typed = P.inviteName, P.inviteTyped
+        P.inviteName, P.inviteTyped = nil, false
+        if type(name) ~= "string" or name == "" then return false, "no name was chosen" end
+        if not typed and not FriendOnline(name) then
+            return false, "the friend shown is no longer online: nobody was invited"
+        end
+        Find("C_PartyInfo.InviteUnit")(name)
         return true, "InviteUnit accepted (the name is not saved)"
     end,
 })

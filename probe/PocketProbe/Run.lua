@@ -1828,10 +1828,16 @@ if type(SlashCmdList) == "table" then
             if name then P.teamKey = name:upper() end
             SetStatus("the teammate key is " .. tostring(P.teamKey))
         elseif word == "invite" then
-            -- /probe invite Name: invites that name (kept in memory only, never saved).
+            -- /probe invite Name: invites that typed name in one step (nothing is remembered).
+            -- Bare /probe invite: the same two steps as the Invite button.
             local name = (Str(msg) or ""):match("^%s*%S+%s+(%S+)")
-            if name then P.inviteName = name end
-            if P.trialById["invite-named"] then RunOne(P.trialById["invite-named"]) end
+            if name then
+                P.inviteName, P.inviteTyped = name, true
+                if P.trialById["invite-named"] then RunOne(P.trialById["invite-named"]) end
+                P.inviteName, P.inviteTyped = nil, false
+            else
+                P.InviteTap()
+            end
         else
             TogglePanel()
         end
@@ -1960,16 +1966,25 @@ local inviteAsk = nil        -- { name =, at = } after the first tap; the name i
 function P.InviteTap()
     local why = Refusal()
     if why then return SetStatus(why) end
+    local clock = Find("GetTime")
+    local now = type(clock) == "function" and P.Num(clock()) or 0
+    if inviteAsk and now - inviteAsk.at <= INVITE_CONFIRM then
+        -- Exactly the name that was shown; the trial checks that friend is still online.
+        local shown = inviteAsk.name
+        inviteAsk = nil
+        P.inviteName, P.inviteTyped = shown, false
+        RunOne(P.trialById["invite-named"])
+        P.inviteName, P.inviteTyped = nil, false
+        local last = db and db.last["invite-named"]
+        if type(last) == "table" and last.result == "no effect" then
+            SetStatus(shown .. " is no longer online: nobody was invited.")
+        end
+        return
+    end
     local name = P.InviteTarget and P.InviteTarget() or nil
     if not name then
         inviteAsk = nil
         return SetStatus("No friend is online: nobody was invited.")
-    end
-    local clock = Find("GetTime")
-    local now = type(clock) == "function" and P.Num(clock()) or 0
-    if inviteAsk and inviteAsk.name == name and now - inviteAsk.at <= INVITE_CONFIRM then
-        inviteAsk = nil
-        return RunOne(P.trialById["invite-named"])
     end
     inviteAsk = { name = name, at = now }
     SetStatus("Invite " .. name .. "? Tap Invite again within " .. INVITE_CONFIRM .. " seconds.")

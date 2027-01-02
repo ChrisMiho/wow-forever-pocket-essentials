@@ -7676,14 +7676,22 @@ test("handheld: the team key in a fight stays until the fight is over, then is c
     noErrors(c)
 end)
 
-test("handheld: the invite takes the typed name or the first friend, and saves neither", function()
+test("handheld: the typed name goes in one step, the bare command takes two, and no name is remembered or saved", function()
     local c, P, db, g = newHandheld()
+    local slash = c.env.SlashCmdList["POCKETPROBE"]
+    -- The trial alone, with no name chosen, invites nobody.
     runHandheld(c, P, "invite-named")
+    eq(#g.invites, 0)
+    slash("invite Whisperer"); c:advance(2)
+    eq(g.invites[1], "Whisperer", "a typed name is one step")
     eq(cell(db, "invite-named", KEY_PRESS), "allowed")
-    eq(g.invites[1], "Brann")
-    P.inviteName = "Whisperer"
-    runHandheld(c, P, "invite-named")
-    eq(g.invites[2], "Whisperer")
+    eq(P.inviteName, nil, "the typed name is not remembered")
+    -- The bare command: the first use only shows the name (not the typed one from before).
+    slash("invite"); c:advance(1)
+    eq(#g.invites, 1, "the bare command asks first")
+    check(P.status:find("Invite Brann? Tap Invite again", 1, true), P.status)
+    slash("invite"); c:advance(2)
+    eq(g.invites[2], "Brann", "the second use sends it")
     local text = table.concat(dump(db), " ")
     for _, name in ipairs({ "Brann", "Whisperer" }) do
         check(not text:find(name, 1, true), name .. " was saved")
@@ -7715,6 +7723,21 @@ test("handheld: the invite skips friends who are not online; nobody online sends
     check(P.status:find("No friend is online", 1, true), P.status)
     runHandheld(c, P, "invite-named")
     check(not cell(db, "invite-named", KEY_PRESS), "the trial ran with nobody online")
+    noErrors(c)
+end)
+
+test("handheld: the name shown is the name invited: a friend who went offline between the taps gets nobody invited", function()
+    local c, P, db, g = newHandheld()
+    g.friends = { { name = "Brann", connected = true }, { name = "Mekka", connected = true } }
+    local invite = function() return showTrial(c, P, "ctl.new").ppAnswer[2] end
+    c:click(invite()); c:advance(1)
+    check(P.status:find("Invite Brann?", 1, true), P.status)
+    g.friends[1].connected = false      -- Brann left; Mekka would now be the first online friend
+    c:click(invite()); c:advance(2)
+    eq(#g.invites, 0, "nobody was invited, not even the next friend")
+    check(not table.concat(g.invites, " "):find("Mekka", 1, true))
+    eq(cell(db, "invite-named", KEY_PRESS), "no effect")
+    check(db.last["invite-named"].message:find("no longer online", 1, true), db.last["invite-named"].message)
     noErrors(c)
 end)
 

@@ -4179,3 +4179,5 @@ you	-
 z	-
 zone	-
 zzz	-
+EachFriend	-
+FriendOnline	-
