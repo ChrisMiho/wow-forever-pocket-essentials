@@ -21,6 +21,8 @@ local ADDON_NAME, PE = ...
 --   PE.TeamBoxes.Frame(i)  (0.32.0) box i's own frame, while the boxes run.
 --   PE.TeamBoxes.DispelRedrawn(i)  (0.35.0) TeamDispel.lua says box i's sign changed (counted for the
 --                          target log line only, and only while that line is being traced).
+--   PE.TeamBoxes.TimerIconsOnBoxes()  (0.35.0) how far the game's small timer icons lie over the
+--                          boxes out of a fight (width, height), or nil (the self-check asks).
 --
 -- It is part of Controller layout (error key "ctrlLayout"; debug lines under "party") and runs
 -- only while Slim bars run: SlimBars.lua starts and stops it, and the game's own party frames are
@@ -104,6 +106,7 @@ local edgeSaid = false    -- 0.35.0: the refused target edge was said in this fi
 local trace               -- 0.35.0: the log line being traced after a target change onto a teammate
 local lastLine            -- 0.35.0: when that line was last written (at most one a second)
 local boxes = {}      -- [i] = { unit, frame, guard, health, power, name, value, shown, state, colour, powerColour }
+local lift = 0        -- 0.35.0 (1.5): how much higher the boxes stand now (Plan.TeamLift as last applied, out of a fight)
 
 -- Read only, for the offline tests and for looking around in /dump.
 Team.view = { boxes = boxes }
@@ -367,6 +370,7 @@ local function Fit(b, T, w, pad, size)
 end
 
 -- Each box to its spot: from the screen's bottom left, Plan.B25.team, plus its Arrange offset.
+-- 0.35.0 (1.5): and the lift over a second row of the game's small timer icons (FollowIcons).
 local function Place()
     local plan = Plan()
     local T = plan.B25.team
@@ -375,7 +379,7 @@ local function Place()
         Fit(b, T, w, pad, plan.B25.text.small)
         local dx, dy = plan.Moved(nil, "teammate " .. i)
         b.frame:ClearAllPoints()
-        b.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy)
+        b.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy + lift)
     end
     if placedW ~= w then
         placedW = w
@@ -796,6 +800,139 @@ local function PartyGuard()
     if type(slim) == "table" and type(slim["PartyGuard"]) == "function" then slim["PartyGuard"]() end
 end
 
+---------------------------------------------------------------------------
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 1.5): the game's small timer icons
+---------------------------------------------------------------------------
+-- Our layout places the game's small timer icons (the Cooldown Manager's Utility row) right under
+-- the boxes (Plan.TimerSpots). A row is as long as the room allows (Plan.UtilityLimit); with more
+-- tracked spells than that the game starts a second row, which grows up into the boxes. While it
+-- is there the boxes stand one icon row higher (Plan.TeamLift), and with them the tap buttons
+-- (TeamTaps.lua, through Spot) and the party guard (SlimBars.lua, through Rect).
+--
+-- How many icons the game's viewer holds is counted, never written:
+--   * The frame: UtilityCooldownViewer (Blizzard_CooldownViewer/CooldownViewer.xml:309).
+--   * Its icons are frames of its own pool, children of the viewer (CooldownViewerMixin:OnLoad and
+--     GetItemContainerFrame, CooldownViewer.lua:1632-1648). The game lays out the children with a
+--     layoutIndex that are shown or count while hidden (BaseLayoutMixin:AddLayoutChildren,
+--     Blizzard_SharedXML/LayoutFrame.lua:36-46); a small icon counts while hidden
+--     (includeAsLayoutChildWhenHidden, CooldownViewer.xml:89-94), and a released one loses its
+--     layoutIndex (CooldownViewer.lua:1643-1647). The same test counts here.
+--   * Its own row length: the field iconLimit (CooldownViewer.lua:1651, the stride at 2002-2003).
+--   * A row shown in fights only (its visibleSetting 1, Enum.CooldownViewerVisibleSetting.InCombat,
+--     CooldownViewer.lua:1918-1923) is hidden out of a fight and still counts then, so the boxes are
+--     already up when the fight starts; one hidden for good (2) does not count.
+--   * When: the viewer's own OnSizeChanged (its layout sets its size once the icons are laid,
+--     LayoutFrame.lua:541-576 and 488-525; hooked once with HookScript, a plain hook, and quiet
+--     while the boxes do not run), at the boxes' start, at an Arrange placing and when a fight
+--     ends (PLAYER_REGEN_ENABLED). Never on a timer.
+-- The boxes, the tap buttons and the guard move only out of a fight. A change in a fight is said
+-- once and waits for the fight's end. A viewer that cannot be read gives no lift, said once.
+local VIEWER = "UtilityCooldownViewer"
+local FIGHTS_ONLY = 1   -- Enum.CooldownViewerVisibleSetting.InCombat
+local viewerHooked = false
+local fightSaid = false -- the wait for the fight's end was said in this fight
+
+local function PlainBool(v)
+    return not IsSecret(v) and type(v) == "boolean"
+end
+
+-- The icons among the viewer's children, counted as the game's layout counts them.
+local function CountIcons(...)
+    local n = 0
+    for i = 1, select("#", ...) do
+        local child = select(i, ...)
+        if type(child) == "table" and not IsSecret(child.layoutIndex) and child.layoutIndex ~= nil then
+            local keep = child.includeAsLayoutChildWhenHidden
+            local up = false
+            if PlainBool(keep) and keep then
+                up = true
+            elseif type(child.IsShown) == "function" then
+                local ok, v = pcall(child.IsShown, child)
+                up = ok and PlainBool(v) and v
+            end
+            if up then n = n + 1 end
+        end
+    end
+    return n
+end
+
+-- The viewer's icons and its own row length (nil when not plain), or nil and why not.
+local function ReadIcons()
+    local v = _G[VIEWER]
+    if type(v) ~= "table" then return nil, nil, "the game's viewer is not there" end
+    local stride = v.iconLimit
+    if not PlainNumber(stride) then stride = nil end
+    local okShown, up = pcall(v.IsShown, v)
+    if not okShown or not PlainBool(up) then return nil, nil, "its shown state is not readable" end
+    local setting = v.visibleSetting
+    if not up and not (PlainNumber(setting) and setting == FIGHTS_ONLY) then return 0, stride end
+    if type(v.GetChildren) ~= "function" then return nil, nil, "it has no children to count" end
+    local ok, n = pcall(function() return CountIcons(v:GetChildren()) end)
+    if not ok then return nil, nil, tostring(n) end
+    return n, stride
+end
+
+-- The lift the icons ask for now. Out of a fight the plan takes the count (Plan.utilityCount and
+-- utilityStride, read by Plan.TeamLift and Plan.Rects); in a fight the plan keeps what the boxes
+-- stand on and only the answer is worked out.
+local function WantedLift()
+    local plan = Plan()
+    if type(plan.TeamLift) ~= "function" then return 0 end
+    local n, stride
+    if type(plan.TimersOn) == "function" and plan.TimersOn() then
+        local why
+        n, stride, why = ReadIcons()
+        if why then Once("the small timer icons could not be counted (" .. why .. "): the boxes stay at their spot") end
+    end
+    if PE:InCombat() then
+        local keptN, keptStride = plan.utilityCount, plan.utilityStride
+        plan.utilityCount, plan.utilityStride = n, stride
+        local ok, want = pcall(plan.TeamLift)
+        plan.utilityCount, plan.utilityStride = keptN, keptStride
+        return ok and want or lift
+    end
+    plan.utilityCount, plan.utilityStride = n, stride
+    return plan.TeamLift(), n, stride
+end
+
+-- The viewer's OnSizeChanged hooked once, while the boxes run (a hook cannot be taken off: it
+-- does nothing while the boxes do not run).
+local FollowIcons -- below
+local function HookViewer()
+    if viewerHooked then return end
+    local v = _G[VIEWER]
+    if type(v) ~= "table" or type(v.HookScript) ~= "function" then return end
+    local ok, err = pcall(v.HookScript, v, "OnSizeChanged", Guard(function() FollowIcons() end))
+    if ok then
+        viewerHooked = true
+    else
+        Once("the small timer icons' size change could not be followed: " .. tostring(err))
+    end
+end
+
+-- The boxes follow the icons: out of a fight they move at once, with the tap buttons and the guard.
+FollowIcons = function()
+    if not active then return end
+    HookViewer()
+    local want, n, stride = WantedLift()
+    if want == lift then return end
+    if PE:InCombat() then
+        if not fightSaid then
+            fightSaid = true
+            Note(want > lift and "a second row of timer icons came in a fight: the boxes move when it ends"
+                or "the second row of timer icons went in a fight: the boxes move when it ends")
+        end
+        return
+    end
+    lift = want
+    Place()
+    PartyGuard()
+    SyncOthers()
+    local row = (PlainNumber(stride) and stride) or Plan().UtilityLimit()
+    Note((lift > 0 and "boxes one row higher: " or "boxes back at their spot: ") .. tostring(n or 0)
+        .. " small timer icons, " .. row .. " in a row")
+end
+
 local function OnEvent(_, event, unit)
     if not active then return end
     if event == TARGET_EVENT then
@@ -805,6 +942,8 @@ local function OnEvent(_, event, unit)
     if event == "PLAYER_REGEN_ENABLED" then
         edgeSaid = false -- a refused edge is said once per fight
         RefreshAll() -- the fight is over: names are readable again and any kept cut is checked
+        fightSaid = false
+        FollowIcons() -- 0.35.0 (1.5): a change of the timer icons in the fight is applied now
         return
     end
     if event == "GROUP_ROSTER_UPDATE" then
@@ -858,6 +997,10 @@ StopNow = function(why)
     rangeHeld = false
     targetHeld, trace = false, nil
     if listener then listener:UnregisterAllEvents() end
+    -- 0.35.0 (1.5): no lift while the boxes do not run (the plan's count is let go, plain numbers only).
+    lift, fightSaid = 0, false
+    local plan = Plan()
+    if type(plan) == "table" then plan.utilityCount, plan.utilityStride = nil, nil end
     for _, b in ipairs(boxes) do
         b.targetEdge:SetAlpha(0)
         b.shown, b.state, b.far, b.cutGuid, b.cutText = nil, nil, nil, nil, nil
@@ -892,9 +1035,13 @@ local function StartNow()
             end)
         end
     end
+    -- 0.35.0 (1.5): the boxes start over a second row of the game's small timer icons when there is
+    -- one (out of a fight; in a fight they start at their spot and move when it ends).
+    if not PE:InCombat() then lift = WantedLift() end
     Place()
     Register()
     active = true
+    HookViewer()
     holder:Show()
     Note("on")
     RefreshAll()
@@ -944,6 +1091,7 @@ end
 
 Team["Place"] = function()
     if not active then return end
+    FollowIcons() -- 0.35.0 (1.5): the timer icons read again (it places the boxes when the lift changed)
     Place()
     PartyGuard()
     SyncOthers()
@@ -970,6 +1118,8 @@ end
 -- 0.32.0: box i's spot as the plan has it now, in UIParent's units from the screen's bottom left:
 -- left, bottom, width, height, and the box's frame level. Plain numbers from the plan, never read
 -- off a frame, so this also answers in a fight. Nothing while the boxes do not run.
+-- 0.35.0 (1.5): the bottom takes the lift over the small timer icons (Plan.TeamLift as the boxes
+-- last took it, out of a fight), so the tap buttons follow the boxes and never move in a fight.
 Team["Spot"] = function(i)
     local b = boxes[i]
     if not (active and b) then return nil end
@@ -977,11 +1127,31 @@ Team["Spot"] = function(i)
     local T = plan.B25.team
     local w = Width(plan, T)
     local dx, dy = plan.Moved(nil, "teammate " .. i)
-    return T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy, w, T.h, b.frame:GetFrameLevel()
+    return T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy + lift, w, T.h, b.frame:GetFrameLevel()
 end
 
 Team["Broken"] = function()
     return broken
+end
+
+-- 0.35.0 (1.5): for the self-check "timer-icons-on-team" (Checks.lua): how far the game's small
+-- timer icons lie over the boxes that show, width and height in UIParent's units, or nil when
+-- they do not meet or cannot be read. Only out of a fight (the boxes move only then), only while
+-- the boxes run and the viewer is shown; the viewer's rectangle is read as Rect reads the boxes.
+Team["TimerIconsOnBoxes"] = function()
+    if not active or PE:InCombat() then return nil end
+    local v = _G[VIEWER]
+    if type(v) ~= "table" or type(v.IsVisible) ~= "function" then return nil end
+    local ok, up = pcall(v.IsVisible, v)
+    if not ok or not PlainBool(up) or not up then return nil end
+    local l, bottom, w, h = Slim()["RectOf"](v)
+    if not (PlainNumber(l) and PlainNumber(bottom) and PlainNumber(w) and PlainNumber(h)) then return nil end
+    local L, B, W, H = Team["Rect"]()
+    if not L then return nil end
+    local across = math.min(l + w, L + W) - math.max(l, L)
+    local high = math.min(bottom + h, B + H) - math.max(bottom, B)
+    if across <= 0 or high <= 0 then return nil end
+    return across, high
 end
 
 Team["Rect"] = function()

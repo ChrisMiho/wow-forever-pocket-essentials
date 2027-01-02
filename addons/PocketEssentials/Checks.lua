@@ -432,6 +432,24 @@ Checks.Add("dispel-refused", function()
     } }
 end)
 
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 1.5): the game's small timer icons lie on
+-- the teammate boxes out of a fight, though the boxes stand one row higher over a second row
+-- (TeamBoxes.lua). Read only; nothing in a fight (the boxes move only out of one). Visible, so the
+-- chat asks for a screenshot.
+Checks.Add("timer-icons-on-team", function()
+    local team = PE.TeamBoxes
+    local fn = type(team) == "table" and team["TimerIconsOnBoxes"] or nil
+    if type(fn) ~= "function" or PE:InCombat() then return nil end
+    local ok, w, h = pcall(fn)
+    if not ok or type(w) ~= "number" or type(h) ~= "number" then return nil end
+    return { {
+        text = format("timer icons + teammate boxes | %.1f x %.1f units", w, h),
+        key = "timer icons + teammate boxes",
+        visible = true,
+        chat = "The game's small timer icons lie on the teammate boxes." .. TEXT_SHOT,
+    } }
+end)
+
 ---------------------------------------------------------------------------
 -- The run after login
 ---------------------------------------------------------------------------

@@ -252,6 +252,8 @@ end)
 -- and pet bars, the focus frame reaches the game's quest list (while that is shown), teammate 4
 -- reaches the outer left spell panel in a party, and the raid frames' corner reaches the XP bars
 -- in a raid. None of it is moved: it is reported (the debug line and the self-check).
+-- 0.35.0 (1.5): the small timer icons no longer reach the outer left spell panel anywhere: their
+-- row is as long as the room before it (Plan.UtilityLimit).
 S.FIT = {
     [1] = {
         solo = {}, party = {}, raid = {}, hints = {},
@@ -266,27 +268,27 @@ S.FIT = {
         hints = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
         panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond",
             "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker",
-            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+            "outer right diamond + tooltip" },
     },
     [1.2] = {
         solo = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
-            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+            "outer right diamond + tooltip" },
         party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
             -- 0.32.0 (§1): at the least width, 43, only teammate 4 still reaches the panel.
-            "outer left diamond + small timer icons", "outer left diamond + teammate 4",
+            "outer left diamond + teammate 4",
             "outer right diamond + tooltip" },
         raid = { "XP bars + raid corner", "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "buff timer bars + tracked buff icons", "chat + round button", "chat + your cast bar", "focus frame + quest tracker",
-            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+            "outer right diamond + tooltip" },
         hints = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
-            "outer left diamond + small timer icons", "outer right diamond + tooltip" },
+            "outer right diamond + tooltip" },
         panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond",
             "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
             "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
-            "outer left diamond + small timer icons", "outer right diamond + tooltip", "quest tracker + target debuffs" },
+            "outer right diamond + tooltip", "quest tracker + target debuffs" },
     },
 }
 S.STATES = { solo = {}, party = { group = "party" }, raid = { group = "raid" }, hints = { hints = 1 }, panels120 = { panelSize = 120 } }
@@ -306,7 +308,7 @@ test("screen matrix: Plan.Fit is the pinned list at every size and state, and em
     local w, h = S.at(Plan, 1.1)
     eq(Plan.FitAdded(S.opts({ group = "party" })), S.FIT[1.1].party)
     eq(Plan.FitAdded(S.opts({ panelSize = 120 })), { "buff timer bars + pet bar", "buff timer bars + pet buffs",
-        "buff timer bars + player bar", "focus frame + quest tracker", "outer left diamond + small timer icons",
+        "buff timer bars + player bar", "focus frame + quest tracker",
         "outer right diamond + tooltip" })
     eq({ Plan.SCREEN.w, Plan.SCREEN.h }, { w, h }, "the plan's screen after Plan.FitAdded")
     -- 0.31.0 (review): a Plan.Fit that raises while the plan is at the built size: the plan's
@@ -820,7 +822,7 @@ test("screen check: layout-screen-small fires at 110% in a party with the pairs,
     eq(S.found(d, "layout-screen-small"), {})
     local ok = false
     for _, line in ipairs(rawget(d.env, "PocketEssentialsDB").debug.lines) do
-        if line:find("check: ok, 12 checks", 1, true) then ok = true end
+        if line:find("check: ok, 13 checks", 1, true) then ok = true end
     end
     check(ok, "no ok line at 100%")
     -- At 100% with Spell panels at 120% two pairs overlap on any screen: not this check's finding.
@@ -958,14 +960,15 @@ test("team width 0.32: Plan.TeamWidth by screen width and Spell panel size, neve
                 (scale * 100) .. "% panels " .. size .. ": teammate 4 ends " .. r["teammate 4"][3] .. ", the panel starts " .. r["outer left diamond"][1])
         end
     end
-    -- The small timer row under the boxes is never longer than the four boxes as drawn: seven
-    -- icons of 24 with gaps of 2 are 180, which fits under four boxes of 43 (184) too.
-    for _, scale in ipairs({ 1, 1.1, 1.2 }) do
+    -- 0.35.0 (1.5): the small timer row under the boxes is as long as the room before the outer
+    -- left spell panel (Plan.UtilityLimit): 10, 8 and 6 icons of 24 with gaps of 2, ending 8 or
+    -- more short of the panel.
+    for scale, want in pairs({ [1] = 10, [1.1] = 8, [1.2] = 6 }) do
         S.at(Plan, scale)
         local o = S.opts({ group = "party" })
         local u = Plan.TimerSpots(o).Utility
-        eq(u.limit, 7, (scale * 100) .. "%")
-        check(u.rect[3] - u.rect[1] <= 4 * Plan.TeamWidth(o) + 3 * 4 + 1e-9, "the small icons run past the boxes: " .. (u.rect[3] - u.rect[1]))
+        eq(u.limit, want, (scale * 100) .. "%")
+        check(u.rect[3] <= Plan.Rects(o)["outer left diamond"][1] - 8 + 1e-9, "the small icons reach the panel: " .. u.rect[3])
     end
 end)
 

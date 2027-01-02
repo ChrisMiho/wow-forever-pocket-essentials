@@ -4182,3 +4182,16 @@ zone	-
 zzz	-
 EachFriend	-
 FriendOnline	-
+CountIcons	-
+FollowIcons	-
+HookViewer	-
+PlainBool	-
+ReadIcons	-
+TeamLift	-
+TimerIconsOnBoxes	-
+UTILITY_MAX	-
+UtilityCooldownViewer	-
+UtilityLimit	-
+WantedLift	-
+icons	-
+utilityCount	-

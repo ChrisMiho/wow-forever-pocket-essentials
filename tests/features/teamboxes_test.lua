@@ -1280,4 +1280,149 @@ test("flash 0.35: nothing is counted or timed while the boxes are Off", function
     eq(#c:callsTo("UnitIsUnit"), 0)
 end)
 
+---------------------------------------------------------------------------
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 1.5): the game's small timer icons stand
+-- right under the boxes. While the game's Utility viewer holds more icons than a row, the boxes
+-- (and the tap buttons and the party guard over them) stand one icon row higher, out of a fight.
+---------------------------------------------------------------------------
+local TL = {}
+
+-- A stand-in for the game's Utility viewer (UtilityCooldownViewer, CooldownViewer.xml) holding n
+-- icons: children with a layoutIndex that count while hidden too (includeAsLayoutChildWhenHidden),
+-- as the game's pool leaves them; a released one is hidden with no layoutIndex.
+function TL.viewer(c, n)
+    local v = c.env.CreateFrame("Frame", "UtilityCooldownViewer", c.env.UIParent)
+    rawset(c.env, "UtilityCooldownViewer", v)
+    v:SetSize(258, 24)
+    v:SetPoint("BOTTOMLEFT", c.env.UIParent, "BOTTOMLEFT", 17, 8)
+    TL.icons = {}
+    TL.set(c, v, n, true)
+    return v
+end
+
+function TL.set(c, v, n, quiet)
+    for i = 1, math.max(n, #TL.icons) do
+        local icon = TL.icons[i]
+        if not icon then
+            icon = c.env.CreateFrame("Frame", nil, v)
+            rawset(icon, "includeAsLayoutChildWhenHidden", true)
+            TL.icons[i] = icon
+        end
+        if i <= n then
+            rawset(icon, "layoutIndex", i)
+            if i % 3 == 0 then icon:Hide() else icon:Show() end -- a spell not ready still keeps its place
+        else
+            rawset(icon, "layoutIndex", nil)
+            icon:Hide()
+        end
+    end
+    if not quiet then c:script(v, "OnSizeChanged", 258, 24) end
+end
+
+function TL.client(n, rows, setup)
+    local r = { teamTaps = 1 }
+    for k, x in pairs(rows or {}) do r[k] = x end
+    local v
+    local c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo") }, rows = r, setup = function(c2)
+        v = TL.viewer(c2, n)
+        if setup then setup(c2, v) end
+    end })
+    return c, PE, Slim, Team, v
+end
+
+-- Each box's bottom on screen, Spot(i)'s, and its tap button's.
+function TL.bottoms(c, PE, Team)
+    local out = {}
+    for i = 1, 2 do
+        local spotB = select(2, Team.Spot(i))
+        local tap = PE.TeamTaps.view.buttons[i]
+        out[#out + 1] = { rectOf(c, box(Team, i).frame)[2], spotB, tap and rectOf(c, tap.frame)[2] }
+    end
+    return out
+end
+
+test("timers 0.35: more icons than a row lifts the boxes by one row, outside a fight", function()
+    local c, PE, Slim, Team, v = TL.client(0)
+    local limit = PE.LayoutPlan.UtilityLimit()
+    eq(limit, 10)
+    eq(TL.bottoms(c, PE, Team), { { 37, 37, 37 }, { 37, 37, 37 } }, "no icons")
+    TL.set(c, v, limit + 1)
+    local lift = PE.LayoutPlan.TeamLift()
+    eq(lift, 26, "one row of 24 and its gap")
+    eq(TL.bottoms(c, PE, Team), { { 37 + lift, 37 + lift, 37 + lift }, { 37 + lift, 37 + lift, 37 + lift } }, "lifted")
+    sameGuard(c, Slim, Team, "lifted")
+    eq(noted(c, "boxes one row higher: 11 small timer icons, 10 in a row"), 1)
+    -- Back to a full row: the boxes are back at 37.
+    TL.set(c, v, limit)
+    eq(TL.bottoms(c, PE, Team), { { 37, 37, 37 }, { 37, 37, 37 } }, "back")
+    sameGuard(c, Slim, Team, "back")
+    eq(noted(c, "boxes back at their spot: 10 small timer icons, 10 in a row"), 1)
+    -- The same count again moves nothing and says nothing.
+    local before = #lines(c)
+    TL.set(c, v, limit)
+    eq(#lines(c), before)
+    eq(#c.blocked, 0)
+    c:assertClean()
+end)
+
+test("timers 0.35: the viewer's own row length counts, and a viewer already full at the start lifts at once", function()
+    local c, PE, Slim, Team = TL.client(8, nil, function(_, v2) rawset(v2, "iconLimit", 7) end)
+    eq(TL.bottoms(c, PE, Team), { { 63, 63, 63 }, { 63, 63, 63 } }, "8 icons, 7 in a row")
+    c:assertClean()
+end)
+
+test("timers 0.35: in a fight nothing moves, one log line, the lift comes at the fight's end", function()
+    local c, PE, Slim, Team, v = TL.client(10)
+    eq(TL.bottoms(c, PE, Team), { { 37, 37, 37 }, { 37, 37, 37 } })
+    c:enterCombat()
+    TL.set(c, v, 11)
+    TL.set(c, v, 12)
+    eq(TL.bottoms(c, PE, Team), { { 37, 37, 37 }, { 37, 37, 37 } }, "moved in a fight")
+    eq(noted(c, "a second row of timer icons came in a fight: the boxes move when it ends"), 1)
+    eq(#c.blocked, 0)
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(TL.bottoms(c, PE, Team), { { 63, 63, 63 }, { 63, 63, 63 } }, "not lifted when the fight ended")
+    sameGuard(c, Slim, Team, "after the fight")
+    -- The row goes in the next fight: the boxes drop when it ends.
+    c:enterCombat()
+    TL.set(c, v, 4)
+    eq(TL.bottoms(c, PE, Team), { { 63, 63, 63 }, { 63, 63, 63 } }, "dropped in a fight")
+    c:leaveCombat()
+    c:advance(0.1)
+    eq(TL.bottoms(c, PE, Team), { { 37, 37, 37 }, { 37, 37, 37 } }, "not dropped when the fight ended")
+    eq(noted(c, "a second row of timer icons came in a fight: the boxes move when it ends"), 1)
+    eq(#c.blocked, 0)
+    c:assertClean()
+end)
+
+test("timers 0.35: a viewer that cannot be read, or is not there, gives no lift and one log line", function()
+    local c, PE, Slim, Team, v = TL.client(12, nil, function(_, v2)
+        rawset(v2, "GetChildren", function() error("not now") end)
+    end)
+    eq(PE.LayoutPlan.TeamLift(), 0)
+    eq(TL.bottoms(c, PE, Team), { { 37, 37, 37 }, { 37, 37, 37 } })
+    c:script(v, "OnSizeChanged", 258, 48)
+    Team.Place()
+    local n = 0
+    for _, l in ipairs(lines(c)) do if l:find("^the small timer icons could not be counted") then n = n + 1 end end
+    eq(n, 1, "said once")
+    c:assertClean()
+    local d, PEd, _, Teamd = started({ mates = { mate("Ana") } })
+    eq(PEd.LayoutPlan.TeamLift(), 0)
+    eq(rectOf(d, box(Teamd, 1).frame)[2], 37)
+    eq(noted(d, "the small timer icons could not be counted (the game's viewer is not there): the boxes stay at their spot"), 1)
+    d:assertClean()
+end)
+
+test("timers 0.35: with the boxes off the viewer is not read", function()
+    local c, PE, Slim, Team, v = TL.client(12)
+    setRow(PE, "b25Party", false)
+    local asked = 0
+    rawset(v, "GetChildren", function() asked = asked + 1 end)
+    c:script(v, "OnSizeChanged", 258, 48)
+    eq(asked, 0, "read while Off")
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

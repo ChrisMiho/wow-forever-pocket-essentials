@@ -144,6 +144,7 @@ GetChannelList	addons/PocketEssentials/Chat.lua	engine	the C global GetChannelLi
 GetChatType	addons/PocketEssentials/Chat.lua	clean	Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:14 returns self:GetAttribute("chatType"); no write (the Chat trace row's lines, 0.28.0)
 GetChatType	probe/PocketProbe/Trials.lua	clean	Blizzard_ChatFrameBase/Shared/ChatFrameEditBox.lua:14 returns self:GetAttribute("chatType"); no write
 GetChildren	addons/PocketEssentials/MenuBackground.lua	engine	widget method on the game's pop-up menu frame and its scroll target (read only; RestrictedFrames.lua:292 is the restricted environment's frame handle)
+GetChildren	addons/PocketEssentials/TeamBoxes.lua	engine	Frame widget method on the game's UtilityCooldownViewer, to count its icons (read only; its mixins, CooldownViewer.lua:2238 and LayoutFrame.lua, define no GetChildren; RestrictedFrames.lua:292 is the restricted environment's frame handle)
 GetChildren	probe/PocketProbe/Trials.lua	engine	Frame widget method on the target frame's aura container (read only)
 GetCopyOfPresetLayouts	addons/PocketEssentials/ControllerLayout.lua	clean	Blizzard_EditMode/Shared/EditModePresetLayoutsManager.lua:46 returns CopyTable(self.presetLayoutInfo) (TableUtil.lua:218), which fills only the new table it returns; no field of an existing table and no global is written
 GetCopyOfPresetLayouts	probe/PocketProbe/Trials.lua	clean	Blizzard_EditMode/Shared/EditModePresetLayoutsManager.lua:46 returns CopyTable(self.presetLayoutInfo) (TableUtil.lua:218), which fills only the new table it returns; no field of an existing table and no global is written
@@ -352,6 +353,7 @@ OnMouseUp	*	engine	never called by name: a script name given to SetScript or Hoo
 OnMouseWheel	*	engine	never called by name: a script name given to SetScript on the addon's own frames
 OnShow	*	engine	never called by name: a script name given to SetScript or HookScript (our own frames; with HookScript also game frames, and hooking is not calling)
 OnSizeChanged	addons/PocketEssentials/Alerts.lua	engine	the script name handed to SetScript on our own frame; never called
+OnSizeChanged	addons/PocketEssentials/TeamBoxes.lua	engine	the script name handed to HookScript on the game's UtilityCooldownViewer (a plain hook after the game's own script); never called
 OnUpdate	*	engine	never called by name: a script name given to SetScript or GetScript on the addon's own frames
 Open	addons/PocketEssentials/Arrange.lua	ours	Arrange's own Open (Arrange.lua), set as Arrange["Open"]
 Open	addons/PocketEssentials/ControllerLayout.lua	ours	the name handed to Snap.ArrangeCall, which calls PE.Arrange's own Open (Arrange.lua)

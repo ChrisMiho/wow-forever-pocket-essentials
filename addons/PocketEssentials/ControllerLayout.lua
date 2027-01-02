@@ -1704,7 +1704,8 @@ end
 --            on the device on 2026-11-27 (220 x 1.5).
 --   icon     the sizes at 100%: Essential 50, Utility 30, a tracked buff 40, a buff bar 220 by 30
 --            with its icon (CooldownViewer.xml:21, 90, 159, 210); at 80% 40, 24, 32, and 176 by 24
---   limit    icons in a row (IconLimit): six large ones, seven small ones. The tracked buff icons
+--   limit    icons in a row (IconLimit): six large ones, seven small ones (0.35.0: the small ones
+--            as many as the room holds, Plan.UtilityLimit). The tracked buff icons
 --            and the bars have no such setting: always one row and one column
 --            (EditModeSystemTemplates.lua:2944-2956, CooldownViewer.lua:2299-2302, 2329-2332)
 --   pad      IconPadding: 2 between the timer icons, 5 for the buffs (the game's preset numbers,
@@ -1795,6 +1796,53 @@ Plan.CDM = {
     keys = { Essential = "timer icons", Utility = "timer icons", BuffIcon = "tracked buff icons", BuffBar = "buff timer bars" },
 }
 
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 1.5): the small timer icons' row under the
+-- teammate boxes is as long as the room allows, not seven whatever the room. Plan.UtilityLimit:
+-- how many icons fit between the row's left edge (Plan.B25.timers.utilityLeft, 17) and 8 short of
+-- the outer left spell panel (Plan.CDM.diamondGap), on a screen screenW wide (nil: the plan's
+-- screen now) at Spell panel size v (the options, a size, or nil for this session's size, as
+-- Plan.TeamWidth takes it). The sizes under 100% count as 100%: the record of what the layout was
+-- written with counts them so (Snap.WroteNow, field size), so the timers stay the same there.
+-- Each icon 30 x 0.8 = 24, 2 apart (the padding as set, so the row is never longer than worked
+-- out here). At least 1, at most 20: the game's Icon Limit slider runs 1 to 20
+-- (Blizzard_EditMode/Shared/EditModeSettingDisplayInfo.lua, the CooldownViewer IconLimit entry).
+-- At 1365 by 768: 10 up to 100%, 9 at 110%, 8 at 120%; at UI scale 120% (1137.8 wide): 6.
+Plan.UTILITY_MAX = 20
+function Plan.UtilityLimit(screenW, v)
+    local C = Plan.CDM
+    if type(screenW) ~= "number" or screenW ~= screenW then screenW = SCREEN_W end
+    if v == nil then v = Plan.sessionPanel end
+    local g = Geometry(math.max(Plan.PanelSize(v), Plan.PANEL_SIZE_DEFAULT))
+    local dx = Plan.Base("outer left diamond")
+    local panelLeft = screenW / 2 - g.outer + dx - g.w / 2 -- from the screen's left edge
+    local icon, pad = C.icon.Utility * C.size / 100, C.pad.icons
+    local room = panelLeft - C.diamondGap - Plan.B25.timers.utilityLeft
+    local n = math.floor((room + pad) / (icon + pad) + 1e-9)
+    return math.max(1, math.min(Plan.UTILITY_MAX, n))
+end
+
+-- 0.35.0 (1.5): how much higher the teammate boxes stand for the small timer icons: 0, or one icon
+-- row and its gap (24 + 2) for each row past the first while the game's Utility viewer holds more
+-- icons than a row (one row higher for a second row, the usual case). The game lays the rows from
+-- the top down and the piece is held by its bottom edge, so a second row grows up into the boxes
+-- (the notes of Plan.CDM). Read from what TeamBoxes.lua last applied, out of a fight:
+--   Plan.utilityCount   the icons the viewer holds (nil: not read, or not readable)
+--   Plan.utilityStride  the viewer's own row length when it could be read (the game's iconLimit,
+--                       Blizzard_CooldownViewer/CooldownViewer.lua:1651, 2002-2003); else
+--                       Plan.UtilityLimit counts, the length our layout writes
+-- 0 while the game's timers are not placed by us under the boxes (Plan.TimersOn, TimersBySide).
+function Plan.TeamLift()
+    local n = Plan.utilityCount
+    if type(n) ~= "number" or n ~= n or n < 1 then return 0 end
+    if not (Plan.TimersOn() and Plan.TimersBySide()) then return 0 end
+    local stride = Plan.utilityStride
+    if type(stride) ~= "number" or stride ~= stride or stride < 1 then stride = Plan.UtilityLimit() end
+    local rows = math.ceil(n / stride - 1e-9)
+    if rows <= 1 then return 0 end
+    local C = Plan.CDM
+    return (rows - 1) * (C.icon.Utility * C.size / 100 + C.pad.icons)
+end
+
 -- 0.30.6 (§3): the option bigCooldowns for v (an options table), 0 Always or 1 In combat (the
 -- game's VisibleSetting values); anything else is 0.
 function Plan.BigCooldowns(v)
@@ -1865,25 +1913,29 @@ function Plan.TimerSpots(v)
         -- 0.25.0 (timers by side, party, bigger debuffs; spec item 3): the large icons above the target
         -- bar, at your debuffs' spot (one room for both while the debuff mode is Auto or Off; one
         -- row higher while it is On, or while the 0.24.0 debuffs show: Plan.DebuffLift), and the
-        -- small icons under the teammate boxes, never longer than the four boxes. Both from a left
+        -- small icons under the teammate boxes (0.35.0: as long as the room, Plan.UtilityLimit). Both from a left
         -- point, growing right.
         local B, size = Plan.B25, Plan.SlimSize()
         local tb, tot = slim["target bar"], slim["target of target bar"]
         local dl, db = Plan.DebuffSpot(tb[1], tb[4], tot[4], size)
         if Plan.DebuffLift(v) then db = db + B.debuffs.size + B.debuffs.up end
-        local T, team = B.timers, B.team
-        local teamW = 4 * Plan.TeamWidth(v) + 3 * team.gap -- 0.32.0 (§1): the boxes as wide as they are drawn
+        local T = B.timers
         for _, name in ipairs({ "Essential", "Utility" }) do
             local icon, pad = C.icon[name] * s, C.pad.icons
             local x, y, limit = half + dl, db, C.limit[name]
             if name == "Utility" then
+                -- 0.35.0 (1.5): as many as the room before the outer left spell panel holds
+                -- (Plan.UtilityLimit), no longer seven at most and never longer than the boxes.
                 x, y = T.utilityLeft, T.utilityBottom
-                limit = math.min(limit, math.floor((teamW + pad) / (icon + pad) + 1e-9))
+                limit = Plan.UtilityLimit(SCREEN_W, v)
             end
             local w = limit * icon + (limit - 1) * pad
             local e = out[name]
             e.point, e.x, e.y, e.limit = "BOTTOMLEFT", x, y, limit
             e.rect = { x - half, y, x - half + w, y + icon }
+            -- 0.35.0 (1.5): a second row, while the game shows one, stands over the first; the
+            -- teammate boxes stand that much higher (Plan.TeamLift, Plan.Rects).
+            if name == "Utility" then e.rect[4] = e.rect[4] + Plan.TeamLift() end
             -- 0.31.0 (§1): the large icons stand at the target bar, which is counted from the
             -- screen's middle: written from the middle (rel BOTTOM) too, so their place does not
             -- depend on the screen's width. The small icons stay counted from the left edge, as
@@ -2400,7 +2452,8 @@ function Plan.Rects(v)
             local name = "teammate " .. i
             local dx, dy = Plan.Moved(v, name)
             local tl = -W / 2 + T.left + (i - 1) * (tw + T.gap) + dx
-            r[name] = { tl, T.bottom + dy, tl + tw, T.bottom + T.h + dy }
+            local up = Plan.TeamLift() -- 0.35.0 (1.5): one row higher over a second row of small timer icons
+            r[name] = { tl, T.bottom + dy + up, tl + tw, T.bottom + T.h + dy + up }
         end
     end
     if Plan.RaidShown(v) then

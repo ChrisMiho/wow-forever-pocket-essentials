@@ -116,9 +116,9 @@ test("checks: one run about five seconds after login; a healthy screen gets one 
     c:advance(4)
     eq(checkLines(c), {}, "ran before five seconds")
     c:advance(2)
-    eq(checkLines(c), { "ok, 12 checks" })
+    eq(checkLines(c), { "ok, 13 checks" })
     c:advance(30)
-    eq(checkLines(c), { "ok, 12 checks" }, "the login run came again")
+    eq(checkLines(c), { "ok, 13 checks" }, "the login run came again")
     eq(shots(c), 0)
     eq(#PE.errors, 0)
     c:assertClean()
@@ -634,7 +634,7 @@ test("checks 0.32: taps-not-made says so when the option is On, the boxes run an
     d:assertClean()
     local e = party({})
     eq(found(e, "taps-not-made"), {})
-    eq(checkLines(e), { "ok, 12 checks" })
+    eq(checkLines(e), { "ok, 13 checks" })
     e:assertClean()
     -- Switched On in a fight: the buttons wait, and that is no finding.
     local f, PEf = party({})
@@ -662,11 +662,47 @@ test("checks 0.32: dispel-refused says so when the game refused its aura box; si
     c:assertClean()
     local d = party({ teamDispel = 1 }, function(c2) c2.world.auraContainer = true end)
     eq(found(d, "dispel-refused"), {})
-    eq(checkLines(d), { "ok, 12 checks" })
+    eq(checkLines(d), { "ok, 13 checks" })
     d:assertClean()
     local e = party({})
     eq(found(e, "dispel-refused"), {})
     e:assertClean()
+end)
+
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 1.5): the game's small timer icons on the
+-- teammate boxes out of a fight. A stand-in Utility viewer with no icons (so no lift), as tall as
+-- `h`: 50 reaches the boxes at 37, 24 ends at 32.
+local function timerViewer(h)
+    return function(c2)
+        local v = c2.env.CreateFrame("Frame", "UtilityCooldownViewer", c2.env.UIParent)
+        rawset(c2.env, "UtilityCooldownViewer", v)
+        v:SetSize(258, h)
+        v:SetPoint("BOTTOMLEFT", c2.env.UIParent, "BOTTOMLEFT", 17, 8)
+    end
+end
+
+test("timers 0.35: the self-check finds icons on boxes outside a fight and stays quiet when they are clear", function()
+    local c, PE = party({}, timerViewer(50))
+    local got = found(c, "timer-icons-on-team")
+    eq(got, { "timer icons + teammate boxes | 136.0 x 21.0 units" })
+    eq(shots(c), 1, "the chat asks for a screenshot")
+    PE.Checks.Run("asked")
+    eq(#found(c, "timer-icons-on-team"), 1, "once a session")
+    c:assertClean()
+    -- In a fight: not asked.
+    local f, PEf = party({}, timerViewer(50))
+    f:enterCombat()
+    local before = #found(f, "timer-icons-on-team")
+    PEf.Checks.view.logged["timer-icons-on-team|timer icons + teammate boxes"] = nil
+    PEf.Checks.Run("asked")
+    eq(#found(f, "timer-icons-on-team"), before, "asked in a fight")
+    f:leaveCombat()
+    f:assertClean()
+    -- Clear of the boxes: nothing.
+    local d = party({}, timerViewer(24))
+    eq(found(d, "timer-icons-on-team"), {})
+    eq(checkLines(d), { "ok, 13 checks" })
+    d:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

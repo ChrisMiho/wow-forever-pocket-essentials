@@ -5338,10 +5338,10 @@ test("0.22.0 timers: placed, the four pieces by side, their spots and settings a
         local s = with(ICONS); s.IconLimit = 6
         s.VisibleSetting = 0 -- 0.30.6 (§3): Big cooldowns, Always by default
         eq(ess.settings, s)
-        -- The small icons under the teammate boxes, 17 in and 8 up (Plan.B25.timers), seven: four
-        -- boxes of 66 with three gaps of 4 hold more than the game's seven.
+        -- The small icons under the teammate boxes, 17 in and 8 up (Plan.B25.timers). 0.35.0 (1.5):
+        -- as many in a row as the room before the outer left spell panel holds (Plan.UtilityLimit).
         eq({ uti.anchor.x, uti.anchor.y }, { 17, 8 })
-        s = with(ICONS); s.IconLimit = 7
+        s = with(ICONS); s.IconLimit = ({ [80] = 10, [90] = 10, [100] = 10, [110] = 9, [120] = 8 })[size]
         eq(uti.settings, s)
         -- 0.30.6 (§3): the tracked buff icons 5 past the pet's four places, on their bottom, at 60%.
         near(bic.anchor.x, r["pet buffs"][3] + 5, size .. "% tracked x")
@@ -5413,6 +5413,87 @@ test("0.22.0 timers: no timer rectangle overlaps another piece or leaves the scr
                 .. " (" .. o.w .. " by " .. o.h .. ")")
         end
     end
+end)
+
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 1.5): the small timer icons' row is as long
+-- as the room from its left (17) to 8 short of the outer left spell panel, at most the game's 20.
+-- The expected counts come from the plan's own rectangle of that panel.
+function TM.roomCount(Plan, o)
+    local W = Plan.SCREEN.w
+    local panelLeft = Plan.Rects(o)["outer left diamond"][1] + W / 2
+    local n = math.floor((panelLeft - 8 - 17 + 2) / (24 + 2) + 1e-9)
+    return math.max(1, math.min(20, n))
+end
+
+test("timers 0.35: a row is as long as the room", function()
+    local Plan = TM.plan()
+    eq(Plan.UtilityLimit(1365.33), 10, "at 1365 wide")
+    eq(TM.roomCount(Plan, TM.opts(100, 0)), 10, "the room at 100%")
+    -- The Spell panel at 120% reaches further out: eight.
+    eq(Plan.UtilityLimit(1365.33, 120), 8, "the Spell panel at 120%")
+    eq(TM.roomCount(Plan, TM.opts(120, 0)), 8)
+    -- UI scale 120% (1137.8 by 640): the plan's own rectangles leave room for six.
+    Plan.SetScreen(1137.8, 640)
+    local six = TM.roomCount(Plan, TM.opts(100, 0))
+    eq(six, 6, "the room at 1137.8 wide")
+    eq(Plan.UtilityLimit(1137.8), six, "at 1137.8 wide")
+    Plan.SetScreen()
+    -- Never 0 or less.
+    eq(Plan.UtilityLimit(600), 1, "at 600 wide")
+    -- The Edit Mode setting and the rectangle take it, at every Spell panel size, and the row ends
+    -- 8 or more short of the panel.
+    for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+        local o = TM.opts(size, 0)
+        local uti = piece(Plan.Pieces(o), "CooldownViewer", "Utility")
+        -- Sizes under 100% count as 100% (the record of what the layout was written with does too).
+        eq(uti.settings.IconLimit, TM.roomCount(Plan, TM.opts(math.max(size, 100), 0)), size .. "%: icons in a row")
+        eq(uti.settings.IconLimit, Plan.UtilityLimit(nil, size), size .. "%")
+        local r = Plan.Rects(o)
+        check(r["small timer icons"][3] <= r["outer left diamond"][1] - 8 + 1e-9, size .. "%: the row reaches the panel")
+    end
+end)
+
+test("timers 0.35: with a second row the teammate boxes stand one row higher, and nothing overlaps", function()
+    local Plan = TM.plan()
+    eq(Plan.TeamLift(), 0, "nothing read: no lift")
+    local limit = Plan.UtilityLimit()
+    Plan.utilityCount = limit
+    eq(Plan.TeamLift(), 0, "one full row")
+    Plan.utilityCount = limit + 1
+    eq(Plan.TeamLift(), 26, "one icon row (24) and its gap (2)")
+    -- The game's own row length counts when it can be read.
+    Plan.utilityStride = 7
+    eq(Plan.TeamLift(), 26)
+    Plan.utilityCount = 7
+    eq(Plan.TeamLift(), 0)
+    Plan.utilityStride = nil
+    -- The overlap sweep, with no lift and with it. The icons and the boxes never meet. Lifted, the
+    -- boxes' top (125) reaches a druid's mana strip under the player bar (119 to 123 up to 100%,
+    -- 124.8 to 128.8 at 110%): recorded here, the only pairs the lift brings.
+    local LIFTED = { "druid mana + teammate 3", "druid mana + teammate 4" }
+    for _, count in ipairs({ 0, limit + 1 }) do
+        for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+            Plan.utilityCount = count
+            local o = TM.opts(size, 0, { group = "party" })
+            local lift = Plan.TeamLift()
+            local what = size .. "% with " .. count .. " icons"
+            local r = Plan.Rects(o)
+            check(r["teammate 1"] ~= nil, what .. ": no teammate box")
+            near(r["teammate 1"][2], 37 + lift, what .. ": the boxes' bottom")
+            near(r["small timer icons"][4], 8 + 24 + lift, what .. ": the icons' top")
+            local got = {}
+            for _, p in ipairs(Plan.Overlaps(r)) do
+                local pair = p.a .. " + " .. p.b
+                check(p.a ~= "small timer icons" and p.b ~= "small timer icons", what .. ": " .. pair)
+                if p.a:find("^teammate") or p.b:find("^teammate") then got[#got + 1] = pair end
+            end
+            eq(got, (lift > 0 and size <= 110) and LIFTED or {}, what .. ": the pairs with a teammate box")
+        end
+    end
+    -- Without the game's timers placed there is no lift.
+    local Off = TM.plan({ b22Timers = 0 })
+    Off.utilityCount = 30
+    eq(Off.TeamLift(), 0, "the timers not placed")
 end)
 
 test("0.22.0 timers: the PE button, with the timers placed, 17 in and its top 201 down (0.23.0)", function()
@@ -5606,7 +5687,7 @@ test("0.22.0 timers: the log says where each piece went, the side, the chat, the
     -- middle), on the pet bar's top + 3, at 60%.
     for _, line in ipairs({
         "large timer icons written at 236 from the middle, 187, size 80%, 6 per row",
-        "small timer icons written at 17, 8, size 80%, 7 per row",
+        "small timer icons written at 17, 8, size 80%, 10 per row", -- 0.35.0 (1.5): as many as the room holds
         "tracked buff icons written at -418 from the middle, 187, size 60%, all in one row",
         "buff timer bars written at 9, 125, size 80%, width 85%",
         "by side (large by the target, small under the team)",
@@ -8192,11 +8273,12 @@ test("0.25 timers: by side with Timers by side, Teammate boxes or Your debuffs b
             eq({ e.rel, e.x }, { "BOTTOM", 236 }, what .. ": large icons x") -- 0.31.0 (§1): from the middle
             B25.nearRect(e.rect, { 236, 187, 486, 227 }, what .. ": large icons rectangle")
             B25.nearRect(e.rect, Plan.Rects(o)["target debuffs"], what .. ": your debuffs' room")
-            -- The small icons under the teammate boxes, 17 in and 8 up, no longer than the four boxes.
+            -- The small icons under the teammate boxes, 17 in and 8 up. 0.35.0 (1.5): ten, as many as
+            -- the room before the outer left spell panel holds (no longer the four boxes' width).
             local u = cdm.Utility
-            eq({ u.point, u.x, u.y, u.limit, u.settings.IconLimit }, { "BOTTOMLEFT", 17, 8, 7, 7 }, what .. ": small icons")
-            B25.nearRect(u.rect, { 17 - TM.HALF, 8, 17 - TM.HALF + 180, 32 }, what .. ": small icons rectangle")
-            check(u.rect[3] <= 17 - TM.HALF + 4 * 66 + 3 * 4 + 1e-9, what .. ": the small icons run past the boxes")
+            eq({ u.point, u.x, u.y, u.limit, u.settings.IconLimit }, { "BOTTOMLEFT", 17, 8, 10, 10 }, what .. ": small icons")
+            B25.nearRect(u.rect, { 17 - TM.HALF, 8, 17 - TM.HALF + 258, 32 }, what .. ": small icons rectangle")
+            check(u.rect[3] <= Plan.Rects(o)["outer left diamond"][1] - 8 + 1e-9, what .. ": the small icons reach the spell panel")
             check(u.rect[4] <= Plan.B25.team.bottom, what .. ": the small icons reach the boxes")
             -- The tracked buff icons and the bars the same whatever the side and the row: the bars
             -- at the left wall.
@@ -8429,14 +8511,15 @@ test("timers 0.25: with mode On and ours shown, the large row sits one row highe
     c:assertClean()
 end)
 
-test("timers 0.25: the small row never runs past the teammate boxes", function()
+-- 0.35.0 (1.5): the row is as long as the room before the outer left spell panel, no longer the
+-- boxes' width (the rule of 0.25.0); it still never reaches the panel.
+test("timers 0.25: the small row never runs into the outer left spell panel", function()
     local Plan, c = T23.plan({ b22Timers = 1, b25Timers = 1 })
-    local B = Plan.B25
-    local width = 4 * B.team.w + 3 * B.team.gap
     for _, size in ipairs(T23.SIZES) do
         for _, side in ipairs({ 0, 1 }) do
-            local u = Plan.TimerSpots(TM.opts(size, side)).Utility
-            check(u.rect[3] - u.rect[1] <= width + 1e-9, size .. "% side " .. side .. ": wider than the boxes")
+            local o = TM.opts(size, side)
+            local u = Plan.TimerSpots(o).Utility
+            check(u.rect[3] <= Plan.Rects(o)["outer left diamond"][1] - 8 + 1e-9, size .. "% side " .. side .. ": into the panel")
             eq(u.settings.IconLimit, u.limit, size .. "%: the setting follows the cap")
         end
     end

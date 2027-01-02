@@ -67,6 +67,7 @@ local EXPECTED_MISSING = {
     ["method Frame:HealthBarsContainer"] = "Nameplates.lua Anchor (0.28.0): the game's plate has a HealthBarsContainer (Blizzard_NamePlates.xml:103), the stand-in's plate (Client:addNameplate) only a healthBar, which the addon falls back to",
     ["global MailFrame"] = "Vendor.lua BankMailShown (0.30.0): the game's mail window (Blizzard_MailFrame/MailFrame.xml) is not in the stand-in; the sale check treats a missing window as not showing",
     ["global CompactRaidFrameManager"] = "Hub.lua HookRaid and RaidPanelRect (0.35.0): the game's raid panel is not in the stand-in unless a test adds it (c:addRaidPanel); the button treats a missing panel as none",
+    ["global UtilityCooldownViewer"] = "TeamBoxes.lua ReadIcons (0.35.0): the game's small timer icons' viewer (Blizzard_CooldownViewer/CooldownViewer.xml:309) is not in the stand-in unless a test adds it; a missing viewer gives no lift, said once",
     ["global GuildBankFrame"] = "Vendor.lua BankMailShown (0.30.0): the guild bank window (Blizzard_GuildBankUI) loads on demand and is not in the stand-in; the sale check treats a missing window as not showing",
     ["global SmartNavigation_ClearJumpNavigationOverridesInDirection"] = "Bags.lua NavApi, with the Sort button showing: the stand-in has Blizzard's navigation helpers only when it starts with the Gamepad UI on (they load with it), and these scenarios start with it off",
 }
