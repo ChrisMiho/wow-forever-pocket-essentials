@@ -7337,7 +7337,8 @@ local function installHandheld(c, opts)
     opts = opts or {}
     local env, world = c.env, c.world
     local g = { style = "Generic", macros = {}, sets = {}, zoom = 2, invites = {}, keys = 0,
-        units = { top = "party1", right = "party2", bottom = "party3", left = "party4" }, roster = {} }
+        units = { top = "party1", right = "party2", bottom = "party3", left = "party4" }, roster = {},
+        friends = { { name = "Brann", connected = true } } }
     env.__handheld = g
     -- Controller: GamePadDocumentation.lua:28, 108, 153, 168, 183, 241
     local pending
@@ -7408,8 +7409,8 @@ local function installHandheld(c, opts)
     -- Inviting, friends
     rawset(env, "C_PartyInfo", { InviteUnit = function(name) g.invites[#g.invites + 1] = name end })
     rawset(env, "C_FriendList", {
-        GetNumFriends = function() return 1 end,
-        GetFriendInfoByIndex = function() return { name = "Brann" } end,
+        GetNumFriends = function() return #g.friends end,
+        GetFriendInfoByIndex = function(i) return g.friends[i] end,
     })
     -- Minimap
     rawset(env, "Minimap", {
@@ -7532,10 +7533,10 @@ test("handheld: the macro is made with the asked words and deleted again", funct
     eq(cell(db, "macro-make-remove", KEY_PRESS), "allowed")
     eq(made[1], "PEprobe"); eq(made[2], "INV_MISC_QUESTIONMARK"); eq(made[3], "/cast !Shoot"); eq(made[4], true)
     eq(#g.macros, 0, "deleted")
-    -- Refused in a fight: recorded, nothing left behind.
+    -- Not tried in a fight (ready check); nothing made.
     c:enterCombat(); c:advance(2)
     runHandheld(c, P, "macro-make-remove")
-    eq(cell(db, "macro-make-remove", KEY_FIGHT_PRESS), "error")
+    check(not cell(db, "macro-make-remove", KEY_FIGHT_PRESS), "tried in a fight")
     eq(#g.macros, 0)
     noErrors(c)
 end)
@@ -7562,8 +7563,8 @@ test("handheld: the gear set is made, saved, worn and deleted; no sets allowed, 
     eq(next(g.sets), nil)
     c:enterCombat(); c:advance(2)
     runHandheld(c, P, "gear-set-save-wear-remove")
-    eq(cell(db, "gear-set-save-wear-remove", KEY_FIGHT_PRESS), "error")
-    eq(next(g.sets), nil, "deleted even though wearing it was refused")
+    check(not cell(db, "gear-set-save-wear-remove", KEY_FIGHT_PRESS), "tried in a fight")
+    eq(next(g.sets), nil)
     local c2, P2, db2, g2 = newHandheld({ noSets = true })
     runHandheld(c2, P2, "gear-set-save-wear-remove")
     eq(cell(db2, "gear-set-save-wear-remove", KEY_PRESS), "no effect")
@@ -7690,6 +7691,91 @@ test("handheld: the invite takes the typed name or the first friend, and saves n
     noErrors(c)
 end)
 
+
+test("handheld: the macro, gear set and zoom trials are not tried in a fight (like the others)", function()
+    local c, P, db, g = newHandheld()
+    c:enterCombat(); c:advance(2)
+    for _, id in ipairs({ "macro-make-remove", "gear-set-save-wear-remove", "minimap-zoom" }) do
+        runHandheld(c, P, id)
+        check(not cell(db, id, KEY_FIGHT_PRESS), id .. " was tried in a fight")
+    end
+    eq(#g.macros, 0); eq(next(g.sets), nil); eq(g.zoom, 2)
+    noErrors(c)
+end)
+
+test("handheld: the invite skips friends who are not online; nobody online sends nothing and says so", function()
+    local c, P, db, g = newHandheld()
+    g.friends = { { name = "Offliner", connected = false }, { name = "Brann", connected = true } }
+    eq(P.InviteTarget(), "Brann")
+    g.friends = { { name = "Offliner", connected = false } }
+    eq(P.InviteTarget(), nil)
+    c:click(showTrial(c, P, "ctl.new").ppAnswer[2])
+    c:advance(1)
+    eq(#g.invites, 0, "nobody was invited")
+    check(P.status:find("No friend is online", 1, true), P.status)
+    runHandheld(c, P, "invite-named")
+    check(not cell(db, "invite-named", KEY_PRESS), "the trial ran with nobody online")
+    noErrors(c)
+end)
+
+test("handheld: the Invite button needs a second tap within five seconds", function()
+    local c, P, db, g = newHandheld()
+    local invite = function() return showTrial(c, P, "ctl.new").ppAnswer[2] end
+    c:click(invite()); c:advance(1)
+    eq(#g.invites, 0, "the first tap only asks")
+    check(P.status:find("Invite Brann? Tap Invite again within 5 seconds", 1, true), P.status)
+    c:click(invite()); c:advance(2)
+    eq(#g.invites, 1, "the second tap sends it")
+    eq(g.invites[1], "Brann")
+    -- A second tap that comes too late asks again and sends nothing.
+    c:click(invite()); c:advance(7)
+    c:click(invite()); c:advance(1)
+    eq(#g.invites, 1, "too late: nothing sent")
+    check(P.status:find("Invite Brann?", 1, true), P.status)
+    -- No second tap at all.
+    c:advance(30)
+    eq(#g.invites, 1)
+    check(not table.concat(dump(db), " "):find("Brann", 1, true), "the name was saved")
+    noErrors(c)
+end)
+
+test("handheld: the D-pad swap is put back the moment the fight that began during it ends; one refusal does not skip the other", function()
+    local c, P, db = newHandheld()
+    local bar = c.env.GamepadMainActionBarFrameFriendlyTargetingActionBar
+    P.RunOne(P.trialById["tank-dpad-rewrite"])
+    c:advance(1)
+    c:enterCombat(); c:advance(2)
+    eq(bar.dpadTopButton:GetAttribute("unit"), "party2", "still swapped in the fight")
+    c:leaveCombat(); c:advance(0.5)
+    eq(bar.dpadTopButton:GetAttribute("unit"), "party1", "put back at the end of the fight, long before 30 seconds")
+    eq(bar.dpadRightButton:GetAttribute("unit"), "party2")
+    c:advance(40)
+    local m = db.last["tank-dpad-rewrite"].message
+    check(m:find("put back at the end of the fight", 1, true), m)
+    eq(cell(db, "tank-dpad-rewrite", KEY_PRESS), "allowed")
+    -- One button refuses the put back: the other still goes back.
+    local c2, P2 = newHandheld()
+    local bar2 = c2.env.GamepadMainActionBarFrameFriendlyTargetingActionBar
+    P2.RunOne(P2.trialById["tank-dpad-rewrite"])
+    c2:advance(1)
+    local real = bar2.dpadTopButton.SetAttribute
+    bar2.dpadTopButton.SetAttribute = function() error("refused") end
+    c2:advance(40)
+    eq(bar2.dpadRightButton:GetAttribute("unit"), "party2", "the second button went back although the first refused")
+    noErrors(c); noErrors(c2, "refusal")
+end)
+
+test("handheld: the New button stops with a plain line when a fight starts partway", function()
+    local c, P, db = newHandheld()
+    c:click(showTrial(c, P, "ctl.new").ppRun)
+    c:advance(1.5)
+    c:enterCombat()
+    c:advance(60)
+    check(P.status:find("New in 0.12.0 stopped: a fight started after", 1, true), P.status)
+    check(not db.results["own-buff-read"], "it carried on into the fight")
+    noErrors(c)
+end)
+
 test("handheld: the minimap zoom goes one step and back, at the top it goes down", function()
     local c, P, db, g = newHandheld()
     local steps = {}
@@ -7750,6 +7836,9 @@ test("handheld: one row on the Graphics tab runs the set, and its two small butt
         eq(ran, want, id .. (want and " did not run" or " ran"))
     end
     -- The key and the invite have their own rows, each one tap.
+    c:click(showTrial(c, P, "ctl.new").ppAnswer[2])
+    c:advance(1)
+    eq(#g.invites, 0, "one tap only asks")
     c:click(showTrial(c, P, "ctl.new").ppAnswer[2])
     c:advance(3)
     eq(cell(db, "invite-named", KEY_PRESS), "allowed")

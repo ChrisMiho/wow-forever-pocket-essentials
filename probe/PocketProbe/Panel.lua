@@ -373,7 +373,7 @@ for i = 1, POOL_ROWS do
         r.ppAnswer[k] = NewButton(r, nil, function()
             local e = r.ppEntry
             if e and e.control == "new" then
-                P.RunOne(P.trialById[HANDHELD_BUTTON[k]])
+                if k == 2 then P.InviteTap() else P.RunOne(P.trialById[HANDHELD_BUTTON[k]]) end
                 return Refresh()
             end
             if e and e.def then P.AnswerGuided(e.def, k) end
@@ -516,8 +516,10 @@ local function DetailsFor(entry)
     elseif entry.control == "new" then
         return "Run: asks the new questions one after the other (button pictures, a macro, totems, gear sets, roles, the "
             .. "party buttons, minimap zoom, coatings, buffs), out of a fight; the two risky ones only with Risky on; "
-            .. "everything it changes is put back. Key: binds a key to your first party member for 30 seconds, press it "
-            .. "out of a fight and in one. Invite: invites your first online friend (tell them first)."
+            .. "everything it changes is put back. WARNING: one of the risky questions swaps two of the left-bumper party "
+            .. "buttons until it ends (30 seconds, or when a fight that began during it is over): a fight started then is "
+            .. "fought with them swapped. Key: binds a key to your first party member for 30 seconds, press it "
+            .. "out of a fight and in one. Invite: the first tap says which online friend it would invite, a second tap within 5 seconds sends it (tell them first)."
     elseif entry.control == "clear" then
         return "Empties the saved results, answers, watch counts and recordings, after stopping anything that runs. "
             .. "The switches are kept. Tap twice within 5 seconds, out of a fight."

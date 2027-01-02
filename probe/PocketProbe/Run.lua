@@ -1170,6 +1170,10 @@ local function RunNew()
         i = i + 1
         local t = list[i]
         if not t then return SetStatus("New in 0.12.0 done: " .. #list .. " asked" .. (RiskyOn() and "" or " (Risky is off: two left out)")) end
+        if InFight() then
+            Log("New in 0.12.0 stopped: a fight started after " .. (i - 1) .. " of " .. #list)
+            return SetStatus("New in 0.12.0 stopped: a fight started after " .. (i - 1) .. " of " .. #list .. ". Run it again out of a fight.")
+        end
         SetStatus("running " .. t.id .. " (" .. i .. " of " .. #list .. ")")
         RunTrial(t, { trigger = "press", key = key }, true, function() After(STEP, Next) end)
     end
@@ -1948,6 +1952,28 @@ EnsureHook()
 -- For the panel and the offline tests.
 P.RunAllSafe, P.RunOne, P.Stop, P.BeginClean, P.Reload = RunAllSafe, RunOne, Stop, BeginClean, Reload
 P.RunNew = RunNew
+
+-- The Invite button (probe 0.12.0): the first tap only says who would be invited; a second tap
+-- within five seconds sends it. No second tap, nothing is sent. Nobody online: it says so.
+local INVITE_CONFIRM = 5
+local inviteAsk = nil        -- { name =, at = } after the first tap; the name is never saved
+function P.InviteTap()
+    local why = Refusal()
+    if why then return SetStatus(why) end
+    local name = P.InviteTarget and P.InviteTarget() or nil
+    if not name then
+        inviteAsk = nil
+        return SetStatus("No friend is online: nobody was invited.")
+    end
+    local clock = Find("GetTime")
+    local now = type(clock) == "function" and P.Num(clock()) or 0
+    if inviteAsk and inviteAsk.name == name and now - inviteAsk.at <= INVITE_CONFIRM then
+        inviteAsk = nil
+        return RunOne(P.trialById["invite-named"])
+    end
+    inviteAsk = { name = name, at = now }
+    SetStatus("Invite " .. name .. "? Tap Invite again within " .. INVITE_CONFIRM .. " seconds.")
+end
 P.ToggleOption, P.StartGuided, P.AnswerGuided = ToggleOption, StartGuided, AnswerGuided
 P.CancelGuided = CancelGuided
 P.RunFightTests = RunFightTests

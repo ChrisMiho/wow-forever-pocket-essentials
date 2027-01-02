@@ -2734,7 +2734,7 @@ end
 
 AddHandheld({
     id = "macro-make-remove", label = "Make a macro named PEprobe, then delete it", kind = "action",
-    needs = { "CreateMacro", "DeleteMacro" },
+    needs = { "CreateMacro", "DeleteMacro" }, ready = NotInCombat,
     run = function(st)
         -- A macro left by an earlier run that was cut short goes first.
         local byName = Find("GetMacroIndexByName")
@@ -2803,6 +2803,7 @@ AddHandheld({
     id = "gear-set-save-wear-remove", label = "Make the gear set PE probe, save it, wear it, delete it", kind = "action",
     needs = { "C_EquipmentSet.CanUseEquipmentSets", "C_EquipmentSet.CreateEquipmentSet", "C_EquipmentSet.GetEquipmentSetID",
         "C_EquipmentSet.SaveEquipmentSet", "C_EquipmentSet.UseEquipmentSet", "C_EquipmentSet.DeleteEquipmentSet" },
+    ready = NotInCombat,
     run = function(st)
         local word, can = Call("C_EquipmentSet.CanUseEquipmentSets")
         if word ~= "accepted" or can ~= true then return false, "CanUseEquipmentSets says " .. YesNo(word, can) end
@@ -2867,8 +2868,11 @@ local function PutBackDpad(st)
     if not swap then return end
     st.swap = nil
     AfterFight(function()
-        swap.a:SetAttribute("unit", swap.unitA)
-        swap.b:SetAttribute("unit", swap.unitB)
+        -- Each call on its own: one refusal must not leave the other button swapped.
+        local okA, errA = pcall(swap.a.SetAttribute, swap.a, "unit", swap.unitA)
+        local okB, errB = pcall(swap.b.SetAttribute, swap.b, "unit", swap.unitB)
+        if not okA then P.Log("tank-dpad-rewrite: putting the first button back was refused: " .. P.Plain(errA, 80)) end
+        if not okB then P.Log("tank-dpad-rewrite: putting the second button back was refused: " .. P.Plain(errB, 80)) end
     end)
 end
 
@@ -2908,6 +2912,7 @@ AddHandheld({
         st.notes[#st.notes + 1] = "swap right after: " .. (kept and "there" or "not there")
         st.seen, st.lost = 0, kept ~= true
         Watch({ "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }, function(event)
+            if not st.swap then return end      -- already put back at the end of the fight
             local name = event == "GROUP_ROSTER_UPDATE" and "roster change"
                 or event == "PLAYER_REGEN_DISABLED" and "fight start" or "fight end"
             local now = SwapKept(st.swap)
@@ -2916,13 +2921,19 @@ AddHandheld({
                 if not now then st.lost = true end
             end
             st.notes[#st.notes + 1] = "after " .. name .. ": " .. (now and "still there" or now == false and "undone" or "unreadable")
+            if event == "PLAYER_REGEN_DISABLED" then st.fought = true end
+            -- A fight that started during the trial: the buttons go back as soon as it ends.
+            if event == "PLAYER_REGEN_ENABLED" and st.fought then
+                PutBackDpad(st)
+                st.notes[#st.notes + 1] = "put back at the end of the fight"
+            end
         end)
         return "wait"
     end,
     check = function(st)
         Unwatch()
         st.notes[#st.notes + 1] = (st.seen == 0 and ("no roster change or fight came in " .. TEAM_WAIT .. " seconds")
-            or (st.seen .. " looks")) .. "; put back"
+            or (st.seen .. " looks")) .. (st.fought and "" or "; put back")
         local text = tconcat(st.notes, ", ")
         if st.seen == 0 then return P.CANT_TELL, text end
         return not st.lost, text
@@ -3007,7 +3018,8 @@ AddHandheld({
 
 P.inviteName = nil             -- /probe invite <name>; kept in memory only, never saved
 
--- The name to invite: the one typed, else the first friend the game lists.
+-- The name to invite: the one typed, else the first friend who is connected now
+-- (a friend who is offline is skipped). nil when there is none.
 local function InviteTarget()
     if type(P.inviteName) == "string" and P.inviteName ~= "" then return P.inviteName end
     local count, info = Find("C_FriendList.GetNumFriends"), Find("C_FriendList.GetFriendInfoByIndex")
@@ -3017,19 +3029,21 @@ local function InviteTarget()
     for i = 1, n do
         local okI, friend = pcall(info, i)
         if okI and type(friend) == "table" and not IsSecret(friend) then
-            local okN, name = pcall(function() return friend.name end)
-            if okN and type(name) == "string" then return name end
+            local okN, name, connected = pcall(function() return friend.name, friend.connected end)
+            if okN and type(name) == "string" and not IsSecret(connected) and connected == true then return name end
         end
     end
     return nil
 end
+
+P.InviteTarget = InviteTarget
 
 AddHandheld({
     id = "invite-named", label = "Invite a named player to the party (only from its own button)", kind = "action",
     own = true, needs = { "C_PartyInfo.InviteUnit" },
     ready = function()
         if InviteTarget() then return true end
-        return false, "no online friend to invite: type /probe invite Name"
+        return false, "no friend is online: nobody was invited (/probe invite Name invites that name)"
     end,
     run = function()
         Find("C_PartyInfo.InviteUnit")(InviteTarget())
@@ -3049,7 +3063,7 @@ local function PutBackZoom(st)
 end
 
 AddHandheld({
-    id = "minimap-zoom", label = "Zoom the minimap one step, then back", kind = "action",
+    id = "minimap-zoom", label = "Zoom the minimap one step, then back", kind = "action", ready = NotInCombat,
     run = function(st)
         local map = Find("Minimap")
         if type(map) ~= "table" or not Has(map, "GetZoom") or not Has(map, "SetZoom") then return "missing", "Minimap zoom" end
