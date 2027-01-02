@@ -2158,4 +2158,25 @@ test("status 0.30.8: the zzz's letters fit inside its room at every step", funct
     eq(bad, {}, "steps where the zzz is wider or taller than its room")
 end)
 
+-- 0.35.0 (spec 2.1): no bar's name reaches the bar's own fill edges (a letter's tail is the box's
+-- bottom). The pet bar's power strip is checked in slimmarks_test.lua.
+test("bars 0.35: no bar's text touches a border or strip", function()
+    for _, size in ipairs({ 13, 16 }) do
+        local c, PE, Slim = new()
+        PE.LayoutPlan.B25.text.bar, PE.LayoutPlan.B25.text.small = size, size
+        check(Slim:Start() == true, "Slim bars did not start")
+        for _, key in ipairs({ "player", "target", "pet", "tot" }) do
+            local b = bar(Slim, key)
+            local health = c._rect(b.health)
+            local l, r, t, bt = c._rect(b.health)
+            local s = st(c, b.name)
+            local p = s.points[1]
+            local mid = (bt + t) / 2 + (p.y or 0)
+            check(mid - s.font[2] / 2 >= bt - 1e-6, key .. " at " .. size .. ": the name's bottom is under its fill")
+            check(mid + s.font[2] / 2 <= t + 1e-6, key .. " at " .. size .. ": the name's top is over its fill")
+        end
+        c:assertClean()
+    end
+end)
+
 return { known = KNOWN_FAILURES }

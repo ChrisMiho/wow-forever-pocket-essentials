@@ -212,8 +212,9 @@ test("count: a hunter's box stands under the left end of your bar with the ammo'
     SC.near(r[1], bar[1], "left = your bar's left")
     SC.near(r[4], bar[2] - 2, "top = 2 under your bar")
     SC.near(r[4] - r[2], 22, "height")
-    SC.near(r[3] - r[1], 62, "width with four digits")
-    for i = 1, 4 do SC.near(r[i], want[i], "the plan's rectangle " .. i) end
+    SC.near(r[3] - r[1], 65, "width with four digits")
+    for _, i in ipairs({ 1, 2, 4 }) do SC.near(r[i], want[i], "the plan's rectangle " .. i) end
+    SC.near(want[3] - want[1], 74, "the plan's rectangle is the widest")
     -- A child of your bar's frame, so it moves and hides with it; plain, with no mouse and no script but the listener's.
     eq(c._state(box.frame).parent, Slim.view.bars.player.frame)
     eq({ box.frame:IsProtected() }, { false, false })
@@ -233,18 +234,37 @@ test("count: a hunter's box stands under the left end of your bar with the ammo'
     c:assertClean()
 end)
 
-test("count: the width follows the number, never over 62", function()
+test("count: the width follows the number, never over 74", function()
     local c, PE, Count = SC.new()
     local Plan = PE.LayoutPlan
     eq({ Plan.CountWidth(1), Plan.CountWidth(2), Plan.CountWidth(3), Plan.CountWidth(4), Plan.CountWidth(5), Plan.CountWidth(9) },
-        { 38, 47, 56, 62, 62, 62 })
+        { 38, 47, 56, 65, 74, 74 })
     eq({ Plan.CountWidth(0), Plan.CountWidth(nil), Plan.CountWidth("3") }, { 38, 38, 38 }, "junk counts as one character")
-    eq(Plan.B25.count, { h = 22, gap = 2, w = 62, pad = 3, digit = 9 })
-    for _, case in ipairs({ { 7, 38 }, { 42, 47 }, { 250, 56 }, { 1500, 62 }, { 12000, 62 } }) do
+    eq(Plan.B25.count, { h = 22, gap = 2, w = 74, pad = 3, digit = 9 })
+    for _, case in ipairs({ { 7, 38 }, { 42, 47 }, { 250, 56 }, { 1500, 65 }, { 12000, 74 } }) do
         SC.ammo(c, case[1])
         local r = SC.place(c, Count.view.box.frame)
         SC.near(r[3] - r[1], case[2], case[1] .. " arrows")
         eq(SC.look(c, Count).text, tostring(case[1]))
+    end
+    c:assertClean()
+end)
+
+-- 0.35.0 (spec 2.2): 1200 arrows fit: the number stays right of the divider at x 21.
+test("count 0.35: 1200 arrows", function()
+    local c, PE, Count = SC.new()
+    local Plan = PE.LayoutPlan
+    for _, case in ipairs({ { 1200, 65 }, { 12000, 74 }, { 5, 38 } }) do
+        SC.ammo(c, case[1])
+        local box = Count.view.box
+        local r = SC.place(c, box.frame)
+        SC.near(r[3] - r[1], case[2], case[1] .. ": box width")
+        local st = c._state(box.text)
+        local width = box.text:GetUnboundedStringWidth()
+        local p = st.points[1]
+        eq(p.point, "RIGHT")
+        local left = (r[3] - r[1]) + (p.x or 0) - width
+        check(left > 21, case[1] .. ": the number's left edge " .. left .. " is not right of the divider at 21")
     end
     c:assertClean()
 end)
@@ -555,7 +575,7 @@ end)
 -- The plan
 ---------------------------------------------------------------------------
 
-test("count plan: the rectangle is there only with the row On, 2 under your bar's left end, 62 by 22", function()
+test("count plan: the rectangle is there only with the row On, 2 under your bar's left end, 74 by 22", function()
     local c, PE = T.new({})
     local Plan = PE.LayoutPlan
     eq(Plan.DEFAULTS.ammoCount, 0)
@@ -567,12 +587,12 @@ test("count plan: the rectangle is there only with the row On, 2 under your bar'
     eq({ Plan.CountOn(), Plan.CountOn({ ammoCount = 1 }), Plan.CountOn({ ammoCount = 0 }), Plan.CountOn({}) }, { false, true, false, false })
     local r = Plan.Rects({ slim = 1, ammoCount = 1 })
     local bar = r["player bar"]
-    eq(r["count"], { bar[1], bar[2] - 2 - 22, bar[1] + 62, bar[2] - 2 })
-    eq(r["count"], { -516, 101, -454, 123 }, "at the built size")
+    eq(r["count"], { bar[1], bar[2] - 2 - 22, bar[1] + 74, bar[2] - 2 })
+    eq(r["count"], { -516, 101, -442, 123 }, "at the built size")
     -- The saved option counts when no options are handed over.
     PE.db.options.ctrlLayout.ammoCount = 1
     eq(Plan.CountOn(), true)
-    eq(Plan.SlimRects()["count"], { -516, 101, -454, 123 })
+    eq(Plan.SlimRects()["count"], { -516, 101, -442, 123 })
     eq(Plan.SlimRects({ ammoCount = 0 })["count"], nil, "the options handed over win")
     -- With the row Off every rectangle is what it was.
     local off, on = Plan.Rects({ slim = 1, ammoCount = 0 }), Plan.Rects({ slim = 1, ammoCount = 1 })

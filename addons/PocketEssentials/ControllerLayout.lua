@@ -1305,7 +1305,7 @@ Plan.B25 = {
         small = { w = 136, h = 22, gap = 3 } },
     text = { bar = 16, small = 16, cast = 16, rest = 16, count = 16 },
     combo = { n = 5, size = 16, step = 18, gap = 3, glow = 22 },
-    count = { h = 22, gap = 2, w = 62, pad = 3, digit = 9 },
+    count = { h = 22, gap = 2, w = 74, pad = 3, digit = 9 },
     kind = { w = 20, h = 16, gap = 3 },
     pvp = { w = 16, h = 16 },
     targetPvp = { w = 16, h = 16, gap = 3 },

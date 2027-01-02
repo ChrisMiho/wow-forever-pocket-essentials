@@ -508,6 +508,33 @@ test("happiness: a warlock gets nothing made, and the log says so once", functio
     c2:assertClean()
 end)
 
+-- 0.35.0 (spec 2.1): the pet bar's name stands clear of the power strip, so a letter's tail (y, g)
+-- is never covered. The name is centred on its point; its box is the font's height and the box's
+-- bottom is where the tails end.
+test("pet 0.35: the name's box clears the power strip at Text 13 and Text 16", function()
+    for _, class in ipairs({ "HUNTER", "WARLOCK" }) do
+        for _, size in ipairs({ 13, 16 }) do
+            local c, PE, Slim = petClient(class, { b24PetPower = 1 })
+            PE.LayoutPlan.B25.text.small = size
+            check(Slim:Start() == true, class .. ": Slim bars did not start")
+            local pet = petBar(Slim)
+            local strip = marksOf(Slim).petPower
+            check(strip ~= nil, class .. ": no strip")
+            local stripTop = placeOf(c, strip)[4]
+            local health = placeOf(c, pet.health)
+            local s = stOf(c, pet.name)
+            check(s.font[2] == size, class .. ": the text size is " .. tostring(s.font[2]))
+            local p = s.points[1]
+            eq(p.point, "LEFT", "the name hangs from its left middle")
+            local bottom = (health[2] + health[4]) / 2 + (p.y or 0) - s.font[2] / 2
+            local top = (health[2] + health[4]) / 2 + (p.y or 0) + s.font[2] / 2
+            check(bottom >= stripTop - 1e-6, class .. " at " .. size .. ": the name's bottom " .. bottom .. " is under the strip's top " .. stripTop)
+            check(top <= health[4] + 1e-6, class .. " at " .. size .. ": the name's top " .. top .. " is over the bar's fill " .. health[4])
+            c:assertClean()
+        end
+    end
+end)
+
 test("pet power: a hunter's focus strip and a warlock's mana strip, fed as the game gave them (a hidden value goes in as it came)", function()
     local POWER_FOCUS, POWER_MANA = { 1.00, 0.50, 0.25, 1 }, { 0.20, 0.40, 1.00, 1 }
     for _, case in ipairs({ { "HUNTER", "FOCUS", POWER_FOCUS, 40, 100 }, { "WARLOCK", "MANA", POWER_MANA, 70, 200 } }) do

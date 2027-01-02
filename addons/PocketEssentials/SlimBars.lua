@@ -1350,7 +1350,11 @@ local function Build(S, T)
         else
             bar.health = Fill(bar.frame, w, 1, h - 2, COLOUR.friend)
             bar.name = Text(bar.health, T.small)
-            bar.name:SetPoint("LEFT", bar.health, "LEFT", 4, 0)
+            -- 0.35.0 (spec 2.1): the pet's power strip (3 tall, over the bar's bottom) covered the
+            -- feet of letters like y and g at Text 16. The pet bar's name stands 2 higher, so the
+            -- tails end above the strip and the top of the box ends at the fill's top.
+            local lift = def.key == "pet" and 2 or 0
+            bar.name:SetPoint("LEFT", bar.health, "LEFT", 4, lift)
             bar.nameRoom = w - 10
             bar.name:SetWidth(bar.nameRoom)
         end
