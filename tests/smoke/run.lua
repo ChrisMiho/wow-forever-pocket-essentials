@@ -87,6 +87,7 @@ local CORE_EVENTS = {
     ADDON_ACTION_BLOCKED = "Core.lua: names an action the game blocked",
     ADDON_ACTION_FORBIDDEN = "Core.lua: names an action the game forbade",
     DISPLAY_SIZE_CHANGED = "UI.lua: resizes everything",
+    ADDON_LOADED = "Hub.lua HookRaid (0.35.0): waits for Blizzard_CompactRaidFrames while the game's raid panel is not there yet; the stand-in has none unless a test adds it, the real game has it and the listener goes off at once",
 }
 
 local FEATURES = { "questIcons", "questArrow", "bags", "bagWindow", "sellJunk", "repair", "chat", "menuBg", "sparkles", "errors", "ctrlLayout",
