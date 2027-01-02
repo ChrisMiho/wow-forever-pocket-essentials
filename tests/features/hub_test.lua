@@ -475,7 +475,7 @@ test("hub 0.35: no panel on this client (nil): nothing listens and nothing break
 end)
 
 -- The game's raid addon may load after our button is made: the hook is tried again.
-for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD" }) do
+for _, event in ipairs({ "ADDON_LOADED" }) do
     test("hub 0.35: the panel appears after the button is made, then " .. event .. " fires: the button stands clear", function()
         local c, PE = T.new({})
         stubSpot(PE, unpack(LAYOUT_SPOT))
@@ -501,6 +501,10 @@ end
 
 test("hub 0.35: no panel ever: the retries do not pile up and nothing errors", function()
     local c, PE = T.new({})
+    -- The one look at the first loading screen is over (T.new passed it): nothing listens for it now.
+    for _, rec in ipairs(c:frames()) do
+        check(not (rec.addonFile and rec.events.PLAYER_ENTERING_WORLD), "still listening for the loading screen after login")
+    end
     for _ = 1, 5 do
         c:fire("ADDON_LOADED", "Blizzard_CompactRaidFrames")
         c:fire("ADDON_LOADED", "SomethingElse")

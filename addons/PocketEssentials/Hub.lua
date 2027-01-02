@@ -344,8 +344,8 @@ end
 
 -- 0.35.0: hears the game's raid panel open, close, show and hide, and the group change, once.
 -- The panel may not be there yet when the button is made (the game's raid addon loads on its own
--- terms), so until it is hooked this is tried again at PLAYER_ENTERING_WORLD and when an addon
--- loads; those two listeners go off once the hook is set. Without a panel on this client nothing is
+-- terms), so until it is hooked this is tried again once at PLAYER_ENTERING_WORLD and whenever
+-- that addon loads; the second listener goes off once the hook is set. Without a panel on this client nothing is
 -- hooked. The game's own functions (Blizzard_CompactRaidFrameManager.lua:298-346) are hooked, never
 -- the panel itself. The panel settles after its own call, so the button is placed again at once and
 -- once more a moment later.
@@ -383,7 +383,11 @@ local function HookRaid()
         local function again()
             if HookRaid() then Hub:Refresh() end
         end
-        PE:RegisterCoreEvent("PLAYER_ENTERING_WORLD", "hubraid", function() PE:Safe("hub", again) end)
+        -- One look at the first loading screen (every Blizzard addon is loaded by then), then it goes off.
+        PE:RegisterCoreEvent("PLAYER_ENTERING_WORLD", "hubraid", function()
+            PE:UnregisterCoreEvent("PLAYER_ENTERING_WORLD", "hubraid")
+            PE:Safe("hub", again)
+        end)
         PE:RegisterCoreEvent("ADDON_LOADED", "hubraid", function(_, name)
             if name == "Blizzard_CompactRaidFrames" then PE:Safe("hub", again) end
         end)
