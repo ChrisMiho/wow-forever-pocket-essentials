@@ -254,40 +254,43 @@ end)
 -- in a raid. None of it is moved: it is reported (the debug line and the self-check).
 -- 0.35.0 (1.5): the small timer icons no longer reach the outer left spell panel anywhere: their
 -- row is as long as the room before it (Plan.UtilityLimit).
+-- 0.35.0 (3.1): the buff timer bars are as wide as the room before the player bar, 50% at the
+-- least (Plan.BuffBarWidth): at 110% nothing of theirs is listed; at 120% they are 50% wide and
+-- still reach the player bar, the pet bar and the pet buffs, but no longer the tracked buff icons.
 S.FIT = {
     [1] = {
         solo = {}, party = {}, raid = {}, hints = {},
         panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond" },
     },
     [1.1] = {
-        solo = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
+        -- 0.35.0 (3.1): the buff timer bars are 53% wide here (Plan.BuffBarWidth), clear of the
+        -- player bar, the pet bar and the pet buffs.
+        solo = { "focus frame + quest tracker" },
         -- 0.32.0 (§1): the boxes are 51 wide here, so teammate 4 no longer reaches the spell panel.
-        party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
-        raid = { "XP bars + raid corner", "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
-            "focus frame + quest tracker" },
-        hints = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker" },
+        party = { "focus frame + quest tracker" },
+        raid = { "XP bars + raid corner", "focus frame + quest tracker" },
+        hints = { "focus frame + quest tracker" },
         panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond",
-            "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar", "focus frame + quest tracker",
-            "outer right diamond + tooltip" },
+            "focus frame + quest tracker", "outer right diamond + tooltip" },
     },
     [1.2] = {
         solo = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
-            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "chat + your cast bar", "focus frame + quest tracker",
             "outer right diamond + tooltip" },
         party = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
-            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "chat + your cast bar", "focus frame + quest tracker",
             -- 0.32.0 (§1): at the least width, 43, only teammate 4 still reaches the panel.
             "outer left diamond + teammate 4",
             "outer right diamond + tooltip" },
         raid = { "XP bars + raid corner", "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
-            "buff timer bars + tracked buff icons", "chat + round button", "chat + your cast bar", "focus frame + quest tracker",
+            "chat + round button", "chat + your cast bar", "focus frame + quest tracker",
             "outer right diamond + tooltip" },
         hints = { "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
-            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "chat + your cast bar", "focus frame + quest tracker",
             "outer right diamond + tooltip" },
         panels120 = { "LB targeting picture + inner left diamond", "RB targeting picture + inner right diamond",
             "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar",
-            "buff timer bars + tracked buff icons", "chat + your cast bar", "focus frame + quest tracker",
+            "chat + your cast bar", "focus frame + quest tracker",
             "outer right diamond + tooltip", "quest tracker + target debuffs" },
     },
 }
@@ -307,9 +310,7 @@ test("screen matrix: Plan.Fit is the pinned list at every size and state, and em
     for state, more in pairs(S.STATES) do eq(Plan.FitAdded(S.opts(more)), {}, "100% " .. state) end
     local w, h = S.at(Plan, 1.1)
     eq(Plan.FitAdded(S.opts({ group = "party" })), S.FIT[1.1].party)
-    eq(Plan.FitAdded(S.opts({ panelSize = 120 })), { "buff timer bars + pet bar", "buff timer bars + pet buffs",
-        "buff timer bars + player bar", "focus frame + quest tracker",
-        "outer right diamond + tooltip" })
+    eq(Plan.FitAdded(S.opts({ panelSize = 120 })), { "focus frame + quest tracker", "outer right diamond + tooltip" })
     eq({ Plan.SCREEN.w, Plan.SCREEN.h }, { w, h }, "the plan's screen after Plan.FitAdded")
     -- 0.31.0 (review): a Plan.Fit that raises while the plan is at the built size: the plan's
     -- screen is the real size again, and the caller hears of it.
@@ -340,7 +341,8 @@ test("screen matrix: where the overlaps begin as the screen gets narrower (16:9)
     eq(first({}, "focus frame + quest tracker"), 1357)
     -- 0.32.0 (§1): the boxes get narrower with the screen, down to 43 wide (was 1351 at a fixed 66).
     eq(first({ group = "party" }, "outer left diamond + teammate 4"), 1167)
-    eq(first({}, "buff timer bars + player bar"), 1349)
+    -- 0.35.0 (3.1): the bars get narrower with the screen, down to 50% (was 1349 at a fixed 85%).
+    eq(first({}, "buff timer bars + player bar"), 1225)
 end)
 
 test("screen: Plan.HubSpot at 698 high: under the hint box with the Controls reminder On, under the raid frames in a raid", function()
@@ -526,8 +528,7 @@ test("screen login: at 110% the plan is drawn for 1241 by 698, the log gives bot
     S.near(Plan.SCREEN.w, w, "the plan's width")
     S.near(Plan.SCREEN.h, h, "the plan's height")
     eq(S.lines(c, "screen: UIParent"), { "screen: UIParent 1241.2 by 698.2, scale 1.10; plan drawn for 1241.2 by 698.2 (built for 1365.3 by 768)" })
-    eq(S.lines(c, "not fitting"), { "screen: 4 not fitting: buff timer bars + pet bar; buff timer bars + pet buffs; buff timer bars + player bar",
-        "screen: also not fitting: focus frame + quest tracker" })
+    eq(S.lines(c, "not fitting"), { "screen: 1 not fitting: focus frame + quest tracker" })
     -- A layout made at this size has it in its record, so the next login writes nothing.
     eq({ m.opts.b22Wrote.screenW, m.opts.b22Wrote.screenH, m.opts.b22Wrote.spots }, { 1241, 698, 31 })
     eq(S.layoutCalls(c), 0, "the second login wrote the layout")
@@ -659,7 +660,9 @@ test("screen login: a layout written at 110% is written once more when the scree
     local c = S.placed({ scale = 1.1 })
     local c2, PE2, m2 = S.relogin(c)
     c2:advance(1)
-    eq(#S.lines(c2, "in step: the layout was last written with other settings (the screen's size)"), 1, T.show(S.lines(c2, "in step")))
+    -- 0.35.0 (3.1): the buff timer bars' width (53% there, 85% here) is in the timers' record.
+    eq(#S.lines(c2, "in step: the layout was last written with other settings (the game's timers, the screen's size)"), 1,
+        T.show(S.lines(c2, "in step")))
     eq({ m2.opts.b22Wrote.screenW, m2.opts.b22Wrote.screenH }, { nil, nil })
     local c3, PE3 = S.relogin(c2)
     c3:advance(1)
@@ -712,7 +715,7 @@ test("screen change: a new UI scale after login moves the PE button once, with o
     S.near(x1, px, "PE button x")
     S.near(y1, py, "PE button y")
     check(y1 < y0 - 50, "the PE button did not come down with the top edge: " .. tostring(y0) .. " -> " .. tostring(y1))
-    eq(S.lines(c, "not fitting")[1], "screen: 4 not fitting: buff timer bars + pet bar; buff timer bars + pet buffs; buff timer bars + player bar")
+    eq(S.lines(c, "not fitting")[1], "screen: 1 not fitting: focus frame + quest tracker")
     -- The layout's record was for the built size: its pieces are written once, the reload asked for.
     eq(#c:callsTo("C_EditMode.SaveLayouts"), 1)
     eq(S.reloadReason(PE), "Reload to finish the layout change.")
@@ -1013,6 +1016,128 @@ test("team width 0.32: the boxes are 51 wide at 110% and 66 at the built size, n
     local c2, _, Team2 = party(1.1)
     eq(widths(c2, Team2)[4], { 182, 51, 49, 49, 47, 2 })
     c2:assertClean()
+end)
+
+---------------------------------------------------------------------------
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 3.1): the buff timer bars as wide as the
+-- room between the left wall and the player bar, 50% at the least, 85% at the most
+---------------------------------------------------------------------------
+
+-- The Edit Mode setting Bar Width (BarWidthScale, number 11) of the buff timer bars (system 20,
+-- index 4) in this character's layout, as a percent.
+function S.barWidth(c)
+    local e = S.entry(S.ours(c), 20, 4)
+    for _, s in ipairs(e and e.settings or {}) do
+        if s.setting == 11 then return s.value + 50 end
+    end
+    return nil
+end
+
+function S.has(list, line)
+    for _, l in ipairs(list) do if l == line then return true end end
+    return false
+end
+
+test("timers 0.35: at 1365 by 768 the bars are 85% (149.6 wide), as before", function()
+    local Plan = S.plan()
+    eq(Plan.CDM.barsGap, 2, "the gap kept to the player bar")
+    local pct, units, fits = Plan.BuffBarWidth(1365.33)
+    eq({ pct, fits }, { 85, true })
+    S.near(units, 149.6, "width")
+    -- No size given: the plan's screen now.
+    eq({ Plan.BuffBarWidth() }, { pct, units, fits })
+    local o = S.opts({ group = "party" })
+    local bar = Plan.TimerSpots(o).BuffBar
+    eq(bar.settings, { IconSize = 3, BarWidthScale = 35, IconPadding = 5 })
+    eq({ bar.point, bar.x, bar.y }, { "BOTTOMLEFT", 9, 125 })
+    S.near(bar.rect[3] - bar.rect[1], 149.6, "rectangle width")
+end)
+
+test("timers 0.35: at 1241 by 698 the bars are narrowed and Plan.Fit reports nothing", function()
+    local Plan = S.plan()
+    local pct, units, fits = Plan.BuffBarWidth(1241.21)
+    eq({ pct, fits }, { 53, true })
+    S.near(units, 93.28, "width")
+    Plan.SetScreen(1241.21, 698.18)
+    eq({ Plan.BuffBarWidth() }, { pct, units, fits })
+    for state, more in pairs(S.STATES) do
+        local o = S.opts(more)
+        local r = Plan.Rects(o)
+        local bars, player = r["buff timer bars"], r["player bar"]
+        S.near(bars[3] - bars[1], 93.28, state .. ": width")
+        S.near(bars[1] + Plan.SCREEN.w / 2, 9, state .. ": at the wall")
+        eq(bars[2], player[2], state .. ": level with the player bar")
+        check(player[1] - bars[3] >= Plan.CDM.barsGap, state .. ": nearer than the gap to the player bar: " .. (player[1] - bars[3]))
+        eq(Plan.TimerSpots(o).BuffBar.settings.BarWidthScale, 3, state .. ": stored as 53 - 50")
+        local fit = Plan.Fit(o)
+        for _, line in ipairs({ "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar" }) do
+            check(not S.has(fit, line), state .. ": " .. line)
+        end
+    end
+end)
+
+test("timers 0.35: at 1137.8 by 640 (120%) the bars stay at 50% level with the player bar, the overlap is reported, no new pair", function()
+    local Plan = S.plan()
+    local pct, units, fits = Plan.BuffBarWidth(1137.78)
+    eq({ pct, fits }, { 50, false })
+    S.near(units, 88, "width")
+    -- Far too narrow, or junk: still 50%, not fitting; junk is the plan's screen.
+    eq({ Plan.BuffBarWidth(200) }, { 50, 88, false })
+    eq({ Plan.BuffBarWidth("wide") }, { Plan.BuffBarWidth(1365.33) })
+    eq({ Plan.BuffBarWidth(0 / 0) }, { Plan.BuffBarWidth(1365.33) })
+    S.at(Plan, 1.2)
+    local o = S.opts({ group = "party" })
+    local r = Plan.Rects(o)
+    S.near(r["buff timer bars"][3] - r["buff timer bars"][1], 88, "width")
+    eq(r["buff timer bars"][2], r["player bar"][2], "level with the player bar")
+    local fit = Plan.Fit(o)
+    -- Reported, in the words of 0.34.1: the player bar, the pet bar and the pet buffs; no longer
+    -- the tracked buff icons (88 wide ends left of them); never the chat.
+    for _, line in ipairs({ "buff timer bars + pet bar", "buff timer bars + pet buffs", "buff timer bars + player bar" }) do
+        check(S.has(fit, line), "not reported: " .. line)
+    end
+    check(not S.has(fit, "buff timer bars + tracked buff icons"), "the tracked buff icons")
+    check(not S.has(fit, "buff timer bars + chat"), "the chat")
+end)
+
+test("timers 0.35: the Edit Mode write carries the new percent and happens outside a fight only", function()
+    -- A login at 110%: the layout is written with Bar Width 53%, and the log line says so.
+    local c, _, m = S.placed({ scale = 1.1 })
+    eq(S.barWidth(c), 53)
+    eq(m.opts.b22Wrote.barWidth, 53, "the record")
+    c:assertClean()
+    -- At 100% the record holds nothing new: 85% is what every layout before 0.35.0 holds.
+    local d, _, md = S.placed()
+    eq(S.barWidth(d), 85)
+    eq(md.opts.b22Wrote.barWidth, nil)
+    -- A layout of 0.34.1 at 110% (85%, no width in its record) is written once at the login.
+    local old, _, mo = S.placed({ scale = 1.1 })
+    local e = S.entry(S.ours(old), 20, 4)
+    for _, s in ipairs(e.settings) do if s.setting == 11 then s.value = 35 end end
+    mo.opts.b22Wrote.barWidth = nil
+    local c2, PE2, m2 = S.relogin(old, { scale = 1.1 })
+    c2:advance(1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
+    eq(S.reloadReason(PE2), "Reload to finish the layout change.")
+    eq(S.barWidth(c2), 53)
+    eq(m2.opts.b22Wrote.barWidth, 53)
+    local c3 = S.relogin(c2, { scale = 1.1 })
+    c3:advance(1)
+    eq(S.layoutCalls(c3), 0, "written again")
+    -- The UI scale changed in a fight: nothing written until the fight ends, then 53%.
+    local f, _, mf = S.placed()
+    f:enterCombat()
+    f:setUIScale(1.1)
+    f:advance(0.3)
+    eq(#f:callsTo("C_EditMode.SaveLayouts"), 0, "written in the fight")
+    eq(S.barWidth(f), 85, "in the fight")
+    f:leaveCombat()
+    f:advance(1)
+    eq(#f:callsTo("C_EditMode.SaveLayouts"), 1)
+    eq(S.barWidth(f), 53, "after the fight")
+    eq(mf.opts.b22Wrote.barWidth, 53)
+    eq(#S.lines(f, "buff timer bars written at 9, 125, size 80%, width 53%"), 1, T.show(S.lines(f, "buff timer bars")))
+    f:assertClean()
 end)
 
 return { known = KNOWN_FAILURES }

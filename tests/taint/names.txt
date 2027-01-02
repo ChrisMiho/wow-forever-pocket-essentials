@@ -200,6 +200,7 @@ BoxShown	-
 BoxWaits	-
 Broken	-
 BuffBar	-
+BuffBarWidth	-
 BuffFrame	-
 BuffIcon	-
 BuffIconSize	-
@@ -2952,7 +2953,9 @@ bagWindow	-
 bags	-
 bar	-
 barStep	-
+barWidth	-
 bars	-
+barsLeast	-
 base	-
 batch	-
 battleTag	-

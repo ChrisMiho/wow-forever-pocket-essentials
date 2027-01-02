@@ -1726,6 +1726,8 @@ end
 --            the player bar. Bar Width 85%, stored as 85 - 50 = 35: 220 x 0.8 x 85 / 100 = 149.6
 --            wide with the icon (BuffBarCooldownViewerMixin:GetBarWidth, baseBarWidth 220 times
 --            the setting, CooldownViewer.lua:2312, 2356-2357, then scaled by Icon Size)
+--            0.35.0 (3.1): 85% at the most; narrower where the screen leaves less room before
+--            the player bar (barsGap, barsLeast: Plan.BuffBarWidth)
 --   buffIconsW  (until 0.30.6, now buffIcons below) the tracked buff icons from the player bar's left end, a left point and growing
 --            right. The game keeps a hidden place in the row for every tracked buff, running or
 --            not (includeAsLayoutChildWhenHidden, Blizzard_CooldownViewer/CooldownViewer.xml:158-163,
@@ -1786,7 +1788,7 @@ Plan.CDM = {
     icon = { Essential = 50, Utility = 30, BuffIcon = 40 }, bar = { w = 220, h = 30, count = 3 },
     limit = { Essential = 6, Utility = 7 }, pad = { icons = 2, buffs = 5 },
     right = 291, diamondGap = 8, essentialY = 35, utilityY = 8,
-    version = 31, release = "0.31.0", wallX = 9, wallWidth = 35, hub = { x = 17, top = 201 },
+    version = 31, release = "0.31.0", wallX = 9, wallWidth = 35, barsGap = 2, barsLeast = 50, hub = { x = 17, top = 201 },
     buffIcons = { size = 60, gap = 5 }, buffSizes = { 60, 80, 100 },
     -- Orientation Horizontal 0, IconDirection Right 1 (EditModeManagerConstantsDocumentation.lua:131-144).
     horizontal = 0, rightward = 1,
@@ -1908,6 +1910,30 @@ function Plan.BuffLift(v)
     return C.icon.BuffIcon * (Plan.BuffIconSize(v) - C.buffIcons.size) / 100
 end
 
+-- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 3.1): the buff timer bars at the left wall
+-- are as wide as the room between the wall (Plan.CDM.wallX, 9) and the player bar's left end, less
+-- a gap of Plan.CDM.barsGap (2), on a screen screenW wide (nil or no number: the plan's screen now).
+-- The player bar is counted from the screen's middle, so a smaller screen (a UI scale over 100%)
+-- leaves less room. Returns the Edit Mode "Bar Width" percent, whole, 85 at most (the width of
+-- 0.23.0, Plan.CDM.wallWidth + 50) and 50 at the least (the game's own least, barsLeast: the
+-- slider runs from 50, EditModeSettingDisplayInfo.lua:948-958); the width in units (220 x 0.8
+-- x percent / 100); and whether it fits (false when even 50% reaches nearer than the gap to the
+-- player bar: the bars stay at 50% where they are, and Plan.Fit reports the overlap).
+-- At 1365 by 768: 85, 149.6 (room for 88). At 1241 by 698 (110%): 53, 93.28, 2.3 clear of the
+-- player bar. At 1137.8 by 640 (120%): 50, 88, not fitting.
+function Plan.BuffBarWidth(screenW)
+    local C = Plan.CDM
+    if type(screenW) ~= "number" or screenW ~= screenW then screenW = SCREEN_W end
+    local per = C.bar.w * C.size / 100 / 100 -- units for each percent: 1.76
+    local playerLeft = screenW / 2 + Plan.SlimRects({ arrange = 0 })["player bar"][1]
+    local room = playerLeft - C.barsGap - C.wallX
+    local most = C.wallWidth + 50
+    local pct = math.floor(room / per + 1e-9)
+    local fits = pct >= C.barsLeast
+    pct = math.max(C.barsLeast, math.min(most, pct))
+    return pct, pct * per, fits
+end
+
 -- Whether the row b22Timers (Batch.lua) is On.
 function Plan.TimersOn()
     local batch = PE.Batch
@@ -2004,11 +2030,13 @@ function Plan.TimerSpots(v)
             IconDirection = C.rightward } }
     -- 0.30.6 (§3): the large row shown always or only in fights (the option bigCooldowns).
     out.Essential.settings.VisibleSetting = Plan.BigCooldowns(v)
-    -- Left (0.23.0): at the wall, the lowest bar level with the player bar.
+    -- Left (0.23.0): at the wall, the lowest bar level with the player bar. 0.35.0 (3.1): as wide
+    -- as the room before the player bar on this screen (Plan.BuffBarWidth), 85% at the most.
     local y = slim["player bar"][2]
+    local pctW, barW = Plan.BuffBarWidth(SCREEN_W)
     out.BuffBar = { point = "BOTTOMLEFT", x = C.wallX, y = y, key = C.keys.BuffBar,
-        rect = { C.wallX - half, y, C.wallX - half + C.bar.w * s * (C.wallWidth + 50) / 100, y + barsH },
-        settings = { IconSize = stored, BarWidthScale = C.wallWidth, IconPadding = C.pad.buffs } }
+        rect = { C.wallX - half, y, C.wallX - half + barW, y + barsH },
+        settings = { IconSize = stored, BarWidthScale = pctW - 50, IconPadding = C.pad.buffs } }
     return out
 end
 
@@ -6112,7 +6140,10 @@ end
 --           has none, so its layout is written again once, with the 0.23.0 spots;
 --           0.25.0: and 1 when they were written by side (bySide, Plan.TimersBySide), and 1 when the
 --           large icons were written one debuff row higher (debuffUp, Plan.DebuffLift: the debuff
---           mode On, or the 0.24.0 debuffs)
+--           mode On, or the 0.24.0 debuffs);
+--           0.35.0 (3.1): and the buff timer bars' Bar Width percent where the screen narrows it
+--           (barWidth, Plan.BuffBarWidth; 0 at 85%), so a layout written before on a smaller
+--           screen is written again once with the narrower bars
 --   text    0.25.0: 1 when the tooltip's corner and the large icons were written for Text at 16 (the
 --           row as it was at the login, with Slim bars On: Plan.TooltipSpot)
 --   party   0.25.0: 1 when the game's party frames were written at the first teammate box (the row
@@ -6136,7 +6167,7 @@ end
 --          fight, the reload asked for once); nothing when they match
 Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map", "screen" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
-    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize" }, text = { "text16" },
+    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize", "barWidth" }, text = { "text16" },
     party = { "party" }, raid = { "raid" }, map = { "mapSize" }, screen = { "screenW", "screenH", "chatH" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
     text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames",
@@ -6165,6 +6196,13 @@ Snap.WroteNow = function(o)
         debuffUp = (timers and Plan.DebuffLift(o)) and 1 or 0,
         -- 0.30.7 (§1): the tracked buff icons' size (Plan.BuffSize; 0 Small, as 0.30.6 wrote)
         buffSize = timers and Plan.BuffSize(o) or 0,
+        -- 0.35.0 (3.1): the buff timer bars' width where the screen narrows it (Plan.BuffBarWidth);
+        -- 0 for the 85% every layout before 0.35.0 holds, so only a narrowed layout is written again
+        barWidth = (function()
+            if not timers then return 0 end
+            local pct = Plan.BuffBarWidth()
+            return pct ~= Plan.CDM.wallWidth + 50 and pct or 0
+        end)(),
         text16 = (type(o) == "table" and Fill(o).slim == 1) and 1 or 0, -- 0.25.0: Text at 16
         party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)
         raid = 1, -- 0.25.0: the game's raid frames

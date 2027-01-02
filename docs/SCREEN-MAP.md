@@ -96,6 +96,11 @@ over 100%). Not device-tested; from `Plan.Rects` and `Plan.Fit` under the offlin
   lower screen the pieces hung from the top come closer to the ones standing on the bottom.
   **Nothing is moved or made smaller for it in 0.31.0; what no longer fits is only reported**
   (the log's `screen: N not fitting: ...` lines and the self-check `layout-screen-small`).
+  0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 3.1) makes one exception: the buff timer
+  bars at the left wall are as wide as the room before your bar, 2 short of it (`Plan.BuffBarWidth`):
+  Bar Width 85% up to a screen 1365 wide, 53% at 110% (93.3 wide, 2.3 clear of your bar), 50% (the
+  game's least, 88 wide) at 120%, where they still reach your bar, the pet bar and the pet buffs
+  and that is reported. The narrower width is written into the layout out of a fight, once.
 
 Where each overlap first appears as a 16:9 screen gets narrower, and what is reported at the
 owner's 110% and at 120%:
@@ -105,11 +110,10 @@ owner's 110% and at 120%:
 | XP bars + raid corner | 1361 | Yes | Yes | In a raid |
 | Focus frame + the game's quest list | 1357 | Yes | Yes | Only while the game's quest list shows (not with "Hide the game's quest list" On) |
 | Outer left spell panel + teammate 4 | 1167 (0.32.0: the boxes get narrower with the screen, down to 43 wide; 1351 before) | No | Yes | In a party |
-| Buff timer bars + your bar (also the pet bar and the pet buffs) | 1349 | Yes | Yes | Always, with the game's timers placed |
+| Buff timer bars + your bar (also the pet bar and the pet buffs) | 1225 (0.35.0: the bars get narrower with the screen, down to 50%; 1349 at a fixed 85%) | No | Yes | Always, with the game's timers placed |
 | Chat + PE button | 1220 | No | Yes | In a raid |
 | Outer right spell panel + tooltip | 1185 | No | Yes | Always |
 | Outer left spell panel + small timer icons | 1159 | No | Yes | Always |
-| Buff timer bars + tracked buff icons | 1153 | No | Yes | Always |
 | Chat + your cast bar | 1141 | No | Yes | Always |
 
 The widths are for Spell panel size 100% and those of the raid corner, the focus frame, teammate 4
@@ -126,7 +130,7 @@ as a new install has them):
 |---|---|---|---|
 | Your bar (280 by 34) | 166.7, 609 | 104.6, 539.2 | 52.9, 481 |
 | Target bar | 918.7, 609 | 856.6, 539.2 | 804.9, 481 |
-| Buff timer bars (149.6 by 82) | 9, 561 | 9, 491.2 | 9, 433 |
+| Buff timer bars (82 high; 0.35.0: Bar Width 85%, 53% and 50%, so 149.6, 93.3 and 88 wide) | 9, 561 | 9, 491.2 | 9, 433 |
 | Chat with its typing line (455 by 204) | 12, 353 | 12, 283.2 | 12, 225 |
 | Tracked buff icons (182 by 24) | 264.7, 557 | 202.6, 487.2 | 150.9, 429 |
 | Large timer icons' room (250 by 40) | 918.7, 501 | 856.6, 431.2 | 804.9, 373 |
@@ -213,7 +217,7 @@ main table on both sides (0.22.0 raised it 43 for the bars on the left):
 | Timer icons, large (the game's Cooldown Manager, "Place the game's timers", needs Slim bars) | 41 | 693 | 250 | 40 | Layout; icons 80%, six to a row | Yes, while the row is On |
 | Room kept above the large icons (a seventh and more start a second row there) | 41 | 653 | 250 | 40 | Kept free | No |
 | Timer icons, small | 111 | 736 | 180 | 24 | Layout | Yes, while the row is On |
-| Timer bars, bars on the left ("Buff timer bars: Left, at the wall", the default side; 0.23.0) | 9 | 561 | 149.6 | 82 | Layout; at the left wall, 9 in, the lowest bar level with the player bar, growing up beside the pet bar and the player bar; width 85% (stored as 35) | Yes, while the row is On |
+| Timer bars, bars on the left ("Buff timer bars: Left, at the wall", the default side; 0.23.0) | 9 | 561 | 149.6 | 82 | Layout; at the left wall, 9 in, the lowest bar level with the player bar, growing up beside the pet bar and the player bar; width 85% (stored as 35; 0.35.0: narrower where the screen leaves less room before your bar, down to 50%, `Plan.BuffBarWidth`) | Yes, while the row is On |
 | Timer bars, bars on the right ("Buff timer bars: Right, by the target"); the large and small icons stay where they are | 918.7 | 505 | 176 | 82 | Layout; width 100% (stored as 50) | Yes, while the row is On |
 | Tracked buff icons, with either side (0.23.0) | 166.7 | 535 | 180 | 32 | Layout; a row right above the player's slim bars, from the player bar's left end, growing right (room kept for five; the game keeps a place for every tracked buff, so the order in its Cooldown Manager decides where each shows) | Yes, while the row is On |
 | PE button, with the timers placed, with either side (0.23.0; the player's own moved spot is cleared once, while Controller layout is on and placed, and comes back when the timers are no longer placed) | 17 | 201 | 76.8 | 76.8 | Addon (Hub.lua); under the game's input hints box at its tallest (520 by 188 at 5, 5, while LB or RB is held), 8 under it. At Spell panel size 120% the largest button stands on the chat's top instead, 199.2 down. This is the spot with the Controls reminder On; it lies on the game's Battle.net notification (below) | No |
