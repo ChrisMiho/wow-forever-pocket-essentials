@@ -6707,8 +6707,10 @@ end)
 -- 0.26.0: what a fresh own layout's record holds with a new player's settings: menuLift (b22Menu,
 -- with Slim bars), more (b22More; 2: the version of its spots, Plan.MORE.version), timers/size/spots (b22Timers, kept, On for a new player; the
 -- default 100%; Plan.CDM.version 30 since 0.30.6), bySide (b25Timers), text16 (b25Text, with Slim bars), party
--- (b25Party, kept, On, with Slim bars), raid (b25Raid). Panels 0: no lift at 100%.
-IS.FRESH = { menuLift = 1, more = 2, timers = 1, size = 100, spots = 31, bySide = 1, text16 = 1, party = 1, raid = 1 }
+-- (b25Party, kept, On, with Slim bars), raid (b25Raid). Panels 0: no lift at 100%. 0.35.0 (1.5):
+-- utilityLimit, the small timer icons' row length (10 at 100%; 0 would be the 7 of before).
+IS.FRESH = { menuLift = 1, more = 2, timers = 1, size = 100, spots = 31, bySide = 1, text16 = 1, party = 1, raid = 1,
+    utilityLimit = 10 }
 
 test("0.22.0 in step: a record that matches writes nothing; with Slim bars Off it keeps only what does not need them", function()
     -- (0.26.0: "a layout with no record and every row Off" is gone: the rows are built in.)
@@ -7143,6 +7145,50 @@ end)
 
 -- 0.30.6 (§3): a layout written with the 0.23.0 spots (record spots 23) is written again once at a
 -- login, out of a fight: the tracked buff icons at their new spot and size.
+-- 0.35.0 (1.5, review): a layout that 0.34.1 wrote holds rows of seven small timer icons and a
+-- record without utilityLimit. At the next login, out of a fight, it is written once with the row
+-- as long as the room (ten at 100%), one reload asked for, and never again; the plan's rectangle
+-- for the row is then what the game shows.
+test("timers 0.35: a 0.34.1 layout (7 per row) gets the new row length once and is not written again", function()
+    local c, PE, m = TM.client()
+    m.opts.b22Wrote.utilityLimit = nil
+    local uti = TM.timer(c, 2)
+    for _, st in ipairs(uti.settings) do if st.setting == 1 then st.value = 7 end end
+    eq(settingValue(TM.timer(c, 2), 1), 7, "the 0.34.1 row")
+    local c2, PE2 = OL.relogin(c)
+    c2:advance(1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "one write")
+    eq(reloadReason(PE2), RELOAD)
+    eq(settingValue(TM.timer(c2, 2), 1), 10, "the row as long as the room")
+    eq(PE2:GetModule("ctrlLayout").opts.b22Wrote.utilityLimit, 10, "the record")
+    check(TM.logged(c2, "small timer icons written at 17, 8, size 80%, 10 per row"), "the row not logged")
+    local r = PE2.LayoutPlan.Rects(TM.opts(100, 0))
+    near(r["small timer icons"][3] - r["small timer icons"][1], 10 * 24 + 9 * 2, "the plan's row: ten icons")
+    c2:assertClean()
+    local c3, PE3 = OL.relogin(c2)
+    c3:advance(1)
+    eq(layoutCalls(c3), 0, "written again")
+    eq(reloadReason(PE3), nil)
+    c3:assertClean()
+end)
+
+test("timers 0.35: the same 0.34.1 layout at a login in a fight is written when the fight ends, once", function()
+    local c, PE, m = TM.client()
+    m.opts.b22Wrote.utilityLimit = nil
+    for _, st in ipairs(TM.timer(c, 2).settings) do if st.setting == 1 then st.value = 7 end end
+    local c2 = OL.relogin(c, { setup = function(c3) c3.world.inCombat = true end })
+    c2:advance(1)
+    eq(layoutCalls(c2), 0, "written in a fight")
+    c2:leaveCombat()
+    c2:advance(0.1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "not written once the fight ended")
+    eq(settingValue(TM.timer(c2, 2), 1), 10)
+    c2:enterCombat()
+    c2:leaveCombat()
+    c2:advance(0.1)
+    eq(#c2:callsTo("C_EditMode.SaveLayouts"), 1, "written twice")
+end)
+
 test("timers 0.30.6: a 0.23.0 record (spots 23) is written again once with the new spots", function()
     local c, PE, m = TM.client()
     m.opts.b22Wrote.spots = 23

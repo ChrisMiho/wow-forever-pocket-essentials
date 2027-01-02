@@ -734,4 +734,71 @@ test("lighter 6: a sign that comes and goes many times writes each read line onc
     c:assertClean()
 end)
 
+-- 0.35.0 (1.5, review): lifted over a second row of the game's small timer icons, boxes 3 and 4 are
+-- shorter (they end a gap under the ammo and shard count); each box's aura buttons take that box's
+-- own size, and take the full size again when the boxes drop. Once synced, nothing is pending.
+function D.viewer(c, n)
+    local v = c.env.CreateFrame("Frame", "UtilityCooldownViewer", c.env.UIParent)
+    rawset(c.env, "UtilityCooldownViewer", v)
+    D.icons = {}
+    D.icon(c, v, n, true)
+    return v
+end
+
+function D.icon(c, v, n, quiet)
+    for i = 1, math.max(n, #D.icons) do
+        local icon = D.icons[i]
+        if not icon then
+            icon = c.env.CreateFrame("Frame", nil, v)
+            D.icons[i] = icon
+        end
+        rawset(icon, "layoutIndex", i <= n and i or nil)
+        if i <= n then icon:Show() else icon:Hide() end
+    end
+    if not quiet then c:script(v, "OnSizeChanged", 258, 24) end
+end
+
+-- The sizes box i's aura buttons have, each size once.
+function D.sizes(Dispel, i)
+    local out, seenSize = {}, {}
+    for _, b in ipairs(Dispel.view.game.buttons[i]) do
+        local key = b:GetWidth() .. "x" .. b:GetHeight()
+        if not seenSize[key] then
+            seenSize[key] = true
+            out[#out + 1] = { b:GetWidth(), b:GetHeight() }
+        end
+    end
+    return out
+end
+
+test("dispel 0.35: lifted boxes of their own height keep their aura buttons at that size, and full size again when they drop", function()
+    local v
+    local c, PE, Team, Dispel = D.new({ mates = { D.mate("Ana"), D.mate("Bo"), D.mate("Cy"), D.mate("Di") },
+        rows = { ammoCount = 1 }, setup = function(c2) v = D.viewer(c2, 0) end })
+    local Plan = PE.LayoutPlan
+    local T = Plan.B25.team
+    eq(D.sizes(Dispel, 3), { { 66, T.h } })
+    D.icon(c, v, Plan.UtilityLimit() + 1)
+    local _, _, w3, h3 = Team.Spot(3)
+    check(h3 < T.h, "box 3 is not shorter while lifted: " .. tostring(h3))
+    eq(D.sizes(Dispel, 1), { { 66, T.h } }, "box 1 keeps the full size")
+    eq(D.sizes(Dispel, 3), { { w3, h3 } }, "box 3's buttons")
+    eq(D.container(c, Dispel, 3).groups.peDispel.layout.elementHeight, h3)
+    eq(D.container(c, Dispel, 1).groups.peDispel.layout.elementHeight, T.h)
+    -- Synced: nothing waits any more (in a fight a pending move would be said).
+    c:enterCombat()
+    Dispel.Sync()
+    Team.Place()
+    eq(D.said(c, "waits for the fight to end (the signs move then)"), 0, "a move still pending once synced")
+    c:leaveCombat()
+    -- The drop: every box's buttons at the full size again.
+    D.icon(c, v, Plan.UtilityLimit())
+    for i = 1, 4 do
+        eq(D.sizes(Dispel, i), { { 66, T.h } }, "box " .. i .. " after the drop")
+        eq(D.container(c, Dispel, i).groups.peDispel.layout.elementHeight, T.h, "box " .. i .. " layout")
+    end
+    eq(#c.blocked, 0)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

@@ -6143,7 +6143,10 @@ end
 --           mode On, or the 0.24.0 debuffs);
 --           0.35.0 (3.1): and the buff timer bars' Bar Width percent where the screen narrows it
 --           (barWidth, Plan.BuffBarWidth; 0 at 85%), so a layout written before on a smaller
---           screen is written again once with the narrower bars
+--           screen is written again once with the narrower bars;
+--           0.35.0 (1.5): and the small timer icons' row length (utilityLimit, Plan.UtilityLimit;
+--           0 for the 7 every layout before 0.35.0 holds), so a layout written with rows of 7 is
+--           written again once with the row as long as the room
 --   text    0.25.0: 1 when the tooltip's corner and the large icons were written for Text at 16 (the
 --           row as it was at the login, with Slim bars On: Plan.TooltipSpot)
 --   party   0.25.0: 1 when the game's party frames were written at the first teammate box (the row
@@ -6167,7 +6170,7 @@ end
 --          fight, the reload asked for once); nothing when they match
 Snap.WROTE_ORDER = { "menuLift", "more", "timers", "text", "party", "raid", "map", "screen" }
 Snap.WROTE_FIELDS = { menuLift = { "menuLift" }, more = { "more" },
-    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize", "barWidth" }, text = { "text16" },
+    timers = { "timers", "side", "size", "panels", "spots", "bySide", "debuffUp", "buffSize", "barWidth", "utilityLimit" }, text = { "text16" },
     party = { "party" }, raid = { "raid" }, map = { "mapSize" }, screen = { "screenW", "screenH", "chatH" } }
 Snap.WROTE_NAMES = { menuLift = "target menu", more = "cast bar and focus frame", timers = "the game's timers",
     text = "the tooltip's corner", party = "the game's party frames", raid = "the game's raid frames",
@@ -6202,6 +6205,13 @@ Snap.WroteNow = function(o)
             if not timers then return 0 end
             local pct = Plan.BuffBarWidth()
             return pct ~= Plan.CDM.wallWidth + 50 and pct or 0
+        end)(),
+        -- 0.35.0 (1.5): the small timer icons' row length under the teammate boxes (Plan.UtilityLimit);
+        -- 0 for the 7 every layout before 0.35.0 holds, so such a layout is written again once
+        utilityLimit = (function()
+            if not (timers and Plan.TimersBySide()) then return 0 end
+            local limit = Plan.UtilityLimit(SCREEN_W, o)
+            return limit ~= Plan.CDM.limit.Utility and limit or 0
         end)(),
         text16 = (type(o) == "table" and Fill(o).slim == 1) and 1 or 0, -- 0.25.0: Text at 16
         party = (type(o) == "table" and Plan.PartyActive(o)) and 1 or 0, -- 0.25.0: the game's party frames (b25Party)

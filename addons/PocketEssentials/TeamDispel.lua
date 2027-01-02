@@ -122,7 +122,9 @@ local seen = {}        -- [i] = the kind last read plain for teammate i, or nil
 local counts = { Magic = 0, Curse = 0, Poison = 0, Disease = 0 } -- signs this session, plain reads only
 local counted = false  -- a plain sign was read since the last tally line
 local ours = {}        -- [i] = { frame, edges, wash, sign }: our own drawing over box i (the fallback)
-local game = { made = false, refused = nil, frames = {}, buttons = {}, spots = {}, on = nil, w = nil, h = nil, said = false,
+-- 0.35.0 (1.5, review): sizes[i] = { w, h }, the size box i's aura buttons were given last: each box
+-- its own, as a box lifted over the game's timer icons can be shorter than the others.
+local game = { made = false, refused = nil, frames = {}, buttons = {}, spots = {}, sizes = {}, on = nil, said = false,
     mouseSaid = false }
 local waitSaid
 local logged = {}
@@ -233,10 +235,11 @@ end
 -- One aura button, set up once as the game makes it: as large as the teammate box, four white
 -- edges and a white wash the game tints, the corner sign the game sets the picture of; no icon,
 -- count or time; no click to cancel, no tooltip in a fight, and no taps.
-local function StyleButton(b, list)
+local function StyleButton(b, list, i)
     list[#list + 1] = b
     local keep, icon = Styles()
-    Said(pcall(b.SetSize, b, game.w, game.h))
+    local size = game.sizes[i]
+    Said(pcall(b.SetSize, b, size[1], size[2]))
     for _, e in ipairs(EDGES) do
         local t = b:CreateTexture(nil, "OVERLAY")
         t:SetColorTexture(1, 1, 1, 1)
@@ -272,8 +275,9 @@ end
 
 local function MakeOne(i)
     local box = Team("Frame", i)
-    local l, bottom, _, _, level = Team("Spot", i)
+    local l, bottom, w, h, level = Team("Spot", i)
     if type(box) ~= "table" or not l then error("no teammate box " .. i, 0) end
+    game.sizes[i] = { w, h }
     local f = CreateFrame("AuraContainer", nil, Dispel.ON_BOX and box or UIParent, "CustomAuraContainerTemplate")
     game.frames[i] = f
     game.buttons[i] = {}
@@ -286,16 +290,15 @@ local function MakeOne(i)
     f:SetUnit(UNITS[i])
     f:AddAuraGroup(GROUP, FILTER, {
         maxFrameCount = 1,
-        layout = { elementSpacing = 0, lineSpacing = 0, elementWidth = game.w, elementHeight = game.h },
-        initializeFrame = PE:Wrap(KEY, function(b) StyleButton(b, list) end),
+        layout = { elementSpacing = 0, lineSpacing = 0, elementWidth = w, elementHeight = h },
+        initializeFrame = PE:Wrap(KEY, function(b) StyleButton(b, list, i) end),
     })
 end
 
 -- The four aura boxes, made once, out of a fight; false when the game refused (said once, and
 -- from then on our own read draws).
 local function MakeAll()
-    local _, _, w, h = Team("Spot", 1)
-    game.w, game.h = w, h
+    local _, _, w = Team("Spot", 1)
     local ok, err = Styles() ~= nil, "this client has no dispel type texture styles"
     if ok and not w then ok, err = false, "the teammate boxes have no spot" end
     if ok then
@@ -329,8 +332,8 @@ local function GamePending()
     if want then
         for i = 1, #UNITS do
             local l, bottom, w, h = Team("Spot", i)
-            local at = game.spots[i]
-            if l and (w ~= game.w or h ~= game.h or (not Dispel.ON_BOX and (at[1] ~= l or at[2] ~= bottom))) then
+            local at, size = game.spots[i], game.sizes[i]
+            if l and (w ~= size[1] or h ~= size[2] or (not Dispel.ON_BOX and (at[1] ~= l or at[2] ~= bottom))) then
                 return "moved"
             end
         end
@@ -361,15 +364,15 @@ local function GameSync()
         if l then
             local at = game.spots[i]
             if not Dispel.ON_BOX and (at[1] ~= l or at[2] ~= bottom) then Said(pcall(Anchor, f, i, l, bottom)) end
-            if w ~= game.w or h ~= game.h then
+            local size = game.sizes[i]
+            if w ~= size[1] or h ~= size[2] then
+                game.sizes[i] = { w, h }
                 for _, b in ipairs(game.buttons[i]) do Said(pcall(b.SetSize, b, w, h)) end
                 Said(pcall(f.SetAuraGroupLayout, f, GROUP,
                     { elementSpacing = 0, lineSpacing = 0, elementWidth = w, elementHeight = h }))
             end
         end
     end
-    local _, _, w, h = Team("Spot", 1)
-    if w then game.w, game.h = w, h end
 end
 
 -- 0.32.1: at a group change every box of the game's is asked to draw its unit again, in a fight
