@@ -162,19 +162,21 @@ local function RaidPanelRect()
         raidRect = nil
         return nil
     end
-    local ok, left, bottom, width, height = pcall(panel.GetRect, panel)
-    if not (ok and type(left) == "number" and type(bottom) == "number"
-        and type(width) == "number" and type(height) == "number") then
-        return raidRect
-    end
-    local scale = 1
-    if type(panel.GetEffectiveScale) == "function" and UIParent and UIParent.GetEffectiveScale then
-        local ok2, a = pcall(panel.GetEffectiveScale, panel)
-        local ok3, b = pcall(UIParent.GetEffectiveScale, UIParent)
-        if ok2 and ok3 and type(a) == "number" and type(b) == "number" and b > 0 then scale = a / b end
-    end
-    -- Only what is on the screen counts: a collapsed panel hangs most of itself over the edge.
-    raidRect = { max(left * scale, 0), bottom * scale, (left + width) * scale, (bottom + height) * scale }
+    -- The reads and the sums together in one pcall: a value the game refuses to give must not stop us.
+    local ok, rect = pcall(function()
+        local left, bottom, width, height = panel:GetRect()
+        if not (type(left) == "number" and type(bottom) == "number"
+            and type(width) == "number" and type(height) == "number") then
+            return nil
+        end
+        local scale = 1
+        local a, b = panel:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if type(a) == "number" and type(b) == "number" and b > 0 then scale = a / b end
+        -- Only what is on the screen counts: a collapsed panel hangs most of itself over the edge.
+        return { max(left * scale, 0), bottom * scale, (left + width) * scale, (bottom + height) * scale }
+    end)
+    if not (ok and type(rect) == "table") then return raidRect end
+    raidRect = rect
     return raidRect
 end
 
@@ -341,30 +343,57 @@ local function HookMap()
 end
 
 -- 0.35.0: hears the game's raid panel open, close, show and hide, and the group change, once.
--- Only where the panel exists on this client; without it nothing is hooked or listened to.
--- The game's own functions (Blizzard_CompactRaidFrameManager.lua:298-346) are hooked, never the
--- panel itself. The panel settles after its own call, so the button is placed again at once and
+-- The panel may not be there yet when the button is made (the game's raid addon loads on its own
+-- terms), so until it is hooked this is tried again at PLAYER_ENTERING_WORLD and when an addon
+-- loads; those two listeners go off once the hook is set. Without a panel on this client nothing is
+-- hooked. The game's own functions (Blizzard_CompactRaidFrameManager.lua:298-346) are hooked, never
+-- the panel itself. The panel settles after its own call, so the button is placed again at once and
 -- once more a moment later.
+local raidWaiting = false
 local function HookRaid()
     if raidHooked then return true end
-    if type(CompactRaidFrameManager) ~= "table" or type(hooksecurefunc) ~= "function" then return false end
-    local refresh = PE:Wrap("hub", function() Hub:Refresh() end)
-    local function heard()
-        refresh()
-        if C_Timer and C_Timer.After then C_Timer.After(0, refresh) end
+    if type(CompactRaidFrameManager) == "table" and type(hooksecurefunc) == "function" then
+        local refresh = PE:Wrap("hub", function() Hub:Refresh() end)
+        local function heard()
+            refresh()
+            if C_Timer and C_Timer.After then C_Timer.After(0, refresh) end
+        end
+        local hooked = 0
+        for _, name in ipairs({ "CompactRaidFrameManager_Expand", "CompactRaidFrameManager_Collapse",
+                "CompactRaidFrameManager_UpdateShown", "CompactRaidFrameManager_Toggle" }) do
+            if type(_G[name]) == "function" and pcall(hooksecurefunc, name, heard) then hooked = hooked + 1 end
+        end
+        if hooked > 0 then
+            raidHooked = true
+            if raidWaiting then
+                raidWaiting = false
+                PE:UnregisterCoreEvent("PLAYER_ENTERING_WORLD", "hubraid")
+                PE:UnregisterCoreEvent("ADDON_LOADED", "hubraid")
+            end
+            PE:RegisterCoreEvent("GROUP_ROSTER_UPDATE", "hubraid", function()
+                -- The game updates the panel on this event too, maybe after us: read it again a moment later.
+                if C_Timer and C_Timer.After then C_Timer.After(0, refresh) else refresh() end
+            end)
+            if PE.debugOn then PE:Debug("hub", "raid panel heard (" .. hooked .. " functions hooked)") end
+            return true
+        end
     end
-    local hooked = 0
-    for _, name in ipairs({ "CompactRaidFrameManager_Expand", "CompactRaidFrameManager_Collapse",
-            "CompactRaidFrameManager_UpdateShown", "CompactRaidFrameManager_Toggle" }) do
-        if type(_G[name]) == "function" and pcall(hooksecurefunc, name, heard) then hooked = hooked + 1 end
+    if not raidWaiting then
+        raidWaiting = true
+        local function again()
+            if HookRaid() then Hub:Refresh() end
+        end
+        PE:RegisterCoreEvent("PLAYER_ENTERING_WORLD", "hubraid", function() PE:Safe("hub", again) end)
+        PE:RegisterCoreEvent("ADDON_LOADED", "hubraid", function(_, name)
+            if name == "Blizzard_CompactRaidFrames" then PE:Safe("hub", again) end
+        end)
     end
-    raidHooked = true
-    PE:RegisterCoreEvent("GROUP_ROSTER_UPDATE", "hubraid", function()
-        -- The game updates the panel on this event too, maybe after us: read it again a moment later.
-        if C_Timer and C_Timer.After then C_Timer.After(0, refresh) else refresh() end
-    end)
-    if PE.debugOn then PE:Debug("hub", "raid panel heard (" .. hooked .. " functions hooked)") end
-    return true
+    return false
+end
+
+-- True while the raid panel is not hooked yet and the two retry listeners wait (for the tests).
+function Hub:RaidWaiting()
+    return raidWaiting
 end
 
 local function OnClick()

@@ -120,6 +120,7 @@ test("hub: hooks go on when the map loads after login", function()
     local c, PE = T.new({ setup = function(c)
         map = rawget(c.env, "WorldMapFrame")
         rawset(c.env, "WorldMapFrame", nil)
+        c:addRaidPanel({}) -- 0.35.0: with no raid panel the button waits for it on ADDON_LOADED too
     end })
     local function listening()
         local n = 0
@@ -471,6 +472,50 @@ test("hub 0.35: no panel on this client (nil): nothing listens and nothing break
     local l, b = PE.Hub.ClearOfRaidPanel(100, 100, 40)
     eq({ l, b }, { 100, 100 }, "the square moved with no panel")
     c:assertClean("no panel")
+end)
+
+-- The game's raid addon may load after our button is made: the hook is tried again.
+for _, event in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD" }) do
+    test("hub 0.35: the panel appears after the button is made, then " .. event .. " fires: the button stands clear", function()
+        local c, PE = T.new({})
+        stubSpot(PE, unpack(LAYOUT_SPOT))
+        PE.Hub:Refresh()
+        check(PE.Hub:RaidWaiting(), "no retry is waiting")
+        c:addRaidPanel({ collapsed = false })
+        if event == "ADDON_LOADED" then c:fire(event, "Blizzard_CompactRaidFrames") else c:fire(event, false, false) end
+        c:advance(0.1)
+        check(PE.Hub:RaidWatching(), "the panel was not hooked on " .. event)
+        check(not PE.Hub:RaidWaiting(), "the retry listeners are still there")
+        c:setGroup("party")
+        c:advance(0.1)
+        clearOfPanel(c, PE, "late panel, " .. event)
+        c:collapseRaidPanel(true)
+        c:advance(0.1)
+        clearOfPanel(c, PE, "late panel collapsed")
+        c:setGroup("none")
+        c:advance(0.1)
+        eq({ point(PE) }, { unpack(LAYOUT_SPOT) }, "not back at its spot")
+        c:assertClean("late panel")
+    end)
+end
+
+test("hub 0.35: no panel ever: the retries do not pile up and nothing errors", function()
+    local c, PE = T.new({})
+    for _ = 1, 5 do
+        c:fire("ADDON_LOADED", "Blizzard_CompactRaidFrames")
+        c:fire("ADDON_LOADED", "SomethingElse")
+        c:fire("PLAYER_ENTERING_WORLD", false, false)
+        c:advance(0.1)
+    end
+    check(PE.Hub:RaidWaiting(), "the retry is not waiting")
+    check(not PE.Hub:RaidWatching(), "hooked with no panel")
+    c:assertClean("no panel ever")
+    -- One listener of ours on each event: a second Create-time try did not add another.
+    local n = 0
+    for _, call in ipairs(c.calls) do
+        if call.name == "RegisterEvent" and call.args[1] == "PLAYER_ENTERING_WORLD" then n = n + 1 end
+    end
+    check(n <= 1, "PLAYER_ENTERING_WORLD registered " .. n .. " times")
 end)
 
 return { known = KNOWN_FAILURES }

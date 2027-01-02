@@ -182,6 +182,7 @@ BigCooldowns	-
 BigWaiting	-
 BindWord	-
 Blizzard	-
+Blizzard_CompactRaidFrames	-
 Blizzard_WorldMap	-
 BlockStack	-
 Blocked	-
