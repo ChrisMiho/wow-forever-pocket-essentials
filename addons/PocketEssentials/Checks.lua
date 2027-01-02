@@ -435,19 +435,36 @@ end)
 -- 0.35.0 (spec 2027-01-01-0.35.0-tim-session-fixes.md, 1.5): the game's small timer icons lie on
 -- the teammate boxes out of a fight, though the boxes stand one row higher over a second row
 -- (TeamBoxes.lua). Read only; nothing in a fight (the boxes move only out of one). Visible, so the
--- chat asks for a screenshot.
+-- chat asks for a screenshot. (Review:) also a lifted box that still lies on one of our own pieces
+-- at its least height (TeamBoxes.Crowded), one finding per pair, in the log only.
 Checks.Add("timer-icons-on-team", function()
     local team = PE.TeamBoxes
-    local fn = type(team) == "table" and team["TimerIconsOnBoxes"] or nil
-    if type(fn) ~= "function" or PE:InCombat() then return nil end
-    local ok, w, h = pcall(fn)
-    if not ok or type(w) ~= "number" or type(h) ~= "number" then return nil end
-    return { {
-        text = format("timer icons + teammate boxes | %.1f x %.1f units", w, h),
-        key = "timer icons + teammate boxes",
-        visible = true,
-        chat = "The game's small timer icons lie on the teammate boxes." .. TEXT_SHOT,
-    } }
+    if type(team) ~= "table" or PE:InCombat() then return nil end
+    local out = {}
+    local fn = team["TimerIconsOnBoxes"]
+    if type(fn) == "function" then
+        local ok, w, h = pcall(fn)
+        if ok and type(w) == "number" and type(h) == "number" then
+            out[#out + 1] = {
+                text = format("timer icons + teammate boxes | %.1f x %.1f units", w, h),
+                key = "timer icons + teammate boxes",
+                visible = true,
+                chat = "The game's small timer icons lie on the teammate boxes." .. TEXT_SHOT,
+            }
+        end
+    end
+    local crowdedFn = team["Crowded"]
+    if type(crowdedFn) == "function" then
+        local ok, list = pcall(crowdedFn)
+        if ok and type(list) == "table" then
+            for _, pair in ipairs(list) do
+                if type(pair) == "string" then
+                    out[#out + 1] = { text = pair .. " | lifted over the timer icons, no free room", key = pair }
+                end
+            end
+        end
+    end
+    return out
 end)
 
 ---------------------------------------------------------------------------

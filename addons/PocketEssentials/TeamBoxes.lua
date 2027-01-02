@@ -23,6 +23,7 @@ local ADDON_NAME, PE = ...
 --                          target log line only, and only while that line is being traced).
 --   PE.TeamBoxes.TimerIconsOnBoxes()  (0.35.0) how far the game's small timer icons lie over the
 --                          boxes out of a fight (width, height), or nil (the self-check asks).
+--   PE.TeamBoxes.Crowded()  (0.35.0) the pieces of ours a lifted box still lies on (the self-check asks).
 --
 -- It is part of Controller layout (error key "ctrlLayout"; debug lines under "party") and runs
 -- only while Slim bars run: SlimBars.lua starts and stops it, and the game's own party frames are
@@ -128,9 +129,12 @@ local function Note(text)
     if PE.debugOn then PE:Debug(LOG, text) end
 end
 
-local function Once(text)
-    if logged[text] then return end
-    logged[text] = true
+-- key: what makes the line the same one again (default: the text), so a line that carries a
+-- reason is said once per kind, not once per reason.
+local function Once(text, key)
+    key = key or text
+    if logged[key] then return end
+    logged[key] = true
     Note(text)
 end
 
@@ -247,8 +251,8 @@ end
 
 -- The health fill's height: the box inside its two borders and above the power strip (plus its
 -- 1 gap); Sideways also leaves the name row above it.
-local function HealthHeight(T, upright)
-    local h = T.h - 2 - T.power - 1
+local function HealthHeight(T, upright, boxH)
+    local h = (boxH or T.h) - 2 - T.power - 1
     if not upright then h = h - T.name end
     return h
 end
@@ -350,16 +354,18 @@ local UpdateName -- below
 
 -- One box at width w: the frame, the two fills and the name's room (the lines follow the frame).
 -- 0.35.0: also when the row "Teammate health" changed (the fill's direction and height).
-local function Fit(b, T, w, pad, size)
+-- 0.35.0 (1.5, review): h, the box's height (T.h, or less while lifted under a piece: Heights).
+local function Fit(b, T, w, pad, size, h)
     local upright = Upright()
-    if b.w == w and b.upright == upright then return end
+    if b.w == w and b.upright == upright and b.h == h then return end
     local widthChanged = b.w ~= w
     b.w = w
+    b.h = h
     b.upright = upright
-    b.frame:SetSize(w, T.h)
+    b.frame:SetSize(w, h)
     b.power:SetWidth(w - 2)
     b.health:SetWidth(w - 2)
-    b.health:SetHeight(HealthHeight(T, upright))
+    b.health:SetHeight(HealthHeight(T, upright, h))
     Widget("StatusBar:SetOrientation (a teammate's health)", b.health, "SetOrientation", upright and "VERTICAL" or "HORIZONTAL")
     b.nameW = w - 2 * pad
     -- 0.35.0: a shown name is cut again for its new room.
@@ -369,14 +375,48 @@ local function Fit(b, T, w, pad, size)
     b.name:SetWidth(w - 2 * pad)
 end
 
+-- 0.35.0 (1.5, review): each box's height. T.h, and while the boxes are lifted over a second row
+-- of the small timer icons the height the plan gives the box there (Plan.Rects, Plan.TeamTop): a
+-- box that would reach one of our own pieces under the player bar (a druid's mana strip, the ammo
+-- and shard count) ends a gap under it. Asked of the plan with this session's options
+-- (ControllerLayout's View), only while lifted. crowded: the pieces a box still lies on at its
+-- least height ("teammate 3 + count"), for the self-check; said once each in the log.
+local heights, crowded = {}, {}
+local function Heights(plan, T)
+    for i = 1, #UNITS do heights[i] = T.h end
+    crowded = {}
+    if lift <= 0 then return end
+    local layout = PE.ControllerLayout
+    local view = type(layout) == "table" and type(layout.View) == "function" and layout:View() or nil
+    if type(view) ~= "table" or type(plan.Rects) ~= "function" then return end
+    local o = {}
+    for k, x in pairs(view) do o[k] = x end
+    o.group = "party" -- the boxes' pieces are listed in a party (Plan.TeamShown)
+    local r = plan.Rects(o)
+    for i = 1, #UNITS do
+        local q = r["teammate " .. i]
+        if type(q) == "table" then heights[i] = q[4] - q[2] end
+    end
+    for _, p in ipairs(plan.Overlaps(r)) do
+        local a, other = p.a, p.b
+        if other:find("^teammate ") then a, other = other, a end
+        if a:find("^teammate ") and not other:find("^teammate ") then
+            local pair = a .. " + " .. other
+            crowded[#crowded + 1] = pair
+            Once("lifted over the timer icons, " .. pair .. ": no free room, the box keeps its least height")
+        end
+    end
+end
+
 -- Each box to its spot: from the screen's bottom left, Plan.B25.team, plus its Arrange offset.
 -- 0.35.0 (1.5): and the lift over a second row of the game's small timer icons (FollowIcons).
 local function Place()
     local plan = Plan()
     local T = plan.B25.team
     local w, pad = Width(plan, T)
+    Heights(plan, T)
     for i, b in ipairs(boxes) do
-        Fit(b, T, w, pad, plan.B25.text.small)
+        Fit(b, T, w, pad, plan.B25.text.small, heights[i] or T.h)
         local dx, dy = plan.Moved(nil, "teammate " .. i)
         b.frame:ClearAllPoints()
         b.frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy + lift)
@@ -882,7 +922,7 @@ local function WantedLift()
     if type(plan.TimersOn) == "function" and plan.TimersOn() then
         local why
         n, stride, why = ReadIcons()
-        if why then Once("the small timer icons could not be counted (" .. why .. "): the boxes stay at their spot") end
+        if why then Once("the small timer icons could not be counted (" .. why .. "): the boxes stay at their spot", "icons unread") end
     end
     if PE:InCombat() then
         local keptN, keptStride = plan.utilityCount, plan.utilityStride
@@ -906,11 +946,12 @@ local function HookViewer()
     if ok then
         viewerHooked = true
     else
-        Once("the small timer icons' size change could not be followed: " .. tostring(err))
+        Once("the small timer icons' size change could not be followed: " .. tostring(err), "icons unhooked")
     end
 end
 
 -- The boxes follow the icons: out of a fight they move at once, with the tap buttons and the guard.
+-- Returns true when it placed them.
 FollowIcons = function()
     if not active then return end
     HookViewer()
@@ -931,6 +972,7 @@ FollowIcons = function()
     local row = (PlainNumber(stride) and stride) or Plan().UtilityLimit()
     Note((lift > 0 and "boxes one row higher: " or "boxes back at their spot: ") .. tostring(n or 0)
         .. " small timer icons, " .. row .. " in a row")
+    return true
 end
 
 local function OnEvent(_, event, unit)
@@ -1091,7 +1133,8 @@ end
 
 Team["Place"] = function()
     if not active then return end
-    FollowIcons() -- 0.35.0 (1.5): the timer icons read again (it places the boxes when the lift changed)
+    -- 0.35.0 (1.5): the timer icons read again; when the lift changed that already placed the boxes.
+    if FollowIcons() then return end
     Place()
     PartyGuard()
     SyncOthers()
@@ -1127,7 +1170,7 @@ Team["Spot"] = function(i)
     local T = plan.B25.team
     local w = Width(plan, T)
     local dx, dy = plan.Moved(nil, "teammate " .. i)
-    return T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy + lift, w, T.h, b.frame:GetFrameLevel()
+    return T.left + (i - 1) * (w + T.gap) + dx, T.bottom + dy + lift, w, heights[i] or T.h, b.frame:GetFrameLevel()
 end
 
 Team["Broken"] = function()
@@ -1144,14 +1187,23 @@ Team["TimerIconsOnBoxes"] = function()
     if type(v) ~= "table" or type(v.IsVisible) ~= "function" then return nil end
     local ok, up = pcall(v.IsVisible, v)
     if not ok or not PlainBool(up) or not up then return nil end
-    local l, bottom, w, h = Slim()["RectOf"](v)
-    if not (PlainNumber(l) and PlainNumber(bottom) and PlainNumber(w) and PlainNumber(h)) then return nil end
+    local vl, vb, vw, vh = Slim()["RectOf"](v)
+    if not (PlainNumber(vl) and PlainNumber(vb) and PlainNumber(vw) and PlainNumber(vh)) then return nil end
     local L, B, W, H = Team["Rect"]()
     if not L then return nil end
-    local across = math.min(l + w, L + W) - math.max(l, L)
-    local high = math.min(bottom + h, B + H) - math.max(bottom, B)
+    local across = math.min(vl + vw, L + W) - math.max(vl, L)
+    local high = math.min(vb + vh, B + H) - math.max(vb, B)
     if across <= 0 or high <= 0 then return nil end
     return across, high
+end
+
+-- 0.35.0 (1.5, review): for the same self-check: the pieces of ours a lifted box still lies on at
+-- its least height ("teammate 3 + count"), a fresh list; empty while none (or not lifted, or off).
+Team["Crowded"] = function()
+    local out = {}
+    if not active or lift <= 0 then return out end
+    for i, pair in ipairs(crowded) do out[i] = pair end
+    return out
 end
 
 Team["Rect"] = function()

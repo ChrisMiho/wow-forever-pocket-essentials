@@ -1843,6 +1843,48 @@ function Plan.TeamLift()
     return (rows - 1) * (C.icon.Utility * C.size / 100 + C.pad.icons)
 end
 
+-- 0.35.0 (1.5, review): lifted over a second row of the small timer icons, a teammate box's top
+-- (125 up) can reach the addon's own pieces under the player bar: a druid's mana strip and the
+-- ammo and shard count (Plan.SlimRects). There is no free spot beside or above them (the buff
+-- timer bars stand on the left wall from the player bar's bottom up, the spell panel on the
+-- right), so such a box keeps its bottom and ends Plan.B25.team.gap under the lowest of those
+-- pieces it would reach: a shorter box, the name row at its top, the power strip at its bottom.
+-- Plan.TeamTop(box, others): the top for box ({ left, bottom, right, top }, lifted) clear of
+-- every rectangle in others (as Plan.Rects lists them; the teammate boxes and the rooms kept for
+-- later pieces left out). Never under Plan.TeamMinHeight() over the bottom: the name row, the
+-- power strip, the borders and a health fill as tall as the power strip still fit (31). Returns
+-- the top, and the name of a piece the box still reaches at that least height (nil: clear).
+function Plan.TeamMinHeight()
+    local T = Plan.B25.team
+    return T.name + T.power + 3 + T.power -- two borders and the 1 gap over the power strip
+end
+
+function Plan.TeamTop(box, others)
+    local T = Plan.B25.team
+    local top = box[4]
+    local names = {}
+    for name in pairs(type(others) == "table" and others or {}) do names[#names + 1] = name end
+    sort(names)
+    local function meets(q, upTo)
+        return math.min(box[3], q[3]) - math.max(box[1], q[1]) > 1e-9 and math.min(upTo, q[4]) - math.max(box[2], q[2]) > 1e-9
+    end
+    for _, name in ipairs(names) do
+        local q = others[name]
+        if type(q) == "table" and not name:find("^teammate ") and name:sub(-5) ~= " room" and meets(q, top) then
+            top = math.min(top, q[2] - T.gap)
+        end
+    end
+    local least = box[2] + Plan.TeamMinHeight()
+    if top >= least - 1e-9 then return top, nil end
+    for _, name in ipairs(names) do
+        local q = others[name]
+        if type(q) == "table" and not name:find("^teammate ") and name:sub(-5) ~= " room" and meets(q, least) then
+            return least, name
+        end
+    end
+    return least, nil
+end
+
 -- 0.30.6 (§3): the option bigCooldowns for v (an options table), 0 Always or 1 In combat (the
 -- game's VisibleSetting values); anything else is 0.
 function Plan.BigCooldowns(v)
@@ -2453,7 +2495,10 @@ function Plan.Rects(v)
             local dx, dy = Plan.Moved(v, name)
             local tl = -W / 2 + T.left + (i - 1) * (tw + T.gap) + dx
             local up = Plan.TeamLift() -- 0.35.0 (1.5): one row higher over a second row of small timer icons
-            r[name] = { tl, T.bottom + dy + up, tl + tw, T.bottom + T.h + dy + up }
+            local q = { tl, T.bottom + dy + up, tl + tw, T.bottom + T.h + dy + up }
+            -- 0.35.0 (1.5, review): lifted, clear of the pieces listed so far (Plan.TeamTop).
+            if up > 0 then q[4] = Plan.TeamTop(q, r) end
+            r[name] = q
         end
     end
     if Plan.RaidShown(v) then

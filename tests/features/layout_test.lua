@@ -5467,29 +5467,53 @@ test("timers 0.35: with a second row the teammate boxes stand one row higher, an
     Plan.utilityCount = 7
     eq(Plan.TeamLift(), 0)
     Plan.utilityStride = nil
-    -- The overlap sweep, with no lift and with it. The icons and the boxes never meet. Lifted, the
-    -- boxes' top (125) reaches a druid's mana strip under the player bar (119 to 123 up to 100%,
-    -- 124.8 to 128.8 at 110%): recorded here, the only pairs the lift brings.
-    local LIFTED = { "druid mana + teammate 3", "druid mana + teammate 4" }
+    -- The overlap sweep, with no lift and with it, with the ammo and shard count Off and On (at its
+    -- widest, Plan.B25.count.w). The icons and the boxes never meet, and no box meets any other
+    -- piece (0.35.0 review: lifted, a box under a druid's mana strip or the count ends
+    -- Plan.B25.team.gap under it, Plan.TeamTop).
+    local T = Plan.B25.team
     for _, count in ipairs({ 0, limit + 1 }) do
-        for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
-            Plan.utilityCount = count
-            local o = TM.opts(size, 0, { group = "party" })
-            local lift = Plan.TeamLift()
-            local what = size .. "% with " .. count .. " icons"
-            local r = Plan.Rects(o)
-            check(r["teammate 1"] ~= nil, what .. ": no teammate box")
-            near(r["teammate 1"][2], 37 + lift, what .. ": the boxes' bottom")
-            near(r["small timer icons"][4], 8 + 24 + lift, what .. ": the icons' top")
-            local got = {}
-            for _, p in ipairs(Plan.Overlaps(r)) do
-                local pair = p.a .. " + " .. p.b
-                check(p.a ~= "small timer icons" and p.b ~= "small timer icons", what .. ": " .. pair)
-                if p.a:find("^teammate") or p.b:find("^teammate") then got[#got + 1] = pair end
+        for _, ammo in ipairs({ 0, 1 }) do
+            for _, size in ipairs({ 80, 90, 100, 110, 120 }) do
+                Plan.utilityCount = count
+                local o = TM.opts(size, 0, { group = "party", ammoCount = ammo })
+                local lift = Plan.TeamLift()
+                local what = size .. "% with " .. count .. " icons, count " .. ammo
+                local r = Plan.Rects(o)
+                check(r["teammate 1"] ~= nil, what .. ": no teammate box")
+                check((r.count ~= nil) == (ammo == 1), what .. ": the count box")
+                if ammo == 1 then near(r.count[3] - r.count[1], Plan.B25.count.w, what .. ": the count at its widest") end
+                near(r["teammate 1"][2], 37 + lift, what .. ": the boxes' bottom")
+                near(r["small timer icons"][4], 8 + 24 + lift, what .. ": the icons' top")
+                for _, p in ipairs(Plan.Overlaps(r)) do
+                    local pair = p.a .. " + " .. p.b
+                    check(p.a ~= "small timer icons" and p.b ~= "small timer icons", what .. ": " .. pair)
+                    check(not p.a:find("^teammate") and not p.b:find("^teammate"), what .. ": " .. pair)
+                end
+                for i = 1, 4 do
+                    local q = r["teammate " .. i]
+                    check(q[4] - q[2] >= Plan.TeamMinHeight() - 1e-9, what .. ": teammate " .. i .. " under the least height")
+                    if lift == 0 then near(q[4] - q[2], T.h, what .. ": teammate " .. i .. " height") end
+                end
+                if lift > 0 then
+                    -- The first two boxes end left of the player bar: full height.
+                    near(r["teammate 1"][4] - r["teammate 1"][2], T.h, what .. ": teammate 1 height")
+                    near(r["teammate 2"][4] - r["teammate 2"][2], T.h, what .. ": teammate 2 height")
+                    -- Boxes 3 and 4 end a gap under the lowest piece they would reach.
+                    local under = r["druid mana"][2]
+                    if ammo == 1 then under = math.min(under, r.count[2]) end
+                    if r["teammate 3"][2] + T.h > under then
+                        near(r["teammate 3"][4], under - T.gap, what .. ": teammate 3 top")
+                    end
+                end
             end
-            eq(got, (lift > 0 and size <= 110) and LIFTED or {}, what .. ": the pairs with a teammate box")
         end
     end
+    -- Plan.TeamTop: a box with no room for its least height keeps that height and names the piece.
+    local top, piece = Plan.TeamTop({ 0, 63, 50, 125 }, { ["a piece"] = { 10, 70, 20, 80 }, ["a room"] = { 0, 63, 50, 125 } })
+    eq({ top, piece }, { 63 + Plan.TeamMinHeight(), "a piece" })
+    eq({ Plan.TeamTop({ 0, 63, 50, 125 }, { ["a piece"] = { 10, 119, 20, 123 } }) }, { 115 })
+    eq(Plan.TeamMinHeight(), 31)
     -- Without the game's timers placed there is no lift.
     local Off = TM.plan({ b22Timers = 0 })
     Off.utilityCount = 30

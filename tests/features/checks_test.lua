@@ -705,4 +705,16 @@ test("timers 0.35: the self-check finds icons on boxes outside a fight and stays
     d:assertClean()
 end)
 
+-- 0.35.0 (review): a lifted box with no free room left keeps its least height; the self-check names
+-- the piece it still lies on, in the log only (no chat line). Here TeamBoxes is asked for a pair.
+test("timers 0.35: the self-check names a lifted box that still lies on one of our pieces", function()
+    local c, PE = party({}, timerViewer(24))
+    eq(PE.TeamBoxes.Crowded(), {}, "nothing lifted")
+    PE.TeamBoxes["Crowded"] = function() return { "teammate 3 + count" } end
+    PE.Checks.Run("asked")
+    eq(found(c, "timer-icons-on-team"), { "teammate 3 + count | lifted over the timer icons, no free room" })
+    eq(shots(c), 0)
+    c:assertClean()
+end)
+
 return { known = KNOWN_FAILURES }

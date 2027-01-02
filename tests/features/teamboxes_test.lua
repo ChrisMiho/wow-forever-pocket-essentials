@@ -720,7 +720,10 @@ test("party: TeamBoxes.lua never compares or adds a value the game may hide", fu
     local lines = {}
     for line in f:lines() do lines[#lines + 1] = " " .. (line:gsub("%-%-.*$", "")) .. " " end
     f:close()
-    local WATCHED = { "most", "now", "percent", "name", "connected", "dead", "there", "inRaid", "inGroup", "token", "alpha", "guid", "kept", "is" }
+    -- 0.35.0 (1.5): and what is read off the game's timer viewer (its row length, its visible
+    -- setting, an icon's keep-when-hidden flag, the shown answers, the viewer's rectangle).
+    local WATCHED = { "most", "now", "percent", "name", "connected", "dead", "there", "inRaid", "inGroup", "token", "alpha", "guid", "kept", "is",
+        "stride", "setting", "keep", "up", "vl", "vb", "vw", "vh" }
     local OPS = { "==", "~=", "<=", ">=", "<", ">", "%+", "%-", "%*", "/", "%.%." }
     local bad = {}
     for i, line in ipairs(lines) do
@@ -1392,6 +1395,7 @@ test("timers 0.35: in a fight nothing moves, one log line, the lift comes at the
     c:advance(0.1)
     eq(TL.bottoms(c, PE, Team), { { 37, 37, 37 }, { 37, 37, 37 } }, "not dropped when the fight ended")
     eq(noted(c, "a second row of timer icons came in a fight: the boxes move when it ends"), 1)
+    eq(noted(c, "the second row of timer icons went in a fight: the boxes move when it ends"), 1)
     eq(#c.blocked, 0)
     c:assertClean()
 end)
@@ -1413,6 +1417,45 @@ test("timers 0.35: a viewer that cannot be read, or is not there, gives no lift 
     eq(rectOf(d, box(Teamd, 1).frame)[2], 37)
     eq(noted(d, "the small timer icons could not be counted (the game's viewer is not there): the boxes stay at their spot"), 1)
     d:assertClean()
+end)
+
+-- 0.35.0 (review): lifted, boxes 3 and 4 would reach the ammo and shard count under the player bar's
+-- left end (and a druid's mana strip): they keep their bottom and end a gap under it, as the plan
+-- has it (Plan.Rects, Plan.TeamTop); the tap buttons and the guard take the same height.
+test("timers 0.35: lifted with the count On, no box lies on the count or the mana strip; buttons and guard follow", function()
+    local c, PE, Slim, Team, v
+    c, PE, Slim, Team = started({ mates = { mate("Ana"), mate("Bo"), mate("Cy"), mate("Di") },
+        rows = { teamTaps = 1, ammoCount = 1 }, setup = function(c2) v = TL.viewer(c2, 0) end })
+    local Plan, T = PE.LayoutPlan, PE.LayoutPlan.B25.team
+    TL.set(c, v, Plan.UtilityLimit() + 1)
+    local lift = Plan.TeamLift()
+    eq(lift, 26)
+    local W = Plan.SCREEN.w
+    local slim = Plan.Rects({ slim = 1, ammoCount = 1 })
+    local under = math.min(slim.count[2], slim["druid mana"][2])
+    for i = 1, 4 do
+        local rect = rectOf(c, box(Team, i).frame)
+        local _, sb, _, sh = Team.Spot(i)
+        local tap = rectOf(c, PE.TeamTaps.view.buttons[i].frame)
+        eq(rect[2], 37 + lift, "box " .. i .. " bottom")
+        eq({ sb, sh }, { rect[2], rect[4] }, "box " .. i .. " spot")
+        eq(tap, rect, "box " .. i .. " tap button")
+        for _, name in ipairs({ "count", "druid mana", "player bar" }) do
+            local q = slim[name]
+            local across = math.min(rect[1] + rect[3], q[3] + W / 2) - math.max(rect[1], q[1] + W / 2)
+            local high = math.min(rect[2] + rect[4], q[4]) - math.max(rect[2], q[2])
+            check(not (across > 1e-9 and high > 1e-9), "box " .. i .. " lies on the " .. name)
+        end
+    end
+    eq(rectOf(c, box(Team, 1).frame)[4], T.h, "box 1 full height")
+    eq(rectOf(c, box(Team, 4).frame)[4], under - T.gap - 37 - lift, "box 4 ends a gap under the count")
+    sameGuard(c, Slim, Team, "lifted, shorter boxes")
+    eq(Team.Crowded(), {})
+    -- Back to one row: every box full height again.
+    TL.set(c, v, Plan.UtilityLimit())
+    for i = 1, 4 do eq(rectOf(c, box(Team, i).frame)[4], T.h, "box " .. i .. " height back") end
+    eq(#c.blocked, 0)
+    c:assertClean()
 end)
 
 test("timers 0.35: with the boxes off the viewer is not read", function()
