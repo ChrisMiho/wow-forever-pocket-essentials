@@ -4603,10 +4603,13 @@ probe (PocketProbe 0.12.0) has twelve new questions for the next two builds.
 
 **First login (both players, every device).**
 
-1. Update PocketEssentials to 0.35.0 and PocketProbe to 0.12.0, and log in out of a fight. The
-   game asks for **one reload**: the layout is written once more (the longer row of small timer
-   icons, and on the handheld at 110% the narrower buff timer bars). Tap Reload. Log out and in
-   again: it should **not** ask a second time. If it does, say so.
+1. Update PocketEssentials to 0.35.0 and PocketProbe to 0.12.0, and log in out of a fight. With
+   **Screen layout** and its **timers** row On, the layout is written once more (the longer row
+   of small timer icons, and on the handheld at 110% the narrower buff timer bars), and one line
+   comes in the chat: "The Screen layout was updated. Open the settings and tap Reload now to
+   finish." No box pops up by itself. Do what the line says: open the settings and tap
+   **Reload**. If you log in during a fight, the line comes after that fight. Log out and in
+   again: the line should **not** come a second time. If it does, say so.
 2. Settings, Help: make sure the **Debug log** is On (it is in a test build), so the saved file
    holds what happened.
 
@@ -4638,7 +4641,7 @@ probe (PocketProbe 0.12.0) has twelve new questions for the next two builds.
    bar, the pet bar and the pet buffs?
 10. **Ammo count over 999** (a hunter, Ammo and shard count On): carry more than 999 arrows.
     Does the whole number show, clear of the picture and the dividing line?
-11. **More than ten small timer icons** (the game's Cooldown settings: track more spells than
+11. **More small timer icons than fit in one row** (the game's Cooldown settings: track more spells than
     fit in one row): outside a fight, do the teammate boxes move **one row higher** over the
     second row, with nothing lying on them? In a party with the ammo count On, boxes 3 and 4 are
     **shorter** (their top stays clear of the count). Tap a lifted box: does it target that
@@ -4665,9 +4668,10 @@ probe (PocketProbe 0.12.0) has twelve new questions for the next two builds.
 
 **Minimap (either player, Minimap quest icons On).**
 
-16. **Zoom** the minimap in and out: do the quest icons follow at once? Walk **into a building or
-    a cave** and out again: the icons keep their right spots. In the game's options flip
-    **Rotate minimap** on and off: the icons stay right.
+16. Walk **into a building or a cave** and out again: the quest icons keep their right spots.
+    In the game's options flip **Rotate minimap** on and off: the icons stay right. (These two
+    are now read only when the game says they changed, so they are the ones to watch. The zoom
+    is still read all the time, as before.)
 
 **Desktop (the owner, one login).**
 
@@ -4683,7 +4687,7 @@ probe (PocketProbe 0.12.0) has twelve new questions for the next two builds.
 19. On the **Graphics** tab, the row **New in 0.12.0: handheld questions**. Read its text first:
     - **Run** asks the new questions one after the other, out of a fight, and puts back what it
       changed. The two **Risky** ones run only with **Risky** On: one sets the controller's
-      button pictures to the Nintendo style and back; the other, in a party, **swaps two of the
+      button pictures to **Reverse** (the Nintendo layout) and back; the other, in a party, **swaps two of the
       left-bumper party buttons for 30 seconds** (if a fight starts during those 30 seconds, it
       is fought with them swapped and they are put back when it ends). Do this one with a party
       that knows, not before a pull. If a fight starts, Run stops; run it again after.
@@ -4700,7 +4704,7 @@ the "authenticator" message, a **screenshot** of it: it is not in the saved file
 
 **Things to know.**
 
-- One reload prompt at the first login is expected; a second one is not.
+- One chat line asking you to reload at the first login is expected; a second one is not.
 - The gold outline fades with the box when the teammate is out of range: the fade itself is not
   changed in this build.
 - The flash line is written only out of a fight (in a fight the game hides who your target is).
@@ -4720,7 +4724,7 @@ not fit). The probe: `scripts/read-probe.sh <PocketProbe.lua>`; the new question
 "Handheld questions".
 
 What decides the round: no flashing, or a flash line that names its cause; names that read
-right; nothing of ours lying on anything else on either handheld; one reload prompt, once.
+right; nothing of ours lying on anything else on either handheld; one chat line asking for a reload, once.
 
 **Known limits.**
 

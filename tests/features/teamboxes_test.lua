@@ -308,6 +308,16 @@ test("party 0.35: first name only, whole letters, no dots", function()
     c:assertClean()
 end)
 
+test("party 0.35: a hidden measured width leaves the first word uncut, with no error", function()
+    local c, PE, Slim, Team = started({ mates = { mate("Ana") } })
+    local fs = box(Team, 1).name
+    fs.GetUnboundedStringWidth = function() return c:secret(500) end
+    local ok, cut = pcall(Team.CutName, "Bartholomew the Long", 47, fs)
+    check(ok, "CutName raised on a hidden width: " .. tostring(cut))
+    eq(cut, "Bartholomew")
+    c:assertClean()
+end)
+
 test("party 0.35: a hidden name keeps the last readable cut", function()
     local c, PE, Slim, Team = started({ mates = { mate("Badass Bull") } })
     local b = box(Team, 1)

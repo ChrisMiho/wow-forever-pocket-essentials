@@ -922,7 +922,7 @@ local function countMiniReads(c)
     return n
 end
 
-questTest("lighter 0.35: ten idle minimap ticks ask the game for the spot and the facing only", function()
+questTest("lighter 0.35: ten idle minimap ticks ask the game for the spot, the facing and the zoom only", function()
     local c, PE = newQuests({ "questIcons" })
     local spot = PE.QuestData:GetPinsForQuest(QW.ONE)[QW.HOME][1]
     standSoThat(c, spot, 20, 10)
@@ -931,17 +931,9 @@ questTest("lighter 0.35: ten idle minimap ticks ask the game for the spot and th
     local n = countMiniReads(c)
     for _ = 1, 10 do c:advance(0.11) end
     eq(n.cvar, 0, "GetCVar in ten idle ticks")
-    eq(n.zoom.n, 0, "Minimap:GetZoom in ten idle ticks")
     eq(n.indoors, 0, "IsIndoors in ten idle ticks")
-    -- The zoom changes: the event makes the next tick read it, and the icon moves.
-    local icon = miniIcons(c)[1]
-    local dx0 = offsetOf(icon)
-    c.world.minimapZoom = 1
-    c:fire("MINIMAP_UPDATE_ZOOM")
-    c:advance(0.11)
-    eq(n.zoom.n, 1, "zoom read once after its event")
-    eq(n.cvar, 1, "the three are read together")
-    check(offsetOf(icon) ~= dx0, "the icon did not move after a zoom change")
+    -- The zoom is still read every tick, as in 0.34.1: the game's zoom buttons may send no event.
+    eq(n.zoom.n, 10, "Minimap:GetZoom once in each of ten idle ticks")
     -- Indoors: each event the file holds for a change of place marks the kept values stale.
     for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
         local before = n.indoors
@@ -981,7 +973,6 @@ questTest("lighter 0.35: what shows is the same as reading the three every tick"
         standSoThat(c, spot, 35, -12)
         step("walk")
         c.world.minimapZoom = 2
-        if not everyTick then c:fire("MINIMAP_UPDATE_ZOOM") end
         step("zoom")
         c.world.cvars.rotateMinimap = "1"
         c.world.player.facing = 1.3
@@ -1004,6 +995,24 @@ questTest("lighter 0.35: what shows is the same as reading the three every tick"
         near(kept[i].dy, every[i].dy, "y at " .. every[i].label)
     end
     check(every[3].dx ~= every[2].dx, "test setup: the zoom step changed nothing")
+end)
+
+questTest("lighter 0.35: a zoom change with no event at all is seen on the next tick", function()
+    local c, PE = newQuests({ "questIcons" })
+    local spot = PE.QuestData:GetPinsForQuest(QW.ONE)[QW.HOME][1]
+    standSoThat(c, spot, 20, 10)
+    c:advance(0.5)
+    c:advance(0.5)
+    for _ = 1, 3 do c:advance(0.11) end
+    local icon = miniIcons(c)[1]
+    check(icon, "test setup: no minimap icon")
+    local dx0, dy0 = offsetOf(icon)
+    -- The game's zoom buttons call Minimap:SetZoom; no event is fired here.
+    c.world.minimapZoom = 2
+    c:advance(0.11)
+    local dx1, dy1 = offsetOf(icon)
+    check(dx1 ~= dx0 or dy1 ~= dy0, "the icon kept the old spacing after a zoom with no event")
+    c:assertClean("zoom with no event")
 end)
 
 test("lighter 0.35: an event reaches only its listeners, in module order", function()

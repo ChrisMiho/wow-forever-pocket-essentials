@@ -188,7 +188,7 @@ Plan.DEFAULTS = {
     -- 0.32.0 (§3): a teammate's box takes the colour of a harmful effect this character can
     -- remove, with a sign in its corner (TeamDispel.lua): 0 Off, 1 On.
     teamDispel = 0,
-    -- 0.35.0 (spec 2026-01-01 0.35.0, §1.1): a teammate's health fill in the boxes: 0 Top to bottom
+    -- 0.35.0 (spec 2027-01-01 0.35.0, §1.1): a teammate's health fill in the boxes: 0 Top to bottom
     -- (upright, empties from the top), 1 Sideways (as 0.34.0; TeamBoxes.lua).
     teamHealth = 0,
     -- 0.33.0 (spec 2026-12-29-0.33.0-count-and-combo-max.md, §1): the equipped ammo's or the soul

@@ -2531,7 +2531,7 @@ Add({
 -- depend on. Each asks one plain question ("may an addon do this?"). All of
 -- them are manual and have no row (the panel's twelve tabs are full). They
 -- are in no pass at all (not Run all safe, not Check everything, not the Fight
--- tests): three buttons on the Game calls tab run them (the button "New in
+-- tests): three buttons on the Graphics tab run them (the button "New in
 -- 0.12.0" runs every one but the key and the invite, the risky ones only with
 -- Risky on; "Team key" and "Invite" have their own), and /probe new, /probe
 -- key and /probe invite do the same by typing.

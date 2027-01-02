@@ -181,11 +181,12 @@ row higher over a second row (outside a fight; lifted boxes 3 and 4 shorter). Th
 clears its strip, the ammo count fits numbers over 999, the buff timer bars narrow to fit at
 110% (53%), the PE button stands clear of the game's raid panel. The Quick Menu's last line is
 three equal buttons; the quest arrow starts at 90% and bag sort on the right stick. The minimap
-quest icons ask the game three things fewer each tick standing still. Probe 0.12.0: twelve
+quest icons ask the game two things fewer each tick standing still (the zoom is still read each
+tick). Probe 0.12.0: twelve
 handheld questions for builds 2 and 3, never in an automatic pass. Not built: the range fade's
 exemption for your target (waits for the saved file), and moving the buff timer bars above the
 pet buffs (that spot is inside the chat). An existing layout is written once more at the first
-login, with one reload. Spec `docs/superpowers/specs/2027-01-01-0.35.0-tim-session-fixes.md`
+login, and a chat line asks for one reload from the settings. Spec `docs/superpowers/specs/2027-01-01-0.35.0-tim-session-fixes.md`
 (with "As built"); waiting for the device test: `docs/TESTING.md` 50. Open question for Tim: is
 his "120%" the Spell panel size or the game's UI scale.
 

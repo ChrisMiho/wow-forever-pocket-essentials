@@ -16,7 +16,10 @@ PocketProbe 0.12.0 rides along. Device test: `docs/TESTING.md` 50.
 
 **Once, at the first login on 0.35.0:** a layout placed by an earlier version is written once
 more (the small timer icons' longer row, and on a smaller screen the narrower buff timer bars),
-and the game asks for one reload. After that it is not written again.
+when Screen layout and its timers row are On. Then one line comes in the chat: "The Screen
+layout was updated. Open the settings and tap Reload now to finish." No box pops up: open the
+settings and tap Reload. If you log in during a fight, this happens after that fight. After
+that it is not written again.
 
 ### Added
 
@@ -90,13 +93,15 @@ and the game asks for one reload. After that it is not written again.
 
 Nothing you see changes.
 
-- **The minimap quest icons** keep the "rotate minimap" setting, the zoom and indoors or not, and
-  ask the game again only after it says one of them changed. Standing still each tick asks 3
-  questions fewer (the setting, the zoom, indoors: 1 to 0 each), about 30 fewer a second. The
-  spot, the facing (only while the map turns) and the map's width are still read each tick.
-- **Energy ticks** no longer enter the combo gems' error guard (1 to 0 entries per energy tick).
-- **The event dispatcher** visits only the features that listen to an event, in the same order
-  as before, instead of every feature at every event.
+- **The minimap quest icons** keep the "rotate minimap" setting and indoors or not, and ask the
+  game again only after it says one of them changed. Standing still each tick asks 2 questions
+  fewer (the setting, indoors: 1 to 0 each), about 20 fewer a second. The spot, the zoom, the
+  facing (only while the map turns) and the map's width are still read each tick. The zoom stays
+  in that list because the game's zoom buttons may change it without telling addons.
+- **Energy ticks** no longer go through the combo gems' crash protection, the safety net that
+  catches an error before it reaches you (1 to 0 times per energy tick).
+- **When the game reports something happened**, the addon now tells only the features that asked
+  about that kind of news, in the same order as before, instead of every feature every time.
 
 ### Not done
 

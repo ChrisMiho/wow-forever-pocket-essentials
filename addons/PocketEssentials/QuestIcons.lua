@@ -206,12 +206,13 @@ local last = {}            -- last player position/facing/zoom, to skip work whe
 -- pin list is refreshed and when MapLook says the shape changed, never by the tick.
 local miniSquare, lookHeard = false, false
 local ticker, tickerOn, tickBusy, acc = nil, false, false, 0
--- 0.35.0: the minimap's turning setting, zoom and indoors answer are kept between ticks and read
+-- 0.35.0: the minimap's turning setting and indoors answer are kept between ticks and read
 -- again only when the game says one may have changed (the events below). stale: read on the next
 -- tick. heard: every one of those events was accepted; when one was not, the tick reads each time.
-local kept = { stale = true, heard = false, rotate = false, zoom = 0, indoors = false }
+-- The zoom is read on every tick, as in 0.34.1: the game's zoom buttons may change it with no event.
+local kept = { stale = true, heard = false, rotate = false, indoors = false }
 -- (the zone and loading screen events are held by the module already; OnWorldEvent marks them)
-local KEPT_EVENTS = { "MINIMAP_UPDATE_ZOOM", "CVAR_UPDATE", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }
+local KEPT_EVENTS = { "CVAR_UPDATE", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }
 
 local label, labelTried, labelSerial = nil, false, 0
 
@@ -931,7 +932,7 @@ local function StopTicker()
     end
 end
 
--- The game says the zoom, the turning setting or the indoors answer may have changed: read them
+-- The game says the turning setting or the indoors answer may have changed: read them
 -- again on the next tick. A CVAR_UPDATE for any other setting changes nothing here.
 local function OnKeptEvent(_, event, name)
     if event == "CVAR_UPDATE" and type(name) == "string" and not (issecretvalue and issecretvalue(name))
@@ -1051,11 +1052,10 @@ local function UpdateMinimap()
         return
     end
 
-    -- 0.35.0: these three are read again only after the game said they may have changed.
+    -- 0.35.0: these two are read again only after the game said they may have changed.
     if kept.stale or not kept.heard then
         kept.stale = false
         kept.rotate = type(GetCVar) == "function" and GetCVar("rotateMinimap") == "1"
-        kept.zoom = mm:GetZoom()
         kept.indoors = (type(IsIndoors) == "function" and IsIndoors()) and true or false
     end
     local rotate = kept.rotate
@@ -1068,7 +1068,7 @@ local function UpdateMinimap()
             return
         end
     end
-    local zoom = kept.zoom
+    local zoom = mm:GetZoom()
     local width = mm:GetWidth()
     local indoors = kept.indoors
     local half = 0

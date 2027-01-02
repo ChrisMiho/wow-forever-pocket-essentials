@@ -542,7 +542,7 @@ Team["CutName"] = function(text, width, fs)
     local function fits(s)
         if not pcall(fs.SetText, fs, s) then return true end
         local ok, wide = pcall(fs.GetUnboundedStringWidth, fs)
-        if not ok or type(wide) ~= "number" then return true end
+        if not ok or not PlainNumber(wide) then return true end -- a hidden width is never compared
         return wide <= width
     end
     if fits(first) then return first end
