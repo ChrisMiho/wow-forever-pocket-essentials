@@ -4629,8 +4629,9 @@ probe (PocketProbe 0.12.0) has twelve new questions for the next two builds.
 6. **Names.** Is each box the teammate's first name? A long one should be cut at a whole letter,
    with **no dots** ("Badas", not "Bada..."). A name that reads as a different name is a finding:
    write it down.
-7. **Tim's "120%":** is that the **Spell panel size** (Screen layout) or the game's own **UI
-   scale** (the game's options)? It decides how many small timer icons fit in a row (eight or six).
+7. **UI scale 120% (the owner, optional look).** This build is made for the game's UI scale at
+   100% and 110%. At 120% a row holds six small timer icons and the buff timer bars still meet
+   your bar; the addon reports it. A clean fit at 120% is planned for build 2.
 
 **The owner's pet session (handheld, UI scale 110%, a pet class).**
 

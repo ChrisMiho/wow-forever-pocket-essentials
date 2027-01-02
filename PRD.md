@@ -187,8 +187,8 @@ handheld questions for builds 2 and 3, never in an automatic pass. Not built: th
 exemption for your target (waits for the saved file), and moving the buff timer bars above the
 pet buffs (that spot is inside the chat). An existing layout is written once more at the first
 login, and a chat line asks for one reload from the settings. Spec `docs/superpowers/specs/2027-01-01-0.35.0-tim-session-fixes.md`
-(with "As built"); waiting for the device test: `docs/TESTING.md` 50. Open question for Tim: is
-his "120%" the Spell panel size or the game's UI scale.
+(with "As built"); waiting for the device test: `docs/TESTING.md` 50. The "120%" was the owner's and means
+the game's UI scale (answered 2027-01-02): a layout that fits at UI scale 120% is a build 2 item.
 
 **The stabilise phase (since 2026-12-28).** The builds outran the testing: thirteen builds
 followed 0.27.0 before one of them had a recorded result from a real fight. So until the open
