@@ -8,3 +8,8 @@ CLAUDE.local.md
 docs/**/*.png
 docs/**/*.jpg
 docs/**/*.lua
+
+# The 2027-01-01 session with Tim: players' saved files, never committed
+docs/01-01-tim-session/PocketEssentials-tim.lua
+docs/01-01-tim-session/PocketEssentials-mine.lua
+docs/01-01-tim-session/PocketProbe-mine.lua

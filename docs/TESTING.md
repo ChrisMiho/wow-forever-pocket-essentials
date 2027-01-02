@@ -4585,3 +4585,147 @@ looking different.
 - Four parts of the plan were left as they were, or done only in part, because they would have
   changed what shows (the changelog lists them under "Not done").
 - While you walk, a minimap icon can be up to half a pixel off until it next moves or you stop.
+
+### 50. Version 0.35.0: the fixes from the session with Tim, probe 0.12.0
+
+Not yet tested on a device. Spec `docs/superpowers/specs/2027-01-01-0.35.0-tim-session-fixes.md`
+(its "As built" section says what differs from the plan). Three short sessions: Tim in a dungeon
+as healer, the owner solo with a pet on the handheld, and one login on the desktop. Then the
+probe, once, out of a fight. The Debug log is on by itself in this test build.
+
+**What is new, in short.** The teammate boxes: health empties from the top, names are the first
+name cut cleanly, and a steady gold outline marks the teammate you target. The small timer icons
+make longer rows, and the boxes step up over a second row. The pet's name clears its strip, the
+ammo count fits numbers over 999, the buff timer bars fit at 110%, and the PE button stands clear
+of the game's raid panel. The Quick Menu's last line is three equal buttons. The quest arrow starts
+at 90% and bag sort on the right stick. The minimap quest icons do less work standing still. The
+probe (PocketProbe 0.12.0) has twelve new questions for the next two builds.
+
+**First login (both players, every device).**
+
+1. Update PocketEssentials to 0.35.0 and PocketProbe to 0.12.0, and log in out of a fight. The
+   game asks for **one reload**: the layout is written once more (the longer row of small timer
+   icons, and on the handheld at 110% the narrower buff timer bars). Tap Reload. Log out and in
+   again: it should **not** ask a second time. If it does, say so.
+2. Settings, Help: make sure the **Debug log** is On (it is in a test build), so the saved file
+   holds what happened.
+
+**Tim's dungeon (as healer, in a party).**
+
+3. **Target a teammate** (tap a box, or the left bumper). Does that teammate's box get a **gold
+   outline**, steady, with nothing blinking? Target another: the outline moves. Target an enemy:
+   it goes. Try it in a fight too.
+4. **The flashing.** Does a box still flash when you target a teammate? If yes: when, in or out
+   of a fight, and which box. Tap **Flag this** right then. The log writes a line for each target
+   change onto a teammate out of a fight; that line is how we find the cause, so the saved file
+   matters most this round.
+5. **Health.** Does a teammate's health empty **from the top** of the box? Is the percent number
+   readable, and the name in front of the fill? Settings, Screen layout, **Teammate health**:
+   Sideways brings back the old look at once, Top to bottom the new one. Keep the one you like
+   and say which.
+6. **Names.** Is each box the teammate's first name? A long one should be cut at a whole letter,
+   with **no dots** ("Badas", not "Bada..."). A name that reads as a different name is a finding:
+   write it down.
+7. **Tim's "120%":** is that the **Spell panel size** (Screen layout) or the game's own **UI
+   scale** (the game's options)? It decides how many small timer icons fit in a row (eight or six).
+
+**The owner's pet session (handheld, UI scale 110%, a pet class).**
+
+8. **The pet's name** at **Text 16** (Screen layout): do the tails of y, g, p and q sit clear
+   of the thin power strip under the pet bar? Try a pet with such a letter in its name.
+9. **The buff timer bars** (the game's bars for your buffs, at the left wall): they are narrower
+   now (53%). Are the names and times still readable, and is there a gap between them and your
+   bar, the pet bar and the pet buffs?
+10. **Ammo count over 999** (a hunter, Ammo and shard count On): carry more than 999 arrows.
+    Does the whole number show, clear of the picture and the dividing line?
+11. **More than ten small timer icons** (the game's Cooldown settings: track more spells than
+    fit in one row): outside a fight, do the teammate boxes move **one row higher** over the
+    second row, with nothing lying on them? In a party with the ammo count On, boxes 3 and 4 are
+    **shorter** (their top stays clear of the count). Tap a lifted box: does it target that
+    teammate? Take the extra spells away again: the boxes go back and are full height. If the
+    second row appears during a fight, the boxes wait for the fight's end.
+12. **The quest arrow** should be a little smaller (90%). If you had set it to another size, it
+    should be the size you chose.
+13. **Bags:** open the bag and press the **right stick** in. It sorts.
+
+**In a group (either player).**
+
+14. **The PE button and the game's raid panel** (the panel at the left edge with the group type,
+    the markers and "Restrict pings to"). With the panel **open**, the PE button should stand
+    under it (or beside it), not on it. **Collapse** the panel to its small tab: the button goes
+    back, clear of the tab. Leave the group: the button is at its usual spot. If you moved the
+    button yourself in Move on screen, it comes back to your spot.
+
+**Quick Menu (either player, Dungeon reset On).**
+
+15. Open the Quick Menu. Is the last line **three equal buttons**: the mount (picture and
+    "Mount"), **Reset dungeons** and **Flag this**? Mount up: it reads **Dismount**. Does
+    "Reset dungeons" fit (on two lines is fine), and after one tap does **Tap again to reset**
+    fit too?
+
+**Minimap (either player, Minimap quest icons On).**
+
+16. **Zoom** the minimap in and out: do the quest icons follow at once? Walk **into a building or
+    a cave** and out again: the icons keep their right spots. In the game's options flip
+    **Rotate minimap** on and off: the icons stay right.
+
+**Desktop (the owner, one login).**
+
+17. Log in once on the desktop. Join a party if you can (step 14), look at the teammate boxes and
+    the small timer icons (step 11). Then save the file (step 20): its `screen:` lines say what
+    the layout saw.
+
+**The probe (PocketProbe 0.12.0, once, out of a fight).**
+
+18. Open the probe (the Probe button under the XP bar, or `/probe`) and tap **Check everything**
+    out of a fight. Follow the few words beside the button until they say it is done (it may
+    reload the game by itself, and it may ask for one fight).
+19. On the **Graphics** tab, the row **New in 0.12.0: handheld questions**. Read its text first:
+    - **Run** asks the new questions one after the other, out of a fight, and puts back what it
+      changed. The two **Risky** ones run only with **Risky** On: one sets the controller's
+      button pictures to the Nintendo style and back; the other, in a party, **swaps two of the
+      left-bumper party buttons for 30 seconds** (if a fight starts during those 30 seconds, it
+      is fought with them swapped and they are put back when it ends). Do this one with a party
+      that knows, not before a pull. If a fight starts, Run stops; run it again after.
+    - **Key** (in a party): for 30 seconds a press of the **right stick** targets your first
+      teammate. Press it once out of a fight and once in a fight.
+    - **Invite**: tell a friend first. The first tap shows which online friend it would invite
+      ("Invite <name>? Tap Invite again within 5 seconds."); only a second tap sends it. Nothing
+      is sent if no friend is online.
+20. When you stop: Settings, **Help**, **Save the log (reloads)**, **Save**.
+
+**Which files to send.** From **both** players: `SavedVariables/PocketEssentials.lua` and
+`SavedVariables/PocketProbe.lua`. From the desktop: its `PocketEssentials.lua`. If the bags show
+the "authenticator" message, a **screenshot** of it: it is not in the saved files.
+
+**Things to know.**
+
+- One reload prompt at the first login is expected; a second one is not.
+- The gold outline fades with the box when the teammate is out of range: the fade itself is not
+  changed in this build.
+- The flash line is written only out of a fight (in a fight the game hides who your target is).
+  If the flashing happens only in fights, say so: the file will not show it.
+- While the boxes are lifted, boxes 3 and 4 are shorter on purpose, so they do not cover the ammo
+  count or a druid's mana.
+- Nothing moves in a fight: a second row of small timer icons that comes in a fight lies on the
+  boxes until the fight ends.
+- No error popup and no "blocked action" line that names Pocket Essentials should come. If one
+  does, Flag it.
+
+**Reading it afterwards** (on the computer): `scripts/read-log.sh --report <the file or folder>`
+first: sessions and errors. Then `read-log.sh <file> --grep "target onto a teammate"` (the
+flashing), `--grep "timer icons"` and `--grep "boxes one row higher"` (the lift), `--grep
+"target edge"` (an outline the game refused), `--grep "screen:"` (the screen size and what does
+not fit). The probe: `scripts/read-probe.sh <PocketProbe.lua>`; the new questions are the area
+"Handheld questions".
+
+What decides the round: no flashing, or a flash line that names its cause; names that read
+right; nothing of ours lying on anything else on either handheld; one reload prompt, once.
+
+**Known limits.**
+
+- Everything in this build is unproven on the device. The unverified game calls and their worst
+  cases are in `docs/ARCHITECTURE.md` ("Unverified API", rows marked 0.35.0).
+- At UI scale 120% the buff timer bars still overlap your bar (they cannot be narrower than 50%);
+  the self-check reports it.
+- The spec's "never fade your target" fix is not built: it waits for this round's saved file.

@@ -161,6 +161,34 @@ Chatting is hard on a handheld because targets are too small to tap.
 
 ## Status
 
+**The stabilise rule lifted for one list (2027-01-01).** After a session with Tim (a healer in
+dungeons on a handheld) and the owner's first evening on a desktop screen, the owner lifted the
+"no new features" rule for the session's list only (`docs/01-01-tim-session/NOTES.md`). The list
+is split into three builds, each tested by itself: **build 1** (0.35.0, below) the fixes; **build
+2** the settings re-organised (Vendors becomes Automations), an easy setup with one button, a
+simpler quest icon card with a drawer for the quest helpers, the arrow on gather quests, and the
+Quick Menu setup wording; **build 3** the tank key, invites (from a whisper or the group finder),
+minimap zoom buttons, rogue and warlock reminders, a Shoot button for wands, the shaman totem sets
+and gear sets, which waits for the probe's answers from build 1. Builds 2 and 3 each need their
+own spec, approved by the owner first. The rest of the stabilise phase stands.
+
+**0.35.0, the fixes from the session with Tim (build 1 of 3), built 2027-01-01, not yet tested
+on a device** (branch `round-0.35.0`, with probe 0.12.0). Teammate boxes: health empties from the
+top (new row Teammate health, Top to bottom or Sideways), the first name cut at a whole letter
+with no dots, a steady gold outline on the teammate you target, one log line to find the
+flashing Tim sees; the small timer icons make rows as long as the room and the boxes step one
+row higher over a second row (outside a fight; lifted boxes 3 and 4 shorter). The pet's name
+clears its strip, the ammo count fits numbers over 999, the buff timer bars narrow to fit at
+110% (53%), the PE button stands clear of the game's raid panel. The Quick Menu's last line is
+three equal buttons; the quest arrow starts at 90% and bag sort on the right stick. The minimap
+quest icons ask the game three things fewer each tick standing still. Probe 0.12.0: twelve
+handheld questions for builds 2 and 3, never in an automatic pass. Not built: the range fade's
+exemption for your target (waits for the saved file), and moving the buff timer bars above the
+pet buffs (that spot is inside the chat). An existing layout is written once more at the first
+login, with one reload. Spec `docs/superpowers/specs/2027-01-01-0.35.0-tim-session-fixes.md`
+(with "As built"); waiting for the device test: `docs/TESTING.md` 50. Open question for Tim: is
+his "120%" the Spell panel size or the game's UI scale.
+
 **The stabilise phase (since 2026-12-28).** The builds outran the testing: thirteen builds
 followed 0.27.0 before one of them had a recorded result from a real fight. So until the open
 items are closed there are **no new features**. Every open item ends in one of four boxes:
@@ -589,7 +617,8 @@ Rules 1 and 2 apply: one phase at a time, one item at a time.
 **Now: the stabilise phase** (2026-12-28, see the top of "Status"). No new features until every
 open item is works, fixed, retired or parked. The rounds and their order are in
 `docs/superpowers/plans/2026-12-28-game-plan.md`; 0.31.0 is the first build of it. The numbered
-phases below are the plan from before and resume when this phase is done.
+phases below are the plan from before and resume when this phase is done. Lifted for one list on
+2027-01-01 (three builds, see "Status"); 0.35.0 is its first.
 
 1. **Device testing.** Test 0.0.6 first: the spots limit, the arrow's spot,
    the icon key, the Reload UI button, and 0.0.5's two arrow-text changes

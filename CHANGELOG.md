@@ -4,6 +4,126 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.35.0] - 2027-01-01
+
+Sixty-ninth test build: the fixes from the session with Tim (build 1 of 3). **Not yet tested on a
+device.** Spec `docs/superpowers/specs/2027-01-01-0.35.0-tim-session-fixes.md`, approved by the
+owner on 2027-01-01, who lifted the stabilise phase's "no new features" rule for the session's
+list; its section "As built" says where the build differs from the spec. What overlaps, what is
+cut off, what is hard to read, two small defaults, a lighter minimap tick, and the probe
+questions builds 2 and 3 depend on. This is a test build: the Debug log switches itself on.
+PocketProbe 0.12.0 rides along. Device test: `docs/TESTING.md` 50.
+
+**Once, at the first login on 0.35.0:** a layout placed by an earlier version is written once
+more (the small timer icons' longer row, and on a smaller screen the narrower buff timer bars),
+and the game asks for one reload. After that it is not written again.
+
+### Added
+
+- **Teammate health** (Screen layout, right under Teammate boxes): **Top to bottom** (the new
+  default) or **Sideways** (as before). With Top to bottom a teammate's health fill stands upright,
+  as tall as the box above the mana strip, and lost health empties from the top. The name is drawn
+  over the fill. It changes at once, no reload.
+- **A gold outline on the teammate you target.** A steady gold edge, 2 wide, round that
+  teammate's box, in and out of fights. Nothing blinks. It is part of Teammate boxes (no new row)
+  and listens for target changes only while the boxes run and you are in a party. If the game
+  refuses it in a fight, the outline stays hidden for that fight and the log says so once.
+- **One log line about the flashing** Tim sees when he targets a teammate (Debug log on): after a
+  target change onto a teammate, "target onto a teammate: range fade changed N, dispel sign
+  changed N" counts what changed in the next half second. The line is written only out of a
+  fight: in a fight the game hides who your target is, so a target change onto a teammate cannot
+  be told apart.
+- **Self-check "timer icons + teammate boxes"**: with the Debug log on, it reports when the game's
+  small timer icons lie on the teammate boxes outside a fight (and asks for a screenshot once), or
+  when a lifted box has no free room left (log only). Thirteen self-checks now.
+- **PocketProbe 0.12.0: twelve handheld questions** for builds 2 and 3: the controller's picture
+  style (read, and as a Risky trial set to the Nintendo style and back), make and remove a macro,
+  the shaman totem sets, save, wear and remove a test gear set, the teammates' roles, the tank on
+  the left-bumper D-pad buttons (Risky, in a party), a controller key that targets a teammate, an
+  invite of a friend, minimap zoom one step in and back, a weapon coating, and one of your own
+  buffs. They never run in an automatic pass, in Run all safe or in Check everything: only from
+  the new row **New in 0.12.0: handheld questions** on the Graphics tab (Run, Key, Invite) or
+  from `/probe new`, `/probe key <key>`, `/probe invite <name>`. **Invite asks first**: the first
+  tap names the friend ("Invite <name>? Tap Invite again within 5 seconds."), only a second tap
+  within 5 seconds sends, and an offline friend is skipped. The name is never saved. The D-pad
+  swap is put back after 30 seconds, or at the end of a fight that began during it (the row's
+  text warns that such a fight is fought with the two buttons swapped). Run stops if a fight
+  starts partway.
+
+### Changed
+
+- **Teammate names are the first name, cut cleanly.** "Badass Bull" shows "Badass"; a first name
+  too long for the box is cut at a whole letter with no dots. In a fight, where the game may hide
+  a name, the box keeps the last cut it made for that teammate; a teammate never seen out of a
+  fight gets the game's own cut. A changed box width cuts the name again.
+- **The small timer icons' row is as long as the room** up to the left spell panel, not seven
+  icons: ten at Spell panel size 100% (and under), nine at 110%, eight at 120%; six on a screen at
+  UI scale 120%. If the game still makes a second row, the teammate boxes stand one row higher
+  while it is there. This happens only outside a fight; a second row that comes in a fight lies
+  on the boxes until the fight ends, and the log says so. The tap buttons and the dispel signs
+  follow the boxes. Lifted boxes 3 and 4 are shorter rather than lying on the ammo count or a
+  druid's mana strip: 34 units tall instead of 62 at Spell panel 100% with the ammo count On, 52
+  with it Off.
+- **Letters whole on the pet bar.** The pet's name stands 2 units higher, so the tails of y and g
+  clear the pet's power strip at both text sizes. The pet bar keeps its size.
+- **The ammo count has room for numbers over 999**: the box grows up to 74 wide (65 for four
+  digits, 74 for five or more), and the number never lies on the picture.
+- **The buff timer bars fit on a smaller screen.** They are as wide as the room between the left
+  wall and your bar, 2 units short of it: 85% as before at 1365 wide (UI scale 100%), 53% at 1241
+  (the owner's handheld at 110%). Never under the game's least, 50%: below that (UI scale 120%)
+  they overlap your bar, and the self-check reports it.
+- **The PE button stands clear of the game's raid panel** in any group, a party included: under
+  the panel (or beside it when under would leave the screen), open or collapsed, and back to its
+  spot when the panel closes or the group ends. A button you moved with Move on screen is kept
+  clear the same way and returns to your spot; nothing you saved changes. The game's panel is
+  only read, never changed. If the game loads its raid frames after us, the watch is set then.
+- **Quick Menu: with Dungeon reset On the last line is three equal buttons**: the mount (its
+  picture and "Mount", "Dismount" while mounted), "Reset dungeons" (on two lines if it does not fit
+  on one) and "Flag this". With Dungeon reset Off the line is as before.
+- **The quest arrow starts at 90%** (was 100%). A saved 100 becomes 90 once, at the first login
+  on 0.35.0 (an old "normal" counts as 100 first); any other size is kept. After that, a 100 you
+  set stays.
+- **Bag sort starts on the right stick** for a new player. A bad saved value also falls back to
+  the right stick. The left stick keeps its auto-run.
+
+### Lighter
+
+Nothing you see changes.
+
+- **The minimap quest icons** keep the "rotate minimap" setting, the zoom and indoors or not, and
+  ask the game again only after it says one of them changed. Standing still each tick asks 3
+  questions fewer (the setting, the zoom, indoors: 1 to 0 each), about 30 fewer a second. The
+  spot, the facing (only while the map turns) and the map's width are still read each tick.
+- **Energy ticks** no longer enter the combo gems' error guard (1 to 0 entries per energy tick).
+- **The event dispatcher** visits only the features that listen to an event, in the same order
+  as before, instead of every feature at every event.
+
+### Not done
+
+- **The range fade is not switched off for your target** (spec 1.4: "a box that is your target is
+  never faded"). Off the device we cannot tell whether the range fade is the flashing; the log
+  line above is meant to tell. Until then a faded box also has a faded gold outline.
+- **The buff timer bars never move above the pet buffs** (spec 3.1, for a screen with less room
+  than 50%): that spot is inside the chat. At UI scale 120% they stay at 50% by the wall, and the
+  overlap is reported.
+- **The pet bar does not grow** (spec 2.1's fallback): lifting the name cleared the strip in the
+  offline test, so the strip keeps its place. If the letters still touch it on the device, the
+  fallback (a band of its own under the fill) is the next step.
+- The authenticator message in the bags: neither saved file holds it. A screenshot is needed the
+  next time it shows.
+
+### Known
+
+- On the handheld, at 1241 wide, the self-check still names "focus frame + quest tracker" while
+  the game's quest list shows; that is outside this build.
+- The offline tests prove the numbers, not the look: whether 53% buff timer bars are readable,
+  whether 2 units clear the pet's letters at the real font, and whether a two-line "Reset
+  dungeons" fits are for the device.
+- Where the game hides the range answer, the flash line counts each look as a change, so its
+  count can be higher than what you saw.
+- The new game names and what could not be confirmed in Blizzard's source are in
+  `docs/ARCHITECTURE.md`, "Unverified API" (rows marked 0.35.0).
+
 ## [0.34.1] - 2026-12-31
 
 Sixty-eighth test build: the bundled quest data brought up to date. **Not yet tested on a device.**

@@ -2167,7 +2167,6 @@ test("bars 0.35: no bar's text touches a border or strip", function()
         check(Slim:Start() == true, "Slim bars did not start")
         for _, key in ipairs({ "player", "target", "pet", "tot" }) do
             local b = bar(Slim, key)
-            local health = c._rect(b.health)
             local l, r, t, bt = c._rect(b.health)
             local s = st(c, b.name)
             local p = s.points[1]
